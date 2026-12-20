@@ -1,8 +1,8 @@
 # ShipKeeper for Signal K
 
-**Product interview complete · Design reviewed · Implementation on hold**
+**Product interview complete · Design reviewed · Implementation in progress**
 
-Start with the [design review and implementation handoff](docs/design-review.md). The [data dictionary](docs/data-dictionary.md) lists properties, types, defaults, ownership and validation rules by record. The [decision log](docs/decisions.md) records the 79 product decisions. The [acceptance scenarios](#acceptance-scenarios) specify expected behavior.
+Start with the [design review and implementation handoff](docs/design-review.md). The [data dictionary](docs/data-dictionary.md) lists properties, types, defaults, ownership and validation rules by record. The [decision log](docs/decisions.md) records the 81 product decisions. The [acceptance scenarios](#acceptance-scenarios) specify expected behavior.
 
 ShipKeeper helps an owner plan maintenance, track outstanding work and reconstruct service history.
 
@@ -188,6 +188,10 @@ Offer two distinct actions on completed tasks.
 - **Undo completion** applies when the work was recorded as complete by mistake. Return the same instance to pending, clear its completion details and remove its service credit. Preserve the task description, assignment and general notes. Remove completion evidence links without deleting indexed documents or links to other tasks. Recalculate the definition from the remaining history. If the parent is closed, require it to be reopened first (D10). If undo would duplicate outstanding work for the same cycle, require reconciliation before committing. Apply the change atomically.
 - **Create follow-up** applies when the work occurred but the problem persists or recurs. Create a new pending one-off task with its own ID and a `followUpOfTaskId` reference to the completed attempt. Default to the same target. This relationship is separate from the parent link and does not reopen the previous task. Preserve the original completion, evidence, recorded costs and service credit. The follow-up does not automatically satisfy the next scheduled service.
 
+### Deleting mistaken history entries (D81)
+
+Offer a confirmed **Delete entry** action only on completed tasks created directly as past work that were never pending. Remove the entry, its service credit and its evidence links, preserve indexed documents and recompute the schedule under D25 and D26. Work that began as a pending task uses Undo completion instead.
+
 ## Maintenance costs (D28)
 
 A completed task may carry one total cost and currency. Require both fields together. Store an exact nonnegative decimal amount with an uppercase ISO 4217 currency code. A missing amount means unknown. Zero explicitly means no cost. Include the amount and currency in history, the API and exports unless the export excludes costs under D77. Keep totals separate by currency. V1 excludes line items, payment tracking and exchange-rate conversion.
@@ -229,6 +233,10 @@ Commit the model change and confirmed dispositions together. Abandoning review l
 Identify a model record by a stable ID. Require manufacturer and model number, with an optional owner-assigned variant label. Show the variant in model selectors and equipment details. Treat each variant as an independent record with its own manual links and maintenance templates. The same document may be explicitly linked to several variants.
 
 Each identified component references exactly one model record. Apply D32–D34 only to that record’s installations. The owner selects the appropriate variant. Do not infer applicability from a serial number or production date, inherit from a base variant or copy changes across variants.
+
+### Changing a model association or removing a recommendation (D80)
+
+Retire the affected inherited definitions, preserving their history. Review the impact first and let the owner match each retiring definition to one supplied by the new model. A match carries the latest usable service date and reading into the new definition's D14 starting baseline without creating a completion. Cancel outstanding work on retiring definitions only with confirmation. Commit the review as one transaction.
 
 ## Global backfill confirmation (D36)
 
@@ -467,6 +475,8 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 
 | Decision | Scenario | Required outcome |
 |---|---|---|
+| D80 | Service an engine at 920 h on a 100 h recommendation, then correct its model to a variant recommending 150 h. Match the two schedules. Repeat without matching. | The old definition is retired with its service intact. Matched, the new one forecasts 1,070 h from an explicit baseline. Unmatched, it is unresolved. History counts one service either way. Abandoning the review changes nothing. |
+| D81 | Enter the same past service twice, then delete the duplicate. Try to delete a completion that began as a pending task. | One service and its shared invoice remain, and the forecast matches the surviving entry. The second request is rejected and the completion stays. |
 | D79, D42, D78 | Filter January 2027 to Port Engine. Port has an actual January 1 service, an estimated January 31 service, a February 1 service and one undated service entered in January. Starboard has an undated service. | Expect two port matches by default, three with Include undated records and four after clearing only the date range. Filtered CSV, PDF and ZIP use exactly those services. Entire history includes all five. |
 | D78, D76 | With five services and two rows per page, filter to three matches and select one match on each page. Resort before export. | Entire history exports five, filtered results three and selected records exactly the two chosen IDs. Verify the same IDs and totals in CSV and PDF. The ZIP excludes evidence linked only to omitted services. |
 | D77 | Export the same services with each of the 16 combinations of field choices, as CSV and PDF, standalone and in a ZIP. | Verify excluded fields and derived totals are absent, included fields and service IDs are preserved and the ZIP index respects the choices. An included invoice remains byte-for-byte unchanged. A new export defaults to all fields. |

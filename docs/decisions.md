@@ -328,6 +328,16 @@ The owner selected C. Offer [all history, current filter results or individually
 
 The owner selected C. When filtering by service date, leave [Include undated records](webapp.md#history-date-filters-d79) unchecked by default. Without a date filter, keep undated services visible in their own group. Filtered exports use the same criteria.
 
+## D80 · Model changes and removed recommendations (accepted)
+
+Settled with the owner on December 20, 2026, at the start of implementation. When a component's model association changes, or a recommendation is deleted from a model, retire the affected inherited definitions and preserve their history and template reference. Before committing, show an impact review listing each retiring definition, its outstanding work and the definitions that the new model supplies.
+
+The owner may match a retiring definition to a new one. A match copies the latest usable service date and cumulative reading, with their quality, into the new definition's explicit starting baseline (D14). It creates no completion and no second service credit, and the original service stays with the retired definition. A usage value carries over only with a compatible meter binding. Unmatched definitions start unresolved. Outstanding tasks on retiring definitions are canceled with the owner's confirmation. Apply everything in one transaction, and abandoning the review changes nothing.
+
+## D81 · Deleting mistaken history entries (accepted)
+
+Settled with the owner on December 20, 2026. Offer **Delete entry**, with confirmation, only for a completed task that was created directly as past work (D43) and was never pending. Remove the task, its completion details and its evidence links, keep the indexed documents, and recompute the affected schedule under D25 and D26. Reject the action for work that began as a pending task, which uses Undo completion (D27), and for a task that other tasks reference as parent or original attempt.
+
 ## Review status
 
-The product interview closed at D79. See the [design review](design-review.md) for the technical choices, remaining verification work and implementation sequence. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. See the [design review](design-review.md) for the technical choices, remaining verification work and implementation sequence. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises.

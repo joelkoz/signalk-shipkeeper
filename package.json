@@ -1,0 +1,104 @@
+{
+  "name": "signalk-shipkeeper",
+  "version": "0.1.0",
+  "description": "Plan boat maintenance, track outstanding work and keep the service history of every component aboard",
+  "main": "dist/index.js",
+  "scripts": {
+    "build:server": "tsc -p tsconfig.json",
+    "build:web": "vite build",
+    "build": "npm run build:server && npm run build:web",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "npm run typecheck && npm run test:unit",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "npm run build:server && vitest run --project integration",
+    "dev": "vite",
+    "sandbox": "node scripts/sandbox.mjs",
+    "clean": "node -e \"for (const d of ['dist','public']) require('node:fs').rmSync(d,{recursive:true,force:true})\"",
+    "prepack": "npm run clean && npm run build"
+  },
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-webapp",
+    "signalk-category-utility",
+    "signalk",
+    "maintenance",
+    "service-history",
+    "boat"
+  ],
+  "signalk-plugin-enabled-by-default": true,
+  "signalk": {
+    "displayName": "ShipKeeper",
+    "appIcon": "assets/icon.svg",
+    "appstore": {
+      "displayName": "ShipKeeper",
+      "categories": [
+        "utility"
+      ],
+      "author": "Joel Kozikowski",
+      "description": "Keeps the equipment list, maintenance schedules and service history of your vessel on your own Signal K server."
+    },
+    "webapp": {
+      "name": "ShipKeeper",
+      "description": "Boat maintenance planning and service history",
+      "location": "/signalk-shipkeeper/"
+    }
+  },
+  "files": [
+    "dist",
+    "public",
+    "assets",
+    "docs/screenshots",
+    "CHANGELOG.md"
+  ],
+  "author": "Joel Kozikowski",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joelkoz/signalk-shipkeeper.git"
+  },
+  "bugs": {
+    "url": "https://github.com/joelkoz/signalk-shipkeeper/issues"
+  },
+  "homepage": "https://github.com/joelkoz/signalk-shipkeeper#readme",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "express": "^4.22.3",
+    "pdfkit": "^0.21.0",
+    "yazl": "^3.3.1"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
+    "@mantine/core": "^9.9.1",
+    "@mantine/dates": "^9.9.1",
+    "@mantine/form": "^9.9.1",
+    "@mantine/hooks": "^9.9.1",
+    "@mantine/notifications": "^9.9.1",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@signalk/server-api": "^2.38.0",
+    "@tabler/icons-react": "^3.60.0",
+    "@tanstack/react-query": "^5.108.9",
+    "@types/express": "^4.17.25",
+    "@types/node": "^22.20.8",
+    "@types/pdfkit": "^0.17.7",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@types/yazl": "^3.3.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "dayjs": "^1.11.23",
+    "openapi-types": "^13.1.1",
+    "openapi-typescript": "^7.13.0",
+    "playwright": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  }
+}
