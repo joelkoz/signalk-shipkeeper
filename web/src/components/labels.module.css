@@ -1,0 +1,25 @@
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+.label[data-strong] {
+  font-weight: 600;
+}
+.label svg {
+  flex: none;
+}
+.quiet {
+  color: var(--mantine-color-dimmed);
+}
+.tag {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-xs);
+  color: var(--mantine-color-dimmed);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}

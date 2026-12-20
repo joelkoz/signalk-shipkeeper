@@ -22,11 +22,14 @@ export default defineConfig(({ command }) => ({
   root: 'web',
   base: command === 'build' ? '/signalk-shipkeeper/' : '/',
   plugins: [react(), copyAssets],
-  build: { outDir: '../public', emptyOutDir: true },
+  // Stated in the README. A chart plotter's browser is often years old.
+  build: { outDir: '../public', emptyOutDir: true, target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] },
   server: {
     proxy: {
       '/signalk': { target, ws: true },
       '/plugins': target,
+      // Its login page.
+      '/admin': target,
       '/skServer': target
     }
   }

@@ -1,0 +1,6 @@
+.form {
+  max-width: 44rem;
+}
+.form a {
+  color: var(--mantine-color-anchor);
+}

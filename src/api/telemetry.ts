@@ -15,6 +15,8 @@ export class Telemetry {
   #thresholds = new Map<string, number>()
   /** The last sample passed on for each meter, whatever became of it. */
   #stored = new Map<string, { at: number; value: number }>()
+  /** Why the last sample was refused, by meter, so that a feed doesn't fill the log. */
+  #refused = new Map<string, string>()
 
   constructor(
     private readonly app: ServerAPI,
@@ -71,9 +73,13 @@ export class Telemetry {
         if (this.#worthStoring(meter.id, value)) {
           this.#stored.set(meter.id, { at: this.services.core.clock.now().getTime(), value })
           this.services.meters.observeSignalK(meter.id, value, timestamp ?? new Date().toISOString())
+          this.#refused.delete(meter.id)
         }
       } catch (error) {
-        this.app.error(`Could not record a reading for ${meter.displayName}: ${(error as Error).message}`)
+        const { message } = error as Error
+        if (this.#refused.get(meter.id) === message) continue
+        this.#refused.set(meter.id, message)
+        this.app.error(`Could not record a reading for ${meter.displayName}: ${message}`)
       }
     }
   }
@@ -85,7 +91,7 @@ export class Telemetry {
   #worthStoring(id: string, value: number): boolean {
     const last = this.#stored.get(id)
     if (!last || this.services.core.clock.now().getTime() - last.at >= MIN_INTERVAL_MS) return true
-    if (value === last.value) return false
+    if (value === last.value || this.#refused.has(id)) return false
     const { physicalReading, currentOffset, reviewPending } = this.services.meters.get(id)
     if (reviewPending) return false
     if (physicalReading === null || value < physicalReading) return true

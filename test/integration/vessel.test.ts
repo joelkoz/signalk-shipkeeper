@@ -182,3 +182,19 @@ it('D72: shows other clients an unresolved failure after a restart, and clears i
   expect((await get(s, `${PLUGIN_BASE}/generation`)).failure).toBeNull()
   client.close()
 })
+
+it('D44, D70: tells other clients when the generation settings change, even if no work results', async () => {
+  const s = await start()
+  const client = await socket(s, 'second')
+  const told = new Promise<void>((done) =>
+    client.on('message', (data) => {
+      for (const u of JSON.parse(String(data)).updates ?? []) {
+        if (u.values?.some((v: any) => v.path === 'resources.shipkeeperGeneration.status')) done()
+      }
+    })
+  )
+  client.send(JSON.stringify({ context: 'vessels.self', subscribe: [{ path: 'resources.shipkeeper*', policy: 'instant' }] }))
+  await enable(s)
+  await told
+  client.close()
+})

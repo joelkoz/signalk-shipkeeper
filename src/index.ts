@@ -2,7 +2,7 @@ import type { Plugin, ServerAPI } from '@signalk/server-api'
 import type { IRouter } from 'express'
 import { type HttpHost, type SecurityStrategy, registerRoutes } from './api/http.js'
 import { PLUGIN_ID, buildOpenApi } from './api/openapi.js'
-import { publishChanges, registerResources } from './api/resources.js'
+import { publishChanges, publishGenerationChange, registerResources } from './api/resources.js'
 import { Telemetry, unitsOf } from './api/telemetry.js'
 import { FileStore } from './files/store.js'
 import { McpEndpoint } from './mcp/server.js'
@@ -52,6 +52,7 @@ export = (app: ServerAPI): Plugin => {
         const services = new Services(db, {
           version,
           onWarning: publishWarning,
+          onGenerationChange: () => publishGenerationChange(app, PLUGIN_ID, new Date().toISOString()),
           unitsOf: (path) => unitsOf(app, path),
           files: new FileStore(
             app.getDataDirPath(),

@@ -1,0 +1,1506 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "shipkeeper-setup",
+  "title": "ShipKeeper setup input",
+  "description": "Everything known about a vessel, in stable records an owner and agent can edit and apply again.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "format": {
+      "const": 1
+    },
+    "systems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/system"
+      }
+    },
+    "locations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/location"
+      }
+    },
+    "parties": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/party"
+      }
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/document"
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/model"
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/recommendation"
+      }
+    },
+    "meters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/meter"
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/component"
+      }
+    },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/schedule"
+      }
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/service"
+      }
+    },
+    "work": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/work"
+      }
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/observation"
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/question"
+      }
+    }
+  },
+  "definitions": {
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+    },
+    "source": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/definitions/key",
+            "description": "A document in this file."
+          },
+          "section": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "Page or section."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Date of the evidence."
+          },
+          "note": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "Anything else."
+          }
+        }
+      }
+    },
+    "measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit"
+      ],
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "For example h, min, s, nmi, km, m, count, L, gal or m3."
+        }
+      },
+      "description": "An amount with its unit."
+    },
+    "signedMeasure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit"
+      ],
+      "properties": {
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Unit of the value."
+        }
+      },
+      "description": "An amount with its unit. May be negative."
+    },
+    "calendar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "elapsed",
+            "fixedMonthly",
+            "fixedAnnual"
+          ],
+          "description": "elapsed counts from the last service. The others keep to a date."
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Elapsed only."
+        },
+        "unit": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "description": "Elapsed only."
+        },
+        "firstDate": {
+          "type": "string",
+          "format": "date",
+          "description": "Fixed only. The first occurrence."
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quantity",
+        "interval"
+      ],
+      "properties": {
+        "quantity": {
+          "$ref": "#/definitions/quantity"
+        },
+        "interval": {
+          "$ref": "#/definitions/measure"
+        }
+      }
+    },
+    "quantity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "description": "What is counted.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "runtime",
+            "distance",
+            "cycles",
+            "volume",
+            "custom"
+          ],
+          "description": "custom needs a name and a unit."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "For custom quantities."
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "For custom quantities."
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "component",
+            "system",
+            "location",
+            "vessel"
+          ],
+          "description": "What the work is for."
+        },
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Required unless the target is the vessel."
+        }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Display name."
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "Parent system."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ]
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Display name."
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "Parent location."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ]
+    },
+    "party": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "kind": {
+          "enum": [
+            "person",
+            "organization"
+          ],
+          "description": "Kind of party."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Display name."
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "name"
+      ]
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Searchable title."
+        },
+        "type": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "For example manual, invoice, survey or report."
+        },
+        "edition": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Edition printed on the document."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Path inside the workspace, to upload."
+        },
+        "mediaType": {
+          "type": "string",
+          "pattern": "^[\\w.+-]+/[\\w.+-]+$",
+          "description": "Only if the file name does not show it."
+        },
+        "locator": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Where it is kept, if it is not uploaded."
+        },
+        "private": {
+          "type": "boolean",
+          "description": "Use it as a source here, but never send it to a server."
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "type"
+      ]
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "manufacturer": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Manufacturer."
+        },
+        "modelNumber": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Exactly as printed."
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Your label for a variant."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manuals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/key",
+            "description": "A document."
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "key",
+        "manufacturer",
+        "modelNumber"
+      ]
+    },
+    "recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "model": {
+          "$ref": "#/definitions/key",
+          "description": "The model it applies to."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "document"
+            ],
+            "properties": {
+              "document": {
+                "$ref": "#/definitions/key",
+                "description": "A document."
+              },
+              "section": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "Page or section."
+              }
+            }
+          }
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "What the work is called."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Instructions."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "calendar": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/calendar"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/usage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "model",
+        "title"
+      ],
+      "description": "A maintenance recommendation. Every installed unit of the model gets its own schedule from it."
+    },
+    "meter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Display name."
+        },
+        "quantity": {
+          "$ref": "#/definitions/quantity"
+        },
+        "sourceMode": {
+          "enum": [
+            "manual",
+            "signalk",
+            "signalkWithFallback"
+          ],
+          "description": "signalk is read only. Ask the owner, and never infer it from a missing reading."
+        },
+        "path": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Signal K path on the vessel, for connected meters."
+        },
+        "maxAge": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds until a reading is stale."
+        },
+        "currentReading": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "unit",
+            "observedAt"
+          ],
+          "properties": {
+            "value": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unit": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Unit of the value."
+            },
+            "observedAt": {
+              "type": "string",
+              "format": "instant",
+              "description": "When someone read the counter."
+            }
+          },
+          "description": "The number on the counter now. Not a surveyed or invoiced reading."
+        },
+        "changes": {
+          "type": "array",
+          "description": "Counter resets, replacements and adjustments, oldest first.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "effectiveAt",
+              "reason"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "adjustment",
+                  "reset",
+                  "replacement"
+                ],
+                "description": "What happened."
+              },
+              "effectiveAt": {
+                "type": "string",
+                "format": "instant",
+                "description": "When it took effect."
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "Why."
+              },
+              "finalCumulative": {
+                "$ref": "#/definitions/measure",
+                "description": "Total usage just before a reset or replacement."
+              },
+              "initialPhysical": {
+                "$ref": "#/definitions/measure",
+                "description": "What the counter showed just after it."
+              },
+              "offset": {
+                "$ref": "#/definitions/signedMeasure",
+                "description": "For an adjustment: the whole offset."
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "quantity",
+        "sourceMode"
+      ]
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Name that tells this unit from its twins."
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "Its model."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "The unit it is part of."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "location": {
+          "$ref": "#/definitions/key",
+          "description": "Where it is. Use a broad place if that is all you know."
+        },
+        "systems": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/key",
+            "description": "A system it belongs to."
+          }
+        },
+        "serialNumber": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Exactly as printed. Null if unknown."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "installedOn": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "description": "Installation date, if known."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retired": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "on": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date",
+                  "description": "Removal date, if known."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "description": "Only for a unit that is no longer aboard."
+        },
+        "replaces": {
+          "$ref": "#/definitions/key",
+          "description": "The retired unit this one replaced."
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "location",
+        "systems"
+      ]
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "component": {
+          "$ref": "#/definitions/key",
+          "description": "With recommendation: whose inherited schedule this sets up."
+        },
+        "recommendation": {
+          "$ref": "#/definitions/key",
+          "description": "The recommendation it comes from."
+        },
+        "target": {
+          "$ref": "#/definitions/target",
+          "description": "For a schedule of your own."
+        },
+        "meter": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "The meter that measures its usage."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "calendarLeadDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "usageLead": {
+          "$ref": "#/definitions/measure",
+          "description": "Create work this much usage early."
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "maintenance",
+                "repair",
+                "inspection",
+                "upgrade",
+                "administrative"
+              ],
+              "description": "Kind of work."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null is unclassified."
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "cosmetic",
+                "minor",
+                "major",
+                "critical"
+              ],
+              "description": "Consequence of leaving it."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null is unassessed."
+        },
+        "priority": {
+          "enum": [
+            "low",
+            "normal",
+            "high",
+            "urgent"
+          ],
+          "description": "How urgently to act."
+        },
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "choice"
+          ],
+          "description": "The owner's starting point when there is no service history. Never creates a service.",
+          "properties": {
+            "choice": {
+              "enum": [
+                "unresolved",
+                "dueNow",
+                "baseline"
+              ],
+              "description": "Only what the owner decided."
+            },
+            "date": {
+              "type": "string",
+              "format": "date",
+              "description": "Count from this date."
+            },
+            "dateQuality": {
+              "enum": [
+                "actual",
+                "estimated"
+              ],
+              "description": "Quality of the date."
+            },
+            "usage": {
+              "$ref": "#/definitions/measure",
+              "description": "Count from this total usage."
+            },
+            "usageQuality": {
+              "enum": [
+                "actual",
+                "estimated"
+              ],
+              "description": "Quality of the usage."
+            }
+          }
+        },
+        "paused": {
+          "type": "boolean",
+          "description": "Suspended by the owner."
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "What the work is called."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Instructions."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "calendar": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/calendar"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/usage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "Either the settings of an inherited schedule (component and recommendation), or your own schedule (target and terms)."
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "schedule": {
+          "$ref": "#/definitions/key",
+          "description": "The schedule that gets the credit."
+        },
+        "target": {
+          "$ref": "#/definitions/target",
+          "description": "For work without a schedule."
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Defaults to the title of the schedule."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "What the work called for."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "serviceDate": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "description": "When it was done."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dateQuality": {
+          "enum": [
+            "actual",
+            "estimated",
+            "unknown"
+          ],
+          "description": "Never guess. Use unknown if the evidence does not say."
+        },
+        "reading": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "quality"
+          ],
+          "description": "What the counter showed at the service.",
+          "properties": {
+            "meter": {
+              "$ref": "#/definitions/key",
+              "description": "Defaults to the meter of the schedule."
+            },
+            "quality": {
+              "enum": [
+                "actual",
+                "estimated",
+                "unknown"
+              ],
+              "description": "Never guess. Use unknown if the evidence does not say."
+            },
+            "value": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unit": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Unit of the value."
+            },
+            "counter": {
+              "description": "Which counter, if the meter was changed: original, or the effectiveAt of the change that began it.",
+              "type": "string"
+            }
+          }
+        },
+        "performer": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "Who did the work."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Remarks about the service."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "taskNotes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "General notes on the task."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,4})?$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Amount for this job only, as text. Zero means free."
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ISO 4217 code, required with a cost."
+        },
+        "documents": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/key",
+            "description": "Evidence."
+          }
+        },
+        "fixedDate": {
+          "type": "string",
+          "format": "date",
+          "description": "On a fixed schedule: the date this service satisfied."
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "maintenance",
+                "repair",
+                "inspection",
+                "upgrade",
+                "administrative"
+              ],
+              "description": "Kind of work."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null is unclassified."
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "cosmetic",
+                "minor",
+                "major",
+                "critical"
+              ],
+              "description": "Consequence of leaving it."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null is unassessed."
+        },
+        "priority": {
+          "enum": [
+            "low",
+            "normal",
+            "high",
+            "urgent"
+          ],
+          "description": "How urgently to act."
+        },
+        "assignee": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "Responsible party."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partOf": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "The job this is a step of."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "followUpOf": {
+          "$ref": "#/definitions/key",
+          "description": "The earlier service this follows up."
+        }
+      },
+      "required": [
+        "key",
+        "dateQuality"
+      ],
+      "description": "One completed job. An invoice for four jobs is four services."
+    },
+    "work": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "What needs doing."
+        },
+        "target": {
+          "$ref": "#/definitions/target"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Details."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Notes."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "documents": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/key",
+            "description": "Evidence."
+          }
+        },
+        "due": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "Deadline."
+                },
+                "meter": {
+                  "$ref": "#/definitions/key",
+                  "description": "Meter of the usage deadline."
+                },
+                "usage": {
+                  "$ref": "#/definitions/measure",
+                  "description": "Total usage by which it is due."
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "maintenance",
+                "repair",
+                "inspection",
+                "upgrade",
+                "administrative"
+              ],
+              "description": "Kind of work."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null is unclassified."
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "cosmetic",
+                "minor",
+                "major",
+                "critical"
+              ],
+              "description": "Consequence of leaving it."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null is unassessed."
+        },
+        "priority": {
+          "enum": [
+            "low",
+            "normal",
+            "high",
+            "urgent"
+          ],
+          "description": "How urgently to act."
+        },
+        "assignee": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "Responsible party."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partOf": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "The job this is a step of."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "followUpOf": {
+          "$ref": "#/definitions/key",
+          "description": "The earlier service this follows up."
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "target"
+      ],
+      "description": "Outstanding one-off work."
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "meter": {
+          "$ref": "#/definitions/key",
+          "description": "A meter."
+        },
+        "component": {
+          "$ref": "#/definitions/key",
+          "description": "A unit."
+        },
+        "value": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Unit of the value."
+        },
+        "observedOn": {
+          "type": "string",
+          "format": "date",
+          "description": "Date of the survey or document."
+        },
+        "note": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "What was seen."
+        }
+      },
+      "required": [
+        "key",
+        "observedOn"
+      ],
+      "description": "Evidence such as a surveyed hour reading. Kept here only. It is neither a service nor a current reading."
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/key",
+          "description": "Stable name for this record in your files. Never reuse or rename it."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only to adopt a record that already exists in the sandbox."
+        },
+        "source": {
+          "$ref": "#/definitions/source",
+          "description": "Where you learned this. Private, never sent to a server."
+        },
+        "about": {
+          "$ref": "#/definitions/key",
+          "description": "The record in doubt."
+        },
+        "question": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "What to ask the owner."
+        }
+      },
+      "required": [
+        "key",
+        "question"
+      ],
+      "description": "An open question. Kept here only."
+    }
+  }
+}

@@ -66,7 +66,8 @@ const SHOWN_INLINE = /^(application\/pdf|image\/(png|jpeg|gif|webp|heic|avif)|te
 async function sendDownload(res: Response, { filename, mediaType, content }: Download) {
   const disposition = SHOWN_INLINE.test(mediaType) ? 'inline' : 'attachment'
   const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, '_')
-  res.setHeader('Content-Type', mediaType)
+  // Without a charset, browsers guess, and accents come out wrong.
+  res.setHeader('Content-Type', /^text\/[^;]+$/.test(mediaType) ? `${mediaType}; charset=utf-8` : mediaType)
   res.setHeader('Content-Disposition', `${disposition}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`)
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Cache-Control', 'private, no-store')

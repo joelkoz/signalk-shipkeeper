@@ -222,3 +222,45 @@ it('adds money exactly', () => {
   expect(addMoney(['999999999999.9999', '0.0001'])).toBe('1000000000000.0000')
   expect(addMoney([])).toBe('0.00')
 })
+
+describe('canceled work (D07, D11)', () => {
+  const cancel = (id: string, reason: string | null = null) => s.tasks.cancel(id, s.tasks.get(id).revision, { reason })
+  const found = (criteria = {}, options = {}) => titles(q.canceledWork(criteria, options).items)
+
+  it('finds canceled tasks by title, reason and target, newest first, before paging', () => {
+    const engine = unit('Port Engine')
+    const [belt, paint, hose] = [task('Replace belt', { target: on(engine) }), task('Paint locker', { priority: 'low' }), task('Replace hose')]
+    task('Replace wipers')
+    service('Replace anode', '2027-01-02')
+    cancel(belt, 'Engine is being replaced')
+    s.at('2027-01-16T17:00:00Z')
+    cancel(paint)
+    s.at('2027-01-17T17:00:00Z')
+    cancel(hose, 'Yard did it')
+    expect(found()).toEqual(['Replace hose', 'Paint locker', 'Replace belt'])
+    expect(found({ search: ' REPLACE ' })).toEqual(['Replace hose', 'Replace belt'])
+    expect(found({ search: 'yard did' })).toEqual(['Replace hose'])
+    expect(found({ search: 'port engine' })).toEqual(['Replace belt'])
+    expect(found({ target: on(engine) })).toEqual(['Replace belt'])
+    expect(found({ priority: 'low' })).toEqual(['Paint locker'])
+    expect(q.canceledWork({ search: 'replace' }, { page: 2, pageSize: 1 })).toMatchObject({ total: 2, page: 2, items: [{ task: { id: belt, cancellation: { reason: 'Engine is being replaced' } } }] })
+  })
+
+  it('keeps canceled tasks out of the work list, its counts and the history', () => {
+    cancel(task('Dropped', { severity: 'critical', due: past }), 'Not needed')
+    task('Kept', { due: past })
+    expect(q.work()).toMatchObject({ total: 1 })
+    expect(titles(q.work().items)).toEqual(['Kept'])
+    expect(q.dashboard()).toMatchObject({ outstanding: 1, overdue: { total: 1 }, critical: { total: 0 } })
+    expect(q.history().total).toBe(0)
+  })
+
+  it('finds the work canceled when equipment was retired, with its reason', () => {
+    const engine = unit('Starboard Engine')
+    const oil = task('Oil change', { target: on(engine), due: past })
+    s.lifecycle.retire(engine, { expectedRevision: s.catalog.components.get(engine).revision, tasks: [{ taskId: oil, revision: s.tasks.get(oil).revision, action: 'cancel' }] })
+    const [item] = q.canceledWork({ search: 'oil' }).items
+    expect(item!.task).toMatchObject({ id: oil, state: 'canceled', cancellation: { action: 'retirement' } })
+    expect(item!.task.cancellation!.reason).toBeTruthy()
+  })
+})

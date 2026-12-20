@@ -1,0 +1,20 @@
+.links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.links li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  min-height: 44px;
+}
+.links a {
+  color: var(--mantine-color-anchor);
+}
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--mantine-spacing-sm);
+}

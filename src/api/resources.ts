@@ -5,7 +5,7 @@ import { type Change, RESOURCE_TYPES, type ResourceType } from '../service/core.
 import { ServiceError } from '../service/errors.js'
 import type { Services } from '../service/services.js'
 import { uuid } from './schema.js'
-import { checkRecord, checkValue } from './validate.js'
+import { checkValue, resourceInput } from './validate.js'
 
 /** The server treats ENOENT as an absent resource, and anything else as a failure. */
 const absent = (id: string) => Object.assign(new Error(`No record with ID ${id}`), { code: 'ENOENT' })
@@ -25,10 +25,8 @@ export function registerResources(app: ServerAPI, services: () => Services, plug
     },
     async setResource(id: string, value: Record<string, any>) {
       const s = services()
-      // The server adds these to what a client sent.
-      const { $source: _source, timestamp: _timestamp, ...record } = value
       checkValue('resourceId', uuid(), id)
-      checkRecord(type, record)
+      const record = resourceInput(type, value)
       s.core.writeFromResourceApi(type, id, () => s.put(type, id, record))
     },
     async deleteResource() {
@@ -38,6 +36,15 @@ export function registerResources(app: ServerAPI, services: () => Services, plug
   for (const type of RESOURCE_TYPES) {
     app.registerResourceProvider({ type, methods: provider(type) as never })
   }
+}
+
+/**
+ * Tells clients that the generation status changed. It is not a resource, so the
+ * delta only says when: clients read getGenerationStatus for the rest.
+ */
+export function publishGenerationChange(app: ServerAPI, pluginId: string, at: string) {
+  const values = [{ path: 'resources.shipkeeperGeneration.status', value: { changedAt: at } }]
+  app.handleMessage(pluginId, { updates: [{ values }] } as never, 'v2' as never)
 }
 
 export function publishChanges(app: ServerAPI, pluginId: string, changes: Change[]) {

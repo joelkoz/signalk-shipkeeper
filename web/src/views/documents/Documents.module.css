@@ -1,0 +1,56 @@
+.tools {
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--line);
+}
+.count {
+  padding: 0.5rem var(--mantine-spacing-md);
+  color: var(--mantine-color-dimmed);
+  border-bottom: 1px solid var(--line);
+}
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--mantine-spacing-md);
+  padding-inline: var(--mantine-spacing-md);
+}
+.entry > :first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin-inline-start: calc(var(--mantine-spacing-md) * -1);
+}
+/* A button that wrapped below its record still has room around it. */
+.entry > :not(:first-child) {
+  margin-block: var(--mantine-spacing-xs);
+}
+.missing {
+  color: var(--status-overdue);
+  font-weight: 600;
+}
+.linked {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+}
+.linked > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  padding-inline-start: var(--mantine-spacing-sm);
+}
+.linked > li + li {
+  border-top: 1px solid var(--line);
+}
+.picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+}

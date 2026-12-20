@@ -1,0 +1,138 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { type App, startApp } from './app.js'
+import { shot } from './helpers.js'
+import { block, settles, taskIds } from './helpers.js'
+
+let app: App
+beforeAll(async () => void (app = await startApp()))
+afterAll(() => app?.close())
+
+it('D52: offers setup on a new vessel, and says automatic tasks are off', async () => {
+  const page = await app.open()
+  await page.getByRole('heading', { name: 'Set up your boat' }).waitFor()
+  await page.getByText('Automatic tasks are off').waitFor()
+  expect(await page.getByRole('link', { name: 'Set up equipment' }).getAttribute('href')).toBe('#/equipment')
+  expect(await page.getByText('Overdue').count()).toBe(0)
+  await page.context().close()
+})
+
+describe('D52: with work outstanding', () => {
+  const ids: Record<string, string> = {}
+  beforeAll(async () => {
+    const { create, day, ok, read } = app.api
+    const vessel = { target: { kind: 'vessel' } }
+    ids.repair = await create('shipkeeperTasks', { ...vessel, title: 'Critical overdue repair', severity: 'critical', due: { date: day(-2) } })
+    ids.undated = await create('shipkeeperTasks', { ...vessel, title: 'Critical undated task', severity: 'critical' })
+    ids.today = await create('shipkeeperTasks', { ...vessel, title: 'Due today', due: { date: day() } })
+    ids.canceled = await create('shipkeeperTasks', { ...vessel, title: 'Canceled', due: { date: day(-9) } })
+    await ok('cancelTask', { taskId: ids.canceled, expectedRevision: (await read('shipkeeperTasks', ids.canceled)).revision })
+  })
+
+  it('counts each list once and opens exactly the tasks it counted', async () => {
+    const page = await app.open()
+    const expected = { Overdue: [ids.repair], 'Due now': [ids.today], 'Critical issues': [ids.repair, ids.undated] }
+    for (const [title, tasks] of Object.entries(expected)) {
+      await block(page, title).getByRole('link', { name: `${title} ${tasks.length}` }).click()
+      await page.getByText(`${tasks.length} matching`).waitFor()
+      await settles(() => taskIds(page)).toEqual(tasks)
+      await page.goBack()
+      await page.getByRole('heading', { name: 'Dashboard' }).waitFor()
+    }
+    await page.context().close()
+  })
+
+  it('shows the original date and entry time of an old service, and marks an undated one', async () => {
+    const { ok } = app.api
+    const past = { target: { kind: 'vessel' } }
+    await ok('recordService', { ...past, title: 'Old survey', completion: { serviceDate: '2021-05-04', dateQuality: 'estimated' } })
+    await ok('recordService', { ...past, title: 'Undated rewiring', completion: { dateQuality: 'unknown' } })
+    const page = await app.open()
+    const recent = block(page, 'Recent activity')
+    await recent.getByRole('link', { name: /Old survey.*Done May 4, 2021\s+Estimated · entered/ }).waitFor()
+    await recent.getByRole('link', { name: /Undated rewiring.*Date unknown · entered/ }).waitFor()
+    await page.context().close()
+  })
+
+  it('keeps a due forecast visible without creating work while generation is off', async () => {
+    const { create, ok, day } = app.api
+    ids.schedule = await create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: { title: 'Annual inspection', calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+    await ok('setScheduleBaseline', { definitionId: ids.schedule, expectedRevision: 1, choice: 'baseline', date: day(-400) })
+    const page = await app.open()
+    await block(page, 'Due, with no task yet').getByRole('link', { name: /Annual inspection/ }).waitFor()
+    await page.getByText('even for what is already due').waitFor()
+    expect((await ok('listWork')).total).toBe(3)
+    await page.context().close()
+  })
+
+  it('D22: follows another client without a reload', async () => {
+    const { ok, read } = app.api
+    const page = await app.open()
+    await block(page, 'Overdue').getByRole('link', { name: 'Overdue 1' }).waitFor()
+    const { revision } = await read('shipkeeperTasks', ids.repair!)
+    await ok('completeTask', { taskId: ids.repair, expectedRevision: revision, completion: { dateQuality: 'unknown' } }, 'second')
+    await block(page, 'Overdue').getByText('Nothing is overdue.').waitFor()
+    await block(page, 'Critical issues').getByRole('link', { name: 'Critical issues 1' }).waitFor()
+    await page.context().close()
+  })
+
+  it('D24: shows an advance task, returned to the forecast, as a single upcoming row', async () => {
+    const { create, ok, day } = app.api
+    const id = await create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: { title: 'Flush the watermaker', calendar: { kind: 'elapsed', interval: 30, unit: 'day' } } })
+    await ok('setScheduleBaseline', { definitionId: id, expectedRevision: 1, choice: 'baseline', date: day(-5) })
+    const { task } = await ok('createNextOccurrence', { definitionId: id })
+    const page = await app.open()
+    const row = block(page, 'Upcoming maintenance').getByRole('link', { name: /Flush the watermaker/ })
+    await row.getByText('Task created').waitFor()
+    await row.click()
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Return to forecast' }).click()
+    await page.getByRole('button', { name: 'Put back on the work list' }).waitFor()
+    expect(await app.api.read('shipkeeperTasks', task.id)).toMatchObject({ state: 'returned' })
+    await page.goBack()
+    await row.waitFor()
+    await settles(() => row.count()).toBe(1)
+    expect(await row.getByText('Task created').count()).toBe(0)
+    await page.context().close()
+  })
+})
+
+describe('D72, D73: the generation warning', () => {
+  const failure = { failedAt: '2026-01-05T05:05:00.000Z', runId: '11111111-1111-4111-8111-111111111111', vesselWide: true, definitionIds: [], message: 'Some maintenance schedules could not be checked.' }
+  const retry = { originRunId: failure.runId, attemptsUsed: 1, nextRetryAt: '2026-01-05T05:35:00.000Z', nextAttempt: 2 }
+  // A real failure needs a broken database, so only this one answer is altered.
+  it.each([
+    ['a pending retry', retry, /Retry 2 of 3 at .*5:35/],
+    ['used up retries', { ...retry, attemptsUsed: 3, nextRetryAt: null, nextAttempt: null }, /Automatic retries are used up/]
+  ])('shows %s', async (_, state, text) => {
+    const page = await app.open('#/more', { timezone: 'UTC' })
+    await page.route('**/plugins/signalk-shipkeeper/generation', async (route) => {
+      const answer = await (await route.fetch()).json()
+      await route.fulfill({ json: { ...answer, settings: { ...answer.settings, serverTimeZone: 'UTC' }, failure, retry: state } })
+    })
+    await page.reload()
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/`)
+    const alert = page.getByRole('alert').filter({ hasText: 'Task generation failed' })
+    await alert.getByText(text).waitFor()
+    await alert.getByText('Outstanding work may be incomplete').waitFor()
+    await shot(page, 'warning')
+    expect(await alert.getByRole('link', { name: 'See past runs' }).getAttribute('href')).toBe('#/settings/generation')
+    await page.context().close()
+  })
+})
+
+it('D01, D52: a lost connection never reads as a clean bill of health', async () => {
+  const page = await app.open()
+  await block(page, 'Critical issues').getByRole('link', { name: 'Critical issues 1' }).waitFor()
+  await app.server.stop()
+  await page.getByText('Not connected to the boat.').waitFor()
+  // Pages already loaded keep their data. One that never loaded says so.
+  await block(page, 'Critical issues').getByRole('link', { name: 'Critical issues 1' }).waitFor()
+  await page.getByRole('link', { name: 'Work', exact: true }).click()
+  await page.getByText('Could not load tasks').waitFor()
+  await shot(page, 'offline')
+  expect(await page.getByText(/0 outstanding|No outstanding/).count()).toBe(0)
+  await app.server.start()
+  await page.getByText('outstanding tasks').waitFor({ timeout: 40_000 })
+  await settles(() => page.getByText('Not connected to the boat.').count()).toBe(0)
+  await page.context().close()
+}, 120_000)

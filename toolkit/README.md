@@ -1,0 +1,160 @@
+# ShipKeeper setup toolkit
+
+Build your vessel's maintenance records in a private copy of ShipKeeper, look them over in the real webapp, then send them to the boat. The same tool updates a boat that already has records.
+
+It is made for an owner working with an AI agent. The agent reads your surveys, manuals and invoices and fills in one file. You answer its questions and review the result. The interview itself is described in the setup skill, in [skills/shipkeeper-setup](../skills/shipkeeper-setup/SKILL.md).
+
+Nothing is written to the boat until you approve a plan that names it.
+
+## Install
+
+You need Node.js 22.13 or later on macOS or Linux. Install the toolkit and a Signal K server for its sandbox on your own computer:
+
+```sh
+npm install -g signalk-server signalk-shipkeeper
+shipkeeper-setup --help
+```
+
+Use the same version of ShipKeeper as the boat. To get a particular one, add it to the name, as in `signalk-shipkeeper@0.1.0`. If you already have a Signal K server somewhere else, set `SIGNALK_SERVER_DIR` to its directory instead.
+
+To run the toolkit without installing it, always name the package:
+
+```sh
+npx --package=signalk-shipkeeper shipkeeper-setup --help
+```
+
+Plain `npx shipkeeper-setup` would look for a package of that name, which is not this one.
+
+## Try the example
+
+Everything about your boat lives in a private folder of your own, the **workspace**. Keep it out of any shared or public repository. The [example](example/) shows how one fits together:
+
+```sh
+cp -R "$(npm root -g)/signalk-shipkeeper/toolkit/example" ~/my-boat
+cd ~/my-boat
+shipkeeper-setup sandbox start
+shipkeeper-setup validate
+shipkeeper-setup populate
+```
+
+Open the address it prints to see the example in the webapp. `shipkeeper-setup sandbox stop` stops it.
+
+## Set up a new installation
+
+1. `sandbox start` runs a Signal K server that only this computer can reach. It has its own port and records, no sensors and no automatic task generation.
+2. Fill in `setup.json`. See [below](#setupjson).
+3. `validate` lists every problem at once. It writes nothing.
+4. `populate` applies the file to the sandbox. Run it again after every change. It writes only what changed.
+5. `gaps` lists what is missing or doubtful.
+6. Look through the webapp and correct anything there if you like. `populate` reports your corrections and never overwrites them.
+7. `plan --to <address>` compares the sandbox with the boat and writes a plan you can read. It changes neither.
+8. `apply --to <address> --plan <id> --confirm <installation>` carries out that plan, then checks the result. `plan` prints the exact command. Leave the sandbox running, so it can check that nothing changed since you approved.
+
+From then on the boat has the authoritative records. Turn on automatic task generation there when you are ready. The toolkit never does.
+
+## Update a boat that has records
+
+1. `pull --from <address>` copies the records and files, and checks that the copy is complete.
+2. `sandbox rebuild`, then `populate --baseline`, loads that copy into an empty sandbox.
+3. Make changes in the webapp, or with `setup.json` and `populate`. To change a record that `setup.json` didn't create, give it the record's `id`.
+4. `plan`, then `apply`, as above. The boat stays in use meanwhile.
+
+| What happened since the pull | Result |
+|---|---|
+| Only the boat changed | Kept |
+| Only the sandbox changed | Sent |
+| Each changed different details of one record | Both kept, and shown as a merge |
+| Both changed the same detail differently | You decide |
+| A record was deleted in the sandbox | Kept aboard. Delete it there if you mean to. |
+
+The plan lists everything that would change aboard, including what follows from a change: tasks that get canceled, parts that are detached and schedules that lose their meter. `apply` writes that and nothing else.
+
+Start each new round of changes with a new pull. A plan is good for one round: once a newer one was started, or the sandbox was rebuilt, the older plan is refused.
+
+If a value in `setup.json` was corrected aboard since, `populate` reports it and keeps the boat's. Make the two agree, either in the file or in the sandbox's webapp.
+
+The sandbox keeps the calendar of the boat it was pulled from. For a first installation, or if `plan` warns that the two differ, name the boat's time zone: `sandbox stop`, then `sandbox start --time-zone Etc/UTC`. Near midnight the two could otherwise disagree about the date of a service, or about which hour meter was in use.
+
+## Settling conflicts
+
+Questions are added to `decisions.json`, each with the original, boat and sandbox values. Set `choose` to one of its `choices`:
+
+- `vessel` keeps what the boat has.
+- `sandbox` uses your change.
+- `value` uses the `value` you add next to it, in the same form as `original`, `vessel` and `sandbox`. Copy one of those and change it.
+
+Other questions have choices of their own, such as `match` or `add` for a possible duplicate. Run `plan` again afterwards. An answer counts only for the values you saw. If they change, you are asked again. If an answer can't be used, `problem` says why, and nothing is changed until it is corrected.
+
+Until a conflict is settled, that record and everything that depends on it is held back. `apply --partial` sends the rest.
+
+## setup.json
+
+Every record has a `key` that you choose once and never change. Names can change freely. Records refer to each other by key. [setup.schema.json](setup.schema.json) describes every field, and many editors use it for completion.
+
+| List | Contents |
+|---|---|
+| `systems`, `locations`, `parties` | Groups, places aboard, people and companies |
+| `documents` | A `file` in the workspace to upload, or a `locator` saying where it is kept |
+| `models`, `recommendations` | Equipment models and what their manuals recommend |
+| `meters` | Hour meters and other counters, their current reading and any counter `changes` |
+| `components` | Each physical unit, including those `retired` since |
+| `schedules` | Settings for a unit's inherited schedule, or a schedule of your own |
+| `services` | Finished jobs, one entry per job |
+| `work` | Jobs still to do |
+| `observations`, `questions` | Notes for you and the agent. Never sent anywhere. |
+
+- **Left out means no opinion.** Removing a field or record changes nothing in ShipKeeper. Use `null` to clear a field.
+- **Unknown stays unknown.** Dates and readings have a quality: `actual`, `estimated` or `unknown`.
+- **Amounts carry their unit**, such as `{ "value": 100, "unit": "h" }`.
+- **A survey shows what was aboard that day.** Put its hour readings under `observations`. They are neither a service nor a current reading.
+- **`"private": true`** keeps a document in the workspace. You can still cite it under `source`, which is private too.
+- **A replaced unit** stays as a component with `retired`. The new unit points to it with `replaces`.
+
+## Access to the boat
+
+Use a Signal K access token with write permission. A read-only one is enough for `pull`, `plan` and `verify`. Put it in a file outside the workspace that only you can read:
+
+```sh
+chmod 600 ~/.config/shipkeeper-token
+shipkeeper-setup plan --to https://signalk.local:3443 --token-file ~/.config/shipkeeper-token
+```
+
+`SHIPKEEPER_TOKEN_FILE` and `SHIPKEEPER_TOKEN` also work. A token is never accepted as an argument, printed or saved. Don't give it to the agent or paste it into a chat.
+
+**With https**, Signal K usually makes its own certificate, which other computers don't know. Copy `ssl-cert.pem` from the Signal K configuration directory on the boat's server, for example with a USB stick or over SSH. Don't copy `ssl-key.pem`. Then name the copy:
+
+```sh
+shipkeeper-setup plan --to https://signalk.local:3443 --token-file ~/.config/shipkeeper-token --ca-file ~/.config/boat-cert.pem
+```
+
+That certificate, and no other, is then accepted for the boat. If the toolkit later says that the certificate is a different one, find out why before you trust the new one.
+
+**With plain http**, anyone on the network could copy the token, so the toolkit refuses. If you trust every device on your boat's network, add `--trusted-network`.
+
+## If something goes wrong
+
+- **The connection dropped or the computer slept.** Run the same command again. It continues without entering anything twice. Until you do, `plan` and `verify` say that something was left over.
+- **The boat changed after you approved.** If it matters, nothing more is written and you get a new plan to review. The same goes for work or parts added to a unit you are retiring.
+- **`verify` says something changed aboard since.** Someone edited or removed what the plan wrote. The boat's version stands. If that was a mistake, make the change again in a new round.
+- **Records of an earlier transfer are gone.** The crew may have deleted them, or someone restored a backup. Only you know, so the toolkit lists them and asks once, in `decisions.json` under `vessel/missing`. Choose `deleted` or `restored` and run the same command again.
+- **The boat was restored from an older backup.** Pull the boat, rebuild the sandbox, run `populate --baseline` and then `populate`. `setup.json` is then applied again in full. Edits you made only in the old sandbox have to be made again.
+- **`journal.jsonl` is damaged.** It records what was sent to the boat, so it can't be repaired by guessing. Rename it and start a new round with a pull.
+- **The disk is full.** Nothing more is sent, and the toolkit's files stay as they were. Free some space and run the same command again.
+- **A reading waits for review aboard.** The plan lists it. If the plan also confirms a counter change on that meter, it says what happens to each waiting reading. If someone enters another one meanwhile, nothing is decided about it and you get a new plan.
+- **An hour meter was changed twice, and a reading waits aboard.** It isn't certain which change the reading belongs to, so nothing about that meter is sent. Settle the reading aboard and plan again.
+- **Evidence waits for a decision aboard.** Open the schedule in the boat's webapp and settle it there.
+- **A step was refused.** The message says why. The other steps still go ahead.
+- **You want to start over.** `sandbox rebuild` starts empty and keeps the old sandbox on disk. Edits made only in its webapp stay behind with it.
+
+However a command ends, it says how much was written by then.
+
+`--json` gives output for an agent. The exit status is 0 when done, 1 when it failed and 2 when something is left for you to settle.
+
+## What is not copied
+
+- Credentials, server settings and the automatic generation switch
+- Live sensor readings, and readings you only entered in the sandbox's webapp. `plan` lists those, and you can confirm one in `decisions.json`.
+- The reading of a service while it waits for review, or after it was discarded. It has no total yet. Settle the review in the sandbox and plan again, or enter the reading aboard.
+- Scheduled work that was canceled, and skipped occurrences. They are not service history.
+- Who entered a record, and when. The boat records the account that applied the plan.
+- A schedule whose recommendation was deleted. Its services are kept without it.

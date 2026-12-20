@@ -1,0 +1,127 @@
+import { Button } from '@mantine/core'
+import { IconPlus } from '@tabler/icons-react'
+import type { ReactNode } from 'react'
+import { useOperation } from '../../api/queries'
+import type { Dashboard, WorkItem } from '../../api/types'
+import { link } from '../../app/router'
+import { useVessel } from '../../app/vessel-day'
+import { PageHeader } from '../../components/PageHeader'
+import { Panel } from '../../components/Panel'
+import rows from '../../components/Row.module.css'
+import { QueryState } from '../../components/states'
+import { WorkRow } from '../../components/WorkRow'
+import { formatDate, formatMoment } from '../../lib/dates'
+import { useSession } from '../../session/session'
+import classes from './Dashboard.module.css'
+import { GenerationNotice } from './GenerationNotice'
+import { GettingStarted } from './GettingStarted'
+import { ConflictRows, ForecastRow, MeterRow, RecentRow } from './rows'
+
+const ROWS = 5
+
+export default function DashboardView() {
+  const dashboard = useOperation('getDashboard', { limit: ROWS })
+  const vessel = useVessel()
+  const { canWrite } = useSession()
+  return (
+    <>
+      <PageHeader
+        title="Dashboard"
+        subtitle={dashboard.data && vessel && `${formatDate(dashboard.data.vesselDate)} · checked ${formatMoment(dashboard.data.evaluatedAt, vessel)}`}
+        actions={
+          canWrite && (
+            <>
+              <Button component="a" href={link('newTask')} leftSection={<IconPlus size={18} aria-hidden />}>
+                Add task
+              </Button>
+              <Button component="a" href={link('newService')} variant="default">
+                Record past service
+              </Button>
+            </>
+          )
+        }
+      />
+      <GenerationNotice ready={dashboard.data?.dueWithoutTask.total} />
+      <QueryState query={dashboard} what="the dashboard" rows={8}>
+        {(data) => (data.empty ? <GettingStarted /> : <Sections data={data} />)}
+      </QueryState>
+    </>
+  )
+}
+
+function Sections({ data }: { data: Dashboard }) {
+  const { conflicts, dueWithoutTask, uncertain, upcoming, recent, meters } = data
+  return (
+    <div className={classes.columns}>
+      <div className={classes.column}>
+        <Work title="Overdue" section={data.overdue} href={link('work', { status: 'overdue' })} none="Nothing is overdue." hideStatus />
+        <Work title="Due now" section={data.due} href={link('work', { status: 'due' })} none="Nothing is due now." hideStatus />
+        <Work title="Critical issues" section={data.critical} href={link('work', { severity: 'critical' })} none="No critical issues." />
+      </div>
+      <div className={classes.column}>
+        {conflicts.length > 0 && (
+          <Section title="Needs your decision" total={conflicts.length}>
+            <ConflictRows ids={conflicts} />
+          </Section>
+        )}
+        {dueWithoutTask.total > 0 && (
+          <Section title="Due, with no task yet" total={dueWithoutTask.total} href={link('upcoming', { show: 'ready' })}>
+            {dueWithoutTask.items.map((i) => <ForecastRow key={i.forecast.definitionId} item={i} />)}
+          </Section>
+        )}
+        <Section title="Upcoming maintenance" total={upcoming.total} href={link('upcoming', { show: 'future' })} none="Nothing is scheduled ahead.">
+          {upcoming.items.map((i) => <ForecastRow key={i.forecast.definitionId} item={i} />)}
+        </Section>
+        {uncertain.total > 0 && (
+          <Section title="Schedules missing information" total={uncertain.total} href={link('upcoming', { show: 'unclear' })}>
+            {uncertain.items.map((i) => <ForecastRow key={i.forecast.definitionId} item={i} />)}
+          </Section>
+        )}
+      </div>
+      <div className={classes.column}>
+        <Section title="Recent activity" href={link('history', { sort: 'recorded' })} none="No service has been recorded." total={recent.total}>
+          {recent.items.map((i) => <RecentRow key={i.task.id} item={i} />)}
+        </Section>
+        <Section title="Meters" href={link('meters')} total={meters.length} none="No meters.">
+          {meters.map((m) => <MeterRow key={m.id} meter={m} />)}
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+/** A summary of one list. The total covers every match, not just the rows shown. */
+function Section({ title, total, href, none, children }: {
+  title: string
+  total: number
+  href?: string
+  none?: string
+  children: ReactNode[] | ReactNode
+}) {
+  const shown = Array.isArray(children) ? children : [children]
+  return (
+    <Panel title={title} count={total} href={href} flush>
+      {total === 0 ? (
+        <p className={classes.none}>{none}</p>
+      ) : (
+        <ul className={rows.list}>{shown.map((child, i) => <li key={i}>{child}</li>)}</ul>
+      )}
+    </Panel>
+  )
+}
+
+function Work({ section, hideStatus, ...props }: {
+  title: string
+  section: { total: number; items: WorkItem[] }
+  href: string
+  none: string
+  hideStatus?: boolean
+}) {
+  return (
+    <Section {...props} total={section.total}>
+      {section.items.map((item) => (
+        <WorkRow key={item.task.id} item={item} href={link('task', { id: item.task.id })} hideStatus={hideStatus} />
+      ))}
+    </Section>
+  )
+}

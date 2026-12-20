@@ -52,6 +52,7 @@ export async function startServer({ secure = true, env: extra = {} as Record<str
   const { configDir, env } = prepareConfig({
     port,
     secure,
+    stopWith: process.pid,
     security: {
       allow_readonly: false,
       expiration: 'NEVER',

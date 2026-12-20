@@ -68,6 +68,7 @@ export interface ServiceReading {
   quality: Quality
   unit: string
   physicalReading: number | null
+  /** Missing, like the total, while the observation awaits review or after it is discarded. */
   offset: number | null
   cumulativeReading: number | null
   observationId: string | null
@@ -130,6 +131,8 @@ export interface Document {
   byteLength: number | null
   /** SHA-256 of the stored bytes, lowercase hex. */
   contentDigest: string | null
+  /** False when an upload's file is gone from the server. Null for external documents. */
+  available: boolean | null
 }
 export type LinkOwnerKind = 'model' | 'template' | 'task'
 export interface DocumentLink {
@@ -210,8 +213,8 @@ export interface TaskDefinition {
 export interface ScheduleConflict {
   taskId: string
   taskRevision: number
-  cause: 'backfill' | 'correction'
-  /** The corrected service. Null if the change was deleting an entry. */
+  cause: 'backfill' | 'correction' | 'deletion' | 'undo'
+  /** The corrected service, or after an undo the later one that already covers the task. Null for a deleted entry. */
   serviceTaskId: string | null
   /** The past work waiting for a decision, exactly as submitted. */
   proposedService: unknown
@@ -243,6 +246,8 @@ export interface CompletionDetails {
   cost: string | null
   currency: string | null
   missedCount: number | null
+  /** The fixed occurrence this service satisfied. */
+  fixedDate: LocalDate | null
 }
 export interface CancellationDetails {
   reason: string | null
@@ -273,6 +278,8 @@ export interface TaskInstance {
   completion: CompletionDetails | null
   cancellation: CancellationDetails | null
   documentIds: string[]
+  /** Those linked as evidence of the completion, which an undo unlinks (D27). */
+  evidenceIds: string[]
   childCount: number
   completedChildCount: number
   canceledChildCount: number

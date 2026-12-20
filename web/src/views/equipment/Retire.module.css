@@ -1,0 +1,84 @@
+.steps {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  max-width: 52rem;
+}
+.steps > header {
+  margin-bottom: 0;
+}
+/* Next stays reachable above the bottom navigation on phones. */
+.buttons {
+  padding-block: var(--mantine-spacing-sm);
+}
+@media (max-width: 47.99em) {
+  .buttons {
+    position: sticky;
+    bottom: var(--bottom-space);
+    z-index: 2;
+    margin-inline: calc(var(--mantine-spacing-md) * -1);
+    padding-inline: var(--mantine-spacing-md);
+    background: var(--page);
+    border-top: 1px solid var(--line);
+  }
+}
+.heading {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+  outline: none;
+}
+.choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.choices .choices {
+  margin-top: var(--mantine-spacing-sm);
+  padding-inline-start: var(--mantine-spacing-sm);
+  border-inline-start: 2px solid var(--line);
+}
+.choice {
+  padding-block: var(--mantine-spacing-sm);
+}
+.choice + .choice {
+  border-top: 1px solid var(--line);
+}
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mantine-spacing-lg);
+}
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+.error {
+  color: var(--status-overdue);
+}
+.assembly,
+.assembly ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.assembly ul {
+  margin-inline-start: 0.5rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--line);
+}
+.assembly li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mantine-spacing-sm);
+  min-height: 36px;
+}
+.before {
+  color: var(--mantine-color-dimmed);
+}
+.list {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}

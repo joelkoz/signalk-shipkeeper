@@ -1,0 +1,155 @@
+// Files travel outside the JSON client: uploads report their progress, and
+// exports arrive as downloads.
+import { checkSession } from '../session/session'
+import { readRecord, refusal } from './client'
+import { ApiError, ConnectionError, UnverifiedError } from './errors'
+import { type Intent, keyOf } from './saving'
+import type { Document, ExportRequest } from './types'
+
+const PLUGIN = '/plugins/signalk-shipkeeper'
+/** The server refuses anything larger, but only after receiving it. */
+export const MAX_UPLOAD_BYTES = 250 * 1024 * 1024
+
+export const fileUrl = (documentId: string) => `${PLUGIN}/documents/${documentId}/content`
+
+export interface Upload {
+  /** New for each file, so sending the same file again finds the same document. */
+  id: string
+  file: File
+  title: string
+  type: string
+  documentRevision?: string
+}
+interface Transfer {
+  /** Aborting ends the whole upload, including any later attempt after a lost connection. */
+  signal: AbortSignal
+  onProgress(sent: number): void
+}
+
+const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+/** XMLHttpRequest, because fetch cannot say how much of a file has been sent. */
+function send(upload: Upload, { signal, onProgress }: Transfer, before: Sent = 'nothing'): Promise<Document> {
+  const { id, file, title, type, documentRevision } = upload
+  const query = new URLSearchParams({
+    title,
+    type,
+    originalFilename: file.name,
+    mediaType: /^[\w.+-]+\/[\w.+-]+$/.test(file.type) ? file.type : 'application/octet-stream',
+    ...(documentRevision ? { documentRevision } : {})
+  })
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return resolve(stopped(upload, before))
+    let sent: Sent = before === 'all' ? 'all' : 'part'
+    const request = new XMLHttpRequest()
+    const stop = () => request.abort()
+    signal.addEventListener('abort', stop)
+    request.onloadend = () => signal.removeEventListener('abort', stop)
+    request.upload.onprogress = (event) => onProgress(event.loaded)
+    request.upload.onload = () => (sent = 'all')
+    request.onabort = () => resolve(stopped(upload, sent))
+    request.onerror = () => reject(new ConnectionError())
+    request.onload = () => {
+      if (request.status === 200) return resolve(parsed(request.responseText) as Document)
+      if (request.status === 401 || request.status === 403) void checkSession().catch(() => {})
+      reject(refusal({ status: request.status, body: parsed(request.responseText) }))
+    }
+    request.open('POST', `${fileUrl(id)}?${query}`)
+    request.setRequestHeader('content-type', 'application/octet-stream')
+    request.send(file)
+  })
+}
+
+/** How much of the file has left, as far as the browser has said. It can lag behind the server. */
+type Sent = 'nothing' | 'part' | 'all'
+const CHECKS = 5
+/** Finds out what stopping left behind, so nothing false is said about it. Never returns normally. */
+async function stopped({ id }: Upload, sent: Sent): Promise<never> {
+  let seen = sent === 'nothing'
+  for (let check = 0; sent !== 'nothing' && check < CHECKS; check++) {
+    const found = await readRecord('shipkeeperDocuments', id).catch(() => undefined)
+    if (found) throw new ApiError(0, { code: 'alreadyStored', message: 'The file had already arrived when you stopped, so it is in Documents.' })
+    seen = found === null
+    if (!seen) break
+    // The server may still be writing it down.
+    await new Promise((done) => setTimeout(done, 250))
+  }
+  // The server stores only complete files, so one that never left completely is not on its way.
+  if (seen && sent !== 'all') throw new ApiError(0, { code: 'canceled', message: 'The upload was stopped. Nothing was added.' })
+  throw new UnverifiedError('The upload was stopped. Look in Documents before adding the file again, in case it had already arrived.')
+}
+
+/** `attempt` tells an upload that was stopped from a new try with the same file. */
+export function uploadIntent(upload: Upload, attempt: number, transfer: Transfer): Intent<Document> {
+  const { file, ...about } = upload
+  return {
+    key: keyOf(['upload', attempt, about, file.name, file.size, file.lastModified]),
+    send: () => send(upload, transfer),
+    async settle() {
+      if (transfer.signal.aborted) return stopped(upload, 'all')
+      // Asking first avoids sending a large file twice.
+      return (await readRecord('shipkeeperDocuments', upload.id)) ?? send(upload, transfer, 'all')
+    }
+  }
+}
+
+const nameIn = (disposition: string | null) => {
+  const encoded = /filename\*=UTF-8''([^;]+)/.exec(disposition ?? '')?.[1]
+  return encoded ? decodeURIComponent(encoded) : 'maintenance-log'
+}
+
+/** Fetches an export completely, then hands it to the browser to save. Returns its file name. */
+export async function downloadExport(request: ExportRequest, transfer: { signal: AbortSignal; onProgress(received: number): void }): Promise<string> {
+  let response: Response
+  try {
+    response = await fetch(`${PLUGIN}/history/export`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ export: request }),
+      signal: transfer.signal
+    })
+  } catch (error) {
+    if (transfer.signal.aborted) throw error
+    throw new ConnectionError(error)
+  }
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) void checkSession().catch(() => {})
+    throw refusal({ status: response.status, body: parsed(await response.text()) })
+  }
+  let received = 0
+  const counted = response.body!.pipeThrough(
+    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform(part, out) {
+        transfer.onProgress((received += part.length))
+        out.enqueue(part)
+      }
+    })
+  )
+  let file: Blob
+  try {
+    // The browser can keep a large blob on disk, unlike bytes held by the page.
+    file = await new Response(counted, { headers: { 'content-type': response.headers.get('content-type') ?? '' } }).blob()
+  } catch (error) {
+    if (transfer.signal.aborted) throw error
+    throw new ApiError(0, { code: 'cutShort', message: 'The connection dropped before the file was complete, so it was not saved. Try again.' })
+  }
+  const filename = nameIn(response.headers.get('content-disposition'))
+  const url = URL.createObjectURL(file)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.append(anchor)
+  anchor.click()
+  anchor.remove()
+  // Safari still reads the address for a moment after the click.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return filename
+}

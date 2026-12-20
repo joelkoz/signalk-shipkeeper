@@ -335,7 +335,10 @@ describe('settling readings held for review (D20, D26)', () => {
     read(m, 24510, '2027-01-15T10:00:00Z')
     read(m, 2452, '2027-01-15T12:00:00Z')
     expect(s.meters.get(m)).toMatchObject({ physicalReading: hours(24510), reviewPending: true })
-    s.meters.dismissReadings(m, 1, 'lastAccepted')
+    const { currentObservationId: wrong } = s.meters.get(m)
+    expect(() => s.meters.dismissReadings(m, 1, 'lastAccepted')).toThrow(refusal('invalidInput'))
+    expect(() => s.meters.dismissReadings(m, 1, 'lastAccepted', s.id())).toThrow(refusal('newerReading'))
+    s.meters.dismissReadings(m, 1, 'lastAccepted', wrong!)
     expect(s.meters.get(m)).toMatchObject({ physicalReading: hours(2452), reviewPending: false })
   })
 
@@ -508,4 +511,67 @@ it('does not call a vessel empty when its only schedule is suspended (D52)', () 
   s.schedules.put(id, { target: { kind: 'vessel' }, ownProcedure: { title: 'T', calendar: yearly } })
   s.tasks.suspend(id, 1)
   expect(q.dashboard().empty).toBe(false)
+})
+
+it('turns the number on the counter into cumulative usage for a one-off deadline (D66, D67)', () => {
+  const m = meter()
+  read(m, 2450, '2027-01-14T12:00:00Z')
+  replaceCounter(m, '2027-01-14T13:00:00Z')
+  const id = s.id()
+  const put = (due: object) => s.tasks.put(id, { title: 'One-off', target: { kind: 'vessel' }, due })
+  expect(() => put({ meterId: m, usage: 1, physicalUsage: 1 })).toThrow(refusal('invalidInput'))
+  put({ meterId: m, physicalUsage: hours(150) })
+  expect(q.workItem(id)).toMatchObject({ task: { due: { usage: hours(2600) } }, evaluation: { physicalDue: hours(150) } })
+})
+
+describe('history from before the current setup (D17, D26, D43)', () => {
+  it('keeps past service on an earlier meter without letting it set due points', () => {
+    const [old, now] = [meter(), meter()]
+    const d = schedule({ usage: per(100) }, now)
+    past(d, '2020-05-01', { meterId: old, h: 4000 })
+    expect(s.schedules.forecast(d)).toMatchObject({ due: { usage: null }, reasons: ['latestServiceHasNoReading', 'missingReading'] })
+    past(d, '2026-05-01', { meterId: now, h: 900 })
+    expect(dueHours(d)).toBe(1000)
+    past(d, '2021-05-01', { meterId: old, h: 4100 })
+    expect(dueHours(d)).toBe(1000)
+  })
+
+  it('still requires the current meter for work completed now, and the same kind of meter for the past', () => {
+    const [old, now, trips] = [meter(), meter(), s.id()]
+    s.meters.put(trips, { displayName: 'Trips', quantity: { kind: 'cycles' }, sourceMode: 'manual' })
+    const d = schedule({ usage: per(100) }, now)
+    expect(() => past(d, '2020-05-01', { meterId: trips, h: 1 })).toThrow(refusal('invalidInput'))
+    past(d, '2026-05-01', { meterId: now, h: 900 })
+    const { task } = s.tasks.createNext(d)
+    expect(() =>
+      s.tasks.complete(me, task.id!, task.revision, {
+        serviceDate: '2027-01-15', dateQuality: 'actual', reading: { meterId: old, quality: 'actual', physicalReading: 1 }
+      })
+    ).toThrow(refusal('invalidInput'))
+  })
+
+  it('lets a wrong removal date be corrected, but only on a retired unit (D07)', () => {
+    const id = unit()
+    const put = (removedOn: string | null) => s.catalog.components.put(id, { revision: s.catalog.components.get(id).revision, removedOn })
+    expect(() => put('2026-01-01')).toThrow(refusal('managedField'))
+    s.lifecycle.retire(id, { expectedRevision: 1, removedOn: '2026-01-01' })
+    expect(put('2025-12-01').removedOn).toBe('2025-12-01')
+    expect(() => put('2030-01-01')).toThrow(refusal('invalidInput'))
+    expect(put(null)).toMatchObject({ removedOn: null, status: 'retired' })
+  })
+
+  it('reads back the fixed date that past work satisfied (D37)', () => {
+    const d = schedule({ calendar: { kind: 'fixedAnnual', firstDate: '2025-05-01' } })
+    const result = s.tasks.backfill(me, { definitionId: d, fixedDate: '2026-05-01', completion: { dateQuality: 'unknown' } })
+    const { id } = (result as { task: { id: string } }).task
+    expect(s.tasks.get(id).completion).toMatchObject({ serviceDate: null, fixedDate: '2026-05-01' })
+  })
+
+  it('accepts a negative offset before the first reading, and refuses readings it would make negative (D20)', () => {
+    const m = meter()
+    s.meters.adjustOffset(me, m, { expectedRevision: 1, offset: hours(-100), reason: 'Counter came with hours on it' })
+    expect(() => read(m, 50, '2027-01-15T12:00:00Z')).toThrow(refusal('invalidInput'))
+    read(m, 150, '2027-01-15T12:00:00Z')
+    expect(s.meters.get(m).cumulativeReading).toBe(hours(50))
+  })
 })

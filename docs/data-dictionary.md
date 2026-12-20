@@ -105,7 +105,7 @@ COMPONENT in the diagrams. One physical unit retains its ID through a move. Repl
 | `systemIds` | UUID → [System](#system)[] | Required | `links` | Direct memberships. Supply at least one on installation. An empty list is allowed only after retirement. Persist through [SystemMembership](#systemmembership). |
 | `serialNumber` | `string` | Optional | `null` | Preserve as text. A missing number does not prevent registration. |
 | `installedOn` | `date` | Optional | `null` | Actual installation date when known. Never a service baseline by itself. |
-| `removedOn` | `date` | Optional | `null` | Removal date if known on retirement. Must not precede a known installation. |
+| `removedOn` | `date` | Optional | `null` | Removal date if known on retirement. Must not precede a known installation. Can be corrected on a retired unit, never set on an installed one. |
 | `status` | `enum` | Managed | `installed` | installed or retired. Change through the retirement or replacement workflow. |
 | `replacesId` | UUID → [ComponentInstance](#componentinstance) | Managed? | `null` | Predecessor when created by replacement. A transferred child keeps its own identity. |
 | `manufacturer` | `string` | Derived? | `model` | Resolved from the selected model. |
@@ -161,7 +161,7 @@ One index entry per document. Only one source branch can be populated. The provi
 
 **Association** · D29, D33, D43, D75, D76
 
-Distinct links connect the same file to multiple records. Use one typed foreign key per owner kind in storage. The logical key is (ownerKind, ownerId, documentId, section), treating a missing section as one value.
+Distinct links connect the same file to multiple records. Use one typed foreign key per owner kind in storage. The logical key is (ownerKind, ownerId, documentId, section), treating a missing section as one value. Adding or removing a link to a task raises the task’s revision, because a correction replaces the whole list.
 
 | Property | Type | Use | Default | Description and constraints |
 |---|---|---|---|---|
@@ -408,8 +408,8 @@ One unresolved baseline conflict per affected definition. A model edit uses the 
 |---|---|---|---|---|
 | `taskId` | UUID → [TaskInstance](#taskinstance) | Required | — | Pending or returned task whose terms are affected. |
 | `taskRevision` | `integer` | Required | — | Revision reviewed. Recheck all dependencies before applying the decision. |
-| `cause` | `enum` | Required | — | backfill or correction. |
-| `serviceTaskId` | UUID → [TaskInstance](#taskinstance) | Conditional | `null` | Existing service for a correction. Null when an entry was deleted (D81). No second service may be credited. |
+| `cause` | `enum` | Required | — | backfill, correction, deletion or undo. |
+| `serviceTaskId` | UUID → [TaskInstance](#taskinstance) | Conditional | `null` | The corrected service. After an undo, the later service that already covers the task. Null when an entry was deleted (D81). No second service may be credited. |
 | `proposedService` | `object` | Conditional | `null` | Incoming past work for new evidence still under review, with its [CompletionInput](#completioninput) and recorder. No service credit until resolution. |
 | `currentDue` | [DuePoints](#duepoints) | Required | — | Original due points of the outstanding work. |
 | `proposedDue` | [DuePoints](#duepoints) | Required | — | Due points after applying the evidence. |
@@ -443,7 +443,8 @@ TASK in the diagrams. One ID follows the task from pending to completion. Backfi
 | `due` | [DuePoints](#duepoints) | Optional | `null` | Planned points from the occurrence or optional one-off deadline. Reference active occurrence terms while open and freeze the accepted points when the attempt ends. |
 | `completion` | [CompletionDetails](#completiondetails) | Conditional | `null` | Exactly one for completed tasks. Absent on all other states. |
 | `cancellation` | [CancellationDetails](#cancellationdetails) | Conditional | `null` | Exactly one for canceled tasks. |
-| `documentIds` | UUID → [Document](#document)[] | Derived | `links` | Evidence references for this task only. Use [DocumentLink](#documentlink) for membership. |
+| `documentIds` | UUID → [Document](#document)[] | Derived | `links` | Documents linked to this task only. Use [DocumentLink](#documentlink) for membership. |
+| `evidenceIds` | UUID → [Document](#document)[] | Derived | `links` | The subset linked with or after the completion. Undo removes these links and keeps those made before it (D27). |
 | `childCount` | `integer` | Derived | `query` | All direct children regardless of pagination, filters and expansion. |
 | `completedChildCount` | `integer` | Derived | `query` | Direct completed children only. |
 | `canceledChildCount` | `integer` | Derived | `query` | Show separately from completion credit. |
@@ -467,6 +468,7 @@ One-to-one with a completed TaskInstance. Uses its ID. The task state establishe
 | `cost` | `decimal` | Optional | `null` | Nonnegative exact amount. Zero means no cost. Null means unknown. |
 | `currency` | `string` | Conditional | `null` | Uppercase ISO 4217 currency required with cost and absent otherwise. |
 | `missedCount` | `integer` | Managed? | `null` | For fixed schedules, capture additional missed dates through the known service date. Null when indeterminate or inapplicable. |
+| `fixedDate` | `date` | Managed? | `null` | The fixed occurrence this service satisfied. Kept with past work entered without a scheduled task. |
 
 ### ServiceReading
 
@@ -480,8 +482,8 @@ Immutable with respect to later meter updates. An explicit correction can replac
 | `quality` | `Quality` | Required | `unknown` | actual, estimated or unknown. The last requires null numeric values. |
 | `unit` | `string` | Managed | `meter` | Storage unit at service. Preserve for historical interpretation. |
 | `physicalReading` | `number` | Conditional | `null` | Required for actual or estimated readings. Nonnegative in storage units. |
-| `offset` | `number` | Managed? | `null` | Effective signed offset for a known reading. Zero before the first change. Unknown if service reading is unknown. |
-| `cumulativeReading` | `number` | Managed? | `null` | Snapshot of physicalReading plus offset for known readings. Apply the offset once. |
+| `offset` | `number` | Managed? | `null` | Effective signed offset for a known reading. Zero before the first change. Null if the reading is unknown, while its observation awaits review, and once that observation is discarded. |
+| `cumulativeReading` | `number` | Managed? | `null` | Snapshot of physicalReading plus offset. Null whenever the offset is. Apply the offset once. |
 | `observationId` | UUID → [MeterObservation](#meterobservation) | Optional | `null` | Optional provenance for an accepted observation on the same meter. An estimate cannot represent a sensor observation. |
 
 ### CompletionInput
@@ -511,7 +513,7 @@ Supply the physical number in normalized storage units. Resolve the applicable o
 
 | Property | Type | Use | Default | Description and constraints |
 |---|---|---|---|---|
-| `meterId` | UUID → [Meter](#meter) | Required | — | Must match the service meter. |
+| `meterId` | UUID → [Meter](#meter) | Required | — | The schedule's meter when completing work. Past work and corrections may name an earlier meter of the same kind, whose readings never set due points for the current one. |
 | `physicalReading` | `number` | Conditional | `null` | Required for actual and estimated readings. Nonnegative. Whole counts for cycles. |
 | `quality` | `Quality` | Required | — | Only an actual new observation can update a live meter. |
 | `observedAt` | `instant` | Conditional | `null` | Required for a current meter update. Use the time observed, never the time a delayed submission arrives. |
@@ -767,7 +769,8 @@ Transient export request. Resolve the authorized task set before document select
 | `filters` | [HistoryCriteria](#historycriteria) | Conditional | `omitted` | Required only for filtered. Use the same predicate as History. |
 | `taskIds` | UUID → [TaskInstance](#taskinstance)[] | Conditional | `omitted` | Required only for selected. Distinct completed IDs. Reject empty or invalid selections. |
 | `archive` | `boolean` | Optional | `false` | True packages the chosen report with an index and selected uploads. |
-| `documentIds` | UUID → [Document](#document)[] | Optional | `omitted` | Only for an archive. Omission includes all eligible documents. Empty includes none. Exclude unselected references from the enclosed report and index. |
+| `documentIds` | UUID → [Document](#document)[] | Optional | `omitted` | Applies to the report with or without an archive. Omission includes all eligible documents. Empty includes none. Exclude unselected references from the report, the files and the index. |
+| `servicesVersion` | string | Optional | `omitted` | The value from the preview. The export is refused if a service has joined, left or changed since. |
 | `exclude` | `string`[] | Optional | `[]` | Distinct choices from costs, notes, assignees and performers. Apply to every generated representation. |
 
 ## Setup workspace

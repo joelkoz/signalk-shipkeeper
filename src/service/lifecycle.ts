@@ -65,9 +65,20 @@ export interface ModelChangeReview {
     procedure: Procedure
     serviceDate: LocalDate | null
     cumulativeReading: number | null
+    /** The meter that reading is from. */
+    meterId: string | null
     task: OutstandingTask | null
+    /** What a match with each incoming recommendation would carry over. */
+    matches: Array<{ templateId: string } & Pick<StartingPoint, 'date' | 'dateQuality' | 'cumulativeReading' | 'usageQuality'> & { due: DuePoints }>
   }>
-  incoming: Array<{ templateId: string; procedure: Procedure; reactivates: string | null }>
+  /** `due` applies without a match. */
+  incoming: Array<{
+    templateId: string
+    procedure: Procedure
+    reactivates: string | null
+    status: 'active' | 'suspended'
+    due: DuePoints
+  }>
 }
 type StartingPoint = Omit<InitialBaseline, 'choice' | 'decidedAt'>
 export interface ReplacementUnit {
@@ -191,11 +202,16 @@ export class Lifecycle {
       if (!existing) {
         this.schedules.insert(this.core.newId(), { target: { kind: 'component', id: componentId }, templateId, own: null })
       } else if (existing.status === 'retired') {
-        const { status_before_retirement: before } = this.schedules.row(existing.id)
-        this.schedules.setStatus(existing.id, before === 'suspended' ? 'suspended' : 'active')
+        this.schedules.setStatus(existing.id, this.#returningStatus(existing.id))
         this.#reevaluate(existing.id)
       }
     }
+  }
+
+  /** A schedule that comes back keeps its settings, so a suspended one stays suspended (D80). */
+  #returningStatus(definitionId: string): 'active' | 'suspended' {
+    const { status, status_before_retirement: before } = this.schedules.row(definitionId)
+    return (status === 'retired' ? before : status) === 'suspended' ? 'suspended' : 'active'
   }
 
   #inherited(componentId: string, templateId: string) {
@@ -383,6 +399,7 @@ export class Lifecycle {
     const unit = this.catalog.components.get(componentId)
     if (unit.status !== 'installed') throw conflict('componentRetired', 'This component is retired')
     if (modelId !== null && !this.core.exists('shipkeeperModels', modelId)) throw invalid('modelId', 'No model with this ID')
+    const supplied = modelId === null ? [] : this.templates(modelId)
     const retiring = this.core.db
       .all<{ id: string }>(
         "SELECT id FROM definitions WHERE target_component_id = ? AND template_id IS NOT NULL AND status <> 'retired' ORDER BY id",
@@ -390,19 +407,39 @@ export class Lifecycle {
       )
       .map(({ id }) => {
         const start = this.#startingPoint(id)
+        const row = this.schedules.row(id)
         return {
           definitionId: id,
-          procedure: this.schedules.procedure(this.schedules.row(id)),
+          procedure: this.schedules.procedure(row),
           serviceDate: start.date,
           cumulativeReading: start.cumulativeReading,
-          task: this.#outstandingOf(id)
+          meterId: start.meterId,
+          task: this.#outstandingOf(id),
+          matches: supplied.map((t) => {
+            const existing = this.#inherited(componentId, t.id)?.id ?? null
+            const { meterId, initial } = this.#carried(t.procedure, existing, start, row.meter_id as string | null)
+            return {
+              templateId: t.id,
+              date: initial?.date ?? null,
+              dateQuality: initial?.dateQuality ?? 'unknown',
+              cumulativeReading: initial?.cumulativeReading ?? null,
+              usageQuality: initial?.usageQuality ?? 'unknown',
+              due: this.#dueAfter(t.procedure, existing, meterId, initial)
+            }
+          })
         }
       })
-    const incoming = (modelId === null ? [] : this.templates(modelId)).map((t) => ({
-      templateId: t.id,
-      procedure: t.procedure,
-      reactivates: this.#inherited(componentId, t.id)?.id ?? null
-    }))
+    const incoming = supplied.map((t) => {
+      const existing = this.#inherited(componentId, t.id)?.id ?? null
+      const meterId = existing && (this.schedules.row(existing).meter_id as string | null)
+      return {
+        templateId: t.id,
+        procedure: t.procedure,
+        reactivates: existing,
+        status: existing ? this.#returningStatus(existing) : ('active' as const),
+        due: this.#dueAfter(t.procedure, existing, meterId, null)
+      }
+    })
     return { componentId, revision: unit.revision, retiring, incoming }
   }
 
@@ -471,19 +508,26 @@ export class Lifecycle {
     })
   }
 
-  #carryOver(definitionId: string, start: StartingPoint, meterId: string | null) {
-    const row = this.schedules.row(definitionId)
-    const { calendar, usage } = this.schedules.procedure(row)
-    let bound = row.meter_id as string | null
-    if (bound === null && meterId !== null && usage && sameQuantity(this.#quantity(meterId), usage.quantity)) {
-      bound = meterId
-      this.core.db.run('UPDATE definitions SET meter_id = ? WHERE id = ?', meterId, definitionId)
-      this.core.bump('shipkeeperDefinitions', definitionId)
-    }
+  /**
+   * What a matched schedule takes over: the old meter if it has none and the
+   * quantity fits, the date for an elapsed rule, and the reading for the same
+   * meter. The review shows exactly this.
+   */
+  #carried(
+    { calendar, usage }: Procedure,
+    definitionId: string | null,
+    start: StartingPoint,
+    oldMeterId: string | null
+  ): { meterId: string | null; initial: InitialBaseline | null } {
+    const own = definitionId && (this.schedules.row(definitionId).meter_id as string | null)
+    const fits = oldMeterId !== null && usage !== null && sameQuantity(this.#quantity(oldMeterId), usage.quantity)
+    const bound = own ?? (fits ? oldMeterId : null)
     const date = calendar?.kind === 'elapsed' ? start.date : null
     const reading = usage && bound !== null && start.meterId === bound ? start.cumulativeReading : null
-    if (date !== null || reading !== null) {
-      const initial: InitialBaseline = {
+    if (date === null && reading === null) return { meterId: bound, initial: null }
+    return {
+      meterId: bound,
+      initial: {
         choice: 'baseline',
         decidedAt: this.core.instant(),
         date,
@@ -492,9 +536,23 @@ export class Lifecycle {
         cumulativeReading: reading,
         usageQuality: reading === null ? 'unknown' : start.usageQuality
       }
-      this.schedules.storeInitial(definitionId, initial)
     }
+  }
+
+  #carryOver(definitionId: string, start: StartingPoint, oldMeterId: string | null) {
+    const row = this.schedules.row(definitionId)
+    const { meterId, initial } = this.#carried(this.schedules.procedure(row), definitionId, start, oldMeterId)
+    if (meterId !== row.meter_id) {
+      this.core.db.run('UPDATE definitions SET meter_id = ? WHERE id = ?', meterId, definitionId)
+      this.core.bump('shipkeeperDefinitions', definitionId)
+    }
+    if (initial) this.schedules.storeInitial(definitionId, initial)
     this.#reevaluate(definitionId)
+  }
+
+  /** When a schedule would next be due. One the unit had before keeps its own history. */
+  #dueAfter(procedure: Procedure, definitionId: string | null, meterId: string | null, initial: InitialBaseline | null): DuePoints {
+    return this.schedules.proposed(procedure, definitionId, meterId, initial).due
   }
 
   #quantity(meterId: string): Quantity {

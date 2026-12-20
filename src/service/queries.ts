@@ -56,6 +56,16 @@ export interface WorkPage {
   pageSize: number
   evaluatedAt: Instant
 }
+export interface CanceledCriteria extends Omit<WorkCriteria, 'status'> {
+  /** Part of the title, the reason or the target's name. */
+  search?: string
+}
+export interface CanceledPage {
+  items: Array<{ task: TaskInstance; targetName: string }>
+  total: number
+  page: number
+  pageSize: number
+}
 export interface HistoryCriteria {
   componentId?: string
   includeSubcomponents?: boolean
@@ -98,6 +108,13 @@ export interface MaintenanceSummary {
 
 const STATUS_ORDER: WorkStatus[] = ['overdue', 'due', 'uncertain', 'upcoming', 'undated']
 const fold = (text: string) => text.toLocaleLowerCase()
+const TARGET_COLUMNS = `t.target_kind AS kind,
+  coalesce(t.target_component_id, t.target_system_id, t.target_location_id) AS target_id,
+  coalesce(co.display_name, sy.name, lo.name, 'Vessel') AS target_name`
+const TARGET_JOINS = `
+  LEFT JOIN components co ON co.id = t.target_component_id
+  LEFT JOIN systems sy ON sy.id = t.target_system_id
+  LEFT JOIN locations lo ON lo.id = t.target_location_id`
 
 /** Adds decimal text exactly. Stored amounts have at most four decimals. */
 export function addMoney(amounts: string[]): string {
@@ -258,6 +275,31 @@ export class Queries {
     return items.sort(compareUpcoming)
   }
 
+  /** Canceled tasks, the latest first. They count toward nothing else (D07, D11). */
+  canceledWork(criteria: CanceledCriteria = {}, options: Page = {}): CanceledPage {
+    const { page, pageSize, skip } = this.#page(options)
+    const inScope = this.#inScope(criteria)
+    const search = fold(criteria.search?.trim() ?? '')
+    const is = (value: unknown, wanted: string | null | undefined) => wanted === undefined || value === wanted
+    const matches = this.core.db
+      .all<Record<string, string | null> & { id: string }>(
+        `SELECT t.id, t.title, t.category, t.severity, t.priority, t.assignee_id, ${TARGET_COLUMNS}, c.reason
+         FROM cancellations c JOIN tasks t ON t.id = c.task_id ${TARGET_JOINS}
+         ORDER BY c.canceled_at DESC, t.id`
+      )
+      .filter(
+        (r) =>
+          is(r.category, criteria.category) &&
+          is(r.severity, criteria.severity) &&
+          is(r.priority, criteria.priority) &&
+          is(r.assignee_id, criteria.assigneeId) &&
+          inScope({ kind: r.kind, id: r.target_id } as TaskTarget) &&
+          [r.title, r.reason, r.target_name].some((text) => fold(text ?? '').includes(search))
+      )
+    const items = matches.slice(skip, skip + pageSize).map(({ id, target_name }) => ({ task: this.tasks.get(id), targetName: target_name! }))
+    return { items, total: matches.length, page, pageSize }
+  }
+
   // Service history
 
   /** IDs of matching services, in the order shown. */
@@ -277,13 +319,8 @@ export class Queries {
     const is = (value: unknown, wanted: string | null | undefined) => wanted === undefined || value === wanted
     return this.core.db
       .all<Record<string, string | null> & { id: string }>(
-        `SELECT t.id, t.title, t.category, t.assignee_id, t.target_kind AS kind,
-           coalesce(t.target_component_id, t.target_system_id, t.target_location_id) AS target_id,
-           coalesce(co.display_name, sy.name, lo.name, 'Vessel') AS target_name, c.service_date, c.performer_id
-         FROM completions c JOIN tasks t ON t.id = c.task_id
-         LEFT JOIN components co ON co.id = t.target_component_id
-         LEFT JOIN systems sy ON sy.id = t.target_system_id
-         LEFT JOIN locations lo ON lo.id = t.target_location_id
+        `SELECT t.id, t.title, t.category, t.assignee_id, ${TARGET_COLUMNS}, c.service_date, c.performer_id
+         FROM completions c JOIN tasks t ON t.id = c.task_id ${TARGET_JOINS}
          ORDER BY ${sort === 'recorded' ? '' : 'c.service_date IS NULL, c.service_date DESC,'} c.recorded_at DESC, t.id`
       )
       .filter(

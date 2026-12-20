@@ -167,6 +167,8 @@ export class Generation {
   readonly #schedules: Pick<Schedules, 'evaluate'>
   readonly #timers: Timers
   readonly #onWarning: (warning: GenerationWarning | null) => void
+  /** Settings changed or a run finished, so clients should read the status again. */
+  readonly #onChange: () => void
   #timer: unknown
   #nextNightly = 0
   /** Set while started. */
@@ -175,12 +177,13 @@ export class Generation {
   constructor(
     core: Core,
     schedules: Pick<Schedules, 'evaluate'>,
-    options: { timers?: Timers; onWarning(warning: GenerationWarning | null): void }
+    options: { timers?: Timers; onWarning(warning: GenerationWarning | null): void; onChange?(): void }
   ) {
     this.#core = core
     this.#schedules = schedules
     this.#timers = options.timers ?? globalTimers
     this.#onWarning = (warning) => options.onWarning(warning)
+    this.#onChange = () => options.onChange?.()
   }
 
   // Settings
@@ -218,6 +221,7 @@ export class Generation {
       )
       if (!enabled) this.#setRetry(null)
       if (retentionDays !== current.retentionDays) this.#prune()
+      this.#core.db.onCommit(this.#onChange)
       return enabled && !current.enabled
     })
     const run = turnedOn ? this.#runVessel('enable') : null
@@ -463,6 +467,7 @@ export class Generation {
   }
 
   #finish(run: NewRun, { details, stopped, error }: Evaluated) {
+    this.#core.db.onCommit(this.#onChange)
     const { failedCount } = countOutcomes(details)
     const problem =
       error ??

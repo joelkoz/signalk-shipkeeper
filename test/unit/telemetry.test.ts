@@ -92,3 +92,18 @@ it('ignores values that are not readings', () => {
   for (const value of [null, 'x', NaN, -1, { a: 1 }]) deliver({ updates: [{ values: [{ path: PATH, value }] }] })
   expect(stored).toBe(0)
 })
+
+it('logs once when a feed cannot be used with the offset, and works again after it is corrected', () => {
+  const adjust = (hours: number) =>
+    s.meters.adjustOffset({ principal: 'ann' }, meter, { expectedRevision: s.meters.get(meter).revision, offset: hours * H, reason: 'Test' })
+  adjust(-500)
+  for (let i = 0; i < 300; i++) {
+    feed(100 + i / H)
+    now += 1000
+  }
+  expect(problems.splice(0)).toEqual([expect.stringContaining('Correct the offset first')])
+  adjust(0)
+  now += 60_000
+  feed(101)
+  expect(s.meters.get(meter).physicalReading).toBe(101 * H)
+})

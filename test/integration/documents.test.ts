@@ -64,3 +64,11 @@ it('lets a read-only user export, and reports a bad request as JSON', async () =
   const refused = await post({ format: 'pdf', scope: 'selected', taskIds: [] })
   expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([400, 'invalidInput'])
 })
+
+it('names the encoding of text files, so accents survive', async () => {
+  const id = randomUUID()
+  await send(id, new TextEncoder().encode('Größe'), 'writer', { mediaType: 'text/plain', originalFilename: 'n.txt' })
+  const back = await fetchFile(id)
+  expect(back.headers.get('content-type')).toBe('text/plain; charset=utf-8')
+  expect(await back.text()).toBe('Größe')
+})

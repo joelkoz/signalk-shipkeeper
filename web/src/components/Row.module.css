@@ -1,0 +1,55 @@
+/* A compact row for lists of records. The whole row is the link. */
+.row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 var(--mantine-spacing-md);
+  min-height: 52px;
+  padding: 0.5rem var(--mantine-spacing-md);
+  color: inherit;
+  text-decoration: none;
+}
+.row:hover {
+  background: var(--hover);
+}
+.row[data-selected] {
+  background: var(--selected);
+  box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
+}
+.row:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.row[data-context] .title {
+  font-weight: 400;
+}
+.row[data-context] {
+  color: var(--mantine-color-dimmed);
+}
+.title {
+  font-weight: 600;
+}
+.target,
+.due {
+  color: var(--mantine-color-dimmed);
+  font-size: 0.9375rem;
+}
+.due {
+  color: inherit;
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mantine-spacing-md);
+  font-size: 0.9375rem;
+}
+.marks:empty {
+  display: none;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list > li + li {
+  border-top: 1px solid var(--line);
+}

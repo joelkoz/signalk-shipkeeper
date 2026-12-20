@@ -1,5 +1,5 @@
-// Preloaded into sandbox servers so they accept connections from this computer
-// only. A sandbox may hold real vessel data and run without sign-in.
+// Preloaded into sandbox servers. They accept connections from this computer
+// only, because a sandbox may hold real vessel data and run without sign-in.
 const { Server } = require('node:net')
 
 const listen = Server.prototype.listen
@@ -13,4 +13,17 @@ Server.prototype.listen = function (...args) {
     return listen.call(this, { ...first, host: '127.0.0.1' }, ...rest)
   }
   return listen.apply(this, args)
+}
+
+// A server started for one run goes with it, however that run ends. Checking
+// works even when the owner was killed and could not say goodbye.
+const owner = Number(process.env.SHIPKEEPER_STOP_WITH)
+if (owner) {
+  setInterval(() => {
+    try {
+      process.kill(owner, 0)
+    } catch (error) {
+      if (error.code === 'ESRCH') process.exit(0)
+    }
+  }, 1000).unref()
 }

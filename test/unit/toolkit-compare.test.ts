@@ -1,0 +1,556 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { load } from './toolkit.js'
+
+let compare: any
+let buildSteps: any
+let fixedDates: any
+const TYPES = ['Systems', 'Locations', 'Parties', 'Documents', 'Models', 'Templates', 'Meters', 'Components', 'Definitions', 'Tasks'].map((t) => `shipkeeper${t}`)
+beforeAll(async () => {
+  ;({ compare } = await load('compare'))
+  ;({ buildSteps, fixedDates } = await load('steps'))
+})
+
+type Values = Record<string, unknown>
+/** A dataset from records written as [type, id, values, info]. */
+function data(...records: Array<[string, string, Values, Values?]>) {
+  const all: any = { records: Object.fromEntries(TYPES.map((t) => [t, {}])) }
+  for (const [type, id, values, info = {}] of records) all.records[`shipkeeper${type}`][id] = { type: `shipkeeper${type}`, id, revision: 1, values, info }
+  return all
+}
+const unit = (id: string, more: Values = {}, info: Values = {}): [string, string, Values, Values] => [
+  'Components', id,
+  { name: id, model: null, parent: null, location: 'room', systems: ['s1'], serialNumber: null, installedOn: null, lifecycle: { status: 'installed', removedOn: null }, ...more },
+  { replacesId: null, ...info }
+]
+const place = (id: string, parent: string | null = null): [string, string, Values] => ['Locations', id, { name: id, parent }]
+const ship = [place('room'), ['Systems', 's1', { name: 's1', parent: null }], ['Systems', 's2', { name: 's2', parent: null }]] as Array<[string, string, Values]>
+const schedule = (id: string, more: Values = {}, info: Values = {}): [string, string, Values, Values] => [
+  'Definitions', id,
+  { title: id, description: null, recurrence: { calendar: { kind: 'elapsed', interval: 1, unit: 'year' }, usage: null }, meter: null, calendarLeadDays: 0, usageLead: 0, category: null, severity: null, priority: 'normal', start: { choice: 'unresolved' }, paused: false, ...more },
+  { actualId: id, templateId: null, target: { kind: 'vessel' }, retired: false, title: id, ...info }
+]
+const service = (id: string, definitionId: string | null, more: Values = {}): [string, string, Values, Values] => [
+  'Tasks', id,
+  { title: id, target: { kind: 'vessel' }, parent: null, lifecycle: { state: 'completed' }, serviceDate: { date: '2026-01-01', quality: 'actual' }, reading: null, performer: null, serviceNotes: null, cost: null, evidence: [], ...more },
+  { definitionId, followUpOf: null, scheduled: false }
+]
+const open = (id: string, definitionId: string): [string, string, Values, Values] => ['Tasks', id, { title: id, target: { kind: 'vessel' }, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId, scheduled: true, followUpOf: null }]
+
+/** Compares edits made on each side of one common original. */
+const three = (original: any, vessel: any, sandbox: any, more: object = {}) => compare({ source: sandbox, sourceBase: original, dest: vessel, destBase: original, ...more })
+const changed = (r: any) => Object.fromEntries(r.changes.map((c: any) => [c.id, Object.fromEntries([...Object.entries<any>(c.values).map(([g, v]) => [g, v.to]), ...Object.entries(c.sets)])]))
+
+describe('comparing one value', () => {
+  const base = data(...ship, unit('u', { serialNumber: 'A' }))
+  const side = (serialNumber: string) => data(...ship, unit('u', { serialNumber }))
+  it.each([
+    ['only the vessel changed', 'B', 'A', {}, 0],
+    ['only the sandbox changed', 'A', 'B', { u: { serialNumber: 'B' } }, 0],
+    ['both reached the same result', 'B', 'B', {}, 0],
+    ['both changed it differently', 'B', 'C', {}, 1]
+  ])('%s', (_, vessel, sandbox, changes, conflicts) => {
+    const result = three(base, side(vessel), side(sandbox))
+    expect(changed(result)).toEqual(changes)
+    expect(result.conflicts).toHaveLength(conflicts)
+    if (conflicts) expect(result.conflicts[0]).toMatchObject({ original: 'A', vessel, sandbox })
+  })
+
+  it('merges edits to different values of one record', () => {
+    const result = three(base, side('B'), data(...ship, unit('u', { serialNumber: 'A', installedOn: '2020-01-01' })))
+    expect(changed(result)).toEqual({ u: { installedOn: '2020-01-01' } })
+    expect(result.changes[0].merged).toBe(true)
+  })
+
+  it('treats a value left out as no opinion, never as empty', () => {
+    const partial = data(...ship, unit('u'))
+    delete partial.records.shipkeeperComponents.u.values.serialNumber
+    expect(three(base, base, partial).changes).toEqual([])
+  })
+
+  it('holds back an unsettled record and everything that refers to it', () => {
+    const sandbox = data(...ship, unit('u', { serialNumber: 'C', installedOn: '2020-01-01' }), unit('part', { parent: 'u' }), service('work', null, { target: { kind: 'component', id: 'part' } }), unit('free'))
+    const result = three(base, side('B'), sandbox)
+    expect(Object.keys(changed(result))).toEqual(['free'])
+    expect(result.held.map((h: any) => h.key.split('/')[1]).sort()).toEqual(['part', 'u', 'work'])
+  })
+
+  it('accepts an answer only for the values it was given for', () => {
+    const { conflicts: [conflict] } = three(base, side('B'), side('C'))
+    const answer = (choose: string, value?: unknown) => ({ [conflict.id]: { choose, value, about: conflict.about, sandbox: 'C' } })
+    expect(changed(three(base, side('B'), side('C'), { decisions: answer('sandbox') }))).toEqual({ u: { serialNumber: 'C' } })
+    expect(changed(three(base, side('B'), side('C'), { decisions: answer('value', 'D') }))).toEqual({ u: { serialNumber: 'D' } })
+    expect(three(base, side('B'), side('C'), { decisions: answer('vessel') })).toMatchObject({ changes: [], held: [] })
+    expect(three(base, side('X'), side('C'), { decisions: answer('sandbox') }).conflicts[0]).toMatchObject({ decision: null, badAnswer: expect.stringContaining('changed since') })
+    // Once carried out, it is settled. A new edit in the sandbox reopens it.
+    expect(three(base, side('D'), side('C'), { decisions: answer('value', 'D') })).toMatchObject({ changes: [], conflicts: [] })
+    expect(three(base, side('D'), side('E'), { decisions: answer('value', 'D') }).conflicts).toHaveLength(1)
+  })
+})
+
+describe('answers that can not be used', () => {
+  const base = data(...ship, service('s', null, { cost: { amount: '1', currency: 'USD' } }))
+  const side = (amount: string) => data(...ship, service('s', null, { cost: { amount, currency: 'USD' } }))
+  const compareWith = (answer: object) => {
+    const { conflicts: [conflict] } = three(base, side('2'), side('3'))
+    return three(base, side('2'), side('3'), { decisions: { [conflict.id]: { about: conflict.about, sandbox: conflict.sandbox, ...answer } } })
+  }
+  it.each([
+    ['a bare amount', '444.00'],
+    ['a number', { amount: 444, currency: 'USD' }],
+    ['a missing currency', { amount: '444.00' }],
+    ['an unknown member', { amount: '444.00', currency: 'USD', note: 'x' }],
+    ['nothing', undefined]
+  ])('leaves the value aboard alone for %s', (_, value) => {
+    const result = compareWith({ choose: 'value', value })
+    expect(result.changes).toEqual([])
+    expect(result.conflicts[0]).toMatchObject({ decision: null, correctable: true, badAnswer: expect.stringContaining("can't be used") })
+  })
+  it('accepts a value in the right form, and null where nothing is a real answer', () => {
+    expect(changed(compareWith({ choose: 'value', value: { amount: '444.00', currency: 'USD' } }))).toEqual({ s: { cost: { amount: '444.00', currency: 'USD' } } })
+    expect(changed(compareWith({ choose: 'value', value: null }))).toEqual({ s: { cost: null } })
+  })
+  it('names a mistyped choice as such', () => {
+    expect(compareWith({ choose: 'vesel' }).conflicts[0].badAnswer).toMatch(/"vesel" is not one of the choices/)
+  })
+  it('refuses an ID that names nothing', () => {
+    const at = (parent: string | null) => data(place('a', parent), place('b'), place('c'))
+    const { conflicts: [conflict] } = three(at(null), at('b'), at('c'))
+    const answer = (value: string) => ({ decisions: { [conflict.id]: { about: conflict.about, sandbox: 'c', choose: 'value', value } } })
+    expect(three(at(null), at('b'), at('c'), answer('nowhere')).changes).toEqual([])
+    expect(three(at(null), at('b'), at('c'), answer('c')).changes).toHaveLength(1)
+  })
+})
+
+describe('the values a question rests on', () => {
+  const about = (r: any) => r.conflicts.map((c: any) => [c.group, c.about])
+  const questions: Array<[string, (n: number) => any]> = [
+    ['a record removed aboard and edited here', (n) => three(data(...ship, unit('u')), data(...ship), data(...ship, unit('u', { serialNumber: `S${n}` })))],
+    ['evidence for outstanding work', (n) => {
+      const base = data(schedule('d'), open('t', 'd'))
+      return three(base, base, data(schedule('d'), open('t', 'd'), service('s', 'd', { serviceDate: { date: `2026-01-0${n}`, quality: 'actual' } })))
+    }],
+    ['new terms for outstanding work', (n) => {
+      const at = (interval: number) => data(schedule('d', { recurrence: { calendar: { kind: 'elapsed', interval, unit: 'year' }, usage: null } }), open('t', 'd'))
+      return three(at(9), at(9), at(n))
+    }],
+    ['a job reopened here and corrected aboard', (n) => {
+      const at = (notes: string | null) => data(service('s', null, { serviceNotes: notes }))
+      return three(at(null), at(`note ${n}`), data(['Tasks', 's', { title: 's', target: { kind: 'vessel' }, parent: null, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId: null, followUpOf: null, scheduled: false }]))
+    }],
+    ['a schedule retired aboard and edited here', (n) => three(data(schedule('d')), data(schedule('d', {}, { retired: true })), data(schedule('d', { calendarLeadDays: n })))],
+    ['a possible duplicate', (n) => three(data(...ship), data(...ship, unit('a', { name: 'Pump', serialNumber: `S${n}` })), data(...ship, unit('b', { name: 'Pump' })))]
+  ]
+  it.each(questions)('changes the question when they change: %s', (_, ask) => {
+    expect(about(ask(1))).toHaveLength(1)
+    expect(about(ask(1))).toEqual(about(ask(1)))
+    expect(about(ask(2))).not.toEqual(about(ask(1)))
+  })
+})
+
+describe('a service reading without a total', () => {
+  const counter = ['Meters', 'm', { name: 'Hours', quantity: { kind: 'runtime', unit: 's', name: null } }] as [string, string, Values]
+  const at = (reading: Values | null) => data(...ship, counter, service('s', null, { reading }))
+  const read = (cumulative: number | null) => ({ meterId: 'm', quality: 'actual', physical: 18000, cumulative })
+  const [waiting, total] = [read(null), read(378000)]
+  const group = (r: any) => [changed(r).s?.reading, r.conflicts.map((c: any) => c.group), r.limits.length, r.kept.map((k: any) => k.group), r.satisfied]
+
+  it.each([
+    ['it waits only in the sandbox', null, null, waiting, [undefined, [], 1, [], 0]],
+    ['it waits in the sandbox and has a total aboard', null, total, waiting, [undefined, [], 1, ['reading'], 0]],
+    ['it waits aboard and has a total in the sandbox', null, waiting, total, [undefined, ['reading'], 0, [], 0]],
+    ['it still waits aboard and got a total in the sandbox', waiting, waiting, total, [undefined, ['reading'], 0, [], 0]],
+    ['it got a total aboard', waiting, total, waiting, [undefined, [], 0, ['reading'], 0]],
+    ['the sandbox removed it', waiting, waiting, null, [null, [], 0, [], 0]]
+  ])('is neither sent nor taken for equal when %s', (_, original, vessel, sandbox, expected) => {
+    expect(group(three(at(original), at(vessel), at(sandbox)))).toEqual(expected)
+  })
+  it('is left out of a new service, and the plan says so', () => {
+    const result = three(data(...ship, counter), data(...ship, counter), at(waiting))
+    expect(changed(result).s).not.toHaveProperty('reading')
+    expect(result.limits).toEqual([expect.stringMatching(/its reading of 5 h has no total .* not sent/)])
+  })
+  it('can not be typed as an answer, and a total can', () => {
+    const base = at(null)
+    const { conflicts: [c] } = three(base, at(waiting), at(total))
+    const answer = (value: unknown) => three(base, at(waiting), at(total), { decisions: { [c.id]: { choose: 'value', value, about: c.about, sandbox: total } } })
+    expect(answer(waiting).conflicts[0]).toMatchObject({ decision: null, badAnswer: expect.stringMatching(/Give the total.*choose vessel/) })
+    expect(changed(answer(read(18000))).s.reading).toEqual(read(18000))
+  })
+})
+
+describe('readings that wait for a counter change', () => {
+  const quantity = { kind: 'runtime', unit: 's', name: null }
+  const meter = (offsets: unknown[], waiting: unknown[] = [], reading: unknown = null) =>
+    data(...ship, ['Meters', 'm', { name: 'Hours', quantity, source: { mode: 'manual', path: null }, maxAge: null, offsets, reading }, { waiting, physical: 3600000, observedAt: '2026-01-01T00:00:00Z' }])
+  const held = (id: string, observedAt: string, source = 'manual') => ({ id, physical: 3600, observedAt, source })
+  const reset = { kind: 'replacement', effectiveAt: '2026-02-01T00:00:00Z', reason: 'New', finalCumulative: 3600000, initialPhysical: 0 }
+  const adjustment = { kind: 'adjustment', effectiveAt: '2026-02-01T00:00:00Z', reason: 'x', offset: 5 }
+  const waiting = [held('a', '2026-01-15T00:00:00Z'), held('b', '2026-02-15T00:00:00Z'), held('f', '2026-02-16T00:00:00Z', 'signalk')]
+
+  it('are in the plan with what happens to each, and named in the request', () => {
+    const [vessel, sandbox] = [meter([], waiting), meter([reset])]
+    const { changes } = three(meter([]), vessel, sandbox)
+    expect(changes[0].effects.map((e: any) => [e.action, e.id, e.name])).toEqual([
+      ['discardReading', 'a', '1 h at 2026-01-15T00:00:00Z'],
+      ['countReading', 'b', '1 h at 2026-02-15T00:00:00Z'],
+      ['settleFeed', 'm', '1 h at 2026-02-16T00:00:00Z']
+    ])
+    expect(buildSteps(changes, { source: sandbox, dest: vessel }).steps[0].intent.reviewed).toEqual(['a', 'b'])
+  })
+  it('stay as they are when the counter is only adjusted', () => {
+    expect(three(meter([]), meter([], waiting), meter([adjustment])).changes[0].effects).toEqual([])
+  })
+  describe('and a later reading of the new counter', () => {
+    const HOUR = 3600
+    const at = (month: number, hours: number) => ({ physical: hours * HOUR, observedAt: `2026-0${month}-20T00:00:00Z` })
+    const waits = (month: number, hours: number) => ({ ...held(`w${month}`, `2026-0${month}-20T00:00:00Z`), physical: hours * HOUR })
+    // The old counter shows 1000 h. The new one starts at 10 h on February 1.
+    const change = { ...reset, initialPhysical: 10 * HOUR }
+    const old = { physical: 1000 * HOUR, observedAt: '2026-01-01T00:00:00Z' }
+    const plan = (reading: unknown, waiting: unknown[] = [], offsets: unknown[] = [change]) => {
+      const [vessel, sandbox] = [meter([], waiting, old), meter(offsets, [], reading)]
+      const result = three(meter([], [], old), vessel, sandbox)
+      const { steps } = buildSteps(result.changes, { source: sandbox, dest: vessel })
+      return [result.conflicts.map((c: any) => [c.group, c.vessel.waiting?.length ?? c.vessel.physical / HOUR]), steps.map((s: any) => s.op)]
+    }
+    it.each([
+      ['goes with the change', at(3, 12), [], [[], ['offset', 'reading']]],
+      ['may equal the starting value', at(3, 10), [], [[], ['offset', 'reading']]],
+      ['goes after a waiting one that fits', at(4, 12), [waits(3, 11)], [[], ['offset', 'reading']]],
+      ['is not needed if the waiting one is newer', at(3, 12), [waits(4, 13)], [[], ['offset']]],
+      ['goes if the waiting one was from the old counter', at(3, 12), [waits(1, 900)], [[], ['offset', 'reading']]],
+      ['is asked about below the starting value', at(3, 9), [], [[['reading', 10]], []]],
+      ['is asked about below a waiting one that fits', at(4, 12), [waits(3, 15)], [[['reading', 15]], []]],
+      ['is asked about behind one that keeps waiting', at(4, 12), [waits(3, 5)], [[['reading', 1]], []]],
+      ['goes before the change if it was taken before', at(1, 1005), [], [[], ['reading', 'offset']]],
+      ['is asked about if it is lower and was taken before', at(1, 12), [], [[['reading', 1000]], []]]
+    ])('%s', (_, reading, waiting, expected) => {
+      expect(plan(reading, waiting)).toEqual(expected)
+    })
+    it('counts from the latest of two changes', () => {
+      const second = { ...reset, effectiveAt: '2026-04-01T00:00:00Z', finalCumulative: 1100 * HOUR, initialPhysical: 0 }
+      expect(plan(at(5, 2), [], [change, second])).toEqual([[], ['offset', 'offset', 'reading']])
+      expect(plan(at(3, 2), [], [change, second])).toEqual([[['reading', 10]], []])
+    })
+    it('is still lower when the counter was only adjusted', () => {
+      expect(plan(at(3, 12), [], [adjustment])).toEqual([[['reading', 1000]], []])
+    })
+  })
+  it('keep back a new reading that would have to wait with them', () => {
+    const newer = { physical: 3700000, observedAt: '2026-03-01T00:00:00Z' }
+    const result = three(meter([]), meter([], waiting), meter([], [], newer))
+    expect(result.changes).toEqual([])
+    expect(result.conflicts).toEqual([expect.objectContaining({ group: 'reading', choices: ['vessel'] })])
+    expect(three(meter([]), meter([], [waiting[2]]), meter([], [], newer)).conflicts).toEqual([])
+  })
+})
+
+describe('what happened to a meter', () => {
+  const HOUR = 3600
+  const quantity = { kind: 'runtime', unit: 's', name: null }
+  const meter = (values: Values, info: Values = {}) =>
+    data(...ship, ['Meters', 'm', { name: 'Hours', quantity, source: { mode: 'manual', path: null }, maxAge: null, offsets: [], reading: null, ...values }, { waiting: [], observations: [], physical: null, observedAt: null, ...info }])
+  const read = (hours: number, day: number) => ({ physical: hours * HOUR, observedAt: `2026-01-${day}T00:00:00Z` })
+  const change = (day: number, hours: number) => ({ kind: 'replacement', effectiveAt: `2026-01-${day}T00:00:00Z`, reason: 'New', finalCumulative: hours * HOUR, initialPhysical: 0 })
+  const steps = (from: any, to: any, more = {}) => buildSteps(three(from, from, to).changes, { source: to, dest: from, ...more }).steps.map((s: any) => [s.op, s.intent.physical === undefined ? null : s.intent.physical / HOUR])
+
+  it('puts a reading taken at the moment of a change after it', () => {
+    const observations = [read(1000, 10), read(3, 11), read(200, 12), read(2, 13)]
+    const aboard = meter({ offsets: [change(11, 1000), change(13, 1200)], reading: observations[3] }, { observations })
+    expect(steps(data(...ship), aboard, { copying: true })).toEqual([['create', null], ['reading', 1000], ['offset', null], ['reading', 200], ['offset', null], ['reading', 2]])
+  })
+  it('sends the last reading before the meter is read from Signal K', () => {
+    const live = { source: { mode: 'signalk', path: 'p' } }
+    expect(steps(meter({}), meter({ ...live, reading: read(5, 10) }))).toEqual([['reading', 5], ['connect', null]])
+    expect(steps(data(...ship), meter({ ...live, reading: read(5, 10) }))).toEqual([['create', null], ['reading', 5], ['connect', null]])
+    expect(steps(data(...ship), meter(live))).toEqual([['create', null]])
+  })
+  it('sends the latest reading after the services that use the meter', () => {
+    const from = meter({})
+    const to = meter({ reading: read(1005, 12) })
+    to.records.shipkeeperTasks = data(service('s', null, { reading: { meterId: 'm', quality: 'actual', physical: 1001 * HOUR, cumulative: 1001 * HOUR } })).records.shipkeeperTasks
+    expect(steps(from, to).map(([op]: any) => op)).toEqual(['service', 'reading'])
+  })
+  it('holds back two counter changes while a reading waits aboard, and not one', () => {
+    const waiting = [{ id: 'w', ...read(5, 20), source: 'manual' }]
+    const [from, aboard] = [meter({ reading: read(1000, 1) }), meter({ reading: read(1000, 1) }, { waiting, ...read(1000, 1) })]
+    const plan = (...offsets: unknown[]) => three(from, aboard, meter({ offsets, reading: read(1000, 1) }))
+    const held = plan(change(11, 1000), change(13, 1020))
+    expect([held.changes, held.conflicts]).toEqual([[], [expect.objectContaining({ id: 'shipkeeperMeters/m/offsets-waiting', choices: ['vessel'] })]])
+    expect(plan(change(11, 1000)).conflicts).toEqual([])
+  })
+})
+
+describe('questions about one value', () => {
+  it('each have an ID of their own, so that answering one does not undo another', () => {
+    const at = (model: string) => {
+      const all = data(
+        ...ship, unit('u', { model }),
+        ...['a', 'b', 'c'].map((m): [string, string, Values, Values] => ['Models', m, { manufacturer: 'Acme', modelNumber: m, variant: null, manuals: [] }, { templateIds: [] }]),
+        ['Templates', 't', { title: 'Oil', description: null, recurrence: { calendar: null, usage: null }, sources: [] }, { modelId: 'a' }],
+        schedule('inherited:u:t', {}, { templateId: 't', target: { kind: 'component', id: 'u' } }),
+        ['Tasks', 'w', { title: 'Oil', target: { kind: 'component', id: 'u' }, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId: 'inherited:u:t', scheduled: true, followUpOf: null }]
+      )
+      return all
+    }
+    const decisions: any = {}
+    const asked: number[] = []
+    for (let round = 0; round < 4; round++) {
+      const { conflicts } = compare({ source: at('b'), sourceBase: at('a'), dest: at('c'), destBase: at('a'), decisions })
+      const open = conflicts.filter((c: any) => !c.decision)
+      asked.push(open.length)
+      for (const c of open) decisions[c.id] = { choose: c.choices[c.choices.includes('sandbox') ? 1 : 0], about: c.about, sandbox: c.sandbox }
+    }
+    expect(asked).toEqual([1, 1, 0, 0])
+  })
+  it('keep a reading that is confirmed apart from one that is too low', () => {
+    const quantity = { kind: 'runtime', unit: 's', name: null }
+    const at = (hours: number, day: number) => {
+      const reading = { physical: hours * 3600, observedAt: `2026-01-${day}T00:00:00Z` }
+      return data(['Meters', 'm', { name: 'Hours', quantity, source: { mode: 'manual', path: null }, maxAge: null, offsets: [], reading }, { waiting: [], ...reading }])
+    }
+    const decisions: any = {}
+    const compareNow = () => compare({ source: at(5, 20), sourceBase: at(10, 10), dest: at(10, 10), destBase: at(10, 10), decisions, realReading: () => null })
+    const [trial] = compareNow().notes
+    decisions[trial.decisionId] = { choose: 'sandbox', about: trial.about }
+    const [low] = compareNow().conflicts
+    expect(low.id).not.toBe(trial.decisionId)
+    decisions[low.id] = { choose: 'vessel', about: low.about }
+    const last = compareNow()
+    expect([last.notes, last.changes, last.conflicts.map((c: any) => c.decision?.choose)]).toEqual([[], [], ['vessel']])
+  })
+  it('show when work is due in the units of its meter', async () => {
+    const { describeValue, namesIn } = await load('report')
+    const records = data(['Meters', 'm', { name: 'Hours', quantity: { kind: 'runtime', unit: 's', name: null } }])
+    const shown = describeValue('shipkeeperDefinitions', 'outstanding', { task: 't', name: 'Oil', due: { date: '2026-07-01', meterId: 'm', usage: 720000, dueNow: false }, content: 'x' }, namesIn(records), 'd')
+    expect(shown).toBe('Oil, due 2026-07-01 or 200 h on Hours')
+  })
+})
+
+describe('what this transfer does to a task itself', () => {
+  const T = (evidence: string[], more: Values = {}): [string, string, Values, Values] => {
+    const [type, id, values, info] = open('t', 'd')
+    return [type, id, { ...values, notes: null, evidence, ...more }, info!]
+  }
+  const base = data(schedule('d'), T(['old']))
+  const sandbox = data(schedule('d'), T(['new', 'new2'], { notes: 'From the sandbox' }), service('s', 'd'))
+  const about = (task: ReturnType<typeof T>, revision = 1) => {
+    const vessel = data(schedule('d'), task)
+    vessel.records.shipkeeperTasks.t.revision = revision
+    return three(base, vessel, sandbox).conflicts.find((c: any) => c.group === 'outstanding').about
+  }
+  it.each([
+    ['a link', T(['old', 'new'])],
+    ['two links and an unlink', T(['new', 'new2'])],
+    ['an edit', T(['old'], { notes: 'From the sandbox' })]
+  ])('does not reopen a question about that task: %s', (_, task) => {
+    expect(about(task, 2)).toBe(about(T(['old'])))
+  })
+  it.each([
+    ['another document', T(['old', 'theirs'])],
+    ['other notes', T(['old'], { notes: 'Parts ordered' })]
+  ])('while a change by the crew does: %s', (_, task) => {
+    expect(about(task, 2)).not.toBe(about(T(['old'])))
+  })
+})
+
+describe('a review of service evidence', () => {
+  it('belongs to a service only if that service caused it', async () => {
+    const { serviceUnderReview } = await load('model')
+    const proposedService = { input: { id: 'new' } }
+    expect([
+      serviceUnderReview({ cause: 'backfill', proposedService, serviceTaskId: null }),
+      serviceUnderReview({ cause: 'correction', proposedService: null, serviceTaskId: 's' }),
+      serviceUnderReview({ cause: 'undo', proposedService: null, serviceTaskId: 's' }),
+      serviceUnderReview({ cause: 'deletion', proposedService: null, serviceTaskId: null }),
+      serviceUnderReview(null)
+    ]).toEqual(['new', 's', null, null, null])
+  })
+})
+
+describe('a value nobody knows the history of', () => {
+  const none = data(...ship)
+  const at = (serialNumber: string | null, systems = ['s1']) => data(...ship, unit('u', { serialNumber, systems }))
+  it('is asked about, even where the vessel has none', () => {
+    const result = three(none, at(null), at('S'))
+    expect(result.changes).toEqual([])
+    expect(result.conflicts).toEqual([expect.objectContaining({ group: 'serialNumber', original: null, vessel: null, sandbox: 'S' })])
+    expect(three(none, at('S', ['s1']), at('S', ['s1', 's2'])).conflicts).toEqual([expect.objectContaining({ group: 'systems', choices: ['vessel', 'sandbox'] })])
+  })
+  it('is simply sent for a record this transfer created itself', () => {
+    expect(changed(three(none, at(null), at('S'), { created: new Set(['shipkeeperComponents/u']) }))).toEqual({ u: { serialNumber: 'S' } })
+  })
+})
+
+describe('reopening a job', () => {
+  const done = (notes: string | null) => data(...ship, service('s', null, { serviceNotes: notes }))
+  const reopened = data(...ship, ['Tasks', 's', { title: 's', target: { kind: 'vessel' }, parent: null, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId: null, followUpOf: null, scheduled: false }])
+  it('never loses service details corrected on the other side', () => {
+    for (const [vessel, sandbox] of [[done('corrected'), reopened], [reopened, done('corrected')]]) {
+      const result = three(done(null), vessel, sandbox)
+      expect(result.changes).toEqual([])
+      expect(result.conflicts).toEqual([expect.objectContaining({ group: 'lifecycle', choices: ['vessel', 'sandbox'] })])
+    }
+    expect(three(done(null), done(null), reopened).changes).toHaveLength(1)
+    expect(three(done(null), reopened, done(null))).toMatchObject({ changes: [], conflicts: [] })
+  })
+})
+
+describe('values that belong together', () => {
+  it('never mixes an amount with the other side\'s currency', () => {
+    const cost = (amount: string, currency: string) => data(service('s', null, { cost: { amount, currency } }))
+    const result = three(cost('10', 'USD'), cost('12', 'USD'), cost('10', 'EUR'))
+    expect(result.changes).toEqual([])
+    expect(result.conflicts[0]).toMatchObject({ group: 'cost', vessel: { amount: '12', currency: 'USD' }, sandbox: { amount: '10', currency: 'EUR' } })
+  })
+
+  it('never joins a new meter binding with a reading for the old meter, either way round', () => {
+    const meters = ['m1', 'm2'].map((id): [string, string, Values] => ['Meters', id, { name: id }])
+    const at = (meter: string, physical: number) => data(...meters, schedule('d', { meter }), service('s', 'd', { reading: { meterId: 'm1', quality: 'actual', physical, cumulative: physical } }))
+    const one = three(at('m1', 5), at('m2', 5), at('m1', 6))
+    expect([one.changes, one.conflicts[0].kind]).toEqual([[], 'meterBinding'])
+    const other = three(at('m1', 5), at('m1', 6), at('m2', 5))
+    expect([other.changes, other.conflicts[0].kind, other.conflicts[0].group]).toEqual([[], 'meterBinding', 'meter'])
+  })
+
+  it('compares systems one by one, but never leaves a unit without any', () => {
+    const at = (...systems: string[]) => data(...ship, unit('u', { systems }))
+    expect(changed(three(at('s1'), at('s1'), at('s1', 's2')))).toEqual({ u: { systems: { add: ['s2'], remove: [] } } })
+    const result = three(at('s1', 's2'), at('s1'), at('s2'))
+    expect(result.changes).toEqual([])
+    expect(result.conflicts[0]).toMatchObject({ group: 'systems' })
+  })
+})
+
+describe('rules across records', () => {
+  it('rejects a circle made of two moves that are each fine alone', () => {
+    const at = (a: string | null, b: string | null) => data(place('a', a), place('b', b))
+    const result = three(at(null, null), at('b', null), at(null, 'a'))
+    expect(result.changes).toEqual([])
+    expect(result.conflicts[0]).toMatchObject({ kind: 'cycle', recordId: 'b', sandbox: 'a' })
+  })
+
+  it('never reads absence as a deletion', () => {
+    const base = data(...ship, unit('u'))
+    const result = three(base, base, data(...ship))
+    expect(result.changes).toEqual([])
+    expect(result.notes).toEqual([expect.objectContaining({ kind: 'missingFromSource', id: 'u' })])
+  })
+
+  it('keeps a deletion aboard, unless the sandbox changed the record', () => {
+    const base = data(...ship, unit('u'))
+    expect(three(base, data(...ship), base)).toMatchObject({ changes: [], conflicts: [], kept: [{ id: 'u', label: 'removed' }] })
+    expect(three(base, data(...ship), data(...ship, unit('u', { name: 'new' }))).conflicts[0].kind).toBe('removed')
+  })
+
+  it('asks whether records added on both sides are the same thing', () => {
+    const base = data(...ship)
+    const result = three(base, data(...ship, ['Parties', 'p1', { kind: 'organization', name: 'Harbor  Yard' }]), data(...ship, ['Parties', 'p2', { kind: 'organization', name: 'harbor yard' }], service('s', null, { performer: 'p2' })))
+    expect(result.changes).toEqual([])
+    expect(result.conflicts).toEqual([expect.objectContaining({ kind: 'duplicate', choices: ['match', 'add'] })])
+    expect(result.held.map((h: any) => h.key)).toEqual(['shipkeeperTasks/s'])
+  })
+
+  it('asks before retiring a unit that gained work aboard', () => {
+    const base = data(...ship, unit('u'))
+    const work: [string, string, Values, Values] = ['Tasks', 't', { title: 't', target: { kind: 'component', id: 'u' }, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId: null, scheduled: false }]
+    const result = three(base, data(...ship, unit('u'), work), data(...ship, unit('u', { lifecycle: { status: 'retired', removedOn: null } })))
+    expect(result.changes).toEqual([])
+    expect(result.conflicts[0]).toMatchObject({ group: 'lifecycle', kind: 'retiring' })
+  })
+
+  it('asks what new evidence does to outstanding work', () => {
+    const base = data(schedule('d'), open('t', 'd'))
+    const result = three(base, base, data(schedule('d'), open('t', 'd'), service('s', 'd')))
+    expect(result.changes).toEqual([])
+    expect(result.conflicts[0]).toMatchObject({ group: 'outstanding', choices: ['reschedule', 'cancelObsolete', 'completeExisting', 'vessel'] })
+  })
+})
+
+describe('stopgap values', () => {
+  it('are replaced by the real one even if nobody changed anything since', () => {
+    const base = data(schedule('d'))
+    const aboard = data(schedule('d', { paused: true }))
+    expect(three(base, aboard, base).changes).toEqual([])
+    expect(changed(three(base, aboard, base, { passing: { 'shipkeeperDefinitions/d/paused': [true] } }))).toEqual({ d: { paused: false } })
+  })
+})
+
+describe('matching duplicates', () => {
+  it('keeps a second record from taking the place of the first', async () => {
+    const { work } = await load('engine')
+    const yard = (id: string): [string, string, Values, Values] => ['Parties', id, { kind: 'organization', name: 'Harbor Yard' }, {}]
+    const journal = { agreed: {}, passing: {}, links: {}, created: new Set() }
+    const run = (decisions: object) => work({ source: data(yard('s1'), yard('s2')), sourceBase: data(), dest: data(yard('v')), destBase: data(), links: {}, decisions, journal })
+    const asked = run({}).conflicts
+    expect(asked).toHaveLength(2)
+    const result = run(Object.fromEntries(asked.map((c: any) => [c.id, { choose: 'match', about: c.about, vessel: c.vessel }])))
+    expect(result.links.shipkeeperParties).toEqual({ s1: 'v' })
+    expect(result.changes).toEqual([])
+    expect(result.conflicts).toEqual([expect.objectContaining({ recordId: 's2', choices: ['add'], decision: null })])
+  })
+})
+
+describe('what an owner approved', () => {
+  it('covers the work and parts that retiring a unit affects', async () => {
+    const { approvals, unseen } = await load('engine')
+    const base = data(...ship, unit('u'), unit('part', { parent: 'u' }))
+    const gone = { lifecycle: { status: 'retired', removedOn: null } }
+    const sandbox = data(...ship, unit('u', gone), unit('part'))
+    const result = three(base, base, sandbox)
+    const retirement = result.changes.find((c: any) => c.id === 'u')
+    expect(retirement.effects).toEqual([expect.objectContaining({ id: 'part', action: 'detach' })])
+    const approved = approvals(result.changes)
+    expect(unseen(result.changes, approved)).toEqual([])
+    const more = three(base, data(...ship, unit('u'), unit('part', { parent: 'u' }), ['Tasks', 't', { title: 't', target: { kind: 'component', id: 'u' }, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId: null, scheduled: false }]), sandbox)
+    expect([...more.conflicts, ...unseen(more.changes, approved)].length).toBeGreaterThan(0)
+  })
+})
+
+describe('readings', () => {
+  const meter = (reading: unknown, mode = 'manual', info = {}): [string, string, Values, Values] => ['Meters', 'm', { name: 'm', quantity: { kind: 'runtime' }, source: { mode, path: null }, offsets: [], reading }, { observedAt: (reading as any)?.observedAt ?? null, physical: (reading as any)?.physical ?? null, observations: [], ...info }]
+  const at = (physical: number, day: string) => ({ physical, observedAt: `2026-01-${day}T00:00:00.000Z` })
+  const none = data(meter(null))
+  it('sends only readings known to be real', () => {
+    const trial = data(meter(at(9, '05')))
+    const result = three(none, none, trial, { realReading: () => null })
+    expect([result.changes, result.notes[0].kind]).toEqual([[], 'trialReading'])
+    const { decisionId, about } = result.notes[0]
+    expect(changed(three(none, none, trial, { realReading: () => null, decisions: { [decisionId]: { choose: 'sandbox', about } } }))).toEqual({ m: { reading: at(9, '05') } })
+    expect(three(none, none, trial, { realReading: () => null, decisions: { [decisionId]: { choose: 'vessel', about } } })).toMatchObject({ changes: [], notes: [{ declined: true }] })
+    expect(changed(three(none, none, trial, { realReading: () => at(4, '03') }))).toEqual({ m: { reading: at(4, '03') } })
+  })
+  it('never sends one to a read-only meter, over a newer one, or below the current one', () => {
+    const sandbox = data(meter(at(9, '05')))
+    expect(three(none, data(meter(null, 'signalk')), data(meter(at(9, '05'), 'signalk'))).changes).toEqual([])
+    expect(three(none, data(meter(at(20, '06'))), sandbox)).toMatchObject({ changes: [], conflicts: [] })
+    expect(three(none, data(meter(at(20, '04'))), sandbox).conflicts).toHaveLength(1)
+  })
+})
+
+describe('ordering the writes', () => {
+  const plan = (source: any, dest: any) => {
+    const result = compare({ source, sourceBase: data(), dest, destBase: data() })
+    return buildSteps(result.changes, { source, dest }).steps.map((s: any) => s.key)
+  }
+  it('creates what a record refers to first, and the newest service first', () => {
+    const source = data(
+      service('old', 'd', { serviceDate: { date: '2024-01-01', quality: 'actual' }, performer: 'p' }),
+      service('new', 'd', { serviceDate: { date: '2026-01-01', quality: 'actual' } }),
+      schedule('d', {}, { target: { kind: 'component', id: 'part' } }),
+      unit('part', { parent: 'whole' }), unit('whole'), place('room', 'hull'), place('hull'), ...ship.slice(1), ['Parties', 'p', { kind: 'person', name: 'p' }]
+    )
+    const order = plan(source, data())
+    const before = (a: string, b: string) => expect(order.findIndex((k: string) => k.endsWith(`/${a}`)), `${a} before ${b}`).toBeLessThan(order.findIndex((k: string) => k.endsWith(`/${b}`)))
+    for (const [a, b] of [['hull', 'room'], ['room', 'whole'], ['whole', 'part'], ['part', 'd'], ['d', 'new'], ['new', 'old'], ['p', 'old']]) before(a!, b!)
+  })
+  it('swaps a parent and child without a circle on the way', () => {
+    const order = compare({ source: data(place('a', 'b'), place('b', null)), sourceBase: data(place('a', null), place('b', 'a')), dest: data(place('a', null), place('b', 'a')), destBase: data(place('a', null), place('b', 'a')) })
+    const { steps } = buildSteps(order.changes, { source: data(place('a', 'b'), place('b', null)), dest: data(place('a', null), place('b', 'a')) })
+    expect(steps.map((s: any) => [s.id, s.intent.values.parent])).toEqual([['b', null], ['a', 'b']])
+  })
+  it('keeps fixed dates on the last day of short months', () => {
+    expect(fixedDates({ kind: 'fixedMonthly', firstDate: '2026-01-31' }, '2026-03-31')).toEqual(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30'])
+    expect(fixedDates({ kind: 'fixedAnnual', firstDate: '2024-02-29' }, '2025-02-28')).toEqual(['2024-02-29', '2025-02-28', '2026-02-28'])
+  })
+})

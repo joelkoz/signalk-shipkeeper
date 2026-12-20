@@ -79,6 +79,10 @@ Use plugin actions for removals requiring revision checks. A generic delete call
 
 Expose separate plugin operations for read-only Preview and mutating Run Now. Apply the corresponding read and write permissions to REST and MCP. Enforce the generation switch in the provider for Run Now. Distinguish projected and committed results in the shared response contract. A preview emits no resource changes.
 
+Announce a change of generation settings or a finished run with a v2 delta at `resources.shipkeeperGeneration.status`. It carries only the time. Clients read the status again through getGenerationStatus.
+
+The server also accepts POST on each collection and assigns the ID. Leave it out of the published contract on purpose, because a client cannot retry it safely after a lost response.
+
 ### Routing rules for implementers
 
 Use the plugin ID `signalk-shipkeeper`. Serve custom collections under `/signalk/v2/api/resources/{type}` and specialized operations under `/plugins/signalk-shipkeeper`. Use the same resource IDs on both surfaces. Each mutation has one public write path.

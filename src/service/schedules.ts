@@ -295,6 +295,20 @@ export class Schedules {
     return schedule
   }
 
+  /** The schedule a recommendation would have, whether new or one that the unit had before. */
+  proposed(procedure: Procedure, id: string | null, meterId: string | null, initial: InitialBaseline | null): Schedule {
+    const row = id === null ? null : this.row(id)
+    const start = initial ?? (row ? (JSON.parse(row.initial as string) as InitialBaseline) : UNRESOLVED)
+    return computeSchedule({
+      procedure,
+      meterId,
+      initial: start,
+      services: id === null ? [] : this.services(id),
+      skip: row ? JSON.parse(row.skip as string) : NO_SKIP,
+      decidedDate: start.decidedAt === null ? null : dateAt(start.decidedAt, this.core.clock.timeZone())
+    })
+  }
+
   occurrence(id: string): Occurrence {
     const row = this.core.db.get('SELECT * FROM occurrences WHERE id = ?', id)
     if (!row) throw notFound('occurrence', id)

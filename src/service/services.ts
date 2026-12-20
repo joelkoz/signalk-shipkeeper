@@ -17,6 +17,7 @@ export interface ServiceOptions {
   clock?: Clock
   timers?: Timers
   onWarning?(warning: GenerationWarning | null): void
+  onGenerationChange?(): void
   unitsOf?(path: string): string | undefined
   /** Where uploads are kept. Without it, only external documents work. */
   files?: FileStore
@@ -52,13 +53,17 @@ export class Services {
       unitsOf: options.unitsOf
     })
     this.schedules = new Schedules(core, this.meters, { scheduleChanged })
-    this.catalog = new Catalog(core, { modelAssigned: (id) => this.lifecycle.inherit(id) })
+    this.catalog = new Catalog(core, {
+      modelAssigned: (id) => this.lifecycle.inherit(id),
+      isStored: (key) => options.files?.exists(key) ?? false
+    })
     this.tasks = new Tasks(core, this.schedules, this.meters, this.catalog, { scheduleChanged })
     this.lifecycle = new Lifecycle(core, this.catalog, this.schedules, this.tasks, { scheduleChanged })
     this.queries = new Queries(core, this.catalog, this.meters, this.schedules, this.tasks)
     this.generation = new Generation(core, this.schedules, {
       timers: options.timers,
-      onWarning: options.onWarning ?? (() => {})
+      onWarning: options.onWarning ?? (() => {}),
+      onChange: options.onGenerationChange
     })
     this.files = options.files ?? null
     this.vesselName = options.vesselName ?? (() => null)
@@ -92,9 +97,11 @@ export class Services {
     return { type, id, revision: this.core.revision(type, id) }
   }
 
-  validate(type: ResourceType, id: string, input: unknown) {
+  /** `input` throws if the record does not fit the contract. */
+  validate(type: ResourceType, id: string, input: () => unknown) {
     try {
-      this.core.preview(() => this.put(type, id, input))
+      const record = input()
+      this.core.preview(() => this.put(type, id, record))
       return { valid: true, error: null }
     } catch (error) {
       if (!(error instanceof ServiceError)) throw error

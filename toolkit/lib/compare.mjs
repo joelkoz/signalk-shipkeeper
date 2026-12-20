@@ -1,0 +1,781 @@
+// The three-way comparison behind every write (D51). It is pure: it reads no
+// server and no files, and decides what to change, what to keep and what only
+// the owner can settle.
+//
+// `source` holds the proposed values and `dest` the records that would change.
+// `sourceBase` and `destBase` are the same two sides when they last agreed. All
+// four use the destination's identifiers.
+import { GROUPS, LABELS, SERVICE_GROUPS, TERM_GROUPS, inheritedParts, references, setDifference, setUnion } from './model.mjs'
+import { shapeProblem, takesValue } from './shapes.mjs'
+import { allRecords, nameOf } from './dataset.mjs'
+import { say } from './units.mjs'
+import { fingerprint, pick, same } from './util.mjs'
+
+/**
+ * A service reading has no total while it waits for review, or once it was
+ * discarded. No request can say that, so it is never sent: the server would
+ * work out a total that nobody has confirmed.
+ */
+const lacksTotal = (type, group, v) => type === 'shipkeeperTasks' && group === 'reading' && v?.cumulative === null
+const isDone = (lifecycle) => lifecycle?.state === 'completed'
+
+const isReset = (o) => o.kind !== 'adjustment'
+/** Waiting readings that someone entered, as opposed to samples from a live feed. */
+export const enteredByHand = (meter) => (meter?.info.waiting ?? []).filter((o) => o.source === 'manual')
+export const sayReading = (meter, o) => `${say(meter.values.quantity, o.physical)} at ${o.observedAt}`
+
+export const recordKey = (type, id) => `${type}/${id}`
+const isOpen = (task) => ['pending', 'returned'].includes(task.values.lifecycle?.state)
+const PARENTS = {
+  shipkeeperSystems: 'parent system',
+  shipkeeperLocations: 'parent location',
+  shipkeeperComponents: 'parent unit',
+  shipkeeperTasks: 'parent job'
+}
+
+/**
+ * @param {object} input
+ * @param {object} input.source @param {object} input.sourceBase
+ * @param {object} input.dest   @param {object} input.destBase
+ * @param {Record<string, {about?: string, choose: string, value?: unknown}>} [input.decisions] the owner's, by conflict
+ * @param {Record<string, Record<string, unknown>>} [input.agreed] values both sides held after an earlier run, by record
+ * @param {Record<string, unknown[]>} [input.passing] stopgap values this transfer wrote on the way, by record and group
+ * @param {Set<string>} [input.created] records this transfer created itself, so their values began as the defaults
+ * @param {((record: object) => object | null) | null} [input.realReading] the reading known to be real, or null when all are
+ */
+export function compare({ source, sourceBase, dest, destBase, decisions = {}, agreed = {}, passing = {}, created = new Set(), realReading = null }) {
+  const changes = new Map()
+  const conflicts = []
+  const kept = []
+  const notes = []
+  const limits = []
+  let satisfied = 0
+  const name = (type, id) => nameOf([source, dest, destBase, sourceBase], type, id)
+  const at = (dataset, type, id) => dataset.records[type][id] ?? null
+
+  /** What a side held when the two last agreed. Undefined if it was never known there. */
+  const was = (base, type, id, group) => {
+    const last = agreed[recordKey(type, id)]?.[group]
+    return last !== undefined ? last : at(base, type, id)?.values[group]
+  }
+  const wasAboard = (type, id) => Boolean(at(destBase, type, id) || agreed[recordKey(type, id)])
+
+  /**
+   * Whether nobody knows what the vessel held before. Without that, an empty
+   * value could be one the crew cleared, so a difference is never settled here.
+   */
+  const isUnknown = (type, id, group) => {
+    if (was(destBase, type, id, group) !== undefined || at(destBase, type, id) || created.has(recordKey(type, id))) return false
+    const parts = type === 'shipkeeperDefinitions' && inheritedParts(id)
+    return !(parts && (created.has(recordKey('shipkeeperComponents', parts.componentId)) || created.has(recordKey('shipkeeperTemplates', parts.templateId))))
+  }
+
+  const changeFor = (record) => {
+    const key = recordKey(record.type, record.id)
+    if (!changes.has(key)) {
+      const current = at(dest, record.type, record.id)
+      changes.set(key, { key, type: record.type, id: record.id, name: name(record.type, record.id), add: !current, record, values: {}, sets: {}, merged: false, choices: {}, effects: [] })
+    }
+    return changes.get(key)
+  }
+
+  /** Whether a value is one this transfer wrote on the way to another. */
+  const isPassing = (key, group, v) => (passing[`${key}/${group}`] ?? []).some((p) => same(p, v))
+  const known = (type, id) => Boolean(at(dest, type, id) || at(source, type, id))
+
+  /** Reports a conflict and returns the owner's decision on exactly these values, if there is a usable one. */
+  function ask(record, group, { kind = 'values', original = null, vessel = null, sandbox = null, reason, label, choices = ['vessel', 'sandbox', ...(takesValue(record.type, group) ? ['value'] : [])] }) {
+    // Several rules can ask about one value, and each needs an answer of its own.
+    const id = `${recordKey(record.type, record.id)}/${group}${kind !== 'values' && GROUPS[record.type][group] ? `-${kind}` : ''}`
+    const about = fingerprint({ kind, original, vessel, sandbox, choices })
+    const given = decisions[id]
+    let badAnswer = null
+    if (given?.choose) {
+      if (!choices.includes(given.choose)) badAnswer = `"${given.choose}" is not one of the choices: ${choices.join(', ')}`
+      else if (given.about !== about) badAnswer = 'The values changed since this was answered'
+      else if (given.choose === 'value') {
+        const problem = shapeProblem(record.type, group, given.value, known)
+        if (problem) badAnswer = `The value can't be used. ${problem}.`
+      }
+    }
+    const decision = given?.choose && !badAnswer ? given : null
+    conflicts.push({
+      id,
+      about,
+      kind,
+      type: record.type,
+      recordId: record.id,
+      name: name(record.type, record.id),
+      label: label ?? GROUPS[record.type][group]?.label ?? group,
+      group,
+      original,
+      vessel,
+      sandbox,
+      reason,
+      choices,
+      badAnswer,
+      /** The answer was typed for these very values, so it only needs correcting. */
+      correctable: Boolean(badAnswer && given.about === about),
+      decision: decision && { choose: decision.choose, ...(decision.choose === 'value' ? { value: decision.value } : {}) }
+    })
+    return decision
+  }
+  /** What tells a record apart, for a question about the whole of it. */
+  const details = (record) => Object.fromEntries(Object.entries(record.values).filter(([g, v]) => v !== null && v !== undefined && !same(v, GROUPS[record.type][g].fallback)))
+  const brief = (record) => ({ id: record.id, name: name(record.type, record.id), details: details(record) })
+
+  const quantityOf = (meterId) => (at(source, 'shipkeeperMeters', meterId) ?? at(dest, 'shipkeeperMeters', meterId))?.values.quantity
+  const withhold = (record, { meterId, physical }) =>
+    limits.push(`${name(record.type, record.id)}: its reading of ${say(quantityOf(meterId), physical)} has no total where it was entered, because it waits for review there or was discarded. It is not sent.`)
+
+  /**
+   * Work aboard that a question is about. `content` changes when someone edits
+   * the task, but not when this transfer does what it has in store for it. The
+   * task's revision can't tell the two apart.
+   */
+  const workAboard = (t) => {
+    const planned = at(source, t.type, t.id)?.values ?? {}
+    const content = Object.entries(GROUPS[t.type]).map(([g, spec]) => {
+      const now = t.values[g]
+      if (now === undefined || planned[g] === undefined) return [g, now]
+      const before = at(destBase, t.type, t.id)?.values[g] ?? spec.fallback ?? null
+      if (spec.set) return [g, setUnion(setDifference(now, setDifference(planned[g], before)), setDifference(before, planned[g]))]
+      return [g, same(now, planned[g]) || isPassing(recordKey(t.type, t.id), g, now) ? before : now]
+    })
+    return { task: t.id, name: name(t.type, t.id), due: t.info.due ?? null, content: fingerprint(Object.fromEntries(content)) }
+  }
+
+  const applyDecision = (decision, record, group, from, to) => {
+    if (!decision || decision.choose === 'vessel') return
+    changeFor(record).values[group] = { from, to: decision.choose === 'value' ? decision.value : to }
+  }
+
+  for (const record of allRecords(source)) {
+    const { type, id } = record
+    const current = at(dest, type, id)
+    if (current) compareRecord(record, current)
+    else if (wasAboard(type, id)) compareRemoved(record)
+    else proposeNew(record)
+  }
+  const once = new Set([...allRecords(sourceBase).map((r) => recordKey(r.type, r.id)), ...Object.keys(agreed)])
+  for (const key of once) {
+    const type = key.slice(0, key.indexOf('/'))
+    const id = key.slice(type.length + 1)
+    // Absence alone never means a deletion.
+    if (!at(source, type, id) && at(dest, type, id)) notes.push({ kind: 'missingFromSource', type, id, name: name(type, id) })
+  }
+
+  function proposeNew(record) {
+    const twin = findTwin(record)
+    const earlier = decisions[`${recordKey(record.type, record.id)}/match`]
+    if (!twin && earlier?.choose === 'match' && at(source, record.type, earlier.vessel?.id)) {
+      const decision = ask(record, 'match', {
+        kind: 'duplicate',
+        label: 'possible duplicate',
+        vessel: earlier.vessel,
+        sandbox: brief(record),
+        reason: 'Another sandbox record is already matched to this one aboard, so this would be lost. Remove one of the two in the sandbox, or add it.',
+        choices: ['add']
+      })
+      if (!decision) return
+    }
+    if (twin) {
+      const decision = ask(record, 'match', {
+        kind: 'duplicate',
+        label: 'possible duplicate',
+        original: null,
+        vessel: brief(twin),
+        sandbox: brief(record),
+        reason: 'Both sides have this record under different IDs. Match them if they are the same thing.',
+        choices: ['match', 'add']
+      })
+      if (decision?.choose !== 'add') return
+    }
+    const change = changeFor(record)
+    for (const [group, v] of Object.entries(record.values)) if (v !== undefined) change.values[group] = { from: null, to: v }
+    if (record.values.reading && record.type === 'shipkeeperMeters') {
+      const reading = readingToSend(record)
+      if (reading) change.values.reading.to = reading
+      else delete change.values.reading
+    }
+    if (lacksTotal(record.type, 'reading', record.values.reading)) {
+      delete change.values.reading
+      withhold(record, record.values.reading)
+    }
+  }
+
+  function compareRemoved(record) {
+    const edited = Object.keys(record.values).filter((g) => record.values[g] !== undefined && !same(record.values[g], was(sourceBase, record.type, record.id, g) ?? GROUPS[record.type][g].fallback))
+    if (edited.length) {
+      const decision = ask(record, 'removed', {
+        kind: 'removed',
+        label: 'removed aboard',
+        original: 'present',
+        vessel: 'removed',
+        sandbox: { changed: pick(record.values, edited) },
+        reason: 'It was removed on one side and changed on the other.',
+        choices: ['vessel', 'sandbox']
+      })
+      if (decision?.choose === 'sandbox') proposeNew(record)
+    } else kept.push({ type: record.type, id: record.id, name: name(record.type, record.id), group: null, label: 'removed', original: 'present', vessel: 'removed', sandbox: 'present' })
+  }
+
+  function compareRecord(record, current) {
+    const { type, id, values } = record
+    let vesselChanged = false
+    const skip = new Set(type === 'shipkeeperTasks' ? compareReopening(record, current) : [])
+    for (const [group, spec] of Object.entries(GROUPS[type])) {
+      const proposed = values[group]
+      const actual = current.values[group]
+      // Completion details arrive with the completion itself.
+      if (proposed === undefined || actual === undefined || skip.has(group)) continue
+      // Work that completed an occurrence keeps the date of that occurrence.
+      if (group === 'fixedDate' && !current.info.backfilled) continue
+      let s = was(sourceBase, type, id, group) ?? spec.fallback
+      let d = was(destBase, type, id, group) ?? spec.fallback
+      // What is aboard once the steps before this one are done.
+      let here = actual
+      if (type === 'shipkeeperTasks' && group === 'evidence' && values.lifecycle) {
+        // Reopening work unlinks its evidence. Nobody chose to remove those.
+        if (wasReopened(values.lifecycle, sourceBase, id)) s = withoutEvidence(s, at(sourceBase, type, id))
+        if (wasReopened(current.values.lifecycle, destBase, id)) d = withoutEvidence(d, at(destBase, type, id))
+        else if (isDone(current.values.lifecycle) && wasReopened(values.lifecycle, sourceBase, id)) here = withoutEvidence(actual, current)
+      }
+      const sourceChanged = !same(proposed, s)
+      const stopgap = isPassing(recordKey(type, id), group, actual)
+      const destChanged = !same(actual, d) && !stopgap
+      if (destChanged) vesselChanged = true
+
+      if ((lacksTotal(type, group, proposed) || lacksTotal(type, group, actual)) && !same(proposed, actual)) {
+        if (lacksTotal(type, group, proposed)) {
+          if (sourceChanged) withhold(record, proposed)
+          if (destChanged) keep(record, group, d, actual, proposed)
+          continue
+        }
+        if (sourceChanged && proposed) {
+          const decision = ask(record, group, { original: d ?? null, vessel: actual, sandbox: proposed, reason: 'The reading aboard has no total, because it waits for review there or was discarded. Settle that review first if you can.' })
+          applyDecision(decision, record, group, actual, proposed)
+          continue
+        }
+      }
+      if (!['reading', 'offsets'].includes(group) || type !== 'shipkeeperMeters') {
+        const differs = spec.set ? setDifference(proposed, actual).length > 0 : !same(proposed, actual)
+        if (differs && !stopgap && isUnknown(type, id, group) && !carriedOut(record, group, proposed, actual)) {
+          const decision = ask(record, group, { vessel: actual, sandbox: proposed, reason: 'Nothing here shows what this was before, so either side may have changed it.', ...(spec.set ? { choices: ['vessel', 'sandbox'] } : {}) })
+          if (!spec.set) applyDecision(decision, record, group, actual, proposed)
+          else if (decision?.choose === 'sandbox') changeFor(record).sets[group] = { add: setDifference(proposed, actual), remove: [] }
+          continue
+        }
+      }
+      if (type === 'shipkeeperMeters' && group === 'reading') {
+        if (sourceChanged && proposed) compareReading(record, current, d)
+      } else if (type === 'shipkeeperMeters' && group === 'offsets') {
+        if (sourceChanged) compareOffsets(record, s, d, proposed, actual)
+      } else if (spec.set) {
+        const add = setDifference(setDifference(proposed, s ?? []), here)
+        const remove = setDifference(s ?? [], proposed).filter((i) => setDifference([i], here).length === 0)
+        if (add.length || remove.length) changeFor(record).sets[group] = { add, remove }
+        else if (sourceChanged) satisfied++
+        if (destChanged && !same(proposed, actual)) keep(record, group, d, actual, proposed)
+      } else if (same(proposed, actual) || carriedOut(record, group, proposed, actual)) {
+        if (sourceChanged) satisfied++
+      } else if (!sourceChanged && !stopgap) {
+        if (destChanged) keep(record, group, d, actual, proposed)
+      } else if (!destChanged) changeFor(record).values[group] = { from: actual, to: proposed }
+      else {
+        const decision = ask(record, group, { original: d ?? null, vessel: actual, sandbox: proposed, reason: 'Both sides changed this to different values.' })
+        applyDecision(decision, record, group, actual, proposed)
+      }
+    }
+    // A stored file never changes, so different contents are a different document.
+    if (type === 'shipkeeperDocuments' && !same(record.info.digest, current.info.digest)) {
+      ask(record, 'file', { label: 'file', vessel: current.info.digest ?? 'kept elsewhere', sandbox: record.info.digest ?? 'kept elsewhere', reason: 'The contents of an indexed document cannot be replaced. Add the new file as another document.', choices: ['vessel'] })
+    }
+    const change = changes.get(recordKey(type, id))
+    if (!change) return
+    change.merged = vesselChanged
+    if (type !== 'shipkeeperTasks' || !change.values.lifecycle) return
+    if (change.values.lifecycle.to.state === 'completed') {
+      // Completing a job writes its service details too, so they belong in the plan.
+      for (const g of SERVICE_GROUPS) {
+        if (g === 'fixedDate' || values[g] == null) continue
+        if (lacksTotal(type, g, values[g])) withhold(record, values[g])
+        else change.values[g] = { from: null, to: values[g] }
+      }
+      // Reopening it aboard took the links to its documents away. Otherwise they were compared above.
+      const missing = skip.has('lifecycle') ? setDifference(values.evidence ?? [], current.values.evidence) : []
+      if (missing.length) change.sets.evidence = { add: missing, remove: [] }
+    } else if (current.values.lifecycle.state === 'completed') {
+      const unlinked = setDifference(current.values.evidence, withoutEvidence(current.values.evidence, current)).map((d) => name('shipkeeperDocuments', d))
+      change.effects.push({ type, id, action: 'erase', name: `its service details${unlinked.length ? `, and the links to ${unlinked.join(', ')}` : ''}` })
+    }
+  }
+  function wasReopened(lifecycle, base, id) {
+    const type = 'shipkeeperTasks'
+    return !isDone(lifecycle) && (isDone(was(base, type, id, 'lifecycle')) || isDone(at(base, type, id)?.values.lifecycle))
+  }
+  /** The documents that stay linked when this work is reopened: those linked before it was done. */
+  function withoutEvidence(documents, record) {
+    const all = record?.values.evidence ?? []
+    const staying = setDifference(all, record?.info.evidenceIds ?? all)
+    return documents.filter((d) => staying.includes(d))
+  }
+  /**
+   * Reopening a job erases its service details. If they were corrected on the
+   * other side, the two belong to one decision. Returns the values that this
+   * settles, so they are not compared again.
+   */
+  function compareReopening(record, current) {
+    const { type, id, values } = record
+    const [mine, theirs] = [values.lifecycle, current.values.lifecycle]
+    const before = was(sourceBase, type, id, 'lifecycle')
+    if (!mine || isDone(mine) === isDone(theirs) || !isDone(before)) return []
+    const corrected = (side, base) =>
+      [...SERVICE_GROUPS, 'evidence'].filter((g) => side[g] !== undefined && !same(side[g], was(base, type, id, g) ?? GROUPS[type][g].fallback))
+    const reopenedHere = !isDone(mine)
+    const edits = reopenedHere ? corrected(current.values, destBase) : corrected(values, sourceBase)
+    const settled = ['lifecycle', 'evidence', ...SERVICE_GROUPS]
+    if (!edits.length) return []
+    const decision = ask(record, 'lifecycle', {
+      kind: 'reopened',
+      original: before,
+      vessel: reopenedHere ? { ...theirs, corrected: pick(current.values, edits) } : theirs,
+      sandbox: reopenedHere ? mine : { ...mine, corrected: pick(values, edits) },
+      reason: reopenedHere ? 'The sandbox reopened this job while its service details were corrected aboard. Reopening it erases them.' : 'The job was reopened aboard while its service details were corrected in the sandbox.',
+      choices: ['vessel', 'sandbox']
+    })
+    if (decision?.choose === 'sandbox') changeFor(record).values.lifecycle = { from: theirs, to: mine }
+    return settled
+  }
+
+  function keep(record, group, original, vessel, sandbox) {
+    kept.push({ type: record.type, id: record.id, name: name(record.type, record.id), group, label: GROUPS[record.type][group].label, original: original ?? null, vessel, sandbox })
+  }
+
+  /** Whether the vessel already holds what the owner chose for this same proposal, as after an earlier run. */
+  function carriedOut(record, group, proposed, actual) {
+    const given = decisions[`${recordKey(record.type, record.id)}/${group}`]
+    if (!given?.choose || !same(given.sandbox?.reading ?? given.sandbox, proposed)) return false
+    return given.choose === 'value' ? !shapeProblem(record.type, group, given.value, known) && same(given.value, actual) : given.choose === 'vessel' && Boolean(given.sandbox?.reading) && same(given.vessel?.reading, actual)
+  }
+
+  /** The reading to send. One entered to try out the sandbox must never pass for a real one. */
+  function readingToSend(record) {
+    const { reading, quantity } = record.values
+    const real = realReading ? realReading(record) : reading
+    if (same(reading, real)) return reading
+    const id = `${recordKey(record.type, record.id)}/reading`
+    const about = fingerprint(reading)
+    const answer = decisions[id]?.about === about ? decisions[id].choose : null
+    if (answer === 'sandbox') return reading
+    notes.push({ kind: 'trialReading', type: record.type, id: record.id, name: name(record.type, record.id), reading, quantity, decisionId: id, about, declined: answer === 'vessel' })
+    return real
+  }
+  function compareReading(record, current, original) {
+    if (same(record.values.reading, current.values.reading)) return void satisfied++
+    const reading = readingToSend(record)
+    // The question about its counter changes comes first.
+    if (!reading || conflicts.some((c) => c.type === record.type && c.recordId === record.id && c.group === 'offsets')) return
+    // What the meter will show then, with the counter changes that this plan confirms before.
+    const then = meterAt(current, changes.get(recordKey(record.type, record.id))?.values.offsets?.append ?? [], reading.observedAt)
+    // The vessel already knows something as recent.
+    if (then.observedAt !== null && then.observedAt >= reading.observedAt) return void satisfied++
+    if (current.values.source.mode === 'signalk') {
+      return void notes.push({ kind: 'readOnlyMeter', type: record.type, id: record.id, name: name(record.type, record.id) })
+    }
+    if (then.waiting.length) {
+      return void ask(record, 'reading', { kind: 'waiting', original, vessel: { waiting: then.waiting.map((o) => sayReading(current, o)) }, sandbox: reading, reason: 'Another reading waits for review aboard, so this one would have to wait too. Settle that one there first.', choices: ['vessel'] })
+    }
+    if (then.physical !== null && reading.physical < then.physical) {
+      const reason = then.changedAt ? 'This reading is lower than what the new counter showed before.' : 'The newer reading is lower. Settle a counter change aboard first.'
+      return void ask(record, 'reading', { kind: 'lower', original, vessel: { physical: then.physical, observedAt: then.changedAt ?? then.observedAt }, sandbox: reading, reason, choices: ['vessel'] })
+    }
+    changeFor(record).values.reading = { from: current.values.reading, to: reading }
+  }
+  /**
+   * What a meter aboard shows at a moment, once these counter changes are
+   * confirmed. The server then accepts the waiting readings of the new counter
+   * in order, up to one that is lower than the one before it. With readings
+   * waiting there is only one change, because more are held back.
+   */
+  function meterAt({ info }, append, moment) {
+    const { physical, observedAt, waiting = [] } = info
+    const byHand = (list) => list.filter((o) => o.source === 'manual')
+    const change = append.findLast((o) => isReset(o) && o.effectiveAt <= moment)
+    if (!change) return { physical, observedAt, changedAt: null, waiting: byHand(waiting) }
+    const { effectiveAt, initialPhysical } = change
+    const later = waiting.filter((o) => o.observedAt >= effectiveAt)
+    const misfit = later.findIndex((o, i) => o.physical < (i ? later[i - 1].physical : initialPhysical))
+    const last = (misfit < 0 ? later : later.slice(0, misfit)).at(-1)
+    return { physical: last?.physical ?? initialPhysical, observedAt: last?.observedAt ?? observedAt, changedAt: last?.observedAt ?? effectiveAt, waiting: misfit < 0 ? [] : byHand(later.slice(misfit)) }
+  }
+  function compareOffsets(record, s, d, proposed, actual) {
+    const key = (o) => `${o.kind}|${o.effectiveAt}`
+    const missing = (list, from) => list.filter((o) => !from.some((x) => key(x) === key(o) && same(x, o)))
+    const add = missing(missing(proposed, s), actual)
+    if (!add.length) return void satisfied++
+    const aboard = missing(missing(actual, d), proposed)
+    const last = actual.at(-1)
+    if (aboard.length || (last && add[0].effectiveAt <= last.effectiveAt)) {
+      ask(record, 'offsets', { original: d, vessel: actual, sandbox: proposed, reason: 'The counter history differs, and changes can only be added in order. Correct it aboard.', choices: ['vessel'] })
+    } else if (add.length > 1 && at(dest, record.type, record.id).info.waiting?.length) {
+      const meter = at(dest, record.type, record.id)
+      ask(record, 'offsets', { kind: 'waiting', original: d, vessel: { waiting: meter.info.waiting.filter((o, i) => o.source === 'manual' || i === 0).map((o) => sayReading(meter, o)) }, sandbox: add, reason: 'A reading waits for review aboard, and it is not certain which of these counter changes it belongs to. Settle it aboard first, then plan again.', choices: ['vessel'] })
+    } else {
+      const change = changeFor(record)
+      change.values.offsets = { from: actual, to: [...actual, ...add], append: add }
+      const reset = add.find(isReset)
+      if (reset) change.effects.push(...effectsOfReset(at(dest, record.type, record.id), reset))
+    }
+  }
+  /** Confirming a counter change also decides about the readings that wait for it. */
+  function effectsOfReset(meter, { effectiveAt }) {
+    const waiting = meter.info.waiting ?? []
+    const feed = waiting.filter((o) => o.source !== 'manual')
+    const services = Object.values(dest.records.shipkeeperTasks).filter((t) => waiting.some((o) => o.id === t.info.observation))
+    return [
+      ...enteredByHand(meter).map((o) => ({ type: 'reading', id: o.id, action: o.observedAt < effectiveAt ? 'discardReading' : 'countReading', name: sayReading(meter, o) })),
+      // A feed keeps sending new ones, so they count as one.
+      ...(feed.length ? [{ type: meter.type, id: meter.id, action: 'settleFeed', name: feed.map((o) => sayReading(meter, o)).join(', ') }] : []),
+      ...services.map((t) => ({ type: t.type, id: t.id, action: 'settleTotal', name: name(t.type, t.id) }))
+    ]
+  }
+
+  /** A record on the other side that looks like the same thing under another ID. */
+  function findTwin(record) {
+    const identities = identitiesOf(record, source)
+    if (!identities.length) return null
+    return (
+      Object.values(dest.records[record.type]).find(
+        (other) => !at(source, other.type, other.id) && identitiesOf(other, dest).some((i) => identities.includes(i))
+      ) ?? null
+    )
+  }
+
+  checkSchedules()
+  checkUnits()
+  checkReferences()
+  checkTrees()
+  const held = holdBack()
+  return { changes: [...changes.values()], conflicts, kept, notes, limits, satisfied, held }
+
+  // Rules that span records
+
+  function checkSchedules() {
+    const openTasks = allRecords(dest).filter((t) => t.type === 'shipkeeperTasks' && t.info.scheduled && isOpen(t))
+    /** Outstanding work aboard on a schedule, unless this plan closes it. */
+    const outstanding = (definitionId) =>
+      openTasks.find((t) => t.info.definitionId === definitionId && !changes.get(recordKey(t.type, t.id))?.values.lifecycle)
+    /** What new or corrected evidence says, since that decides when work is due. */
+    const evidenceOf = (c) => ({ name: c.name, ...Object.fromEntries(['serviceDate', 'reading', 'fixedDate'].filter((g) => c.values[g]?.to != null).map((g) => [g, c.values[g].to])) })
+    const proposedValues = (change) => Object.fromEntries(Object.entries(change.values).map(([g, v]) => [g, v.to]))
+    const credited = (definitionId) =>
+      [...changes.values()].filter(
+        (c) => c.type === 'shipkeeperTasks' && c.record.info.definitionId === definitionId && (c.add ? c.record.values.lifecycle?.state === 'completed' : c.values.serviceDate || c.values.reading)
+      )
+
+    for (const definition of Object.values(dest.records.shipkeeperDefinitions)) {
+      const { id } = definition
+      const change = changes.get(recordKey(definition.type, id))
+      const oldMeter = was(destBase, definition.type, id, 'meter')
+      const rebound = oldMeter !== undefined && oldMeter !== null && !same(definition.values.meter, oldMeter)
+      const proposal = at(source, definition.type, id)
+
+      if (change && definition.info.retired && !proposal.info.retired) {
+        ask(change.record, 'retired', { kind: 'lifecycle', label: 'retired aboard', original: 'active', vessel: 'retired', sandbox: { changed: proposedValues(change) }, reason: 'The vessel retired this schedule, so it can no longer change.', choices: ['vessel'] })
+        dropWhen(change, 'retired')
+        continue
+      }
+      // A reading belongs to its meter (D51), so a new binding on one side and a
+      // reading for the old meter on the other are one decision.
+      if (rebound) {
+        for (const c of credited(id)) {
+          const reading = c.values.reading?.to
+          if (!reading || reading.meterId === definition.values.meter) continue
+          const decision = ask(c.record, 'reading', {
+            kind: 'meterBinding',
+            original: { scheduleMeter: name('shipkeeperMeters', oldMeter), reading: was(destBase, c.type, c.id, 'reading') ?? null },
+            vessel: { scheduleMeter: name('shipkeeperMeters', definition.values.meter), reading: at(dest, c.type, c.id)?.values.reading ?? null },
+            sandbox: { scheduleMeter: name('shipkeeperMeters', oldMeter), reading },
+            reason: 'The vessel moved this schedule to another meter while the sandbox entered a reading for the old one.',
+          })
+          if (decision?.choose === 'value') c.values.reading.to = decision.value
+          else if (decision?.choose === 'vessel') {
+            if (c.add) c.values.reading.to = null
+            else drop(c, 'reading')
+          }
+        }
+        if (change?.values.start?.to.meterId && change.values.start.to.meterId !== definition.values.meter) {
+          const decision = ask(change.record, 'start', { kind: 'meterBinding', original: was(destBase, definition.type, id, 'start') ?? null, vessel: definition.values.start, sandbox: change.values.start.to, reason: 'The vessel moved this schedule to another meter.', choices: ['vessel'] })
+          if (decision) drop(change, 'start')
+        }
+      }
+      if (oldMeter && change?.values.meter) {
+        const recorded = Object.values(dest.records.shipkeeperTasks).filter((t) => {
+          const { reading } = t.values
+          return t.info.definitionId === id && reading && reading.meterId !== change.values.meter.to && !same(reading, was(destBase, t.type, t.id, 'reading'))
+        })
+        if (recorded.length) {
+          const decision = ask(change.record, 'meter', {
+            kind: 'meterBinding',
+            original: oldMeter,
+            vessel: { meter: definition.values.meter, newReadings: recorded.map((t) => ({ name: name(t.type, t.id), reading: t.values.reading })) },
+            sandbox: change.values.meter.to,
+            reason: 'The vessel recorded readings on the old meter while the sandbox moved the schedule to another.',
+            choices: ['vessel', 'sandbox']
+          })
+          if (decision?.choose === 'vessel') drop(change, 'meter')
+        }
+      }
+
+      const evidence = credited(id)
+      // Whatever this transfer raised is settled before comparing, so this one is the crew's.
+      if (definition.info.underReview && evidence.length) {
+        const decision = ask(proposal ?? definition, 'underReview', { kind: 'review', label: 'evidence under review', vessel: definition.info.review ?? 'waiting for a decision', sandbox: evidence.map(evidenceOf), reason: 'Other evidence for this schedule waits for a decision aboard. Settle it there first.', choices: ['vessel'] })
+        if (decision) for (const c of evidence) changes.delete(c.key)
+        continue
+      }
+      const task = outstanding(id)
+      if (!task) continue
+      if (evidence.length) {
+        const isNew = evidence.some((c) => c.add)
+        const decision = ask(proposal ?? definition, 'outstanding', {
+          kind: 'review',
+          label: 'outstanding work',
+          original: null,
+          vessel: workAboard(task),
+          sandbox: evidence.map(evidenceOf),
+          reason: 'This service evidence may change when the outstanding task is due.',
+          choices: ['reschedule', 'cancelObsolete', ...(isNew && evidence.length === 1 ? ['completeExisting'] : []), 'vessel']
+        })
+        for (const c of evidence) {
+          if (decision?.choose === 'vessel') changes.delete(c.key)
+          else if (decision) c.choices.outstanding = { choose: decision.choose, task: task.id }
+        }
+      }
+      for (const group of ['meter', 'start']) {
+        if (!change?.values[group] || (group === 'meter' && definition.values.meter === null)) continue
+        const decision = ask(change.record, group, { kind: 'review', original: was(destBase, definition.type, id, group) ?? null, vessel: workAboard(task), sandbox: change.values[group].to, reason: 'This cannot change while work is outstanding. Finish or cancel the task aboard first.', choices: ['vessel'] })
+        if (decision) drop(change, group)
+      }
+      if (change?.values.paused?.to === true) {
+        const decision = ask(change.record, 'paused', { kind: 'review', original: false, vessel: workAboard(task), sandbox: true, reason: 'Pausing this schedule cancels its outstanding task.', choices: ['cancelTask', 'vessel'] })
+        if (decision?.choose === 'vessel') drop(change, 'paused')
+        else if (decision) change.choices.paused = { choose: decision.choose, task: task.id }
+      }
+    }
+
+    // New terms for a recommendation, or for the owner's own schedule (D34).
+    for (const change of [...changes.values()]) {
+      if (change.add || !['shipkeeperTemplates', 'shipkeeperDefinitions'].includes(change.type)) continue
+      if (!TERM_GROUPS.some((g) => change.values[g])) continue
+      const uses = (definitionId) => {
+        const d = at(dest, 'shipkeeperDefinitions', definitionId)
+        return d && !d.info.retired && (change.type === 'shipkeeperDefinitions' ? d.id === change.id : d.info.templateId === change.id)
+      }
+      const affected = openTasks.filter((t) => uses(t.info.definitionId))
+      if (affected.length) {
+        const now = pick(at(dest, change.type, change.id).values, TERM_GROUPS)
+        const decision = ask(change.record, 'terms', { kind: 'review', label: 'outstanding work', original: null, vessel: { work: affected.map(workAboard), ...now }, sandbox: { ...now, ...pick(proposedValues(change), TERM_GROUPS) }, reason: 'Outstanding tasks use the current terms. Apply the new ones to them, or let them keep theirs.', choices: ['apply', 'keep', 'vessel'] })
+        if (decision?.choose === 'vessel') {
+          for (const g of TERM_GROUPS) drop(change, g)
+          continue
+        }
+        if (decision) change.choices.terms = { choose: decision.choose, tasks: affected.map((t) => t.id) }
+      }
+      if (change.values.recurrence) change.effects.push(...effectsOfTerms(Object.values(dest.records.shipkeeperDefinitions).filter((d) => uses(d.id)), change.values.recurrence))
+    }
+
+    // A schedule suspended together with its task, and resumed since.
+    for (const change of [...changes.values()]) {
+      if (change.type !== 'shipkeeperTasks' || change.add || change.values.lifecycle?.to.action !== 'suspend') continue
+      const schedule = at(source, 'shipkeeperDefinitions', change.record.info.definitionId)
+      if (schedule?.values.paused === false && at(dest, schedule.type, schedule.id)) changeFor(schedule).values.paused ??= { from: true, to: false }
+    }
+  }
+
+  /** A schedule can't keep a meter, or notice, that its new terms have no use for. The server clears them. */
+  function effectsOfTerms(definitions, { from, to }) {
+    const keepsMeter = Boolean(from.usage && to.usage && same(from.usage.quantity, to.usage.quantity))
+    return definitions.flatMap((d) => [
+      ...(d.values.meter !== null && !keepsMeter ? [{ type: d.type, id: d.id, action: 'unbind', name: name(d.type, d.id) }] : []),
+      ...((d.values.usageLead && !keepsMeter) || (d.values.calendarLeadDays && !to.calendar) ? [{ type: d.type, id: d.id, action: 'clearNotice', name: name(d.type, d.id) }] : [])
+    ])
+  }
+
+  function checkUnits() {
+    const tasksOn = (unit) =>
+      Object.values(dest.records.shipkeeperTasks).filter((t) => t.values.target?.kind === 'component' && t.values.target.id === unit)
+    for (const change of [...changes.values()]) {
+      if (change.type !== 'shipkeeperComponents' || change.add) continue
+      const current = at(dest, change.type, change.id)
+      const retires = change.values.lifecycle?.to.status === 'retired' && current.values.lifecycle.status === 'installed'
+      if (retires) {
+        const added = [
+          ...tasksOn(change.id).filter((t) => !wasAboard(t.type, t.id) && !at(source, t.type, t.id)),
+          ...partsOf(change.id).filter((c) => !at(source, c.type, c.id))
+        ]
+        if (added.length) {
+          const decision = ask(change.record, 'lifecycle', { kind: 'retiring', original: was(destBase, change.type, change.id, 'lifecycle') ?? null, vessel: added.map(brief), sandbox: change.values.lifecycle.to, reason: 'The vessel added work or parts to this unit while the sandbox retired it. Retiring it cancels its open tasks and detaches those parts.', choices: ['vessel', 'sandbox'] })
+          if (decision?.choose === 'vessel') drop(change, 'lifecycle')
+        }
+        if (changes.has(change.key) && change.values.lifecycle) change.effects.push(...effectsOfRetiring(change.id))
+      }
+      if (change.values.model && current.values.model !== null) {
+        // Schedules of the owner's own stay, and so does their work.
+        const open = tasksOn(change.id).filter((t) => t.info.scheduled && isOpen(t) && at(dest, 'shipkeeperDefinitions', t.info.definitionId)?.info.templateId)
+        if (open.length) {
+          const decision = ask(change.record, 'model', { kind: 'review', original: at(destBase, change.type, change.id)?.values.model ?? null, vessel: open.map(workAboard), sandbox: change.values.model.to, reason: 'Changing the model cancels outstanding tasks from its old schedules.', choices: ['cancelTasks', 'vessel'] })
+          if (decision?.choose === 'vessel') drop(change, 'model')
+          else if (decision) change.choices.model = { choose: decision.choose, tasks: open.map((t) => t.id) }
+        }
+        if (change.values.model) {
+          for (const d of Object.values(dest.records.shipkeeperDefinitions)) {
+            if (d.info.templateId && !d.info.retired && d.info.target.id === change.id) change.effects.push({ type: d.type, id: d.id, action: 'retireSchedule', name: name(d.type, d.id) })
+          }
+        }
+      }
+      const systems = change.sets.systems
+      if (systems && !setDifference(current.values.systems, systems.remove).length && !systems.add.length) {
+        const decision = ask(change.record, 'systems', { kind: 'lastSystem', original: at(destBase, change.type, change.id)?.values.systems ?? null, vessel: current.values.systems, sandbox: change.record.values.systems, reason: 'Together the changes would leave this unit without a system.', choices: ['vessel'] })
+        if (decision) delete change.sets.systems
+      }
+    }
+  }
+
+  function partsOf(unit) {
+    return Object.values(dest.records.shipkeeperComponents).filter((c) => c.values.parent === unit && c.values.lifecycle.status === 'installed')
+  }
+  /** What retiring a unit does to its open work and its parts, so the owner can see it first. */
+  function effectsOfRetiring(unit) {
+    const successor = Object.values(source.records.shipkeeperComponents).find((c) => c.info.replacesId === unit && changes.get(recordKey(c.type, c.id))?.add)?.id
+    const effects = []
+    for (const task of Object.values(dest.records.shipkeeperTasks)) {
+      if (task.values.target?.kind !== 'component' || task.values.target.id !== unit || !isOpen(task)) continue
+      const target = at(source, task.type, task.id)?.values.target?.id
+      const ending = changes.get(recordKey(task.type, task.id))?.values.lifecycle?.to
+      // Closed by a step of its own before the unit goes.
+      if (ending && at(source, task.type, task.id).info.canceledBy !== 'retirement') continue
+      effects.push({ type: task.type, id: task.id, name: name(task.type, task.id), action: successor && target === successor ? 'transfer' : 'cancel' })
+    }
+    for (const part of partsOf(unit)) {
+      if (changes.get(recordKey(part.type, part.id))?.values.lifecycle?.to.status === 'retired') continue
+      const parent = at(source, part.type, part.id)?.values.parent
+      effects.push({ type: part.type, id: part.id, name: name(part.type, part.id), action: successor && parent === successor ? 'transfer' : 'detach' })
+    }
+    return effects
+  }
+
+  /** Something a change refers to may have been removed aboard. */
+  function checkReferences() {
+    const present = (type, id) => at(dest, type, id) || changes.has(recordKey(type, id))
+    for (const change of [...changes.values()]) {
+      const missing = references(proposedPart(change)).filter(([type, id]) => !present(type, id) && wasAboard(type, id))
+      for (const [type, id] of missing) {
+        if (type === 'shipkeeperDefinitions') continue
+        ask(change.record, `needs-${id}`, { kind: 'removed', label: `${LABELS[type][0]} removed aboard`, original: 'present', vessel: 'removed', sandbox: name(type, id), reason: 'This change refers to a record the vessel no longer has.', choices: ['vessel'] })
+        dropWhen(change, `needs-${id}`)
+      }
+    }
+  }
+
+  /** Moves made separately on each side can close a loop that neither has alone. */
+  function checkTrees() {
+    for (const [type, label] of Object.entries(PARENTS)) {
+      const moves = () => [...changes.values()].filter((c) => c.type === type && c.values.parent)
+      const parentOf = (id) => {
+        const change = changes.get(recordKey(type, id))
+        return change?.values.parent ? change.values.parent.to : (at(dest, type, id)?.values.parent ?? null)
+      }
+      for (const move of moves()) {
+        const seen = new Set([move.id])
+        let next = parentOf(move.id)
+        while (next && !seen.has(next)) {
+          seen.add(next)
+          next = parentOf(next)
+        }
+        if (next !== move.id) continue
+        const vessel = [...seen].map((id) => ({ [name(type, id)]: nameOrNone(type, at(dest, type, id)?.values.parent) }))
+        const decision = ask(move.record, 'parent', { kind: 'cycle', label, original: at(destBase, type, move.id)?.values.parent ?? null, vessel, sandbox: move.values.parent.to, reason: 'Together with the moves made aboard, this would put a record inside itself.', choices: ['vessel', 'value'] })
+        if (decision?.choose === 'value') {
+          move.values.parent.to = decision.value
+        } else drop(move, 'parent', decision === null)
+      }
+    }
+  }
+  function nameOrNone(type, id) {
+    return id ? name(type, id) : null
+  }
+
+  function drop(change, group, hold = false) {
+    delete change.values[group]
+    if (hold) change.incomplete = true
+    if (!change.incomplete && !change.add && !Object.keys(change.values).length && !Object.keys(change.sets).length) changes.delete(change.key)
+  }
+  function dropWhen(change, group) {
+    const settled = conflicts.find((c) => c.id === `${change.key}/${group}`)?.decision
+    if (settled?.choose === 'vessel') changes.delete(change.key)
+  }
+
+  /** Nothing is written for an unsettled record, nor for anything that depends on it. */
+  function holdBack() {
+    const unsettled = new Set(conflicts.filter((c) => !c.decision).map((c) => recordKey(c.type, c.recordId)))
+    const held = []
+    for (let again = true; again; ) {
+      again = false
+      for (const change of [...changes.values()]) {
+        const because = unsettled.has(change.key)
+          ? change.key
+          : references(proposedPart(change)).map(([type, id]) => recordKey(type, id)).find((key) => unsettled.has(key))
+        if (!because) continue
+        const [type, ...id] = because.split('/')
+        held.push({ key: change.key, name: change.name, type: change.type, because: name(type, id.join('/')) })
+        changes.delete(change.key)
+        unsettled.add(change.key)
+        again = true
+      }
+    }
+    return held
+  }
+}
+
+/** The part of a record that a change writes. A new record writes everything. */
+function proposedPart(change) {
+  if (change.add) return change.record
+  const values = Object.fromEntries(Object.entries(change.values).map(([g, v]) => [g, v.to]))
+  for (const [g, { add }] of Object.entries(change.sets)) values[g] = add
+  const { definitionId, target } = change.record.info
+  return { ...change.record, values, info: { ...(definitionId ? { definitionId } : {}), ...(target ? { target } : {}) } }
+}
+
+const plain = (text) => text?.trim().toLowerCase().replace(/\s+/g, ' ') ?? null
+
+/** What makes two records the same thing in the world, whatever their IDs. */
+export function identitiesOf(record, dataset) {
+  const { type, values: v, info } = record
+  const of = (...parts) => (parts.some((p) => p === null || p === undefined || p === '') ? null : JSON.stringify(parts))
+  const all = {
+    shipkeeperSystems: () => [of(plain(v.name), v.parent ?? 'root')],
+    shipkeeperLocations: () => [of(plain(v.name), v.parent ?? 'root')],
+    shipkeeperParties: () => [of(plain(v.name))],
+    shipkeeperDocuments: () => [
+      of('file', info.digest),
+      of('place', plain(v.locator)),
+      of('title', plain(v.title), plain(v.documentType), plain(v.edition) ?? '-', info.digest ? 'upload' : 'external')
+    ],
+    shipkeeperModels: () => [of(plain(v.manufacturer), plain(v.modelNumber), plain(v.variant) ?? '-')],
+    shipkeeperTemplates: () => [of(info.modelId, plain(v.title))],
+    shipkeeperMeters: () => [of('path', v.source?.path), of('name', plain(v.name), v.quantity?.kind)],
+    shipkeeperComponents: () => [
+      of('serial', plain(v.serialNumber), plain(dataset.records.shipkeeperModels[v.model]?.values.modelNumber) ?? '-'),
+      v.lifecycle?.status === 'retired' ? null : of('name', plain(v.name))
+    ],
+    shipkeeperDefinitions: () => (info.templateId ? [] : [of(JSON.stringify(info.target), plain(v.title ?? info.title))]),
+    shipkeeperTasks: () => {
+      const subject = info.definitionId ?? of(JSON.stringify(v.target), plain(v.title))
+      const state = v.lifecycle?.state
+      return [state === 'completed' ? of('service', subject, v.serviceDate?.date) : state === 'canceled' ? null : of('work', subject)]
+    }
+  }[type]()
+  return all.filter(Boolean)
+}

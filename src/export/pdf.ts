@@ -52,11 +52,17 @@ export async function reportPdf(report: Report, about: { vessel: string | null; 
   const entry = (r: ReportRow) => {
     const facts: string[] = []
     if (r.meter) {
+      // A reading under review, or discarded, has no total.
+      const total =
+        r.cumulativeReading === null
+          ? ', total unknown'
+          : r.cumulativeReading !== r.physicalReading
+            ? `, ${number.format(r.cumulativeReading)} ${r.readingUnit} in total`
+            : ''
       const reading =
         r.physicalReading === null
           ? 'reading unknown'
-          : `${number.format(r.physicalReading)} ${r.readingUnit}${quality(r.readingQuality)}` +
-            (r.cumulativeReading !== r.physicalReading ? `, ${number.format(r.cumulativeReading!)} ${r.readingUnit} in total` : '')
+          : `${number.format(r.physicalReading)} ${r.readingUnit}${quality(r.readingQuality)}${total}`
       facts.push(`${r.meter}: ${reading}`)
     }
     if (r.performer) facts.push(`Performed by ${r.performer}`)

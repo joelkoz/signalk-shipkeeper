@@ -5,8 +5,10 @@ import { CATEGORIES, PRIORITIES, SEVERITIES, type WorkStatus } from '../domain/t
 import { type Caller, RESOURCE_TYPES, type ResourceType } from '../service/core.js'
 import { type Download, exportHistory, previewExport } from '../export/export.js'
 import { fileMissing } from '../files/store.js'
+import { previewMeterReview } from '../service/meter-preview.js'
 import type { Services } from '../service/services.js'
 import { type Property, type Schema, bool, date, inputList, instant, int, list, nullable, num, obj, oneOf, opt, ref, str, uuid } from './schema.js'
+import { resourceInput } from './validate.js'
 
 export type Args = Record<string, any>
 export interface Context {
@@ -49,6 +51,9 @@ const orNone = (values: readonly string[], description: string) => opt(oneOf([..
 const idOrNone = (description: string) => opt(str(`${description} Use none for records without one.`))
 const none = (value: string | undefined) => (value === 'none' ? null : value)
 const version = ref('ResourceVersion')
+const reviewedIds = opt(
+  inputList(uuid(), 'The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count.')
+)
 const decisions = (actions: string[], description: string) =>
   opt(inputList(obj({ taskId: uuid(), revision: int(), action: oneOf(actions) }), description))
 const quality = opt(oneOf(['actual', 'estimated'], 'Defaults to actual.'))
@@ -63,6 +68,7 @@ const workCriteria = {
   targetId: opt(uuid('Required with a target kind other than vessel.')),
   includeSubcomponents: opt(bool('Include parts of a component target.', { default: true }))
 }
+const { status: _status, ...canceledCriteria } = workCriteria
 export const historyCriteria = {
   componentId: opt(uuid('Scope to one unit.')),
   includeSubcomponents: opt(bool('Include its current parts.', { default: true })),
@@ -351,6 +357,7 @@ export const OPERATIONS: Operation[] = [
       observationId: uuid(),
       status: oneOf(['accepted', 'held']),
       current: bool('Whether this is now the current reading.'),
+      offsetId: nullable(uuid('The counter period it belongs to. Null is the original one, or still unknown while it is held.')),
       meter: version
     }),
     run: ({ services, caller }, a) => services.meters.observeManually(caller, a.meterId, a as never)
@@ -389,18 +396,38 @@ export const OPERATIONS: Operation[] = [
       effectiveAt: instant(),
       reason: str(undefined, { minLength: 1 }),
       finalCumulative: num('Cumulative usage just before the change.', { minimum: 0 }),
-      initialPhysical: num('What the counter showed just after it.', { minimum: 0 })
+      initialPhysical: num('What the counter showed just after it.', { minimum: 0 }),
+      reviewedIds
     },
     response: version,
     run: ({ services, caller }, a) => services.meters.confirmReset(caller, a.meterId, a as never)
   },
   {
+    id: 'previewMeterReview', method: 'post', path: '/meters/{meterId}/review/preview', access: 'read', tag: 'Meters',
+    summary: 'Show what confirming a reset, or discarding readings, would do to each reading waiting for review. Saves nothing.',
+    description: 'Give either reset or discard, with the values you would send to confirmMeterReset or dismissHeldReadings.',
+    body: {
+      expectedRevision,
+      reset: opt(ref('MeterResetInput')),
+      discard: opt(oneOf(['held', 'lastAccepted'])),
+      observationId: opt(uuid('Required for lastAccepted: the reading you saw.')),
+      reviewedIds
+    },
+    response: ref('MeterReviewPreview'),
+    run: ({ services, caller }, a) => previewMeterReview(services.core, services.meters, caller, a.meterId, a as never)
+  },
+  {
     id: 'dismissHeldReadings', method: 'post', path: '/meters/{meterId}/dismiss', access: 'write', tag: 'Meters', once: true,
     summary: 'Discard readings that were wrong: the held ones, or the last accepted one if that was the mistake.',
     description: 'Held readings that fit the remaining ones are accepted. A service completed with a discarded reading loses its usage credit until it is corrected.',
-    body: { expectedRevision, discard: opt(oneOf(['held', 'lastAccepted'], 'Defaults to held.')) },
+    body: {
+      expectedRevision,
+      discard: opt(oneOf(['held', 'lastAccepted'], 'Defaults to held.')),
+      observationId: opt(uuid('Required for lastAccepted: the reading you saw. Refused if a newer one has arrived.')),
+      reviewedIds
+    },
     response: version,
-    run: ({ services }, a) => services.meters.dismissReadings(a.meterId, a.expectedRevision, a.discard)
+    run: ({ services }, a) => services.meters.dismissReadings(a.meterId, a.expectedRevision, a.discard, a.observationId, a.reviewedIds)
   },
   // Work
   {
@@ -423,6 +450,25 @@ export const OPERATIONS: Operation[] = [
           status: a.status,
           target: target(a) as never,
           includeSubcomponents: a.includeSubcomponents
+        },
+        a
+      )
+  },
+  {
+    id: 'listCanceledWork', method: 'get', path: '/work/canceled', access: 'read', tag: 'Work',
+    summary: 'List canceled tasks with their reasons, newest first. They are in no other list.',
+    query: { ...canceledCriteria, search: opt(str('Part of a title, reason or target name.')), ...page },
+    response: ref('CanceledPage'),
+    run: ({ services }, a) =>
+      services.queries.canceledWork(
+        {
+          category: none(a.category) as never,
+          severity: none(a.severity) as never,
+          priority: a.priority,
+          assigneeId: none(a.assigneeId),
+          target: target(a) as never,
+          includeSubcomponents: a.includeSubcomponents,
+          search: a.search
         },
         a
       )
@@ -564,7 +610,7 @@ export const OPERATIONS: Operation[] = [
     id: 'uploadDocument', method: 'post', path: '/documents/{documentId}/content', access: 'write', tag: 'Documents', upload: true,
     summary: 'Store a file and index it as a new document.',
     description:
-      'Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.',
+      'At most 250 MB. Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.',
     query: {
       title: str(undefined, { minLength: 1 }),
       type: str('For example manual, invoice or report.', { minLength: 1 }),
@@ -659,7 +705,7 @@ export const VALIDATE: Operation = {
   summary: 'Check a record before writing it, or find out why a write was refused. Saves nothing.',
   body: { record: { type: 'object', additionalProperties: true } },
   response: obj({ valid: bool(), error: nullable(ref('Error')) }),
-  run: ({ services }, a) => services.validate(a.collection, a.id, a.record)
+  run: ({ services }, a) => services.validate(a.collection, a.id, () => resourceInput(a.collection, a.record))
 }
 OPERATIONS.push(VALIDATE)
 

@@ -1,0 +1,205 @@
+{
+  "format": 1,
+  "systems": [
+    { "key": "propulsion", "name": "Propulsion" },
+    { "key": "cooling", "name": "Raw Water Cooling", "parent": "propulsion" },
+    { "key": "electrical", "name": "Electrical" },
+    { "key": "safety", "name": "Safety" }
+  ],
+  "locations": [
+    { "key": "engine-room", "name": "Engine Room" },
+    { "key": "engine-room-aft", "name": "Aft Bulkhead", "parent": "engine-room" },
+    { "key": "saloon", "name": "Saloon" }
+  ],
+  "parties": [
+    { "key": "yard", "kind": "organization", "name": "Example Harbor Yard" },
+    { "key": "owner", "kind": "person", "name": "Sam Example" }
+  ],
+  "documents": [
+    { "key": "doc-survey", "title": "Purchase survey 2024", "type": "survey", "file": "files/purchase-survey.pdf", "private": true },
+    { "key": "doc-engine-manual", "title": "Northlight D100 operator manual", "type": "manual", "edition": "3", "file": "files/engine-manual.pdf" },
+    { "key": "doc-invoice-0117", "title": "Harbor Yard invoice 0117", "type": "invoice", "file": "files/yard-invoice-0117.pdf" },
+    { "key": "doc-raft-certificate", "title": "Life raft certificate", "type": "certificate", "locator": "Blue binder, tab 4" }
+  ],
+  "models": [
+    { "key": "model-d100", "manufacturer": "Northlight", "modelNumber": "D100", "manuals": ["doc-engine-manual"] },
+    { "key": "model-p20", "manufacturer": "Tidewell", "modelNumber": "P20" }
+  ],
+  "recommendations": [
+    {
+      "key": "rec-oil",
+      "model": "model-d100",
+      "title": "Change engine oil and filter",
+      "description": "Run the engine warm first. Replace the filter every time.",
+      "calendar": { "kind": "elapsed", "interval": 12, "unit": "month" },
+      "usage": { "quantity": { "kind": "runtime" }, "interval": { "value": 100, "unit": "h" } },
+      "sources": [{ "document": "doc-engine-manual", "section": "4.2" }]
+    },
+    {
+      "key": "rec-impeller",
+      "model": "model-d100",
+      "title": "Inspect raw water impeller",
+      "calendar": { "kind": "elapsed", "interval": 12, "unit": "month" },
+      "sources": [{ "document": "doc-engine-manual", "section": "4.5" }]
+    }
+  ],
+  "meters": [
+    {
+      "key": "meter-port",
+      "name": "Port engine hours",
+      "quantity": { "kind": "runtime" },
+      "sourceMode": "manual",
+      "currentReading": { "value": 1025, "unit": "h", "observedAt": "2026-07-04T15:00:00Z" }
+    },
+    {
+      "key": "meter-starboard",
+      "name": "Starboard engine hours",
+      "quantity": { "kind": "runtime" },
+      "sourceMode": "manual",
+      "currentReading": { "value": 1025, "unit": "h", "observedAt": "2026-07-04T15:00:00Z" }
+    }
+  ],
+  "components": [
+    {
+      "key": "engine-port",
+      "name": "Port Engine",
+      "model": "model-d100",
+      "location": "engine-room",
+      "systems": ["propulsion"],
+      "serialNumber": "NL-1001",
+      "source": [
+        { "document": "doc-survey", "section": "1", "date": "2024-03-14" },
+        { "document": "doc-survey", "section": "Photo 7", "note": "The same engine, mentioned again" }
+      ]
+    },
+    {
+      "key": "engine-starboard",
+      "name": "Starboard Engine",
+      "model": "model-d100",
+      "location": "engine-room",
+      "systems": ["propulsion"],
+      "serialNumber": "NL-1002",
+      "source": [{ "document": "doc-survey", "section": "1", "date": "2024-03-14" }]
+    },
+    {
+      "key": "alternator-port",
+      "name": "Port Alternator",
+      "model": null,
+      "parent": "engine-port",
+      "location": "engine-room",
+      "systems": ["propulsion", "electrical"],
+      "serialNumber": null,
+      "source": [{ "document": "doc-survey", "section": "2", "note": "Maker not legible" }]
+    },
+    {
+      "key": "pump-original",
+      "name": "Raw Water Pump",
+      "model": "model-p20",
+      "location": "engine-room-aft",
+      "systems": ["cooling"],
+      "serialNumber": "TW-88",
+      "retired": { "on": "2026-06-01" },
+      "source": [{ "document": "doc-survey", "section": "1", "date": "2024-03-14" }]
+    },
+    {
+      "key": "pump-current",
+      "name": "Raw Water Pump",
+      "model": "model-p20",
+      "location": "engine-room-aft",
+      "systems": ["cooling"],
+      "serialNumber": "TW-412",
+      "installedOn": "2026-06-01",
+      "replaces": "pump-original",
+      "source": [{ "document": "doc-invoice-0117" }]
+    }
+  ],
+  "schedules": [
+    { "key": "sched-oil-port", "component": "engine-port", "recommendation": "rec-oil", "meter": "meter-port", "category": "maintenance", "severity": "major" },
+    { "key": "sched-oil-starboard", "component": "engine-starboard", "recommendation": "rec-oil", "meter": "meter-starboard", "category": "maintenance", "severity": "major" },
+    {
+      "key": "sched-impeller-port",
+      "component": "engine-port",
+      "recommendation": "rec-impeller",
+      "baseline": { "choice": "baseline", "date": "2026-04-15", "dateQuality": "estimated" }
+    },
+    {
+      "key": "sched-raft",
+      "target": { "kind": "system", "key": "safety" },
+      "title": "Life raft service",
+      "calendar": { "kind": "fixedAnnual", "firstDate": "2025-05-01" },
+      "calendarLeadDays": 30,
+      "category": "inspection",
+      "severity": "critical",
+      "priority": "high"
+    }
+  ],
+  "services": [
+    {
+      "key": "svc-oil-port-0117",
+      "schedule": "sched-oil-port",
+      "serviceDate": "2026-06-01",
+      "dateQuality": "actual",
+      "reading": { "quality": "actual", "value": 920, "unit": "h" },
+      "performer": "yard",
+      "cost": "180.00",
+      "currency": "USD",
+      "documents": ["doc-invoice-0117"]
+    },
+    {
+      "key": "svc-oil-starboard-0117",
+      "schedule": "sched-oil-starboard",
+      "serviceDate": "2026-06-01",
+      "dateQuality": "actual",
+      "reading": { "quality": "actual", "value": 960, "unit": "h" },
+      "performer": "yard",
+      "cost": "180.00",
+      "currency": "USD",
+      "documents": ["doc-invoice-0117"]
+    },
+    {
+      "key": "svc-pump-seal",
+      "target": { "kind": "component", "key": "pump-original" },
+      "title": "Replace shaft seal",
+      "dateQuality": "unknown",
+      "performer": "owner",
+      "notes": "Remembered by the owner. Some time after the purchase.",
+      "category": "repair"
+    },
+    {
+      "key": "svc-pump-replacement-0117",
+      "target": { "kind": "component", "key": "pump-current" },
+      "title": "Replace raw water pump",
+      "serviceDate": "2026-06-01",
+      "dateQuality": "actual",
+      "performer": "yard",
+      "cost": "640.00",
+      "currency": "USD",
+      "documents": ["doc-invoice-0117"],
+      "category": "repair"
+    },
+    {
+      "key": "svc-raft-2026",
+      "schedule": "sched-raft",
+      "serviceDate": "2026-04-20",
+      "dateQuality": "actual",
+      "fixedDate": "2026-05-01",
+      "documents": ["doc-raft-certificate"]
+    }
+  ],
+  "work": [
+    {
+      "key": "work-alternator-plate",
+      "title": "Read the alternator nameplate",
+      "target": { "kind": "component", "key": "alternator-port" },
+      "assignee": "owner",
+      "priority": "low"
+    }
+  ],
+  "observations": [
+    { "key": "obs-port-hours-2024", "meter": "meter-port", "value": 610, "unit": "h", "observedOn": "2024-03-14", "source": [{ "document": "doc-survey", "section": "1" }] },
+    { "key": "obs-starboard-hours-2024", "meter": "meter-starboard", "value": 655, "unit": "h", "observedOn": "2024-03-14", "source": [{ "document": "doc-survey", "section": "1" }] }
+  ],
+  "questions": [
+    { "key": "q-impeller-starboard", "about": "engine-starboard", "question": "When was the starboard impeller last inspected?" }
+  ]
+}

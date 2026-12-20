@@ -1,0 +1,17 @@
+.split {
+  display: grid;
+  grid-template-columns: minmax(20rem, 2fr) minmax(20rem, 3fr);
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+.pane {
+  position: sticky;
+  top: var(--mantine-spacing-lg);
+  min-width: 0;
+  max-height: calc(100dvh - 2 * var(--mantine-spacing-lg));
+  overflow-y: auto;
+}
+.detail {
+  min-width: 0;
+  max-width: 60rem;
+}

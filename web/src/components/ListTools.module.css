@@ -1,0 +1,29 @@
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+}
+.tools:has(+ .active) {
+  padding-bottom: 0;
+}
+.active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding-inline-start: 0.75rem;
+  background: var(--selected);
+  border-radius: var(--mantine-radius-sm);
+}
+.total {
+  padding: 0.5rem var(--mantine-spacing-md);
+  border-block: 1px solid var(--line);
+  color: var(--mantine-color-dimmed);
+}

@@ -161,6 +161,25 @@ describe('scope (D78, D79)', () => {
     expect(all.filter((id) => text.includes(id)).sort()).toEqual([...pick].sort())
   })
 
+  it('refuses to export other services than were counted', async () => {
+    const first = service('A', '2027-01-01', [], { cost: '10', currency: 'USD' })
+    const code = (request: Partial<ExportRequest>) => run(request).then(() => 'ok', (e) => e.code)
+    const version = () => previewExport(s, { format: 'csv', scope: 'all' }).servicesVersion
+    let seen = version()
+    expect(previewExport(s, { format: 'pdf', scope: 'all', exclude: ['costs'], documentIds: [] }).servicesVersion).toBe(seen)
+    expect(await code({ servicesVersion: seen })).toBe('ok')
+    const second = service('B', '2027-01-02')
+    expect(await code({ servicesVersion: seen })).toBe('servicesOutdated')
+    expect(await code({ scope: 'selected', taskIds: [first], servicesVersion: seen })).toBe('ok')
+    seen = version()
+    s.tasks.correct({ principal: null }, first, 1, { cost: '20' })
+    expect(await code({ servicesVersion: seen })).toBe('servicesOutdated')
+    seen = version()
+    s.tasks.deleteEntry(second, 1)
+    expect(await code({ servicesVersion: seen })).toBe('servicesOutdated')
+    expect(await code({})).toBe('ok')
+  })
+
   it('refuses an empty or outdated selection, and options that contradict the scope', async () => {
     const id = service('A', '2027-01-01')
     const code = async (request: Partial<ExportRequest>) => run(request).then(() => 'ok', (e) => e.code)
@@ -168,7 +187,6 @@ describe('scope (D78, D79)', () => {
     expect(await code({ scope: 'selected' })).toBe('invalidInput')
     expect(await code({ scope: 'all', taskIds: [id] })).toBe('invalidInput')
     expect(await code({ scope: 'filtered' })).toBe('invalidInput')
-    expect(await code({ documentIds: [] })).toBe('invalidInput')
     s.tasks.deleteEntry(id, 1)
     expect(await code({ scope: 'selected', taskIds: [id] })).toBe('selectionOutdated')
   })
@@ -197,6 +215,22 @@ describe('archives (D75, D76)', () => {
     }
   })
 
+  it('leaves an unchosen document out of a report on its own', async () => {
+    const [kept, left] = [await upload('Kept paper', 'a.pdf', 'A'), await upload('Private paper', 'b.pdf', 'B')]
+    service('Oil change', '2027-01-04', [kept, left])
+    for (const format of ['csv', 'pdf'] as const) {
+      const read = async (documentIds: string[]) => {
+        const file = await run({ format, documentIds })
+        return format === 'csv' ? file.toString() : pdfText(file)
+      }
+      const some = await read([kept])
+      expect(some).toContain('Kept paper')
+      expect(some).not.toContain('Private paper')
+      expect(some).not.toContain(left)
+      expect(await read([])).not.toMatch(/Kept paper|Private paper/)
+    }
+  })
+
   it('leaves an unchosen document out of the files, the index and the report', async () => {
     const invoice = await upload('Shared invoice', 'invoice.pdf', 'INVOICE')
     const photo = await upload('Photo', 'p.jpg', 'PHOTO')
@@ -217,7 +251,10 @@ describe('archives (D75, D76)', () => {
   it('reports a stored file that has gone missing instead of failing', async () => {
     const id = await upload('Lost', 'lost.jpg', 'X')
     service('A', '2027-01-02', [id])
+    const available = (document: string) => s.catalog.documents.get(document).available
+    expect([available(id), available(external('Elsewhere', 'Drawer'))]).toEqual([true, null])
     unlinkSync(s.files!.path(s.fileKey(id)!))
+    expect(available(id)).toBe(false)
     const files = await unzip(await run({ archive: true }))
     expect(parseCsv(files['index.csv']!.toString())[0]).toMatchObject({ Status: 'File missing from the server', File: '' })
   })
@@ -253,7 +290,10 @@ describe('privacy (D77)', () => {
       const rows = parseCsv(report)
       expect(rows.map((r) => r['Service ID']).sort()).toEqual([a, b].sort())
       const text = await pdfText(await run({ exclude, format: 'pdf' }))
-      const index = files['index.csv']!.toString() + files['index.html']!.toString()
+      const printed = await unzip(await run({ exclude, format: 'pdf', archive: true }))
+      expect(await pdfText(printed['maintenance-log-2027-03-01.pdf']!)).toBe(text)
+      for (const id of [a, b]) expect(text.split(id)).toHaveLength(2)
+      const index = [files, printed].flatMap((f) => [f['index.csv']!.toString(), f['index.html']!.toString()]).join('\n')
       for (const field of EXCLUSIONS) {
         const shown = !exclude.includes(field)
         for (const t of marks[field].text) {
@@ -337,9 +377,18 @@ describe('exports under hostile or unlucky input', () => {
       recordedAt: '', category: null, meter: null, physicalReading: null, cumulativeReading: null, readingUnit: null, readingQuality: null,
       documents: []
     }
-    const pdf = await reportPdf({ rows: [row], documents: [], has: () => true }, { vessel: word, generatedOn: '' })
+    const pdf = await reportPdf({ servicesVersion: '', rows: [row], documents: [], has: () => true }, { vessel: word, generatedOn: '' })
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
   }, 20_000)
+
+  it('prints no total for a reading that is still under review', async () => {
+    const row = {
+      taskId: 'id', title: 'Change oil', description: null, target: 'Engine', targetKind: 'component', serviceDate: '2027-01-01', dateQuality: 'actual',
+      recordedAt: '', category: null, meter: 'Hours', physicalReading: 5, cumulativeReading: null, readingUnit: 'h', readingQuality: 'actual', documents: []
+    } as const
+    const text = await pdfText(await reportPdf({ servicesVersion: '', rows: [{ ...row, documents: [] }], documents: [], has: () => false }, { vessel: null, generatedOn: '' }))
+    expect(text).toContain('Hours: 5 h, total unknown')
+  })
 
   it('gives other work a turn while printing a long log', async () => {
     for (let i = 0; i < 300; i++) service(`Job ${i}`, '2026-05-01')

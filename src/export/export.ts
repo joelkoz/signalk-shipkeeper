@@ -16,6 +16,7 @@ export function previewExport(services: Services, request: ExportRequest) {
   const report = buildReport(services, request)
   return {
     total: report.rows.length,
+    servicesVersion: report.servicesVersion,
     ...(report.costs ? { costs: report.costs.totals, missingCosts: report.costs.missing } : {}),
     documents: report.documents
   }

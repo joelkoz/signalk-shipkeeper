@@ -260,7 +260,7 @@ Body, `application/json`
 | `systemIds` | list of string (uuid) |  | Direct memberships. At least one while installed. |
 | `serialNumber` | string or null |  |  |
 | `installedOn` | string (date) or null |  |  |
-| `removedOn` | string (date) or null |  | Managed by retirement. |
+| `removedOn` | string (date) or null |  | Set by retirement. Can be corrected on a retired unit. |
 | `status` | `installed`, `retired` |  | Managed by retirement. |
 | `replacesId` | string (uuid) or null |  | Managed. The unit this one replaced. |
 | `manufacturer` | string or null |  | Derived from the model. |
@@ -378,6 +378,7 @@ Body, `application/json`
 | `mediaType` | string or null |  |  |
 | `byteLength` | integer or null |  |  |
 | `contentDigest` | string or null |  | SHA-256 of an upload. |
+| `available` | boolean or null |  | Derived. False when the stored file is missing. Null for external documents. |
 
 ### listMeters
 
@@ -576,7 +577,8 @@ Body, `application/json`
 | `backfilled` | boolean |  | Managed. Entered directly as past work. |
 | `completion` | [CompletionDetails](#completiondetails) or null |  |  |
 | `cancellation` | [CancellationDetails](#cancellationdetails) or null |  |  |
-| `documentIds` | list of string (uuid) |  | Derived. Linked evidence. |
+| `documentIds` | list of string (uuid) |  | Derived. Every linked document. |
+| `evidenceIds` | list of string (uuid) |  | Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. |
 | `childCount` | integer |  | Derived. |
 | `completedChildCount` | integer |  | Derived. |
 | `canceledChildCount` | integer |  | Derived. |
@@ -1101,7 +1103,7 @@ Body, `application/json`
 | `physicalReading` | number | Yes | The number on the counter, in the meter unit. Running time is in seconds. |
 | `observedAt` | string (date-time) | Yes | When it was read. |
 
-Returns `application/json`: { observationId: string (uuid); status: `accepted`, `held`; current: boolean; meter: [ResourceVersion](#resourceversion) }
+Returns `application/json`: { observationId: string (uuid); status: `accepted`, `held`; current: boolean; offsetId: string (uuid) or null; meter: [ResourceVersion](#resourceversion) }
 
 ### listReadings
 
@@ -1187,8 +1189,35 @@ Body, `application/json`
 | `reason` | string | Yes |  |
 | `finalCumulative` | number | Yes | Cumulative usage just before the change. |
 | `initialPhysical` | number | Yes | What the counter showed just after it. |
+| `reviewedIds` | list of string (uuid) |  | The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
+
+### previewMeterReview
+
+`POST /plugins/signalk-shipkeeper/meters/{meterId}/review/preview`
+
+Show what confirming a reset, or discarding readings, would do to each reading waiting for review. Saves nothing. Give either reset or discard, with the values you would send to confirmMeterReset or dismissHeldReadings.
+
+Access: read. MCP tool: `preview_meter_review`.
+
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `meterId` | string (uuid) | Yes |  |
+
+Body, `application/json`
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `expectedRevision` | integer | Yes | The revision you read. |
+| `reset` | [MeterResetInput](#meterresetinput) |  |  |
+| `discard` | `held`, `lastAccepted` |  |  |
+| `observationId` | string (uuid) |  | Required for lastAccepted: the reading you saw. |
+| `reviewedIds` | list of string (uuid) |  | The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count. |
+
+Returns `application/json`: [MeterReviewPreview](#meterreviewpreview)
 
 ### dismissHeldReadings
 
@@ -1211,6 +1240,8 @@ Body, `application/json`
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
 | `discard` | `held`, `lastAccepted` |  | Defaults to held. |
+| `observationId` | string (uuid) |  | Required for lastAccepted: the reading you saw. Refused if a newer one has arrived. |
+| `reviewedIds` | list of string (uuid) |  | The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
 
@@ -1240,6 +1271,31 @@ Parameters
 | `pageSize` | integer |  |  |
 
 Returns `application/json`: [WorkPage](#workpage)
+
+### listCanceledWork
+
+`GET /plugins/signalk-shipkeeper/work/canceled`
+
+List canceled tasks with their reasons, newest first. They are in no other list.
+
+Access: read. MCP tool: `list_canceled_work`.
+
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of work. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. |
+| `priority` | `low`, `normal`, `high`, `urgent` |  |  |
+| `assigneeId` | string |  | Responsible party. Use none for records without one. |
+| `targetKind` | `component`, `system`, `location`, `vessel` |  |  |
+| `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
+| `includeSubcomponents` | boolean |  | Include parts of a component target. |
+| `search` | string |  | Part of a title, reason or target name. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  |  |
+
+Returns `application/json`: [CanceledPage](#canceledpage)
 
 ### getWorkItem
 
@@ -1569,7 +1625,7 @@ Returns `application/json`: { linked: boolean }
 
 `POST /plugins/signalk-shipkeeper/documents/{documentId}/content`
 
-Store a file and index it as a new document. Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.
+Store a file and index it as a new document. At most 250 MB. Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.
 
 Access: write. MCP tool: `upload_document`.
 
@@ -1833,8 +1889,8 @@ Work instructions and how often it recurs. Give at least one interval. Whichever
 | `quality` | `actual`, `estimated`, `unknown` | Yes |  |
 | `unit` | string | Yes |  |
 | `physicalReading` | number or null | Yes | The number on the counter. |
-| `offset` | number or null | Yes | Offset in effect at the time. |
-| `cumulativeReading` | number or null | Yes | Physical reading plus offset. |
+| `offset` | number or null | Yes | Offset in effect at the time. Null while the reading awaits review on the meter, or once it is discarded. |
+| `cumulativeReading` | number or null | Yes | Physical reading plus offset. Null whenever the offset is. |
 | `observationId` | string (uuid) or null | Yes |  |
 
 ### ReadingInput
@@ -1899,7 +1955,7 @@ Work instructions and how often it recurs. Give at least one interval. Whichever
 | `systemIds` | list of string (uuid) | Yes | Direct memberships. At least one while installed. |
 | `serialNumber` | string or null | Yes |  |
 | `installedOn` | string (date) or null | Yes |  |
-| `removedOn` | string (date) or null | Yes | Managed by retirement. |
+| `removedOn` | string (date) or null | Yes | Set by retirement. Can be corrected on a retired unit. |
 | `status` | `installed`, `retired` | Yes | Managed by retirement. |
 | `replacesId` | string (uuid) or null | Yes | Managed. The unit this one replaced. |
 | `manufacturer` | string or null | Yes | Derived from the model. |
@@ -1933,6 +1989,7 @@ A maintenance recommendation of one model. Every installed unit of it gets a sch
 | `mediaType` | string or null | Yes |  |
 | `byteLength` | integer or null | Yes |  |
 | `contentDigest` | string or null | Yes | SHA-256 of an upload. |
+| `available` | boolean or null | Yes | Derived. False when the stored file is missing. Null for external documents. |
 
 ### DocumentLink
 
@@ -1995,6 +2052,24 @@ A maintenance recommendation of one model. Every installed unit of it gets a sch
 | `initialPhysical` | number or null | Yes |  |
 | `offset` | number | Yes |  |
 
+### MeterResetInput
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | `reset`, `replacement` | Yes |  |
+| `effectiveAt` | string (date-time) | Yes |  |
+| `finalCumulative` | number | Yes | Cumulative usage just before the change. |
+| `initialPhysical` | number | Yes | What the counter showed just after it. |
+
+### MeterReviewPreview
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `physicalReading` | number or null | Yes | On the counter afterwards. |
+| `cumulativeReading` | number or null | Yes | Physical reading plus offset. |
+| `currentOffset` | number | Yes |  |
+| `readings` | list of { observationId: string (uuid); physicalReading: number; observedAt: string (date-time); outcome: `accepted`, `dismissed`, `held`; cumulativeReading: number or null } | Yes | The readings waiting now, oldest first. |
+
 ### InitialBaseline
 
 | Name | Type | Required | Notes |
@@ -2007,15 +2082,26 @@ A maintenance recommendation of one model. Every installed unit of it gets a sch
 | `cumulativeReading` | number or null | Yes |  |
 | `usageQuality` | `actual`, `estimated`, `unknown` | Yes |  |
 
+### ProposedService
+
+Past work waiting for a decision. It has no service credit yet.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `input` | { id: string (uuid); definitionId: string (uuid) or null; title: string; description: string or null; target: [TaskTarget](#tasktarget); parentTaskId: string (uuid) or null; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; assigneeId: string (uuid) or null; notes: string or null; fixedDate: string (date) or null; completion: [CompletionInput](#completioninput) } | Yes | As it was entered. |
+| `recorderId` | string or null | Yes | Who entered it. |
+| `details` | { serviceDate: string (date) or null; dateQuality: `actual`, `estimated`, `unknown`; reading: [ServiceReading](#servicereading) or null; performerId: string (uuid) or null; notes: string or null; cost: string or null; currency: string or null } | Yes | What will be recorded. |
+| `fixedDate` | string (date) or null | Yes | The fixed occurrence it satisfies. |
+
 ### ScheduleConflict
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `taskId` | string (uuid) | Yes | The outstanding task affected. |
 | `taskRevision` | integer | Yes |  |
-| `cause` | `backfill`, `correction` | Yes |  |
-| `serviceTaskId` | string (uuid) or null | Yes | The corrected service. |
-| `proposedService` | object or null | Yes | Past work waiting for this decision. It has no service credit yet. |
+| `cause` | `backfill`, `correction`, `deletion`, `undo` | Yes |  |
+| `serviceTaskId` | string (uuid) or null | Yes | The corrected service, or after an undo the later one that already covers this task. |
+| `proposedService` | [ProposedService](#proposedservice) or null | Yes |  |
 | `currentDue` | [DuePoints](#duepoints) | Yes |  |
 | `proposedDue` | [DuePoints](#duepoints) | Yes |  |
 | `detectedAt` | string (date-time) | Yes |  |
@@ -2068,6 +2154,7 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `cost` | string or null | Yes | Exact decimal text. |
 | `currency` | string or null | Yes |  |
 | `missedCount` | integer or null | Yes |  |
+| `fixedDate` | string (date) or null | Yes | The fixed occurrence this satisfied. |
 
 ### CancellationDetails
 
@@ -2086,6 +2173,7 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `date` | string (date) or null |  |  |
 | `meterId` | string (uuid) or null |  |  |
 | `usage` | number or null |  | Cumulative usage in the meter unit. |
+| `physicalUsage` | number or null |  | Input only. The number on the counter in use now, instead of usage. |
 | `dateQuality` | `actual`, `estimated`, `unknown` |  |  |
 | `usageQuality` | `actual`, `estimated`, `unknown` |  |  |
 | `dueNowAt` | string (date-time) or null |  |  |
@@ -2113,7 +2201,8 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `backfilled` | boolean | Yes | Managed. Entered directly as past work. |
 | `completion` | [CompletionDetails](#completiondetails) or null | Yes |  |
 | `cancellation` | [CancellationDetails](#cancellationdetails) or null | Yes |  |
-| `documentIds` | list of string (uuid) | Yes | Derived. Linked evidence. |
+| `documentIds` | list of string (uuid) | Yes | Derived. Every linked document. |
+| `evidenceIds` | list of string (uuid) | Yes | Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. |
 | `childCount` | integer | Yes | Derived. |
 | `completedChildCount` | integer | Yes | Derived. |
 | `canceledChildCount` | integer | Yes | Derived. |
@@ -2125,6 +2214,7 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `serviceDate` | string (date) or null |  | Required unless the date is unknown. |
 | `dateQuality` | `actual`, `estimated`, `unknown` | Yes | Never guess. Use unknown if the evidence gives no date. |
 | `observationId` | string (uuid) or null |  | An existing accepted reading, instead of reading. |
+| `observationTotal` | number |  | The cumulative usage you showed with that reading. Refused if the offset has changed since. |
 | `reading` | [ReadingInput](#readinginput) or null |  |  |
 | `performerId` | string (uuid) or null |  |  |
 | `notes` | string or null |  |  |
@@ -2193,6 +2283,22 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `page` | integer | Yes |  |
 | `pageSize` | integer | Yes |  |
 | `evaluatedAt` | string (date-time) | Yes |  |
+
+### CanceledItem
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `task` | [TaskInstance](#taskinstance) | Yes |  |
+| `targetName` | string | Yes |  |
+
+### CanceledPage
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `items` | list of [CanceledItem](#canceleditem) | Yes |  |
+| `total` | integer | Yes | Matching records on all pages. |
+| `page` | integer | Yes |  |
+| `pageSize` | integer | Yes |  |
 
 ### HistoryItem
 
@@ -2283,8 +2389,8 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 |---|---|---|---|
 | `componentId` | string (uuid) | Yes |  |
 | `revision` | integer | Yes |  |
-| `retiring` | list of { definitionId: string (uuid); procedure: [Procedure](#procedure); serviceDate: string (date) or null; cumulativeReading: number or null; task: [OutstandingTask](#outstandingtask) or null } | Yes |  |
-| `incoming` | list of { templateId: string (uuid); procedure: [Procedure](#procedure); reactivates: string (uuid) or null } | Yes |  |
+| `retiring` | list of { definitionId: string (uuid); procedure: [Procedure](#procedure); serviceDate: string (date) or null; cumulativeReading: number or null; meterId: string (uuid) or null; task: [OutstandingTask](#outstandingtask) or null; matches: list of { templateId: string (uuid); date: string (date) or null; dateQuality: `actual`, `estimated`, `unknown`; cumulativeReading: number or null; usageQuality: `actual`, `estimated`, `unknown`; due: [DuePoints](#duepoints) } } | Yes |  |
+| `incoming` | list of { templateId: string (uuid); procedure: [Procedure](#procedure); reactivates: string (uuid) or null; status: `active`, `suspended`; due: [DuePoints](#duepoints) } | Yes | due applies without a match. |
 
 ### TemplateRemovalReview
 
@@ -2333,7 +2439,8 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `filters` | [HistoryFilters](#historyfilters) |  |  |
 | `taskIds` | list of string (uuid) |  | Required for selected, and only then. |
 | `archive` | boolean |  | Package the report with supporting documents in a ZIP. |
-| `documentIds` | list of string (uuid) |  | Only for an archive. Omit for all, or send an empty list for none. |
+| `documentIds` | list of string (uuid) |  | Documents to name in the report, and to include in an archive. Omit for all, or send an empty list for none. |
+| `servicesVersion` | string |  | From the preview. Refused with servicesOutdated if the services have changed since. |
 | `exclude` | list of `costs`, `notes`, `assignees`, `performers` |  |  |
 
 ### HistoryFilters
@@ -2357,6 +2464,7 @@ The same filters as the history. Null selects records without a value. Required 
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `total` | integer | Yes | Services in the export. |
+| `servicesVersion` | string | Yes | Send it with the export, so the file covers exactly these services. |
 | `costs` | object |  |  |
 | `missingCosts` | integer |  |  |
 | `documents` | list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; serviceIds: list of string (uuid) } | Yes |  |

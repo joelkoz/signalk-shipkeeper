@@ -1,0 +1,278 @@
+import { Button, Checkbox, Collapse, Stack, Text, Textarea } from '@mantine/core'
+import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { type ReactNode, useEffect, useState } from 'react'
+import { serverNow } from '../../api/client'
+import { ApiError } from '../../api/errors'
+import { refreshAll, useOperation, useRecord, useRecords } from '../../api/queries'
+import type { Result, WorkItem } from '../../api/types'
+import { type Vessel, useVessel } from '../../app/vessel-day'
+import { DateWithQuality } from '../../components/DateField'
+import { FormDialog } from '../../components/FormDialog'
+import { MoneyField, lastCurrency, rememberCurrency } from '../../components/MoneyField'
+import { PartyPicker } from '../../components/pickers'
+import { ReadingField, ReadingQuality, ReadingText } from '../../components/ReadingField'
+import { SaveForm } from '../../components/SaveForm'
+import { PendingState } from '../../components/states'
+import { toast } from '../../components/toast'
+import { useDraft } from '../../components/useDraft'
+import { type MeterInfo, useFormMeters } from '../../components/useMeters'
+import { ChangedNotice, useOpened } from '../../components/useOpened'
+import { useSave } from '../../components/useSave'
+import { formatInstant, formatMoment } from '../../lib/dates'
+import { formatAmount } from '../../lib/units'
+import {
+  type CompletionValues, type Prefill, allowsManual, changeReading, changeService, checkCompletion, counterOf, countersFor, isToday, mayUpdateMeter, prefillFrom, readingOf,
+  startingValues, toCompletion, totalOf
+} from './completion'
+import { EvidenceField } from '../documents/EvidenceField'
+import { meterChanges, meterFacts } from '../meters/changes'
+import { reportHeld } from '../meters/held'
+import { CounterChoice } from '../history/CounterChoice'
+import type { Period } from '../history/service-values'
+import { useTaskSubject } from './useTaskSubject'
+
+/** Records that outstanding work was done (D64 to D66). */
+export function CompleteDialog({ opened, onClose, item }: { opened: boolean; onClose(): void; item: WorkItem }) {
+  return (
+    <FormDialog opened={opened} onClose={onClose} title="Complete task" size="lg">
+      <Loaded item={item} onClose={onClose} />
+    </FormDialog>
+  )
+}
+
+function Loaded({ item, onClose }: { item: WorkItem; onClose(): void }) {
+  const { task } = item
+  const vessel = useVessel()
+  const meters = useFormMeters()
+  const schedule = useRecord('shipkeeperDefinitions', task.definitionId)
+  const meterId = task.due?.meterId ?? (schedule.data?.procedure.usage ? schedule.data.meterId : null)
+  const offsets = useOperation('listMeterOffsets', { meterId: meterId ?? '' }, { enabled: meterId !== null })
+  const needed = [useRecords('shipkeeperMeters'), useOperation('getGenerationStatus', {}), schedule, offsets]
+  if (!vessel || !meters || (task.definitionId && !schedule.data) || (meterId && !offsets.data)) return <PendingState queries={needed} what="the form" />
+  return <Form item={item} vessel={vessel} info={(meterId && meters.get(meterId)) || null} offsets={offsets.data ?? []} onClose={onClose} />
+}
+
+const FIELDS = {
+  serviceDate: 'service', dateQuality: 'service', observationId: 'reading', observationTotal: 'reading', 'reading.physicalReading': 'reading', 'reading.observedAt': 'reading',
+  'reading.offsetId': 'offsetId', updateCurrentMeter: 'reading', cost: 'amount'
+}
+/** The fields under More details, which opens if one of them has a problem. */
+const DETAILS = ['performerId', 'amount', 'currency', 'notes', 'documentIds']
+
+interface Measured {
+  info: MeterInfo | null
+  offsets: Result<'listMeterOffsets'>
+}
+/** What a total rests on. Readings that only tick along do not count. */
+const measuredBy = ({ info, offsets }: Measured) => ({ meter: info && { ...meterFacts(info), id: info.meter.id }, counters: offsets.map((o) => o.id) })
+const meterDifferences = (before: Measured, now: Measured): string[] => {
+  if (before.info?.meter.id !== now.info?.meter.id) return [now.info ? `This work is now measured by ${now.info.meter.displayName}.` : 'This work is no longer measured by a meter.']
+  const known = new Set(before.offsets.map((o) => o.id))
+  const changed = now.offsets.filter((o) => !known.has(o.id) && o.kind !== 'adjustment').at(-1)
+  const found = [
+    ...(changed ? [changed.kind === 'reset' ? 'The counter was reset.' : 'The counter was replaced.'] : []),
+    ...(before.info && now.info ? meterChanges(before.info, now.info) : [])
+  ]
+  return found.length ? found : ['Its counter was adjusted or changed.']
+}
+
+function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose }: Measured & { item: WorkItem; vessel: Vessel; onClose(): void }) {
+  const { task, targetName } = item
+  const save = useSave()
+  // The offset and the source decide what gets stored, so a change to them asks first.
+  const opened = useOpened({ info: latest, offsets: latestOffsets }, meterDifferences, measuredBy)
+  const { info, offsets } = opened.value
+  // Fixed when the dialog opens, so a new sample cannot change a value being reviewed.
+  const [prefill, setPrefill] = useState(() => info && prefillFrom(info, offsets, serverNow()))
+  const counters = (v: CompletionValues) => (info ? countersFor(v, offsets, vessel) : [])
+  const [initial] = useState(() => startingValues(vessel.today, prefill, lastCurrency()))
+  const draft = useDraft<CompletionValues>({
+    values: initial,
+    revision: task.revision,
+    subject: useTaskSubject(item),
+    validate: (v) => checkCompletion(v, info, prefill, vessel.today, counters(v))
+  })
+  const { form } = draft
+  const values = form.values
+  const set = (next: CompletionValues) => form.setValues(next)
+
+  // The server can hear of a new offset before this page does, and then refuses the old total.
+  const client = useQueryClient()
+  const [refusedTotal, setRefusedTotal] = useState<number | null>(null)
+  useEffect(() => {
+    const { error } = save
+    if (!(error instanceof ApiError) || !(error.code === 'totalChanged' || 'reading.offsetId' in error.fields)) return
+    if (error.code === 'totalChanged') setRefusedTotal(error.details.cumulativeReading as number)
+    void refreshAll(client)
+  }, [save.error])
+
+  /** How it goes on with the meter as it is now. A suggestion follows the meter, and a typed number stays. */
+  const suggestion = latest && prefillFrom(latest, latestOffsets, serverNow())
+  const followed = values.typed ? values : { ...values, reading: isToday(values.service, vessel.today) ? (suggestion?.text ?? '') : '' }
+  function accept() {
+    setPrefill(suggestion)
+    set(followed)
+    opened.accept()
+    setRefusedTotal(null)
+    save.reset()
+  }
+  const counter = latest && countersFor(followed, latestOffsets, vessel)
+  const total = {
+    before: info && totalOf(values, info, prefill, vessel.today, counters(values)),
+    after: opened.changes.length ? latest && totalOf(followed, latest, suggestion, vessel.today, counter!) : refusedTotal
+  }
+  const totals = info && total.before !== null && total.after !== null ? [formatAmount(total.before, info.unit), formatAmount(total.after, info.unit)] : []
+  const changes = opened.changes.length || refusedTotal !== null
+    ? [...opened.changes, ...(totals[0] !== totals[1] ? [`Total usage for this service goes from ${totals[0]} to ${totals[1]}.`] : [])]
+    : []
+  const stays = latest && readingOf(values, latest, suggestion, vessel.today).kind === 'entered' && isToday(values.service, vessel.today) && counter?.[0]?.ended
+
+  const [details, setDetails] = useState(false)
+  const problems = DETAILS.some((name) => form.errors[name])
+  useEffect(() => {
+    if (problems) setDetails(true)
+  }, [problems])
+
+  async function submit(v: CompletionValues) {
+    const completion = toCompletion(v, info, prefill, vessel.today, counters(v))
+    const result = await save.operation('completeTask', { taskId: task.id, expectedRevision: draft.revision, completion }, {
+      late(done) {
+        toast.success('Service recorded.')
+        if (done.observation?.status === 'held' && info) reportHeld(info.meter)
+      }
+    })
+    if (!result) return
+    if (completion.currency && completion.cost) rememberCurrency(completion.currency)
+    const lower = (completion.reading?.physicalReading ?? 0) < (latest?.meter.physicalReading ?? 0)
+    toast.success(
+      result.observation?.status !== 'held'
+        ? 'Service recorded.'
+        : lower
+          ? 'Service recorded. The reading is lower than the last one, so the meter keeps its value until you review it.'
+          : 'Service recorded. The meter has readings waiting for review, so it keeps its value until you review them.'
+    )
+    draft.done()
+    onClose()
+  }
+
+  return (
+    <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={onClose} action="Confirm completion" fieldNames={FIELDS} blocked={changes.length > 0}>
+      <div>
+        <Text fw={600}>{task.title}</Text>
+        <Text c="dimmed">{targetName}</Text>
+      </div>
+      <DateWithQuality
+        label="Service date"
+        value={values.service}
+        onChange={(service) => set(changeService(values, service, vessel.today, prefill))}
+        error={form.errors.service}
+      />
+      {info && <Reading info={info} now={latest?.meter ?? info.meter} vessel={vessel} values={values} counters={counters(values)} set={set} prefill={prefill} offsets={latestOffsets} error={form.errors.reading} counterError={form.errors.offsetId} />}
+      <div>
+        <Button
+          variant="subtle"
+          px="xs"
+          onClick={() => setDetails(!details)}
+          aria-expanded={details}
+          leftSection={details ? <IconChevronDown size={18} aria-hidden /> : <IconChevronRight size={18} aria-hidden />}
+        >
+          More details
+        </Button>
+        <Collapse expanded={details || problems} keepMounted keepMountedMode="display-none">
+          <Stack pt="xs">
+            <PartyPicker label="Done by" value={values.performerId} onChange={(performerId) => form.setFieldValue('performerId', performerId)} error={form.errors.performerId} />
+            <MoneyField
+              amount={values.amount}
+              currency={values.currency}
+              onAmount={(amount) => form.setFieldValue('amount', amount)}
+              onCurrency={(currency) => form.setFieldValue('currency', currency)}
+              amountError={form.errors.amount}
+              currencyError={form.errors.currency}
+            />
+            <Textarea label="Notes" autosize minRows={2} {...form.getInputProps('notes')} />
+            <EvidenceField value={values.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />
+          </Stack>
+        </Collapse>
+      </div>
+      <ChangedNotice opened={{ ...opened, changes, accept }} saving={save.busy}>
+        {stays ? 'The number you typed stays with the old counter and its total. To use the new counter, type the number it shows.' : undefined}
+      </ChangedNotice>
+    </SaveForm>
+  )
+}
+
+function Reading({ info, now, vessel, values, counters, set, prefill, offsets, error, counterError }: {
+  info: MeterInfo
+  /** The meter at this moment, for the last accepted reading. */
+  now: MeterInfo['meter']
+  vessel: Vessel
+  values: CompletionValues
+  counters: Period[]
+  set(values: CompletionValues): void
+  prefill: Prefill | null
+  /** The newest ones, since a number typed now is from the counter in use now. */
+  offsets: Measured['offsets']
+  error?: ReactNode
+  counterError?: ReactNode
+}) {
+  const { meter, unit } = info
+  const reading = readingOf(values, info, prefill, vessel.today)
+  if (reading.kind === 'feed') {
+    const { physical, cumulative, observedAt } = reading.prefill
+    return (
+      <div>
+        <Text>{meter.displayName}</Text>
+        <Text fw={600}>
+          <ReadingText info={info} physical={physical} cumulative={cumulative} />
+        </Text>
+        <Text c="dimmed" size="sm">
+          From Signal K{observedAt ? `, ${formatMoment(observedAt, vessel)}` : ''}
+        </Text>
+      </div>
+    )
+  }
+  const may = mayUpdateMeter(values, info, prefill, vessel.today, counters)
+  const last = now.physicalReading !== null && now.observedAt
+    ? `Last accepted: ${formatAmount(now.physicalReading, unit)}, ${formatInstant(now.observedAt, vessel.timeZone)}${now.reviewPending ? '. A lower reading needs review.' : ''}`
+    : 'This meter has no reading yet.'
+  return (
+    <Stack gap="xs">
+      <Text>{meter.displayName}</Text>
+      <ReadingQuality value={values.readingQuality} onChange={(readingQuality) => set({ ...values, readingQuality })} />
+      {values.readingQuality === 'unknown' ? (
+        <Text c="dimmed">The next service will have no due reading until you add one.</Text>
+      ) : (
+        <>
+          <ReadingField
+            info={info}
+            value={values.reading}
+            onChange={(text) => set(changeReading(values, text, vessel.today, prefill, unit, serverNow(), offsets))}
+            description={last}
+            error={error}
+            offset={counterOf(values, counters)?.offset ?? null}
+          />
+          {!values.reading.trim() && <Text c="dimmed">Left blank, the reading is recorded as unknown.</Text>}
+          {reading.kind === 'entered' && counterOf(values, counters)?.ended && (
+            <Text>This number is from the counter in use before it was {counterOf(values, counters)!.ended === 'reset' ? 'reset' : 'replaced'}, so it does not change the meter.</Text>
+          )}
+          {reading.kind === 'entered' && counters.length > 1 && (
+            <CounterChoice
+              periods={counters} dated={values.service.quality !== 'unknown'} unit={unit}
+              value={values.offsetId} onChange={(offsetId) => set({ ...values, offsetId })} error={counterError}
+            />
+          )}
+        </>
+      )}
+      {allowsManual(meter) && (
+        <Checkbox
+          label="Update current meter reading"
+          description={may ? 'Other schedules on this meter will use it too.' : undefined}
+          checked={may && !values.keepMeter}
+          disabled={!may}
+          onChange={(event) => set({ ...values, keepMeter: !event.currentTarget.checked })}
+        />
+      )}
+    </Stack>
+  )
+}

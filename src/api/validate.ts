@@ -119,6 +119,14 @@ export function checkRecord(type: keyof typeof COLLECTIONS, record: unknown) {
   check(bodies, `${type}:record`, () => recordInput(COLLECTIONS[type].schema), record)
 }
 
+/** The record in a resources API write, checked against the contract. */
+export function resourceInput(type: keyof typeof COLLECTIONS, value: Record<string, unknown>): Json {
+  // The server adds these to what a client sent.
+  const { $source: _source, timestamp: _timestamp, ...record } = value
+  checkRecord(type, record)
+  return record
+}
+
 /** Checks any value against a schema from the contract. */
 export function checkValue(key: string, schema: Schema, value: unknown) {
   check(bodies, key, () => schema, value)

@@ -177,8 +177,8 @@ export const SCHEMAS: Record<string, Schema> = {
     quality,
     unit: str(),
     physicalReading: nNum('The number on the counter.'),
-    offset: nNum('Offset in effect at the time.'),
-    cumulativeReading: nNum('Physical reading plus offset.'),
+    offset: nNum('Offset in effect at the time. Null while the reading awaits review on the meter, or once it is discarded.'),
+    cumulativeReading: nNum('Physical reading plus offset. Null whenever the offset is.'),
     observationId: nUuid()
   }),
   ReadingInput: obj({
@@ -210,7 +210,7 @@ export const SCHEMAS: Record<string, Schema> = {
     systemIds: list(uuid(), 'Direct memberships. At least one while installed.'),
     serialNumber: nStr(),
     installedOn: nDate(),
-    removedOn: nDate('Managed by retirement.'),
+    removedOn: nDate('Set by retirement. Can be corrected on a retired unit.'),
     status: oneOf(['installed', 'retired'], 'Managed by retirement.'),
     replacesId: nUuid('Managed. The unit this one replaced.'),
     manufacturer: nStr('Derived from the model.'),
@@ -232,7 +232,8 @@ export const SCHEMAS: Record<string, Schema> = {
     originalFilename: nStr(),
     mediaType: nStr(),
     byteLength: nullable(int()),
-    contentDigest: nStr('SHA-256 of an upload.')
+    contentDigest: nStr('SHA-256 of an upload.'),
+    available: nullable(bool('Derived. False when the stored file is missing. Null for external documents.'))
   }),
   DocumentLink: obj({
     ownerKind: oneOf(['model', 'template', 'task']),
@@ -283,6 +284,27 @@ export const SCHEMAS: Record<string, Schema> = {
     initialPhysical: nNum(),
     offset: num()
   }),
+  MeterResetInput: obj({
+    kind: oneOf(['reset', 'replacement']),
+    effectiveAt: instant(),
+    finalCumulative: num('Cumulative usage just before the change.', { minimum: 0 }),
+    initialPhysical: num('What the counter showed just after it.', { minimum: 0 })
+  }),
+  MeterReviewPreview: obj({
+    physicalReading: nNum('On the counter afterwards.'),
+    cumulativeReading: nNum('Physical reading plus offset.'),
+    currentOffset: num(),
+    readings: list(
+      obj({
+        observationId: uuid(),
+        physicalReading: num(),
+        observedAt: instant(),
+        outcome: oneOf(['accepted', 'dismissed', 'held'], 'held means it still needs review.'),
+        cumulativeReading: nNum('Only once accepted.')
+      }),
+      'The readings waiting now, oldest first.'
+    )
+  }),
   InitialBaseline: obj({
     choice: oneOf(['unresolved', 'dueNow', 'baseline']),
     decidedAt: nInstant(),
@@ -292,17 +314,43 @@ export const SCHEMAS: Record<string, Schema> = {
     cumulativeReading: nNum(),
     usageQuality: quality
   }),
+  ProposedService: obj(
+    {
+      input: obj({
+        id: uuid('The ID it will have in the history.'),
+        definitionId: opt(nUuid()),
+        title: opt(str()),
+        description: opt(nStr()),
+        target: opt(ref('TaskTarget')),
+        parentTaskId: opt(nUuid()),
+        category: opt(category),
+        severity: opt(severity),
+        priority: opt(priority),
+        assigneeId: opt(nUuid()),
+        notes: opt(nStr()),
+        fixedDate: opt(nDate()),
+        completion: ref('CompletionInput')
+      }, 'As it was entered.'),
+      recorderId: nStr('Who entered it.'),
+      details: obj({
+        serviceDate: nDate(),
+        dateQuality: quality,
+        reading: nullable(ref('ServiceReading')),
+        performerId: nUuid(),
+        notes: nStr(),
+        cost: nStr(),
+        currency: nStr()
+      }, 'What will be recorded.'),
+      fixedDate: nDate('The fixed occurrence it satisfies.')
+    },
+    'Past work waiting for a decision. It has no service credit yet.'
+  ),
   ScheduleConflict: obj({
     taskId: uuid('The outstanding task affected.'),
     taskRevision: int(),
-    cause: oneOf(['backfill', 'correction']),
-    serviceTaskId: nUuid('The corrected service.'),
-    proposedService: {
-      type: 'object',
-      nullable: true,
-      additionalProperties: true,
-      description: 'Past work waiting for this decision. It has no service credit yet.'
-    },
+    cause: oneOf(['backfill', 'correction', 'deletion', 'undo']),
+    serviceTaskId: nUuid('The corrected service, or after an undo the later one that already covers this task.'),
+    proposedService: nullable(ref('ProposedService')),
     currentDue: ref('DuePoints'),
     proposedDue: ref('DuePoints'),
     detectedAt: instant()
@@ -346,7 +394,8 @@ export const SCHEMAS: Record<string, Schema> = {
     notes: nStr(),
     cost: nStr('Exact decimal text.'),
     currency: nStr(),
-    missedCount: nullable(int())
+    missedCount: nullable(int()),
+    fixedDate: nDate('The fixed occurrence this satisfied.')
   }),
   CancellationDetails: obj({
     reason: nStr(),
@@ -359,6 +408,7 @@ export const SCHEMAS: Record<string, Schema> = {
     date: opt(nDate()),
     meterId: opt(nUuid()),
     usage: opt(nullable(num('Cumulative usage in the meter unit.', { minimum: 0 }))),
+    physicalUsage: opt(nullable(num('Input only. The number on the counter in use now, instead of usage.', { minimum: 0 }))),
     dateQuality: opt(quality),
     usageQuality: opt(quality),
     dueNowAt: opt(nInstant())
@@ -383,7 +433,8 @@ export const SCHEMAS: Record<string, Schema> = {
     backfilled: bool('Managed. Entered directly as past work.'),
     completion: nullable(ref('CompletionDetails')),
     cancellation: nullable(ref('CancellationDetails')),
-    documentIds: list(uuid(), 'Derived. Linked evidence.'),
+    documentIds: list(uuid(), 'Derived. Every linked document.'),
+    evidenceIds: list(uuid(), 'Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others.'),
     childCount: int('Derived.'),
     completedChildCount: int('Derived.'),
     canceledChildCount: int('Derived.')
@@ -392,6 +443,7 @@ export const SCHEMAS: Record<string, Schema> = {
     serviceDate: opt(nDate('Required unless the date is unknown.')),
     dateQuality: oneOf(QUALITIES, 'Never guess. Use unknown if the evidence gives no date.'),
     observationId: opt(nUuid('An existing accepted reading, instead of reading.')),
+    observationTotal: opt(num('The cumulative usage you showed with that reading. Refused if the offset has changed since.', { minimum: 0 })),
     reading: opt(nullable(ref('ReadingInput'))),
     performerId: opt(nUuid()),
     notes: opt(nStr()),
@@ -424,6 +476,8 @@ export const SCHEMAS: Record<string, Schema> = {
     matches: bool('False for a job shown only to give a match its context.')
   }),
   WorkPage: obj({ items: list(ref('WorkItem')), ...pageFields, evaluatedAt: instant() }),
+  CanceledItem: obj({ task: ref('TaskInstance'), targetName: str() }),
+  CanceledPage: obj({ items: list(ref('CanceledItem')), ...pageFields }),
   HistoryItem: obj({ task: ref('TaskInstance'), targetName: str() }),
   HistoryPage: obj({
     items: list(ref('HistoryItem')),
@@ -479,10 +533,31 @@ export const SCHEMAS: Record<string, Schema> = {
         procedure: ref('Procedure'),
         serviceDate: nDate(),
         cumulativeReading: nNum(),
-        task: nullable(ref('OutstandingTask'))
+        meterId: nUuid('The meter that reading is from.'),
+        task: nullable(ref('OutstandingTask')),
+        matches: list(
+          obj({
+            templateId: uuid(),
+            date: nDate('Starting date it would carry over.'),
+            dateQuality: quality,
+            cumulativeReading: nNum('Starting usage it would carry over.'),
+            usageQuality: quality,
+            due: ref('DuePoints')
+          }),
+          'What a match with each incoming recommendation would carry over, and when that would next be due.'
+        )
       })
     ),
-    incoming: list(obj({ templateId: uuid(), procedure: ref('Procedure'), reactivates: nUuid() }))
+    incoming: list(
+      obj({
+        templateId: uuid(),
+        procedure: ref('Procedure'),
+        reactivates: nUuid('The schedule this unit had for it before, which resumes with its history.'),
+        status: oneOf(['active', 'suspended'], 'A schedule that resumes stays suspended if it was, and creates no work until it is resumed.'),
+        due: ref('DuePoints')
+      }),
+      'due applies without a match.'
+    )
   }),
   TemplateRemovalReview: obj({ revision: int(), definitions: list(uuid()), tasks: list(ref('OutstandingTask')) }),
   RetirementReview: obj({
@@ -512,7 +587,8 @@ export const SCHEMAS: Record<string, Schema> = {
     filters: opt(ref('HistoryFilters')),
     taskIds: opt(inputList(uuid(), 'Required for selected, and only then.')),
     archive: opt(bool('Package the report with supporting documents in a ZIP.')),
-    documentIds: opt(inputList(uuid(), 'Only for an archive. Omit for all, or send an empty list for none.')),
+    documentIds: opt(inputList(uuid(), 'Documents to name in the report, and to include in an archive. Omit for all, or send an empty list for none.')),
+    servicesVersion: opt(str('From the preview. Refused with servicesOutdated if the services have changed since.')),
     exclude: opt({ ...list(oneOf(['costs', 'notes', 'assignees', 'performers'])), uniqueItems: true })
   }),
   HistoryFilters: obj({
@@ -528,6 +604,7 @@ export const SCHEMAS: Record<string, Schema> = {
   }, 'The same filters as the history. Null selects records without a value. Required for filtered, and only then.'),
   ExportPreview: obj({
     total: int('Services in the export.'),
+    servicesVersion: str('Send it with the export, so the file covers exactly these services.'),
     costs: opt({ type: 'object', additionalProperties: str() }),
     missingCosts: opt(int()),
     documents: list(

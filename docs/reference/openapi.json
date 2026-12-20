@@ -822,7 +822,7 @@
                   },
                   "removedOn": {
                     "type": "string",
-                    "description": "Managed by retirement.",
+                    "description": "Set by retirement. Can be corrected on a retired unit.",
                     "format": "date",
                     "nullable": true
                   },
@@ -1212,6 +1212,11 @@
                     "type": "string",
                     "description": "SHA-256 of an upload.",
                     "maxLength": 20000,
+                    "nullable": true
+                  },
+                  "available": {
+                    "type": "boolean",
+                    "description": "Derived. False when the stored file is missing. Null for external documents.",
                     "nullable": true
                   }
                 },
@@ -1984,7 +1989,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "description": "Derived. Linked evidence."
+                    "description": "Derived. Every linked document."
+                  },
+                  "evidenceIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others."
                   },
                   "childCount": {
                     "type": "integer",
@@ -4846,6 +4859,12 @@
                       "type": "boolean",
                       "description": "Whether this is now the current reading."
                     },
+                    "offsetId": {
+                      "type": "string",
+                      "description": "The counter period it belongs to. Null is the original one, or still unknown while it is held.",
+                      "format": "uuid",
+                      "nullable": true
+                    },
                     "meter": {
                       "$ref": "#/components/schemas/ResourceVersion"
                     }
@@ -4854,6 +4873,7 @@
                     "observationId",
                     "status",
                     "current",
+                    "offsetId",
                     "meter"
                   ],
                   "additionalProperties": false
@@ -5266,6 +5286,15 @@
                     "type": "number",
                     "description": "What the counter showed just after it.",
                     "minimum": 0
+                  },
+                  "reviewedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count.",
+                    "maxItems": 10000
                   }
                 },
                 "required": [
@@ -5289,6 +5318,131 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResourceVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state. Refresh and review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/signalk-shipkeeper/meters/{meterId}/review/preview": {
+      "post": {
+        "operationId": "previewMeterReview",
+        "tags": [
+          "Meters"
+        ],
+        "summary": "Show what confirming a reset, or discarding readings, would do to each reading waiting for review. Saves nothing.",
+        "description": "Give either reset or discard, with the values you would send to confirmMeterReset or dismissHeldReadings.",
+        "x-mcp": {
+          "name": "preview_meter_review",
+          "access": "read"
+        },
+        "parameters": [
+          {
+            "name": "meterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedRevision": {
+                    "type": "integer",
+                    "description": "The revision you read.",
+                    "minimum": 1
+                  },
+                  "reset": {
+                    "$ref": "#/components/schemas/MeterResetInput"
+                  },
+                  "discard": {
+                    "type": "string",
+                    "enum": [
+                      "held",
+                      "lastAccepted"
+                    ]
+                  },
+                  "observationId": {
+                    "type": "string",
+                    "description": "Required for lastAccepted: the reading you saw.",
+                    "format": "uuid"
+                  },
+                  "reviewedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count.",
+                    "maxItems": 10000
+                  }
+                },
+                "required": [
+                  "expectedRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeterReviewPreview"
                 }
               }
             }
@@ -5386,6 +5540,20 @@
                       "held",
                       "lastAccepted"
                     ]
+                  },
+                  "observationId": {
+                    "type": "string",
+                    "description": "Required for lastAccepted: the reading you saw. Refused if a newer one has arrived.",
+                    "format": "uuid"
+                  },
+                  "reviewedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count.",
+                    "maxItems": 10000
                   }
                 },
                 "required": [
@@ -5629,6 +5797,199 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state. Refresh and review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/signalk-shipkeeper/work/canceled": {
+      "get": {
+        "operationId": "listCanceledWork",
+        "tags": [
+          "Work"
+        ],
+        "summary": "List canceled tasks with their reasons, newest first. They are in no other list.",
+        "x-mcp": {
+          "name": "list_canceled_work",
+          "access": "read"
+        },
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "description": "Kind of work.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "maintenance",
+                "repair",
+                "inspection",
+                "upgrade",
+                "administrative",
+                "none"
+              ]
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "description": "Consequence of leaving it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cosmetic",
+                "minor",
+                "major",
+                "critical",
+                "none"
+              ]
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ]
+            }
+          },
+          {
+            "name": "assigneeId",
+            "in": "query",
+            "required": false,
+            "description": "Responsible party. Use none for records without one.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          },
+          {
+            "name": "targetKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "component",
+                "system",
+                "location",
+                "vessel"
+              ]
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "query",
+            "required": false,
+            "description": "Required with a target kind other than vessel.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeSubcomponents",
+            "in": "query",
+            "required": false,
+            "description": "Include parts of a component target.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Part of a title, reason or target name.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "From 1.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanceledPage"
                 }
               }
             }
@@ -7474,7 +7835,7 @@
           "Documents"
         ],
         "summary": "Store a file and index it as a new document.",
-        "description": "Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.",
+        "description": "At most 250 MB. Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.",
         "x-mcp": {
           "name": "upload_document",
           "access": "write"
@@ -8838,12 +9199,12 @@
           },
           "offset": {
             "type": "number",
-            "description": "Offset in effect at the time.",
+            "description": "Offset in effect at the time. Null while the reading awaits review on the meter, or once it is discarded.",
             "nullable": true
           },
           "cumulativeReading": {
             "type": "number",
-            "description": "Physical reading plus offset.",
+            "description": "Physical reading plus offset. Null whenever the offset is.",
             "nullable": true
           },
           "observationId": {
@@ -9110,7 +9471,7 @@
           },
           "removedOn": {
             "type": "string",
-            "description": "Managed by retirement.",
+            "description": "Set by retirement. Can be corrected on a retired unit.",
             "format": "date",
             "nullable": true
           },
@@ -9265,6 +9626,11 @@
             "description": "SHA-256 of an upload.",
             "maxLength": 20000,
             "nullable": true
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Derived. False when the stored file is missing. Null for external documents.",
+            "nullable": true
           }
         },
         "required": [
@@ -9278,7 +9644,8 @@
           "originalFilename",
           "mediaType",
           "byteLength",
-          "contentDigest"
+          "contentDigest",
+          "available"
         ],
         "additionalProperties": false
       },
@@ -9566,6 +9933,106 @@
         ],
         "additionalProperties": false
       },
+      "MeterResetInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "reset",
+              "replacement"
+            ]
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finalCumulative": {
+            "type": "number",
+            "description": "Cumulative usage just before the change.",
+            "minimum": 0
+          },
+          "initialPhysical": {
+            "type": "number",
+            "description": "What the counter showed just after it.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "kind",
+          "effectiveAt",
+          "finalCumulative",
+          "initialPhysical"
+        ],
+        "additionalProperties": false
+      },
+      "MeterReviewPreview": {
+        "type": "object",
+        "properties": {
+          "physicalReading": {
+            "type": "number",
+            "description": "On the counter afterwards.",
+            "nullable": true
+          },
+          "cumulativeReading": {
+            "type": "number",
+            "description": "Physical reading plus offset.",
+            "nullable": true
+          },
+          "currentOffset": {
+            "type": "number"
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "observationId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "physicalReading": {
+                  "type": "number"
+                },
+                "observedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "outcome": {
+                  "type": "string",
+                  "description": "held means it still needs review.",
+                  "enum": [
+                    "accepted",
+                    "dismissed",
+                    "held"
+                  ]
+                },
+                "cumulativeReading": {
+                  "type": "number",
+                  "description": "Only once accepted.",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "observationId",
+                "physicalReading",
+                "observedAt",
+                "outcome",
+                "cumulativeReading"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The readings waiting now, oldest first."
+          }
+        },
+        "required": [
+          "physicalReading",
+          "cumulativeReading",
+          "currentOffset",
+          "readings"
+        ],
+        "additionalProperties": false
+      },
       "InitialBaseline": {
         "type": "object",
         "properties": {
@@ -9624,6 +10091,180 @@
         ],
         "additionalProperties": false
       },
+      "ProposedService": {
+        "type": "object",
+        "description": "Past work waiting for a decision. It has no service credit yet.",
+        "properties": {
+          "input": {
+            "type": "object",
+            "description": "As it was entered.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The ID it will have in the history.",
+                "format": "uuid"
+              },
+              "definitionId": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 20000
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 20000,
+                "nullable": true
+              },
+              "target": {
+                "$ref": "#/components/schemas/TaskTarget"
+              },
+              "parentTaskId": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              },
+              "category": {
+                "type": "string",
+                "description": "Kind of work. Null is unclassified.",
+                "enum": [
+                  "maintenance",
+                  "repair",
+                  "inspection",
+                  "upgrade",
+                  "administrative",
+                  null
+                ],
+                "nullable": true
+              },
+              "severity": {
+                "type": "string",
+                "description": "Consequence of leaving it unresolved. Null is unassessed.",
+                "enum": [
+                  "cosmetic",
+                  "minor",
+                  "major",
+                  "critical",
+                  null
+                ],
+                "nullable": true
+              },
+              "priority": {
+                "type": "string",
+                "description": "How urgently to act.",
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "urgent"
+                ]
+              },
+              "assigneeId": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 20000,
+                "nullable": true
+              },
+              "fixedDate": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              },
+              "completion": {
+                "$ref": "#/components/schemas/CompletionInput"
+              }
+            },
+            "required": [
+              "id",
+              "completion"
+            ],
+            "additionalProperties": false
+          },
+          "recorderId": {
+            "type": "string",
+            "description": "Who entered it.",
+            "maxLength": 20000,
+            "nullable": true
+          },
+          "details": {
+            "type": "object",
+            "description": "What will be recorded.",
+            "properties": {
+              "serviceDate": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              },
+              "dateQuality": {
+                "type": "string",
+                "enum": [
+                  "actual",
+                  "estimated",
+                  "unknown"
+                ]
+              },
+              "reading": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ServiceReading"
+                  }
+                ],
+                "nullable": true
+              },
+              "performerId": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 20000,
+                "nullable": true
+              },
+              "cost": {
+                "type": "string",
+                "maxLength": 20000,
+                "nullable": true
+              },
+              "currency": {
+                "type": "string",
+                "maxLength": 20000,
+                "nullable": true
+              }
+            },
+            "required": [
+              "serviceDate",
+              "dateQuality",
+              "reading",
+              "performerId",
+              "notes",
+              "cost",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "fixedDate": {
+            "type": "string",
+            "description": "The fixed occurrence it satisfies.",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": [
+          "input",
+          "recorderId",
+          "details",
+          "fixedDate"
+        ],
+        "additionalProperties": false
+      },
       "ScheduleConflict": {
         "type": "object",
         "properties": {
@@ -9639,20 +10280,25 @@
             "type": "string",
             "enum": [
               "backfill",
-              "correction"
+              "correction",
+              "deletion",
+              "undo"
             ]
           },
           "serviceTaskId": {
             "type": "string",
-            "description": "The corrected service.",
+            "description": "The corrected service, or after an undo the later one that already covers this task.",
             "format": "uuid",
             "nullable": true
           },
           "proposedService": {
             "type": "object",
-            "nullable": true,
-            "additionalProperties": true,
-            "description": "Past work waiting for this decision. It has no service credit yet."
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProposedService"
+              }
+            ],
+            "nullable": true
           },
           "currentDue": {
             "$ref": "#/components/schemas/DuePoints"
@@ -9911,6 +10557,12 @@
           "missedCount": {
             "type": "integer",
             "nullable": true
+          },
+          "fixedDate": {
+            "type": "string",
+            "description": "The fixed occurrence this satisfied.",
+            "format": "date",
+            "nullable": true
           }
         },
         "required": [
@@ -9923,7 +10575,8 @@
           "notes",
           "cost",
           "currency",
-          "missedCount"
+          "missedCount",
+          "fixedDate"
         ],
         "additionalProperties": false
       },
@@ -9993,6 +10646,12 @@
           "usage": {
             "type": "number",
             "description": "Cumulative usage in the meter unit.",
+            "minimum": 0,
+            "nullable": true
+          },
+          "physicalUsage": {
+            "type": "number",
+            "description": "Input only. The number on the counter in use now, instead of usage.",
             "minimum": 0,
             "nullable": true
           },
@@ -10162,7 +10821,15 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Derived. Linked evidence."
+            "description": "Derived. Every linked document."
+          },
+          "evidenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others."
           },
           "childCount": {
             "type": "integer",
@@ -10198,6 +10865,7 @@
           "completion",
           "cancellation",
           "documentIds",
+          "evidenceIds",
           "childCount",
           "completedChildCount",
           "canceledChildCount"
@@ -10227,6 +10895,11 @@
             "description": "An existing accepted reading, instead of reading.",
             "format": "uuid",
             "nullable": true
+          },
+          "observationTotal": {
+            "type": "number",
+            "description": "The cumulative usage you showed with that reading. Refused if the offset has changed since.",
+            "minimum": 0
           },
           "reading": {
             "type": "object",
@@ -10566,6 +11239,54 @@
           "page",
           "pageSize",
           "evaluatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "CanceledItem": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskInstance"
+          },
+          "targetName": {
+            "type": "string",
+            "maxLength": 20000
+          }
+        },
+        "required": [
+          "task",
+          "targetName"
+        ],
+        "additionalProperties": false
+      },
+      "CanceledPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CanceledItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Matching records on all pages.",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ],
         "additionalProperties": false
       },
@@ -11026,6 +11747,12 @@
                   "type": "number",
                   "nullable": true
                 },
+                "meterId": {
+                  "type": "string",
+                  "description": "The meter that reading is from.",
+                  "format": "uuid",
+                  "nullable": true
+                },
                 "task": {
                   "type": "object",
                   "allOf": [
@@ -11034,6 +11761,58 @@
                     }
                   ],
                   "nullable": true
+                },
+                "matches": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "templateId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "date": {
+                        "type": "string",
+                        "description": "Starting date it would carry over.",
+                        "format": "date",
+                        "nullable": true
+                      },
+                      "dateQuality": {
+                        "type": "string",
+                        "enum": [
+                          "actual",
+                          "estimated",
+                          "unknown"
+                        ]
+                      },
+                      "cumulativeReading": {
+                        "type": "number",
+                        "description": "Starting usage it would carry over.",
+                        "nullable": true
+                      },
+                      "usageQuality": {
+                        "type": "string",
+                        "enum": [
+                          "actual",
+                          "estimated",
+                          "unknown"
+                        ]
+                      },
+                      "due": {
+                        "$ref": "#/components/schemas/DuePoints"
+                      }
+                    },
+                    "required": [
+                      "templateId",
+                      "date",
+                      "dateQuality",
+                      "cumulativeReading",
+                      "usageQuality",
+                      "due"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "What a match with each incoming recommendation would carry over, and when that would next be due."
                 }
               },
               "required": [
@@ -11041,7 +11820,9 @@
                 "procedure",
                 "serviceDate",
                 "cumulativeReading",
-                "task"
+                "meterId",
+                "task",
+                "matches"
               ],
               "additionalProperties": false
             }
@@ -11060,17 +11841,32 @@
                 },
                 "reactivates": {
                   "type": "string",
+                  "description": "The schedule this unit had for it before, which resumes with its history.",
                   "format": "uuid",
                   "nullable": true
+                },
+                "status": {
+                  "type": "string",
+                  "description": "A schedule that resumes stays suspended if it was, and creates no work until it is resumed.",
+                  "enum": [
+                    "active",
+                    "suspended"
+                  ]
+                },
+                "due": {
+                  "$ref": "#/components/schemas/DuePoints"
                 }
               },
               "required": [
                 "templateId",
                 "procedure",
-                "reactivates"
+                "reactivates",
+                "status",
+                "due"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "due applies without a match."
           }
         },
         "required": [
@@ -11279,8 +12075,13 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Only for an archive. Omit for all, or send an empty list for none.",
+            "description": "Documents to name in the report, and to include in an archive. Omit for all, or send an empty list for none.",
             "maxItems": 10000
+          },
+          "servicesVersion": {
+            "type": "string",
+            "description": "From the preview. Refused with servicesOutdated if the services have changed since.",
+            "maxLength": 20000
           },
           "exclude": {
             "type": "array",
@@ -11361,6 +12162,11 @@
             "type": "integer",
             "description": "Services in the export."
           },
+          "servicesVersion": {
+            "type": "string",
+            "description": "Send it with the export, so the file covers exactly these services.",
+            "maxLength": 20000
+          },
           "costs": {
             "type": "object",
             "additionalProperties": {
@@ -11438,6 +12244,7 @@
         },
         "required": [
           "total",
+          "servicesVersion",
           "documents"
         ],
         "additionalProperties": false

@@ -49,7 +49,7 @@ export interface ExplorePage {
   pageSize: number
 }
 const DEFAULT_PAGE_SIZE = 50
-const MAX_PAGE_SIZE = 200
+const MAX_PAGE_SIZE = 500
 
 /** What can refer to each record: a key, its wording for one and for several, and a count. */
 const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: string, count: string]>> = {
@@ -144,7 +144,7 @@ export class Catalog {
     this.parties = parties(core)
     this.models = models(core)
     this.components = components(core, hooks)
-    this.documents = documents(core)
+    this.documents = documents(core, hooks)
     core.registerReader('shipkeeperSystems', (id) => this.systems.find(id))
     core.registerReader('shipkeeperLocations', (id) => this.locations.find(id))
     core.registerReader('shipkeeperParties', (id) => this.parties.find(id))
@@ -228,20 +228,37 @@ export class Catalog {
 
   /** Links a document to a record. `section` cites a page or section, for recommendations only. */
   link(ownerKind: LinkOwnerKind, ownerId: string, documentId: string, section: string | null = null) {
+    this.core.write(() => {
+      if (this.attach(ownerKind, ownerId, documentId, section)) this.#linksChanged(ownerKind, ownerId)
+    })
+  }
+
+  /** A correction replaces the documents of a task, so its revision has to show that they changed. */
+  #linksChanged(ownerKind: LinkOwnerKind, ownerId: string) {
+    const { type } = LINK_OWNERS[ownerKind]
+    if (ownerKind === 'task') this.core.bump(type, ownerId)
+    else this.core.touch(type, ownerId)
+  }
+
+  /** Links a document as part of a larger change, which announces the record itself. Says whether it is new there. */
+  attach(ownerKind: LinkOwnerKind, ownerId: string, documentId: string, section: string | null = null): boolean {
     const { type, column } = LINK_OWNERS[ownerKind]
     const cited = this.#section(ownerKind, section)
-    this.core.write(() => {
+    return this.core.write(() => {
       const owner = this.core.row(type, ownerId)
       if (owner.removed === 1) throw notFound(RESOURCES[type].label, ownerId)
       this.core.row('shipkeeperDocuments', documentId)
+      // What is linked to finished work supports it. A link made before that belongs to the task itself.
+      const evidence = ownerKind === 'task' && owner.state === 'completed' ? 1 : 0
       const alreadyListed = this.#isLinked(ownerKind, ownerId, documentId)
       this.core.db.run(
-        `INSERT INTO document_links (${column}, document_id, section) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+        `INSERT INTO document_links (${column}, document_id, section, evidence) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         ownerId,
         documentId,
-        cited
+        cited,
+        evidence
       )
-      if (!alreadyListed) this.core.touch(type, ownerId)
+      return !alreadyListed
     })
   }
 
@@ -258,7 +275,7 @@ export class Catalog {
         cited
       )
       if (removed === 0) throw notFound('link to the document', documentId)
-      if (!this.#isLinked(ownerKind, ownerId, documentId)) this.core.touch(type, ownerId)
+      if (!this.#isLinked(ownerKind, ownerId, documentId)) this.#linksChanged(ownerKind, ownerId)
     })
   }
 

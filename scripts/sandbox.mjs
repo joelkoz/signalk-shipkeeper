@@ -17,7 +17,8 @@ const { values } = parseArgs({
 const { configDir, env } = prepareConfig({
   dir: values.dir,
   port: Number(values.port),
-  secure: values.secure
+  secure: values.secure,
+  stopWith: process.pid
 })
 console.log(`config ${configDir}`)
 console.log(`open   http://localhost:${values.port}/signalk-shipkeeper/`)

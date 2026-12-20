@@ -1,0 +1,37 @@
+name: Signal K Plugin CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: SignalK/signalk-server/.github/workflows/plugin-ci.yml@master
+
+  # The shared workflow runs `npm test`, which needs no server. These start a real one.
+  server:
+    name: Signal K server and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Signal K
+        run: |
+          npm install --global --prefix "$RUNNER_TEMP/signalk" signalk-server@latest
+          echo "SIGNALK_SERVER_DIR=$RUNNER_TEMP/signalk/lib/node_modules/signalk-server" >> "$GITHUB_ENV"
+      - run: npm run build
+      - run: npx vitest run --project integration
+      # The runner image has the Chrome that these tests use.
+      - run: npx vitest run --project browser

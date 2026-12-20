@@ -249,3 +249,35 @@ describe('configuration', () => {
     expect(core.read('shipkeeperMeters', 'hand')).toBeNull()
   })
 })
+
+describe('a reading with a negative offset', () => {
+  // The counter ran 100 h before the engine did.
+  const offsetHand = (id: string) => {
+    at('2027-03-01T12:00:00Z')
+    read(id, 500)
+    at('2027-03-02T12:00:00Z')
+    meters.adjustOffset(ann, id, { expectedRevision: 1, offset: -100 * H, reason: 'Ran on the bench' })
+    at('2027-03-03T12:00:00Z')
+  }
+
+  it('holds a replaced counter for review, from a person or a feed', () => {
+    offsetHand('hand')
+    expect(read('hand', 5)).toMatchObject({ status: 'held', current: false })
+    expect(meters.get('hand')).toMatchObject({ reviewPending: true, physicalReading: 500 * H })
+    offsetHand('both')
+    expect(meters.observeSignalK('both', 5 * H, now)).toMatchObject({ status: 'held' })
+  })
+
+  it('accepts a late reading from before the adjustment', () => {
+    offsetHand('hand')
+    expect(read('hand', 50, '2027-02-01T12:00:00Z')).toMatchObject({ status: 'accepted', current: false })
+    expect(meters.observations('hand').find((o) => o.physicalReading === 50 * H)!.cumulativeReading).toBe(50 * H)
+    expect(hours('hand')).toEqual([500, -100, 400])
+  })
+
+  it('still refuses one that would become current below zero', () => {
+    meters.adjustOffset(ann, 'hand', { expectedRevision: 1, offset: -100 * H, reason: 'Ran on the bench' })
+    expect(() => read('hand', 50)).toThrow(refusal('invalidInput'))
+    expect(meters.get('hand').physicalReading).toBeNull()
+  })
+})

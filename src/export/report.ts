@@ -1,5 +1,6 @@
 // Resolves an export request to one set of services and documents. Every format
 // renders this same report (D74 to D78).
+import { createHash } from 'node:crypto'
 import type { Quantity } from '../domain/types.js'
 import { type HistoryCriteria, type HistoryItem, addMoney } from '../service/queries.js'
 import { ServiceError, invalid } from '../service/errors.js'
@@ -14,6 +15,8 @@ export interface ExportRequest {
   taskIds?: string[]
   archive?: boolean
   documentIds?: string[]
+  /** From a preview, so the file covers exactly what was counted. */
+  servicesVersion?: string
   exclude?: Exclusion[]
 }
 export interface ReportDocument {
@@ -52,6 +55,8 @@ export interface ReportRow {
   documents: ReportDocument[]
 }
 export interface Report {
+  /** Identifies the services covered, and their details. */
+  servicesVersion: string
   rows: ReportRow[]
   documents: ReportDocument[]
   /** Absent when costs are excluded. */
@@ -92,12 +97,13 @@ function resolveScope(services: Services, request: ExportRequest): string[] {
 }
 
 export function buildReport(services: Services, request: ExportRequest): Report {
-  if (request.documentIds !== undefined && !request.archive) {
-    throw invalid('documentIds', 'Choosing documents only applies to a ZIP archive')
-  }
   const excluded = new Set(request.exclude ?? [])
   const has = (field: Exclusion) => !excluded.has(field)
   const items = resolveScope(services, request).map((id) => services.queries.historyItem(id))
+  const servicesVersion = versionOf(items)
+  if (request.servicesVersion !== undefined && request.servicesVersion !== servicesVersion) {
+    throw new ServiceError(409, 'servicesOutdated', 'The services to export changed since they were counted. Check the new count, then download again.')
+  }
 
   const eligible = new Map<string, ReportDocument>()
   for (const { task } of items) {
@@ -143,12 +149,17 @@ export function buildReport(services: Services, request: ExportRequest): Report 
     }
   })
   return {
+    servicesVersion,
     rows,
     documents: [...eligible.values()],
     ...(has('costs') ? { costs: totals(rows) } : {}),
     has
   }
 }
+
+/** Changes when a service joins, leaves or is corrected, whatever order they are in. */
+const versionOf = (items: HistoryItem[]) =>
+  createHash('sha256').update(items.map(({ task }) => `${task.id}:${task.revision}`).sort().join()).digest('hex')
 
 function totals(rows: ReportRow[]) {
   const amounts: Record<string, string[]> = {}

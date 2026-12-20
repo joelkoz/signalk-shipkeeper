@@ -1,0 +1,317 @@
+import { Button, Menu, Switch, Text } from '@mantine/core'
+import { IconChevronDown } from '@tabler/icons-react'
+import type { ReactNode } from 'react'
+import { useOperation, useRecord, useRecords } from '../../api/queries'
+import type { Component } from '../../api/types'
+import { link, navigate, useRoute } from '../../app/router'
+import { useConfirm } from '../../components/confirm'
+import { Facts } from '../../components/Facts'
+import { Tag } from '../../components/labels'
+import { modelText, pathNames, targetValue } from '../../components/names'
+import { PageHeader } from '../../components/PageHeader'
+import { Panel } from '../../components/Panel'
+import rows from '../../components/Row.module.css'
+import { SaveNotice } from '../../components/SaveNotice'
+import { QueryState } from '../../components/states'
+import { toast } from '../../components/toast'
+import { useSave } from '../../components/useSave'
+import { WorkRow } from '../../components/WorkRow'
+import { formatDate } from '../../lib/dates'
+import { formatMoney } from '../../lib/money'
+import { useOffline } from '../../session/live'
+import { useSession } from '../../session/session'
+import { ForecastRow } from '../dashboard/rows'
+import classes from './Equipment.module.css'
+import { ServiceRow } from './ServiceRow'
+
+const SHOWN = 10
+
+export function ComponentDetail({ id }: { id: string }) {
+  const component = useRecord('shipkeeperComponents', id)
+  return (
+    <QueryState query={component} what="this equipment">
+      {(unit) => <Detail unit={unit} />}
+    </QueryState>
+  )
+}
+
+function Detail({ unit }: { unit: Component }) {
+  const { canWrite } = useSession()
+  const { search, params } = useRoute('component')
+  const { exact, ...filters } = search
+  const unitList = useRecords('shipkeeperComponents')
+  const units = unitList.data
+  const save = useSave()
+  const identity = modelText(unit)
+  const parts = units?.filter((u) => u.parentComponentId === unit.id).sort((a, b) => a.displayName.localeCompare(b.displayName))
+  return (
+    <>
+      <PageHeader
+        title={unit.displayName}
+        subtitle={
+          <>
+            {unit.status === 'retired' && <Tag>Retired</Tag>} {identity}
+          </>
+        }
+        back={{ label: 'Equipment', href: link('equipment', filters) }}
+        actions={canWrite && <Actions unit={unit} save={save} />}
+      />
+      <div className={classes.sections}>
+        <SaveNotice save={save} />
+        <Identity unit={unit} units={units} />
+        <Panel
+          title="Parts"
+          count={parts?.length}
+          flush
+          actions={
+            canWrite && unit.status === 'installed' && (
+              <Button variant="subtle" px="xs" component="a" href={link('newComponent', { parent: unit.id })}>
+                Add part
+              </Button>
+            )
+          }
+        >
+          <QueryState query={unitList} what="its parts">
+          {() => parts?.length ? (
+            <ul className={rows.list}>
+              {parts.map((p) => (
+                <li key={p.id}>
+                  <a className={rows.row} href={link('component', { id: p.id })}>
+                    <span className={rows.title}>{p.displayName}</span>
+                    <span className={rows.target}>
+                      {p.status === 'retired' && <Tag>Retired</Tag>} {[modelText(p), p.serialNumber && `S/N ${p.serialNumber}`].filter(Boolean).join(' · ')}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={classes.none}>No parts recorded.</p>
+          )}
+          </QueryState>
+        </Panel>
+        <div className={classes.scope}>
+          <Switch
+            size="md"
+            classNames={{ body: classes.switch!, label: classes.switchLabel! }}
+            label="Include subcomponents"
+            checked={!exact}
+            onChange={(event) => navigate(link('component', { ...search, ...params, exact: event.currentTarget.checked ? undefined : true }), { replace: true })}
+          />
+          <Text c="dimmed" size="sm">
+            {exact ? `Only ${unit.displayName} itself` : 'Covers the assembly as it is now'}
+          </Text>
+        </div>
+        <Related unit={unit} exact={exact === true} />
+      </div>
+    </>
+  )
+}
+
+function Identity({ unit, units }: { unit: Component; units: Component[] | undefined }) {
+  const { data: systems } = useRecords('shipkeeperSystems')
+  const { data: locations } = useRecords('shipkeeperLocations')
+  const { data: model } = useRecord('shipkeeperModels', unit.modelId)
+  const { data: documents } = useRecords('shipkeeperDocuments')
+  const systemPaths = systems && pathNames(systems, (s) => s.parentSystemId)
+  const places = locations && pathNames(locations, (l) => l.parentLocationId)
+  const named = (other: string | null | undefined) =>
+    other && <a href={link('component', { id: other })}>{units?.find((u) => u.id === other)?.displayName ?? '…'}</a>
+  const successor = units?.find((u) => u.replacesId === unit.id)
+  const manuals = model?.manualIds ?? []
+  return (
+    <Panel title="Details">
+      <Facts
+        items={[
+          ['Model', unit.modelId && <a href={link('model', { id: unit.modelId })}>{modelText(unit)}</a>],
+          ['Serial number', unit.serialNumber],
+          ['Location', unit.locationId && <a href={link('equipment', { view: 'location', location: unit.locationId })}>{places?.get(unit.locationId) ?? '…'}</a>],
+          [
+            unit.systemIds.length === 1 ? 'System' : 'Systems',
+            unit.systemIds.length > 0 &&
+              unit.systemIds.map((id) => (
+                <div key={id}>
+                  <a href={link('equipment', { system: id })}>{systemPaths?.get(id) ?? '…'}</a>
+                </div>
+              ))
+          ],
+          ['Part of', named(unit.parentComponentId)],
+          ['Installed', unit.installedOn && formatDate(unit.installedOn)],
+          ['Removed', unit.status === 'retired' && (unit.removedOn ? formatDate(unit.removedOn) : 'Date not recorded')],
+          ['Replaced', named(unit.replacesId)],
+          ['Replaced by', named(successor?.id)],
+          [
+            manuals.length === 1 ? 'Manual' : 'Manuals',
+            manuals.length > 0 &&
+              manuals.map((id) => (
+                <div key={id}>
+                  <a href={link('document', { id })}>{documents?.find((d) => d.id === id)?.title ?? '…'}</a>
+                </div>
+              ))
+          ]
+        ]}
+      />
+    </Panel>
+  )
+}
+
+/** Work, forecasts, history and costs, all for the same units (D57). */
+function Related({ unit, exact }: { unit: Component; exact: boolean }) {
+  const { canWrite } = useSession()
+  const scope = { includeSubcomponents: !exact }
+  const work = useOperation('listWork', { targetKind: 'component', targetId: unit.id, ...scope, view: 'flat', sort: 'due', pageSize: SHOWN })
+  const upcoming = useOperation('listUpcoming', { componentId: unit.id, ...scope })
+  const history = useOperation('listServiceHistory', { componentId: unit.id, ...scope, pageSize: SHOWN })
+  const onlyThis = exact || undefined
+  const target = targetValue({ kind: 'component', id: unit.id })
+  const installed = unit.status === 'installed'
+  return (
+    <>
+      <Listing
+        title="Outstanding work" query={work} what="tasks" total={work.data?.total} none="Nothing outstanding."
+        all={link('work', { target, exact: onlyThis })}
+        action={canWrite && installed && { short: 'Add', label: 'Add task', href: link('newTask', { target }) }}
+      >
+        {work.data?.items.map((item) => <WorkRow key={item.task.id} item={item} href={link('task', { id: item.task.id })} />)}
+      </Listing>
+      <Listing
+        title="Upcoming maintenance" query={upcoming} what="upcoming maintenance" total={upcoming.data?.length} none="Nothing coming up."
+        all={link('upcoming', { show: 'all', component: unit.id, exact: onlyThis })}
+        also={{ label: 'All schedules of this unit itself', href: link('schedules', { component: unit.id }) }}
+        action={canWrite && installed && { short: 'Add', label: 'Add schedule', href: link('newSchedule', { target }) }}
+      >
+        {upcoming.data?.slice(0, SHOWN).map((item) => <ForecastRow key={item.forecast.definitionId} item={item} />)}
+      </Listing>
+      <Listing
+        title="Service history" query={history} what="service history" total={history.data?.total} none="No service has been recorded."
+        all={link('history', { component: unit.id, exact: onlyThis })}
+        action={canWrite && { short: 'Record', label: 'Record past service', href: link('newService', { target }) }}
+      >
+        {history.data?.items.map(({ task, targetName }) => <ServiceRow key={task.id} task={task} targetName={targetName} />)}
+      </Listing>
+      <Panel title="Costs">
+        <QueryState query={history} what="costs" rows={1}>
+          {({ costs, missingCosts, total }) => (
+            <>
+              {Object.keys(costs).length > 0 ? (
+                <ul className={classes.totals}>
+                  {Object.entries(costs).map(([currency, amount]) => <li key={currency}>{formatMoney(amount, currency)}</li>)}
+                </ul>
+              ) : (
+                <Text c="dimmed">No costs recorded.</Text>
+              )}
+              {total > 0 && (
+                <Text c="dimmed">
+                  {total} {total === 1 ? 'service' : 'services'}
+                  {missingCosts > 0 && `, ${missingCosts} with no cost recorded`}
+                </Text>
+              )}
+            </>
+          )}
+        </QueryState>
+      </Panel>
+    </>
+  )
+}
+
+function Listing({ title, query, what, total, none, all, also, action, children }: {
+  title: string
+  query: Parameters<typeof QueryState<unknown>>[0]['query']
+  what: string
+  total: number | undefined
+  none: string
+  all: string
+  /** A related list, offered even when this one is empty. */
+  also?: { label: string; href: string }
+  action?: false | { short: string; label: string; href: string }
+  children?: ReactNode[]
+}) {
+  return (
+    <Panel
+      title={title}
+      count={total}
+      href={total ? all : undefined}
+      flush
+      actions={
+        action && (
+          <Button variant="subtle" px="xs" component="a" href={action.href} aria-label={action.label}>
+            {action.short}
+          </Button>
+        )
+      }
+    >
+      <QueryState query={query} what={what}>
+        {() =>
+          total === 0 ? (
+            <p className={classes.none}>{none}</p>
+          ) : (
+            <>
+              <ul className={rows.list} aria-label={title}>
+                {children?.map((child, i) => <li key={i}>{child}</li>)}
+              </ul>
+              {total! > SHOWN && (
+                <a className={classes.more} href={all}>
+                  See all {total}
+                </a>
+              )}
+            </>
+          )
+        }
+      </QueryState>
+      {also && (
+        <a className={classes.more} href={also.href}>
+          {also.label}
+        </a>
+      )}
+    </Panel>
+  )
+}
+
+function Actions({ unit, save }: { unit: Component; save: ReturnType<typeof useSave> }) {
+  const confirm = useConfirm()
+  const offline = useOffline()
+  const { id } = unit
+  const item = (label: string, href: string) => (
+    <Menu.Item key={label} component="a" href={href} mih={44}>
+      {label}
+    </Menu.Item>
+  )
+  async function remove() {
+    const sure = await confirm({
+      title: `Delete ${unit.displayName}?`,
+      body: 'Delete a unit only if it was entered by mistake. To keep the record of equipment that was really aboard, retire it instead. Its schedules are deleted too.',
+      action: 'Delete unit',
+      danger: true
+    })
+    if (!sure) return
+    if (await save.operation('removeRecord', { type: 'components', id, expectedRevision: unit.revision })) {
+      toast.success(`${unit.displayName} was deleted.`)
+      navigate(link('equipment'), { replace: true })
+    }
+  }
+  return (
+    <>
+      <Button component="a" href={link('editComponent', { id })} variant="default">
+        Edit
+      </Button>
+      <Menu position="bottom-end" width={240}>
+        <Menu.Target>
+          <Button variant="default" rightSection={<IconChevronDown size={16} aria-hidden />} loading={save.busy}>
+            More
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {unit.status === 'installed' && [
+            item(unit.modelId ? 'Change model' : 'Choose a model', link('changeModel', { id })),
+            item('Replace with a new unit', link('replace', { id })),
+            item('Retire', link('retire', { id })),
+            <Menu.Divider key="line" />
+          ]}
+          <Menu.Item color="red" mih={44} disabled={offline} onClick={() => void remove()}>
+            Delete…
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </>
+  )
+}

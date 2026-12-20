@@ -3,19 +3,25 @@
   "version": "0.1.0",
   "description": "Plan boat maintenance, track outstanding work and keep the service history of every component aboard",
   "main": "dist/index.js",
+  "bin": {
+    "shipkeeper-setup": "toolkit/bin/shipkeeper-setup.mjs"
+  },
   "scripts": {
     "build:server": "tsc -p tsconfig.json",
     "build:web": "vite build",
     "build": "npm run build:server && npm run build:web",
     "typecheck": "tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.web.json --noEmit",
-    "test": "npm run typecheck && npm run test:unit",
+    "client-types": "node scripts/client-types.mjs",
+    "client-types:check": "node scripts/client-types.mjs --check",
+    "test": "npm run typecheck && npm run client-types:check && npm run test:unit",
     "test:unit": "vitest run --project unit",
     "test:integration": "npm run build:server && vitest run --project integration",
+    "test:browser": "npm run build && vitest run --project browser",
     "dev": "vite",
     "sandbox": "node scripts/sandbox.mjs",
     "clean": "node -e \"for (const d of ['dist','public']) require('node:fs').rmSync(d,{recursive:true,force:true})\"",
     "prepack": "npm run clean && npm run build",
-    "docs:api": "npm run build:server && node scripts/write-reference.mjs"
+    "docs:api": "npm run build:server && node scripts/write-reference.mjs && npm run client-types"
   },
   "keywords": [
     "signalk-node-server-plugin",
@@ -30,6 +36,12 @@
   "signalk": {
     "displayName": "ShipKeeper",
     "appIcon": "assets/icon.svg",
+    "screenshots": [
+      "./docs/screenshots/1_dashboard.png",
+      "./docs/screenshots/2_equipment.png",
+      "./docs/screenshots/3_history.png",
+      "./docs/screenshots/4_phone.png"
+    ],
     "appstore": {
       "displayName": "ShipKeeper",
       "categories": [
@@ -50,6 +62,7 @@
     "assets",
     "fonts",
     "skills",
+    "toolkit",
     "docs/reference",
     "docs/screenshots",
     "CHANGELOG.md"

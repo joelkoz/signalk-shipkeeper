@@ -1,0 +1,12 @@
+/* The main action stays reachable above the bottom navigation on phones. */
+@media (max-width: 47.99em) {
+  .sticky {
+    position: sticky;
+    bottom: var(--bottom-space);
+    z-index: 2;
+    margin-inline: calc(var(--mantine-spacing-md) * -1);
+    padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+    background: var(--mantine-color-body);
+    border-top: 1px solid var(--line);
+  }
+}

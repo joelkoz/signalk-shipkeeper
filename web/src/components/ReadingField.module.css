@@ -1,0 +1,14 @@
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+}
+.input {
+  flex: 1 1 10rem;
+}
+.total {
+  flex: 0 1 auto;
+  min-width: 8rem;
+  padding-bottom: 0.4rem;
+}

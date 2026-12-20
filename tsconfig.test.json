@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "rootDir": ".", "noEmit": true },
+  "compilerOptions": { "rootDir": ".", "noEmit": true, "lib": ["ES2023", "DOM", "DOM.Iterable", "ES2024.String"] },
   "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.d.mts"]
 }

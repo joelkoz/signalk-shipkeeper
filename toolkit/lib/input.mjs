@@ -1,0 +1,522 @@
+// Reads the owner's setup.json, reports everything wrong with it at once, and
+// turns it into the records the API would hold.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { basename, extname, isAbsolute, join } from 'node:path'
+import { Ajv } from 'ajv'
+import formats from 'ajv-formats'
+import { emptyDataset } from './dataset.mjs'
+import { inheritedId, recurrenceOf } from './model.mjs'
+import { fixedDates } from './steps.mjs'
+import { convert, storedQuantity, unitsFor } from './units.mjs'
+import { ToolkitError, digestFile, isDate, isInside, readJson, same, tidy } from './util.mjs'
+
+const MAX_FILE = 250 * 1024 * 1024
+const MEDIA_TYPES = {
+  '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.html': 'text/html',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.heic': 'image/heic', '.webp': 'image/webp', '.gif': 'image/gif',
+  '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.odt': 'application/vnd.oasis.opendocument.text', '.ods': 'application/vnd.oasis.opendocument.spreadsheet'
+}
+/** Each list, the collection it fills and the fields that name other records. */
+const LISTS = {
+  systems: { type: 'shipkeeperSystems', refs: { parent: 'systems' } },
+  locations: { type: 'shipkeeperLocations', refs: { parent: 'locations' } },
+  parties: { type: 'shipkeeperParties', refs: {} },
+  documents: { type: 'shipkeeperDocuments', refs: {} },
+  models: { type: 'shipkeeperModels', refs: { manuals: 'documents' } },
+  recommendations: { type: 'shipkeeperTemplates', refs: { model: 'models' } },
+  meters: { type: 'shipkeeperMeters', refs: {} },
+  components: { type: 'shipkeeperComponents', refs: { model: 'models', parent: 'components', location: 'locations', systems: 'systems', replaces: 'components' } },
+  schedules: { type: 'shipkeeperDefinitions', refs: { component: 'components', recommendation: 'recommendations', meter: 'meters' } },
+  services: { type: 'shipkeeperTasks', refs: { schedule: 'schedules', performer: 'parties', assignee: 'parties', documents: 'documents', partOf: ['services', 'work'], followUpOf: 'services' } },
+  work: { type: 'shipkeeperTasks', refs: { assignee: 'parties', documents: 'documents', partOf: ['services', 'work'], followUpOf: 'services' } },
+  observations: { refs: { meter: 'meters', component: 'components' } },
+  questions: { refs: {} }
+}
+const TARGETS = { component: 'components', system: 'systems', location: 'locations' }
+
+export const loadInput = (workspace) => readJson(workspace.inputFile)
+/** The calendar date at an instant, where the sandbox keeps its calendar. */
+const localDate = (date, timeZone) => new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
+const zoneOf = (workspace) => workspace.read('sandbox.json', {}).current?.timeZone
+
+let schemaCheck
+function checkSchema(data) {
+  if (!schemaCheck) {
+    const ajv = new Ajv({ allErrors: true, strict: false, verbose: false })
+    ;(formats.default ?? formats)(ajv, ['uuid'])
+    ajv.addFormat('date', isDate)
+    ajv.addFormat('instant', (t) => /^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(t) && isDate(t.slice(0, 10)) && !Number.isNaN(Date.parse(t)))
+    schemaCheck = ajv.compile(JSON.parse(readFileSync(new URL('../setup.schema.json', import.meta.url), 'utf8')))
+  }
+  return schemaCheck(data) ? [] : schemaCheck.errors
+}
+
+/** A copy without the values that have the wrong form, so that the other rules can still be checked. */
+function wellFormed(data, errors) {
+  const copy = structuredClone(data)
+  for (const e of errors) {
+    if (['required', 'additionalProperties', 'anyOf'].includes(e.keyword)) continue
+    const path = e.instancePath.slice(1).split('/').filter(Boolean)
+    const last = path.pop()
+    const parent = path.reduce((v, k) => v?.[k], copy)
+    if (last === undefined || !parent || typeof parent !== 'object') continue
+    // A key in an unusual form still names its record.
+    if (last === 'key' && typeof parent.key === 'string' && path.length === 2) continue
+    if (Array.isArray(parent)) parent[last] = undefined
+    else delete parent[last]
+  }
+  // Members that are missing altogether were reported, and empty list items hold nothing to check.
+  return JSON.parse(JSON.stringify(copy), (_, v) => (Array.isArray(v) ? v.filter((x) => x !== null) : v))
+}
+
+/** Every problem in the input, each with the record and field it concerns. Writes nothing. */
+export function validateInput(data, workspace) {
+  const problems = []
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return [{ key: 'setup.json', field: '', message: 'Must be an object' }]
+  const related = (a, b) => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`)
+  const malformed = []
+  const problem = (record, field, message) => {
+    const key = typeof record === 'string' ? record : record.key
+    // One mistake in the form of a value is enough to report about it.
+    if (malformed.some((m) => m.key === key && related(m.field, field))) return
+    if (!problems.some((p) => p.key === key && p.field === field && p.message === message)) problems.push({ key, field, message })
+  }
+  const schemaProblems = checkSchema(data)
+  for (const e of schemaProblems) {
+    if (e.keyword === 'anyOf') continue
+    const [list, index, ...rest] = e.instancePath.slice(1).split('/')
+    const record = data[list]?.[index]
+    const key = typeof record?.key === 'string' ? record.key : index === undefined ? 'setup.json' : `${list}[${index}]`
+    const field = [...(index === undefined && list ? [list] : rest), e.params.missingProperty ?? e.params.additionalProperty].filter(Boolean).join('.')
+    const message =
+      e.keyword === 'required' ? 'This is required'
+      : e.keyword === 'additionalProperties' ? 'Unknown field'
+      : e.keyword === 'enum' ? `Must be one of ${e.params.allowedValues.join(', ')}`
+      : e.params.format === 'date' ? 'Must be a real date, as YYYY-MM-DD'
+      : e.params.format === 'instant' ? 'Must be a date and time with a time zone, such as 2026-05-01T09:00:00Z'
+      : e.keyword === 'pattern' && e.params.pattern === '\\S' ? 'Must not be empty'
+      : e.keyword === 'type' && e.params.type === 'null' ? null
+      : `Is not valid: ${e.message}`
+    if (message) problem(key, field, message)
+  }
+  malformed.push(...problems)
+  data = wellFormed(data, schemaProblems)
+
+  const list = (name) => (Array.isArray(data[name]) ? data[name].filter((r) => r && typeof r === 'object' && typeof r.key === 'string') : [])
+  const index = new Map()
+  for (const name of Object.keys(LISTS)) {
+    for (const record of list(name)) {
+      if (index.has(record.key)) problem(record, 'key', `Also used in ${index.get(record.key).list}. Every key must be unique.`)
+      else index.set(record.key, { list: name, record })
+    }
+  }
+  const ids = new Map()
+  for (const record of Object.keys(LISTS).flatMap(list)) {
+    if (!record.id) continue
+    if (record.recommendation) problem(record, 'id', 'An inherited schedule is found by its component and recommendation')
+    else if (ids.has(record.id)) problem(record, 'id', `${ids.get(record.id)} already has this ID. One record can't be two things.`)
+    else ids.set(record.id, record.key)
+  }
+  const find = (name, key) => (index.get(key)?.list === name ? index.get(key).record : undefined)
+  const refer = (record, field, key, names) => {
+    if (key == null || typeof key !== 'string') return undefined
+    const wanted = [names].flat()
+    const found = index.get(key)
+    if (!found) problem(record, field, `There is no ${wanted.join(' or ')} record with the key ${key}`)
+    else if (!wanted.includes(found.list)) problem(record, field, `${key} is in ${found.list}, not ${wanted.join(' or ')}`)
+    else return found.record
+    return undefined
+  }
+  const document = (record, field, key) => {
+    if (refer(record, field, key, 'documents')?.private) problem(record, field, `${key} is private, so it can't be linked. Use it under source instead.`)
+  }
+  for (const [name, { refs }] of Object.entries(LISTS)) {
+    for (const record of list(name)) {
+      for (const [field, names] of Object.entries(refs)) {
+        for (const key of [record[field]].flat()) names === 'documents' ? document(record, field, key) : refer(record, field, key, names)
+      }
+      for (const s of Array.isArray(record.source) ? record.source : []) refer(record, 'source.document', s?.document, 'documents')
+      if (record.target?.kind && record.target.kind !== 'vessel') {
+        if (!record.target.key) problem(record, 'target.key', 'This is required')
+        else refer(record, 'target.key', record.target.key, TARGETS[record.target.kind])
+      } else if (record.target?.key) problem(record, 'target.key', 'The vessel needs no key')
+    }
+  }
+  for (const r of list('recommendations')) for (const s of r.sources ?? []) document(r, 'sources.document', s?.document)
+  for (const q of list('questions')) if (q.about && !index.has(q.about)) problem(q, 'about', `There is no record with the key ${q.about}`)
+
+  const loops = (names, field) => {
+    for (const record of names.flatMap(list)) {
+      const seen = new Set()
+      let next = record
+      while (next && !seen.has(next.key)) {
+        seen.add(next.key)
+        next = names.map((n) => find(n, next[field])).find(Boolean)
+      }
+      if (next?.key === record.key) problem(record, field, `This goes round in a circle: ${[...seen, record.key].join(' > ')}`)
+    }
+  }
+  for (const [names, field] of [[['systems'], 'parent'], [['locations'], 'parent'], [['components'], 'parent'], [['components'], 'replaces'], [['services', 'work'], 'partOf'], [['services', 'work'], 'followUpOf']]) loops(names, field)
+
+  const zone = zoneOf(workspace)
+  const today = localDate(new Date(), zone)
+  const notFuture = (record, field, date) => {
+    if (typeof date === 'string' && isDate(date) && date > today) problem(record, field, 'Cannot be in the future')
+  }
+  const usable = (quantity) => quantity?.kind && (quantity.kind !== 'custom' || (quantity.unit && quantity.name))
+  const amount = (record, field, quantity, measure, { positive = false } = {}) => {
+    if (!measure || typeof measure.value !== 'number' || typeof measure.unit !== 'string' || !usable(quantity)) return null
+    const value = convert(quantity, measure.value, measure.unit)
+    if (value === null) problem(record, `${field}.unit`, `${measure.unit} does not measure ${quantity.kind}. Use ${unitsFor(quantity).join(', ')}.`)
+    else if (quantity.kind === 'cycles' && !Number.isInteger(value)) problem(record, `${field}.value`, 'Must be a whole number')
+    else if (positive && value <= 0) problem(record, `${field}.value`, 'Must be more than zero')
+    return value
+  }
+  const checkQuantity = (record, field, quantity) => {
+    if (!quantity?.kind) return
+    for (const part of ['name', 'unit']) {
+      if (quantity.kind === 'custom' && !quantity[part]) problem(record, `${field}.${part}`, 'A custom quantity needs this')
+      if (quantity.kind !== 'custom' && quantity[part]) problem(record, `${field}.${part}`, 'Only a custom quantity has this. Give units with each amount.')
+    }
+  }
+  const checkTerms = (record) => {
+    const { calendar, usage } = record
+    if (!calendar && !usage) problem(record, 'calendar', 'Give a calendar or a usage interval')
+    if (calendar?.kind === 'elapsed') {
+      for (const part of ['interval', 'unit']) if (!calendar[part]) problem(record, `calendar.${part}`, 'An elapsed interval needs this')
+      if (calendar.firstDate) problem(record, 'calendar.firstDate', 'Only a fixed schedule has a first date')
+    } else if (calendar?.kind) {
+      if (!calendar.firstDate) problem(record, 'calendar.firstDate', 'A fixed schedule needs its first date')
+      for (const part of ['interval', 'unit']) if (calendar[part]) problem(record, `calendar.${part}`, 'Only an elapsed interval has this')
+    }
+    if (usage) {
+      checkQuantity(record, 'usage.quantity', usage.quantity)
+      amount(record, 'usage.interval', usage.quantity, usage.interval, { positive: true })
+    }
+  }
+
+  for (const d of list('documents')) {
+    if (d.file && d.locator) problem(d, 'locator', 'Give either a file or a locator, not both')
+    if (!d.file && !d.locator && !d.private) problem(d, 'file', 'Give a file to upload, or a locator that says where it is')
+    if (typeof d.file === 'string') {
+      const found = attachment(workspace, d.file)
+      if (found.problem) problem(d, 'file', found.problem)
+    }
+  }
+  list('recommendations').forEach(checkTerms)
+
+  for (const m of list('meters')) {
+    checkQuantity(m, 'quantity', m.quantity)
+    if (m.sourceMode === 'manual' && m.path) problem(m, 'path', 'A manual meter has no Signal K path')
+    if (m.sourceMode && m.sourceMode !== 'manual') {
+      if (!m.path) problem(m, 'path', 'A connected meter needs its Signal K path')
+      else if (/^vessels\./.test(m.path)) problem(m, 'path', 'Leave out the vessel. Meters read this vessel only.')
+      if (m.sourceMode === 'signalk' && m.currentReading) problem(m, 'currentReading', 'This meter is read only from Signal K, so a reading cannot be entered')
+    }
+    if (m.currentReading) {
+      amount(m, 'currentReading', m.quantity, m.currentReading)
+      if (Date.parse(m.currentReading.observedAt) > Date.now()) problem(m, 'currentReading.observedAt', 'Cannot be in the future')
+    }
+    const changes = Array.isArray(m.changes) ? m.changes : []
+    changes.forEach((c, i) => {
+      const at = `changes.${i}`
+      const needs = c.kind === 'adjustment' ? ['offset'] : ['finalCumulative', 'initialPhysical']
+      for (const part of ['offset', 'finalCumulative', 'initialPhysical']) {
+        if (needs.includes(part) && !c[part]) problem(m, `${at}.${part}`, `A counter ${c.kind} needs this`)
+        if (!needs.includes(part) && c[part]) problem(m, `${at}.${part}`, `A counter ${c.kind} does not have this`)
+        if (c[part]) amount(m, `${at}.${part}`, m.quantity, c[part])
+      }
+      if (Date.parse(c.effectiveAt) > Date.now()) problem(m, `${at}.effectiveAt`, 'Cannot be in the future')
+      if (i > 0 && !(Date.parse(changes[i - 1].effectiveAt) < Date.parse(c.effectiveAt))) problem(m, `${at}.effectiveAt`, 'List changes in order, each at its own time')
+    })
+  }
+
+  const replaced = new Map()
+  for (const c of list('components')) {
+    const parent = find('components', c.parent)
+    if (parent?.retired && !c.retired) problem(c, 'parent', `${parent.key} is retired, so nothing installed can be part of it`)
+    const old = find('components', c.replaces)
+    if (old && !old.retired) problem(c, 'replaces', `Mark ${old.key} as retired if this unit replaced it`)
+    if (old && replaced.has(old.key)) problem(c, 'replaces', `${old.key} was already replaced by ${replaced.get(old.key)}`)
+    if (old) replaced.set(old.key, c.key)
+    notFuture(c, 'retired.on', c.retired?.on)
+    if (c.retired?.on && c.installedOn && c.retired.on < c.installedOn) problem(c, 'retired.on', 'Must not be before the unit was installed')
+  }
+
+  const pairs = new Map()
+  for (const s of list('schedules')) {
+    const inherited = s.component || s.recommendation
+    let terms = s
+    if (inherited) {
+      for (const part of ['component', 'recommendation']) if (!s[part]) problem(s, part, 'An inherited schedule needs its component and its recommendation')
+      for (const part of ['target', 'title', 'description', 'calendar', 'usage']) if (s[part] !== undefined) problem(s, part, 'This comes from the recommendation')
+      const unit = find('components', s.component)
+      terms = find('recommendations', s.recommendation)
+      if (unit && terms && unit.model !== terms.model) problem(s, 'recommendation', `${s.recommendation} is for the model ${terms.model}, but ${unit.key} is ${unit.model ? `the model ${unit.model}` : 'of no known model'}`)
+      const pair = `${s.component}|${s.recommendation}`
+      if (pairs.has(pair)) problem(s, 'component', `${pairs.get(pair)} already describes this schedule`)
+      pairs.set(pair, s.key)
+    } else {
+      if (!s.target) problem(s, 'target', 'Say what this is for, or name a component and its recommendation')
+      if (!s.title) problem(s, 'title', 'This is required')
+      checkTerms(s)
+    }
+    const quantity = terms?.usage?.quantity
+    const meter = find('meters', s.meter)
+    if (terms && s.meter && !terms.usage) problem(s, 'meter', 'This work has no usage interval')
+    else if (meter && quantity && usable(quantity) && usable(meter.quantity) && !same(storedQuantity(quantity), storedQuantity(meter.quantity))) problem(s, 'meter', `${meter.key} measures ${meter.quantity.kind}, not ${quantity.kind}`)
+    if (terms && s.calendarLeadDays && !terms.calendar) problem(s, 'calendarLeadDays', 'This work has no calendar interval')
+    if (terms && s.usageLead && !terms.usage) problem(s, 'usageLead', 'This work has no usage interval')
+    if (quantity) amount(s, 'usageLead', quantity, s.usageLead)
+    const b = s.baseline
+    if (b) {
+      if (b.choice === 'baseline' && !b.date && !b.usage) problem(s, 'baseline', 'Give a starting date or usage')
+      if (b.choice !== 'baseline') for (const part of ['date', 'usage']) if (b[part]) problem(s, `baseline.${part}`, 'Only the choice baseline has this')
+      if (b.dateQuality && !b.date) problem(s, 'baseline.dateQuality', 'There is no date to describe')
+      if (b.usageQuality && !b.usage) problem(s, 'baseline.usageQuality', 'There is no usage to describe')
+      if (b.date && terms && terms.calendar?.kind !== 'elapsed') problem(s, 'baseline.date', 'This work has no elapsed calendar interval')
+      if (b.usage && terms && (!terms.usage || !s.meter)) problem(s, 'baseline.usage', 'This needs a usage interval and a meter')
+      if (b.usage && quantity) amount(s, 'baseline.usage', quantity, b.usage)
+      notFuture(s, 'baseline.date', b.date)
+    }
+  }
+
+  for (const s of list('services')) {
+    const schedule = find('schedules', s.schedule)
+    const terms = schedule && (schedule.recommendation ? find('recommendations', schedule.recommendation) : schedule)
+    if (s.schedule && s.target) problem(s, 'target', 'This comes from the schedule')
+    if (!s.schedule) for (const part of ['target', 'title']) if (!s[part]) problem(s, part, 'Work without a schedule needs this')
+    if (s.dateQuality === 'unknown' && s.serviceDate) problem(s, 'serviceDate', 'Leave the date out when its quality is unknown')
+    if (s.dateQuality && s.dateQuality !== 'unknown' && !s.serviceDate) problem(s, 'serviceDate', `An ${s.dateQuality} date is required. Use the quality unknown if there is none.`)
+    notFuture(s, 'serviceDate', s.serviceDate)
+    if (s.cost != null && !s.currency) problem(s, 'currency', 'A cost needs its currency')
+    if (s.cost == null && s.currency) problem(s, 'cost', 'Enter an amount, or leave the currency out')
+    if (s.currency && !Intl.supportedValuesOf('currency').includes(s.currency)) problem(s, 'currency', `${s.currency} is not a currency code`)
+    if (s.fixedDate) {
+      if (schedule && (!terms?.calendar || terms.calendar.kind === 'elapsed')) problem(s, 'fixedDate', 'This schedule has no fixed dates')
+      else if (!schedule) problem(s, 'fixedDate', 'Only scheduled work has a fixed date')
+      else if (isDate(terms.calendar.firstDate ?? '') && !fixedDates(terms.calendar, s.fixedDate).includes(s.fixedDate)) problem(s, 'fixedDate', 'This is not one of the scheduled dates')
+    }
+    const r = s.reading
+    if (!r) continue
+    const meter = r.meter ? refer(s, 'reading.meter', r.meter, 'meters') : find('meters', schedule?.meter)
+    if (!r.meter && !meter && r.quality !== 'unknown') problem(s, 'reading.meter', 'Name the meter. The schedule has none.')
+    if (r.quality === 'unknown') {
+      if (r.value !== undefined) problem(s, 'reading.value', 'Leave the value out when its quality is unknown')
+    } else if (r.quality) {
+      if (r.value === undefined) problem(s, 'reading.value', `An ${r.quality} reading needs its value`)
+      if (!r.unit) problem(s, 'reading.unit', 'This is required')
+      if (meter) {
+        const physical = amount(s, 'reading', meter.quantity, r)
+        const counter = physical === null ? null : counterFor(meter, s, zone)
+        if (counter?.problem) problem(s, 'reading.counter', counter.problem)
+        else if (counter && physical + counter.offset < 0) problem(s, 'reading.value', 'Total usage cannot be negative')
+        if (terms?.usage?.quantity && usable(terms.usage.quantity) && usable(meter.quantity) && !same(storedQuantity(terms.usage.quantity), storedQuantity(meter.quantity))) problem(s, 'reading.meter', `${meter.key} does not measure what this schedule counts`)
+      }
+    }
+  }
+  for (const w of list('work')) {
+    if (find('components', w.target?.kind === 'component' ? w.target.key : undefined)?.retired) problem(w, 'target.key', 'This unit is retired, so it needs no work')
+    if (find('services', w.partOf)) problem(w, 'partOf', `${w.partOf} is finished. Open work can't be a step of it.`)
+    if (w.due) {
+      if (!w.due.date && !w.due.usage) problem(w, 'due', 'Give a date or a usage')
+      const meter = refer(w, 'due.meter', w.due.meter, 'meters')
+      if (w.due.usage && !w.due.meter) problem(w, 'due.meter', 'A usage deadline needs its meter')
+      if (meter) amount(w, 'due.usage', meter.quantity, w.due.usage)
+    }
+  }
+  for (const o of list('observations')) {
+    notFuture(o, 'observedOn', o.observedOn)
+    const meter = find('meters', o.meter)
+    if (meter) amount(o, 'value', meter.quantity, o.value === undefined ? null : o)
+  }
+  return problems
+}
+
+/** Finds a file named in the input, refusing anything outside the workspace. */
+export function attachment(workspace, file) {
+  if (isAbsolute(file)) return { problem: 'Use a path relative to the workspace' }
+  const path = join(workspace.root, file)
+  if (!isInside(workspace.root, path)) return { problem: 'The file is outside the workspace' }
+  if (!existsSync(path)) return { problem: `There is no file ${file}` }
+  const real = realpathSync(path)
+  // A link could otherwise pull in any file on the computer.
+  if (!isInside(workspace.root, real) || isInside(workspace.state, real)) return { problem: 'The file is outside the workspace' }
+  const details = statSync(real)
+  if (!details.isFile()) return { problem: `${file} is not a file` }
+  if (details.size === 0) return { problem: 'The file is empty' }
+  if (details.size > MAX_FILE) return { problem: 'The file is larger than 250 MB' }
+  return { path: real }
+}
+
+function offsetsOf(meter) {
+  const quantity = storedQuantity(meter.quantity)
+  const stored = (m) => convert(quantity, m.value, m.unit)
+  return (meter.changes ?? []).map((c) => {
+    const effectiveAt = new Date(c.effectiveAt).toISOString()
+    return c.kind === 'adjustment'
+      ? { kind: c.kind, effectiveAt, reason: c.reason.trim(), offset: stored(c.offset) }
+      : { kind: c.kind, effectiveAt, reason: c.reason.trim(), finalCumulative: stored(c.finalCumulative), initialPhysical: stored(c.initialPhysical) }
+  })
+}
+/** Which counter a service reading came from, and the offset it had. */
+function counterFor(meter, service, zone) {
+  let offsets
+  try {
+    offsets = offsetsOf(meter)
+  } catch {
+    return null
+  }
+  const periods = [null, ...offsets].map((o, i) => ({
+    name: o ? o.effectiveAt : 'original',
+    offset: !o ? 0 : o.kind === 'adjustment' ? o.offset : tidy(o.finalCumulative - o.initialPhysical),
+    from: o && localDate(new Date(o.effectiveAt), zone),
+    through: offsets[i] ? localDate(new Date(offsets[i].effectiveAt), zone) : null
+  }))
+  const possible = periods.filter((p) => !service.serviceDate || ((!p.from || p.from <= service.serviceDate) && (!p.through || service.serviceDate <= p.through)))
+  const { counter } = service.reading
+  if (counter) {
+    const wanted = counter === 'original' ? counter : Number.isNaN(Date.parse(counter)) ? null : new Date(counter).toISOString()
+    return possible.find((p) => p.name === wanted) ?? { problem: 'That counter was not in use at the service. Use original, or the effectiveAt of a change.' }
+  }
+  return possible.length === 1 ? possible[0] : { problem: `The counter was changed, and the date does not settle which one this is. Use one of: ${possible.map((p) => p.name).join(', ')}` }
+}
+
+/** IDs chosen for each input key. They are saved before anything is written with them. */
+export function assignIds(data, workspace) {
+  // No prototype, because a key may have any name, such as "constructor".
+  const keys = Object.assign(Object.create(null), workspace.read('keys.json', { format: 1, keys: {} }).keys)
+  const owners = new Map()
+  for (const [name, { type }] of Object.entries(LISTS)) {
+    if (!type) continue
+    for (const record of data[name] ?? []) {
+      if (type === 'shipkeeperDocuments' && record.private) continue
+      const known = keys[record.key]
+      if (known && known.type !== type) throw new ToolkitError(`The key ${record.key} was used for a different kind of record before. Choose a new key.`)
+      if (type === 'shipkeeperDefinitions' && record.recommendation) continue
+      const id = record.id ?? known?.id ?? randomUUID()
+      const owner = owners.get(id)
+      if (owner) throw new ToolkitError(`${owner} and ${record.key} both stand for the record ${id}. Correct the id of one of them.`)
+      owners.set(id, record.key)
+      keys[record.key] = { type, id }
+    }
+  }
+  for (const s of data.schedules ?? []) {
+    if (s.recommendation) keys[s.key] = { type: 'shipkeeperDefinitions', id: inheritedId(keys[s.component].id, keys[s.recommendation].id) }
+  }
+  workspace.write('keys.json', { format: 1, keys })
+  return keys
+}
+
+/** The input as records. Anything left out stays undefined, which means "no opinion". */
+export async function toDataset(data, keys, workspace) {
+  const dataset = emptyDataset()
+  const realReadings = []
+  const id = (key) => (key == null ? key : keys[key].id)
+  const idList = (list) => list?.map(id)
+  const text = (value) => (typeof value === 'string' ? value.trim() : value)
+  const lists = Object.fromEntries(Object.keys(LISTS).map((n) => [n, data[n] ?? []]))
+  const find = (name, key) => lists[name].find((r) => r.key === key)
+  const targetOf = (t) => t && (t.kind === 'vessel' ? { kind: 'vessel' } : { kind: t.kind, id: id(t.key) })
+  const put = (type, record, values, info = {}) => {
+    const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined))
+    for (const set of ['systems', 'manuals', 'evidence']) if (given[set]) given[set] = [...new Set(given[set])].sort()
+    dataset.records[type][id(record.key)] = { type, id: id(record.key), key: record.key, revision: 0, values: given, info }
+  }
+  const measure = (quantity, m) => m && convert(storedQuantity(quantity), m.value, m.unit)
+  const recurrence = ({ calendar, usage }) =>
+    recurrenceOf({ calendar: calendar ?? null, usage: usage ? { quantity: storedQuantity(usage.quantity), interval: measure(usage.quantity, usage.interval) } : null })
+  const termsOf = (r) => ({ title: text(r.title), description: text(r.description), recurrence: recurrence(r) })
+
+  for (const r of lists.systems) put('shipkeeperSystems', r, { name: text(r.name), parent: id(r.parent) })
+  for (const r of lists.locations) put('shipkeeperLocations', r, { name: text(r.name), parent: id(r.parent) })
+  for (const r of lists.parties) put('shipkeeperParties', r, { kind: r.kind, name: text(r.name) })
+  for (const r of lists.documents) {
+    if (r.private) continue
+    const values = { title: text(r.title), documentType: text(r.type), edition: text(r.edition) }
+    if (r.file) {
+      const { path } = attachment(workspace, r.file)
+      const { digest, length } = await keepFile(workspace, path)
+      const mediaType = r.mediaType ?? MEDIA_TYPES[extname(r.file).toLowerCase()] ?? 'application/octet-stream'
+      put('shipkeeperDocuments', r, { ...values, locator: null }, { sourceKind: 'upload', filename: basename(r.file), mediaType, length, digest })
+    } else put('shipkeeperDocuments', r, { ...values, locator: text(r.locator) }, { sourceKind: 'external', filename: null, mediaType: null, length: null, digest: null })
+  }
+  for (const r of lists.models) put('shipkeeperModels', r, { manufacturer: text(r.manufacturer), modelNumber: text(r.modelNumber), variant: text(r.variant), manuals: idList(r.manuals) })
+  for (const r of lists.recommendations) {
+    const sources = r.sources?.map((s) => ({ documentId: id(s.document), section: text(s.section) ?? null })).sort((a, b) => (`${a.documentId}|${a.section ?? ''}` < `${b.documentId}|${b.section ?? ''}` ? -1 : 1))
+    put('shipkeeperTemplates', r, { ...termsOf(r), sources }, { modelId: id(r.model) })
+  }
+  for (const r of lists.meters) {
+    const reading = r.currentReading && { physical: measure(r.quantity, r.currentReading), observedAt: new Date(r.currentReading.observedAt).toISOString() }
+    if (reading) realReadings.push({ id: id(r.key), ...reading })
+    put('shipkeeperMeters', r, {
+      name: text(r.name), quantity: storedQuantity(r.quantity), source: { mode: r.sourceMode, path: r.path ?? null }, maxAge: r.maxAge,
+      offsets: r.changes && offsetsOf(r), reading
+    }, { observations: reading ? [reading] : [] })
+  }
+  for (const r of lists.components) {
+    put('shipkeeperComponents', r, {
+      name: text(r.name), model: id(r.model), parent: id(r.parent), location: id(r.location), systems: idList(r.systems),
+      serialNumber: text(r.serialNumber), installedOn: r.installedOn,
+      lifecycle: r.retired && { status: 'retired', removedOn: r.retired.on ?? null }
+    }, { replacesId: id(r.replaces) ?? null })
+  }
+  for (const r of lists.schedules) {
+    const recommendation = find('recommendations', r.recommendation)
+    const terms = recommendation ?? r
+    const target = recommendation ? { kind: 'component', id: id(r.component) } : targetOf(r.target)
+    const unit = target.kind === 'component' && lists.components.find((c) => id(c.key) === target.id)
+    const b = r.baseline
+    const usage = b?.usage && measure(terms.usage.quantity, b.usage)
+    put('shipkeeperDefinitions', r, {
+      ...(recommendation ? {} : termsOf(r)),
+      meter: id(r.meter), calendarLeadDays: r.calendarLeadDays, usageLead: r.usageLead && measure(terms.usage.quantity, r.usageLead),
+      category: r.category, severity: r.severity, priority: r.priority, paused: r.paused,
+      start: b && (b.choice === 'baseline'
+        ? { choice: b.choice, date: b.date ?? null, dateQuality: b.date ? (b.dateQuality ?? 'actual') : null, meterId: usage == null ? null : id(r.meter), usage: usage ?? null, usageQuality: usage == null ? null : (b.usageQuality ?? 'actual') }
+        : { choice: b.choice })
+    }, { templateId: recommendation ? id(r.recommendation) : null, target, retired: Boolean(unit && unit.retired), title: text(terms.title) })
+  }
+  for (const r of lists.services) {
+    const schedule = find('schedules', r.schedule)
+    const meterKey = r.reading?.meter ?? schedule?.meter
+    const meter = find('meters', meterKey)
+    const physical = r.reading && r.reading.quality !== 'unknown' ? measure(meter.quantity, r.reading) : null
+    const cost = r.cost === undefined ? undefined : r.cost === null ? null : { amount: r.cost.replace(/^0+(?=\d)/, ''), currency: r.currency }
+    put('shipkeeperTasks', r, {
+      title: text(r.title), description: text(r.description), target: schedule ? undefined : targetOf(r.target), parent: id(r.partOf),
+      category: r.category, severity: r.severity, priority: r.priority, assignee: id(r.assignee), notes: text(r.taskNotes), lifecycle: { state: 'completed' },
+      serviceDate: { date: r.serviceDate ?? null, quality: r.dateQuality },
+      reading: !r.reading ? undefined : physical === null ? null : { meterId: id(meterKey), quality: r.reading.quality, physical, cumulative: tidy(physical + counterFor(meter, r, zoneOf(workspace)).offset) },
+      performer: id(r.performer), serviceNotes: text(r.notes), cost, fixedDate: r.fixedDate, evidence: idList(r.documents)
+    }, { definitionId: id(r.schedule) ?? null, followUpOf: id(r.followUpOf) ?? null, scheduled: false })
+  }
+  for (const r of lists.work) {
+    const meter = find('meters', r.due?.meter)
+    put('shipkeeperTasks', r, {
+      title: text(r.title), description: text(r.description), target: targetOf(r.target), parent: id(r.partOf), category: r.category, severity: r.severity,
+      priority: r.priority, assignee: id(r.assignee), notes: text(r.notes), evidence: idList(r.documents),
+      deadline: r.due === undefined ? undefined : r.due === null ? null : { date: r.due.date ?? null, meterId: r.due.usage ? id(r.due.meter) : null, usage: r.due.usage ? measure(meter.quantity, r.due.usage) : null }
+    }, { definitionId: null, followUpOf: id(r.followUpOf) ?? null, scheduled: false })
+  }
+  return { dataset, realReadings }
+}
+
+/** Copies an attachment into the toolkit's own store, so later edits to it can't change a reviewed plan. */
+async function keepFile(workspace, path) {
+  const { digest } = await digestFile(path)
+  const kept = workspace.file(digest)
+  // A copy that was damaged since is replaced.
+  if (!existsSync(kept) || (await digestFile(kept)).digest !== digest) {
+    mkdirSync(workspace.path('files'), { recursive: true, mode: 0o700 })
+    const temporary = `${kept}.${randomUUID()}.part`
+    copyFileSync(path, temporary)
+    renameSync(temporary, kept)
+  }
+  const copy = await digestFile(kept)
+  if (copy.digest !== digest) throw new ToolkitError(`${path} changed while it was being read`)
+  return copy
+}

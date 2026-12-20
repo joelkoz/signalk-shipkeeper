@@ -148,6 +148,10 @@ The provider applies the selected keys to the filtered list, breaking remaining 
 
 With one row per page, open Work with two urgent tasks (one due now, one upcoming) and one normal overdue task. Expect that order initially. Select due status first and verify overdue, due now, upcoming. Reopen Work, visit a filtered dashboard link and return. Verify the chosen order persists and each task appears exactly once across the unfiltered pages.
 
+## Canceled work (D07, D11)
+
+Offer **Canceled work** from the Work view. List canceled tasks only, newest first, with the date, the reason and what became of the schedule. Search the title, the reason and the target, and offer the Work filters other than due status. Keep canceled tasks out of the Work list, its counts and the service history.
+
 ## Saved Work filters (D60)
 
 Let users save the current filter combination under a name, apply it, rename it, update its criteria or delete it. Store filter criteria only. Show the active filters and make temporary changes without overwriting the saved view. Require an explicit save to update it.
@@ -301,7 +305,7 @@ Include a readable index with the service IDs, document titles and relative file
 
 ## Document selection (D76)
 
-When ZIP is selected, show one checked row per distinct eligible document. Identify the linked services so that the effect of excluding a shared invoice is clear. Recalculate file and reference counts as the selection changes. Keep the selection for this export only.
+Show one checked row per distinct eligible document, with or without a ZIP, because the report names them too. Identify the linked services so that the effect of excluding a shared invoice is clear. Recalculate file and reference counts as the selection changes. Keep the selection for this export only.
 
 Exclude unchecked document references from the report and index as well as the files. Explain that this leaves service notes and costs unchanged. Selecting no documents must never restore the default selection on submission.
 

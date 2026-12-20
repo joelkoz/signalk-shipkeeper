@@ -1,0 +1,201 @@
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { directory, example, exampleDirectory, load } from './toolkit.js'
+
+const HOUR = 3600
+let validateInput: (data: unknown, workspace: unknown) => Array<{ key: string; field: string; message: string }>
+let assignIds: any
+let toDataset: any
+let workspace: any
+let Workspace: any
+beforeAll(async () => {
+  ;({ validateInput, assignIds, toDataset } = await load('input'))
+  ;({ Workspace } = await load('workspace'))
+  workspace = new Workspace(exampleDirectory())
+})
+/** The problems after one change to the example, as "key field". */
+function problems(change: (i: any) => void) {
+  const input = example()
+  change(input)
+  return validateInput(input, workspace).map((p) => `${p.key} ${p.field}`)
+}
+const find = (i: any, list: string, key: string) => i[list].find((r: any) => r.key === key)
+
+describe('validation', () => {
+  it('accepts the example', () => {
+    expect(validateInput(example(), workspace)).toEqual([])
+  })
+
+  it('reports every problem at once, each with its key and field', () => {
+    const found = problems((i) => {
+      i.systems[0].nmae = 'typo'
+      find(i, 'components', 'engine-port').model = 'model-x'
+      find(i, 'services', 'svc-oil-port-0117').serviceDate = '2026-02-30'
+      find(i, 'services', 'svc-oil-starboard-0117').currency = undefined
+      find(i, 'meters', 'meter-port').currentReading.unit = 'nmi'
+    })
+    expect(found).toEqual(expect.arrayContaining(['propulsion nmae', 'engine-port model', 'svc-oil-port-0117 serviceDate', 'svc-oil-starboard-0117 currency', 'meter-port currentReading.unit']))
+  })
+
+  it.each<[string, string, (i: any) => void]>([
+    ['a key used twice', 'yard key', (i) => (i.systems[0].key = 'yard')],
+    ['a key of the wrong kind', 'engine-port location', (i) => (find(i, 'components', 'engine-port').location = 'propulsion')],
+    ['systems in a circle', 'propulsion parent', (i) => (i.systems[0].parent = 'cooling')],
+    ['a unit inside itself', 'engine-port parent', (i) => (find(i, 'components', 'engine-port').parent = 'alternator-port')],
+    ['an installed unit in a retired one', 'alternator-port parent', (i) => (find(i, 'components', 'alternator-port').parent = 'pump-original')],
+    ['a replacement for a unit still aboard', 'pump-current replaces', (i) => delete find(i, 'components', 'pump-original').retired],
+    ['a unit removed before it was installed', 'pump-original retired.on', (i) => (find(i, 'components', 'pump-original').installedOn = '2026-07-01')],
+    ['a unit without a system', 'engine-port systems', (i) => (find(i, 'components', 'engine-port').systems = [])],
+    ['work with no interval', 'rec-impeller calendar', (i) => delete find(i, 'recommendations', 'rec-impeller').calendar],
+    ['an elapsed rule with a fixed date', 'rec-oil calendar.firstDate', (i) => (find(i, 'recommendations', 'rec-oil').calendar.firstDate = '2026-01-01')],
+    ['a unit that does not measure the quantity', 'rec-oil usage.interval.unit', (i) => (find(i, 'recommendations', 'rec-oil').usage.interval.unit = 'L')],
+    ['a schedule from another model', 'sched-oil-port recommendation', (i) => (find(i, 'components', 'engine-port').model = 'model-p20')],
+    ['two descriptions of one inherited schedule', 'sched-oil-starboard component', (i) => (find(i, 'schedules', 'sched-oil-starboard').component = 'engine-port')],
+    ['an inherited schedule with its own terms', 'sched-oil-port title', (i) => (find(i, 'schedules', 'sched-oil-port').title = 'Mine')],
+    ['a meter for calendar work', 'sched-raft meter', (i) => (find(i, 'schedules', 'sched-raft').meter = 'meter-port')],
+    ['a baseline without a value', 'sched-impeller-port baseline', (i) => delete find(i, 'schedules', 'sched-impeller-port').baseline.date],
+    ['an actual date that is missing', 'svc-oil-port-0117 serviceDate', (i) => delete find(i, 'services', 'svc-oil-port-0117').serviceDate],
+    ['an unknown date that is given', 'svc-pump-seal serviceDate', (i) => (find(i, 'services', 'svc-pump-seal').serviceDate = '2025-01-01')],
+    ['a time on a day that does not exist', 'meter-port currentReading.observedAt', (i) => (find(i, 'meters', 'meter-port').currentReading.observedAt = '2026-02-30T09:00:00Z')],
+    ['a service in the future', 'svc-oil-port-0117 serviceDate', (i) => (find(i, 'services', 'svc-oil-port-0117').serviceDate = '2999-01-01')],
+    ['a reading of unknown quality with a value', 'svc-oil-port-0117 reading.value', (i) => (find(i, 'services', 'svc-oil-port-0117').reading.quality = 'unknown')],
+    ['a cost as a number', 'svc-oil-port-0117 cost', (i) => (find(i, 'services', 'svc-oil-port-0117').cost = 180)],
+    ['a made-up currency', 'svc-oil-port-0117 currency', (i) => (find(i, 'services', 'svc-oil-port-0117').currency = 'ZZZ')],
+    ['a fixed date that is not scheduled', 'svc-raft-2026 fixedDate', (i) => (find(i, 'services', 'svc-raft-2026').fixedDate = '2026-05-02')],
+    ['a private document as evidence', 'svc-pump-seal documents', (i) => (find(i, 'services', 'svc-pump-seal').documents = ['doc-survey'])],
+    ['work on a retired unit', 'work-alternator-plate target.key', (i) => (i.work[0].target.key = 'pump-original')],
+    ['a path on a manual meter', 'meter-port path', (i) => (find(i, 'meters', 'meter-port').path = 'propulsion.port.runTime')],
+    ['a reading for a read-only meter', 'meter-port currentReading', (i) => Object.assign(find(i, 'meters', 'meter-port'), { sourceMode: 'signalk', path: 'propulsion.port.runTime' })],
+    ['a document that is nowhere', 'doc-raft-certificate file', (i) => delete find(i, 'documents', 'doc-raft-certificate').locator]
+  ])('refuses %s', (_, expected, change) => {
+    expect(problems(change)).toContain(expected)
+  })
+
+  it('keeps attachments inside the workspace', () => {
+    const outside = directory('outside')
+    writeFileSync(join(outside, 'secret.pdf'), 'x')
+    symlinkSync(join(outside, 'secret.pdf'), join(workspace.root, 'files/link.pdf'))
+    mkdirSync(join(workspace.root, 'files/folder'), { recursive: true })
+    writeFileSync(join(workspace.root, 'files/empty.pdf'), '')
+    for (const file of ['../secret.pdf', join(outside, 'secret.pdf'), 'files/link.pdf', 'files/folder', 'files/empty.pdf', 'files/none.pdf', '.shipkeeper/keys.json']) {
+      expect(problems((i) => (find(i, 'documents', 'doc-engine-manual').file = file)), file).toContain('doc-engine-manual file')
+    }
+  })
+
+  it('keeps checking the rest when one value has the wrong form', () => {
+    const found = problems((i) => {
+      find(i, 'meters', 'meter-port').quantity = { kind: 'hours' }
+      find(i, 'services', 'svc-oil-port-0117').reading = 'about 900'
+      find(i, 'recommendations', 'rec-oil').usage.interval = 100
+      find(i, 'components', 'engine-starboard').model = 'model-x'
+    })
+    expect(found).toEqual(expect.arrayContaining(['meter-port quantity.kind', 'svc-oil-port-0117 reading', 'rec-oil usage.interval', 'engine-starboard model']))
+  })
+
+  it('survives any value in any place', () => {
+    const odd = [null, 7, '', 'x', true, [], {}, [null], { kind: 'x' }, { value: 'x', unit: 3 }]
+    const places: Array<[any, string | number]> = []
+    const walk = (v: any) => {
+      for (const k of Object.keys(v)) {
+        places.push([v, k])
+        if (v[k] && typeof v[k] === 'object') walk(v[k])
+      }
+    }
+    const input = example()
+    find(input, 'meters', 'meter-port').changes = [{ kind: 'reset', effectiveAt: '2026-06-02T12:00:00Z', reason: 'x', finalCumulative: { value: 921, unit: 'h' }, initialPhysical: { value: 0, unit: 'h' } }]
+    walk(input)
+    for (const [parent, key] of places) {
+      const before = parent[key]
+      for (const value of odd) {
+        parent[key] = value
+        expect(() => validateInput(input, workspace), `${String(key)} = ${JSON.stringify(value)}`).not.toThrow()
+      }
+      parent[key] = before
+    }
+  })
+
+  it('refuses two records with one ID', () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    expect(problems((i) => i.parties.forEach((p: any) => (p.id = id)))).toEqual(['owner id'])
+    expect(problems((i) => (i.schedules[0].id = id))).toEqual(['sched-oil-port id'])
+  })
+
+  it('survives input of the wrong shape', () => {
+    for (const data of [null, [], 'text', {}, { format: 1, systems: 'x' }, { format: 1, services: [null, 4, { key: 7 }, { key: 'a', reading: 3, target: 5 }] }, { format: 1, meters: [{ key: 'm', quantity: 'x', changes: [{}] }] }]) {
+      expect(validateInput(data, workspace).length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('counter changes', () => {
+  const changed = (i: any) =>
+    (find(i, 'meters', 'meter-port').changes = [{ kind: 'reset', effectiveAt: '2026-06-01T12:00:00Z', reason: 'New display', finalCumulative: { value: 921, unit: 'h' }, initialPhysical: { value: 0, unit: 'h' } }])
+
+  it('asks which counter a reading came from only when the date leaves it open', () => {
+    expect(problems(changed)).toEqual(['svc-oil-port-0117 reading.counter'])
+    expect(problems((i) => (changed(i), (find(i, 'services', 'svc-oil-port-0117').serviceDate = '2026-05-20')))).toEqual([])
+  })
+
+  it('counts total usage through the chosen counter', async () => {
+    for (const [counter, value, total] of [['original', 920, 920], ['2026-06-01T12:00:00Z', 5, 926]] as const) {
+      const input = example()
+      changed(input)
+      Object.assign(find(input, 'services', 'svc-oil-port-0117').reading, { counter, value })
+      expect(validateInput(input, workspace)).toEqual([])
+      const keys = assignIds(input, workspace)
+      const { dataset } = await toDataset(input, keys, workspace)
+      expect(dataset.records.shipkeeperTasks[keys['svc-oil-port-0117'].id].values.reading).toMatchObject({ physical: value * HOUR, cumulative: total * HOUR })
+    }
+  })
+})
+
+describe('conversion', () => {
+  it('keeps the ID of each key, and the difference between left out and empty', async () => {
+    const own = new Workspace(exampleDirectory())
+    const input = example()
+    const first = assignIds(input, own)
+    find(input, 'components', 'engine-port').name = 'Renamed'
+    find(input, 'components', 'engine-port').serialNumber = null
+    expect(assignIds(input, own)).toEqual(first)
+    const { dataset, realReadings } = await toDataset(input, first, own)
+    const engine = dataset.records.shipkeeperComponents[first['engine-port'].id].values
+    expect(engine).toMatchObject({ name: 'Renamed', serialNumber: null })
+    expect(engine).not.toHaveProperty('installedOn')
+    expect(realReadings).toHaveLength(2)
+    expect(first).not.toHaveProperty('doc-survey')
+    const invoice = dataset.records.shipkeeperDocuments[first['doc-invoice-0117'].id]
+    expect(invoice.info).toMatchObject({ sourceKind: 'upload', mediaType: 'application/pdf', filename: 'yard-invoice-0117.pdf' })
+  })
+
+  it('accepts any name as a key, and never gives two keys one ID', async () => {
+    const own = new Workspace(exampleDirectory())
+    const input = example()
+    input.parties.push({ key: 'constructor', kind: 'person', name: 'Builder' })
+    const keys = assignIds(input, own)
+    expect(keys.constructor.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect((await toDataset(input, assignIds(input, own), own)).dataset.records.shipkeeperParties[keys.constructor.id].values.name).toBe('Builder')
+    input.parties.push({ key: 'copy', id: keys.yard.id, kind: 'person', name: 'X' })
+    expect(validateInput(input, own)).toEqual([])
+    expect(() => assignIds(input, own)).toThrow(/yard and copy both stand for/)
+  })
+
+  it('refuses to reuse a key for another kind of record', () => {
+    const own = new Workspace(exampleDirectory())
+    const input = example()
+    assignIds(input, own)
+    input.parties.push({ key: 'propulsion', kind: 'person', name: 'X' })
+    input.systems = input.systems.filter((s: any) => s.key !== 'propulsion')
+    expect(() => assignIds(input, own)).toThrow(/different kind of record/)
+  })
+
+  it('stores units as Signal K does', async () => {
+    const { convert, storedQuantity } = await load('units')
+    expect(convert({ kind: 'runtime' }, 100, 'h')).toBe(360000)
+    expect(convert({ kind: 'distance' }, 1, 'nmi')).toBe(1852)
+    expect(convert({ kind: 'volume' }, 1000, 'L')).toBe(1)
+    expect(convert({ kind: 'cycles' }, 1, 'h')).toBeNull()
+    expect(convert({ kind: 'custom', unit: 'lift', name: 'lifts' }, 3, 'lift')).toBe(3)
+    expect(storedQuantity({ kind: 'volume' })).toEqual({ kind: 'volume', unit: 'm3', name: null })
+  })
+})

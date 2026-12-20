@@ -1,0 +1,78 @@
+// Reading data in components. Keys share one shape, so a change notice knows
+// what to refresh:
+//   ['op', operationId, args]   anything derived
+//   ['records', type, query]    a whole collection
+//   ['record', type, id]        one record
+import { type Query, type QueryClient, type UseQueryOptions, type UseQueryResult, keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { Changes } from '../session/live'
+import { useSession } from '../session/session'
+import { call, listRecords, readRecord } from './client'
+import { ApiError } from './errors'
+import type { Args, Collection, QueryFor, ReadId, Records, Result } from './types'
+
+type Extra<T> = Pick<UseQueryOptions<T, Error>, 'enabled'> & {
+  /** Keep showing the previous page or filter while the next one loads. */
+  keepPrevious?: boolean
+}
+const settings = <T>(extra: Extra<T>, canRead: boolean) => ({
+  enabled: canRead && extra.enabled !== false,
+  placeholderData: extra.keepPrevious ? (keepPreviousData as never) : undefined
+})
+
+/** The result of a read operation, kept fresh. */
+export function useOperation<K extends ReadId>(id: K, args: Args<K>, extra: Extra<Result<K>> = {}): UseQueryResult<Result<K>, Error> {
+  const { canRead } = useSession()
+  return useQuery<Result<K>, Error>({
+    queryKey: ['op', id, args],
+    queryFn: ({ signal }) => call(id, args, { signal }),
+    ...settings(extra, canRead)
+  })
+}
+/** Every record in a collection, or those that match its query. */
+export function useRecords<C extends Collection>(type: C, query?: QueryFor<C>, extra: Extra<Records[C][]> = {}): UseQueryResult<Records[C][], Error> {
+  const { canRead } = useSession()
+  return useQuery<Records[C][], Error>({
+    queryKey: ['records', type, query ?? {}],
+    queryFn: ({ signal }) => listRecords(type, query, signal),
+    ...settings(extra, canRead)
+  })
+}
+/** One record. A missing one is an error with code `notFound`. Pass null for "none yet". */
+export function useRecord<C extends Collection>(type: C, id: string | null | undefined): UseQueryResult<Records[C], Error> {
+  const { canRead } = useSession()
+  return useQuery<Records[C], Error>({
+    queryKey: ['record', type, id],
+    queryFn: async ({ signal }) => {
+      const record = await readRecord(type, id!, signal)
+      if (!record) throw new ApiError(404, { code: 'notFound', message: 'This record no longer exists.' })
+      return record
+    },
+    ...settings({ enabled: id != null }, canRead)
+  })
+}
+
+/**
+ * Reads the matching queries again. A query still on its first load keeps that
+ * request, whose answer may predate the change, so it is read once more after.
+ */
+async function refresh(client: QueryClient, matches: (key: readonly unknown[]) => boolean): Promise<void> {
+  const predicate = (query: Query) => matches(query.queryKey)
+  const loading = client.getQueryCache().findAll({ predicate, fetchStatus: 'fetching' }).filter((q) => q.state.data === undefined)
+  await Promise.all([
+    client.invalidateQueries({ predicate }),
+    ...loading.map(async ({ promise, queryKey }) => {
+      await promise?.catch(() => {})
+      await client.invalidateQueries({ queryKey, exact: true })
+    })
+  ])
+}
+/** Refreshes what a change notice affects. Derived results can depend on any record. */
+export const applyChanges = (client: QueryClient, { records, notification }: Changes) =>
+  refresh(client, ([kind, type, id]) => {
+    if (kind === 'op') return records.size > 0 || (notification && type === 'getGenerationStatus')
+    const ids = records.get(type as Collection)
+    if (!ids) return false
+    return kind === 'records' || (kind === 'record' && ids.has(id as string))
+  })
+/** Refreshes everything from the server, as after a reconnect. */
+export const refreshAll = (client: QueryClient) => refresh(client, () => true)

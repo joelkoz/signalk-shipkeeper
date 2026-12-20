@@ -117,6 +117,8 @@ CREATE TABLE meter_offsets (
   final_cumulative REAL,
   initial_physical REAL,
   offset_value REAL NOT NULL,
+  -- For an adjustment, the reading that was current and that it recalibrated.
+  observation_id TEXT REFERENCES observations(id),
   UNIQUE (meter_id, effective_at),
   CHECK ((kind = 'adjustment') = (final_cumulative IS NULL)),
   CHECK ((final_cumulative IS NULL) = (initial_physical IS NULL))
@@ -234,8 +236,10 @@ CREATE TABLE completions (
   CHECK ((meter_id IS NULL) = (reading_unit IS NULL)),
   CHECK (coalesce(reading_quality, 'unknown') = 'unknown' OR physical_reading IS NOT NULL),
   CHECK (coalesce(reading_quality, 'unknown') <> 'unknown' OR physical_reading IS NULL),
-  CHECK ((physical_reading IS NULL) = (offset_value IS NULL)),
-  CHECK ((physical_reading IS NULL) = (cumulative_reading IS NULL)),
+  -- Both are missing while the reading awaits review, and after it is discarded.
+  CHECK ((offset_value IS NULL) = (cumulative_reading IS NULL)),
+  CHECK (physical_reading IS NOT NULL OR offset_value IS NULL),
+  CHECK (physical_reading IS NULL OR offset_value IS NOT NULL OR observation_id IS NOT NULL),
   CHECK ((cost IS NULL) = (currency IS NULL))
 ) STRICT;
 CREATE INDEX completions_date ON completions(service_date);
@@ -257,6 +261,9 @@ CREATE TABLE document_links (
   task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
   document_id TEXT NOT NULL REFERENCES documents(id),
   section TEXT,
+  -- 1 for a task's completion evidence, which an undo removes. Earlier links to the task stay.
+  evidence INTEGER NOT NULL DEFAULT 0 CHECK (evidence IN (0, 1)),
+  CHECK (evidence = 0 OR task_id IS NOT NULL),
   CHECK ((model_id IS NOT NULL) + (template_id IS NOT NULL) + (task_id IS NOT NULL) = 1),
   CHECK (section IS NULL OR template_id IS NOT NULL)
 ) STRICT;

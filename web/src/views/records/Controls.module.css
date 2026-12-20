@@ -1,0 +1,22 @@
+/*
+ * A tap anywhere on a checkbox's row reaches it, its description included. The
+ * theme makes the label 44 px tall. Radios have `Choice`.
+ */
+.row {
+  position: relative;
+}
+.row label::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+/* The control itself stays on top, so it still gets its own clicks. */
+.row input {
+  position: relative;
+  z-index: 1;
+}
+/* Its tick is drawn over it. */
+.row input ~ * {
+  z-index: 2;
+}

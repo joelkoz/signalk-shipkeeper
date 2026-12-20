@@ -1,0 +1,8 @@
+.lines {
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+.none {
+  color: var(--mantine-color-dimmed);
+}

@@ -1,0 +1,91 @@
+.sections {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+}
+.form {
+  max-width: 44rem;
+}
+.reading {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
+  margin: 0;
+}
+.reading dt {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+}
+.reading dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.compare {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.compare li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+  gap: 0 var(--mantine-spacing-md);
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.compare strong {
+  font-variant-numeric: tabular-nums;
+}
+.warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--status-due);
+}
+.choices {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  margin-top: var(--mantine-spacing-md);
+}
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--line);
+}
+.choice > :first-child {
+  flex: 1 1 16rem;
+}
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mantine-spacing-md);
+  padding: 0.5rem var(--mantine-spacing-md);
+}
+.entry > :first-child {
+  flex: 1 1 9rem;
+  font-variant-numeric: tabular-nums;
+}
+.entry > :last-child {
+  flex: 2 1 14rem;
+  color: var(--mantine-color-dimmed);
+}
+.none {
+  margin: 0;
+  padding: 0.5rem var(--mantine-spacing-md) var(--mantine-spacing-md);
+  color: var(--mantine-color-dimmed);
+}
+.preview {
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  background: var(--selected);
+  border-radius: var(--mantine-radius-sm);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}

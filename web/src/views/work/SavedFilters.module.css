@@ -1,0 +1,16 @@
+.item {
+  min-height: 44px;
+  font-size: 1rem;
+}
+.gap {
+  display: inline-block;
+  width: 18px;
+}
+.entry {
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  padding-block: var(--mantine-spacing-sm);
+}
+.entry + .entry {
+  border-top: 1px solid var(--line);
+}

@@ -1,0 +1,63 @@
+.form {
+  max-width: 44rem;
+}
+.form a {
+  color: var(--mantine-color-anchor);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}
+.sections {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+}
+.prose {
+  white-space: pre-line;
+}
+.due {
+  font-size: 1.125rem;
+}
+.reasons {
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  margin: var(--mantine-spacing-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.reasons li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--mantine-spacing-md);
+  min-height: 44px;
+  padding: 0.25rem var(--mantine-spacing-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+}
+.reasons li > :first-child {
+  flex: 1 1 12rem;
+}
+.none {
+  margin: 0;
+  padding: 0.5rem var(--mantine-spacing-md) var(--mantine-spacing-md);
+  color: var(--mantine-color-dimmed);
+}
+/* Before and after, one block per schedule */
+.impacts {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.impact {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+}

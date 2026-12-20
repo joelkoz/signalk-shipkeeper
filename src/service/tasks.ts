@@ -25,14 +25,16 @@ import type { Row } from '../storage/database.js'
 import type { Catalog } from './catalog.js'
 import type { Caller, Core, ResourceVersion } from './core.js'
 import { type ServiceError, conflict, invalid, notFound } from './errors.js'
-import { rejectManaged, requireAmount, requireDate, requireText } from './input.js'
-import type { Meters, ObserveResult, ReadingInput } from './meters.js'
+import { rejectManaged, requireAmount, requireDate, requireInstant, requireText } from './input.js'
+import { type Meters, type ObserveResult, type ReadingInput, offsetChanged, sameQuantity } from './meters.js'
 import { type Schedules, samePoints, sameTarget, targetColumns, targetOf } from './schedules.js'
 
 export interface CompletionInput {
   serviceDate?: LocalDate | null
   dateQuality: Quality
   observationId?: string | null
+  /** The total shown with that observation, if the caller wants to be refused when it has changed. */
+  observationTotal?: number
   reading?: ReadingInput | null
   performerId?: string | null
   notes?: string | null
@@ -52,7 +54,7 @@ export interface TaskInput {
   priority?: Priority
   assigneeId?: string | null
   notes?: string | null
-  due?: { date?: LocalDate | null; meterId?: string | null; usage?: number | null } | null
+  due?: { date?: LocalDate | null; meterId?: string | null; usage?: number | null; physicalUsage?: number | null } | null
 }
 export interface BackfillInput extends Omit<TaskInput, 'revision' | 'due'> {
   id?: string
@@ -109,7 +111,7 @@ export class Tasks {
     private readonly core: Core,
     private readonly schedules: Schedules,
     private readonly meters: Meters,
-    private readonly catalog: Pick<Catalog, 'link' | 'linksFor'>,
+    private readonly catalog: Pick<Catalog, 'attach' | 'linksFor'>,
     private readonly hooks: { scheduleChanged(definitionId: string): void }
   ) {
     core.registerReader('shipkeeperTasks', (id) => (core.exists('shipkeeperTasks', id) ? this.get(id) : null))
@@ -153,6 +155,9 @@ export class Tasks {
           }
         : null,
       documentIds: this.catalog.linksFor('task', id).map((l) => l.documentId),
+      evidenceIds: this.core.db
+        .all<{ document_id: string }>('SELECT document_id FROM document_links WHERE task_id = ? AND evidence = 1 ORDER BY document_id', id)
+        .map((r) => r.document_id),
       childCount: children.total as number,
       completedChildCount: children.completed as number,
       canceledChildCount: children.canceled as number
@@ -291,17 +296,24 @@ export class Tasks {
 
   /** The optional deadline of one-off work. */
   #deadline(input: TaskInput['due']): DuePoints | null {
-    if (!input || (input.date == null && input.usage == null)) return null
+    if (!input || (input.date == null && input.usage == null && input.physicalUsage == null)) return null
+    if (input.usage != null && input.physicalUsage != null) {
+      throw invalid('due.physicalUsage', 'Give either cumulative usage or the number on the counter, not both')
+    }
     const due: DuePoints = { ...NO_DUE }
     if (input.date != null) {
       due.date = requireDate(input.date, 'due.date')
       due.dateQuality = 'actual'
     }
-    if (input.usage != null) {
+    if (input.usage != null || input.physicalUsage != null) {
       if (!input.meterId || !this.core.exists('shipkeeperMeters', input.meterId)) {
         throw invalid('due.meterId', 'Choose the meter this deadline uses')
       }
-      due.usage = requireAmount(input.usage, 'due.usage', { whole: this.meters.quantity(input.meterId).kind === 'cycles' })
+      const whole = this.meters.quantity(input.meterId).kind === 'cycles'
+      due.usage =
+        input.physicalUsage != null
+          ? this.meters.cumulativeOf(input.meterId, requireAmount(input.physicalUsage, 'due.physicalUsage', { whole }))
+          : requireAmount(input.usage, 'due.usage', { whole })
       due.meterId = input.meterId
       due.usageQuality = 'actual'
     }
@@ -353,7 +365,8 @@ export class Tasks {
       this.#requireNoConflict(row.definition_id as string | null)
       const { details, observation } = this.#resolve(caller, this.#meterFor(row), input)
       this.#finish(id, details, caller.principal, input.documentIds)
-      return { task: this.#version(id), observation }
+      const { observationId, status, current } = observation ?? {}
+      return { task: this.#version(id), observation: observationId ? { observationId, status: status!, current: current! } : null }
     })
   }
 
@@ -366,7 +379,11 @@ export class Tasks {
     return definition.meter_id as string | null
   }
 
-  #resolve(caller: Caller, boundMeter: string | null, input: CompletionInput) {
+  /**
+   * `past` work may have been measured by a meter the schedule no longer uses. Its
+   * reading stays on that meter, and only the schedule's own meter sets due points.
+   */
+  #resolve(caller: Caller, boundMeter: string | null, input: CompletionInput, past = false) {
     const { date: today } = this.schedules.now()
     const known = input.dateQuality !== 'unknown'
     if (!known && input.serviceDate != null) throw invalid('serviceDate', 'Leave the date empty when it is unknown')
@@ -375,20 +392,31 @@ export class Tasks {
     if (input.reading && input.observationId) {
       throw invalid('reading', 'Give either a reading or an existing observation, not both')
     }
-    if (boundMeter !== null && input.reading && input.reading.meterId !== boundMeter) {
-      throw invalid('reading.meterId', 'This schedule uses a different meter')
+    const measuredBy = input.reading?.meterId ?? (input.observationId ? this.#observationMeter(input.observationId) : boundMeter)
+    if (boundMeter !== null && measuredBy !== null && measuredBy !== boundMeter) {
+      const field = input.reading ? 'reading.meterId' : 'observationId'
+      if (!past) throw invalid(field, 'This schedule uses a different meter')
+      if (!this.core.exists('shipkeeperMeters', measuredBy)) throw invalid(field, 'No meter with this ID')
+      if (!sameQuantity(this.meters.quantity(measuredBy), this.meters.quantity(boundMeter))) {
+        throw invalid(field, 'That meter measures something else')
+      }
     }
 
     let reading: ServiceReading | null = null
-    let observation: CompletionResult['observation'] = null
+    let observation: ObserveResult | null = null
     if (input.observationId) {
-      const meterId = boundMeter ?? this.#observationMeter(input.observationId)
-      reading = this.meters.readingFromObservation(input.observationId, meterId)
+      reading = this.meters.readingFromObservation(input.observationId, measuredBy!)
+      if (input.observationTotal !== undefined && input.observationTotal !== reading.cumulativeReading) {
+        throw conflict('totalChanged', 'The offset of this meter has changed. Check the total before you save.', { cumulativeReading: reading.cumulativeReading })
+      }
       if (input.updateCurrentMeter) throw invalid('updateCurrentMeter', 'This reading is already recorded on the meter')
     } else if (input.reading) {
-      if (input.updateCurrentMeter) observation = this.#updateMeter(caller, input.reading, input.dateQuality, serviceDate, today)
-      reading = this.meters.serviceReading(input.reading, serviceDate)
-      if (observation) reading.observationId = observation.observationId
+      if (input.updateCurrentMeter) {
+        observation = this.#updateMeter(caller, input.reading, input.dateQuality, serviceDate, today)
+        // The service and the meter's own record of this reading have the same total.
+        const offsetId = observation ? observation.offsetId : this.meters.currentPeriod(input.reading.meterId)
+        reading = this.meters.serviceReading({ ...input.reading, offsetId }, serviceDate, observation)
+      } else reading = this.meters.serviceReading(input.reading, serviceDate)
     } else {
       if (input.updateCurrentMeter) throw invalid('updateCurrentMeter', 'Enter a reading to update the meter')
       if (boundMeter !== null) reading = this.meters.serviceReading({ meterId: boundMeter, quality: 'unknown' }, serviceDate)
@@ -419,7 +447,7 @@ export class Tasks {
     dateQuality: Quality,
     serviceDate: LocalDate | null,
     today: LocalDate
-  ): CompletionResult['observation'] {
+  ): ObserveResult | null {
     if (reading.quality !== 'actual' || dateQuality !== 'actual' || serviceDate !== today) {
       throw invalid('updateCurrentMeter', "Only an actual reading for today's service can update the meter")
     }
@@ -428,10 +456,18 @@ export class Tasks {
     const unchanged = meter.physicalReading === reading.physicalReading && meter.currentObservationId !== null
     // Accepting the value already shown is not a new observation. A read-only
     // feed still refuses the request itself.
-    if (unchanged && meter.sourceMode !== 'signalk') return null
+    if (unchanged && meter.sourceMode !== 'signalk') {
+      const observedAt = requireInstant(reading.observedAt, 'reading.observedAt')
+      // Refuses a number that was read before the counter in use now was fitted.
+      const now = this.meters.currentPeriod(reading.meterId)
+      this.meters.periodOf(reading.meterId, observedAt, now)
+      if (reading.offsetId !== undefined && reading.offsetId !== now) throw offsetChanged()
+      return null
+    }
     return this.meters.observeManually(caller, reading.meterId, {
       physicalReading: reading.physicalReading!,
-      observedAt: reading.observedAt
+      observedAt: reading.observedAt,
+      offsetId: reading.offsetId
     })
   }
 
@@ -451,7 +487,7 @@ export class Tasks {
       this.schedules.setOccurrence(occurrence.id, { state: 'satisfied' })
       this.#changed(occurrence.definitionId)
     }
-    for (const document of new Set(documentIds)) this.catalog.link('task', id, document)
+    for (const document of new Set(documentIds)) this.catalog.attach('task', id, document)
     if (row.parent_id) this.core.touch('shipkeeperTasks', row.parent_id as string)
     this.core.bump('shipkeeperTasks', id)
   }
@@ -524,7 +560,7 @@ export class Tasks {
   #proposed(caller: Caller, input: BackfillInput) {
     const definition = this.schedules.row(input.definitionId!)
     const procedure = this.schedules.procedure(definition)
-    const { details } = this.#resolve(caller, procedure.usage ? (definition.meter_id as string | null) : null, input.completion)
+    const { details } = this.#resolve(caller, procedure.usage ? (definition.meter_id as string | null) : null, input.completion, true)
     const rule = procedure.calendar
     let fixedDate = input.fixedDate ?? null
     if (fixedDate !== null) {
@@ -556,7 +592,7 @@ export class Tasks {
     })
     const rule = definition?.procedure.calendar ?? null
     this.#insertCompletion(id, details, recorderId, fixedDate, isFixed(rule) ? missed(rule, fixedDate, details) : null)
-    for (const document of new Set(input.completion.documentIds ?? [])) this.catalog.link('task', id, document)
+    for (const document of new Set(input.completion.documentIds ?? [])) this.catalog.attach('task', id, document)
   }
 
   // Corrections (D26), undo (D27) and deletion (D81)
@@ -587,7 +623,7 @@ export class Tasks {
       }
       const replaces = input.reading !== undefined || input.observationId !== undefined
       const meterId = old.reading?.meterId ?? this.#meterFor(row)
-      const { details } = this.#resolve(caller, meterId, merged)
+      const { details } = this.#resolve(caller, meterId, merged, true)
       if (!replaces) details.reading = this.#readingOn(details.serviceDate, old)
       const rule = definitionId === null ? null : this.#ruleFor(row)
       const fixedDate =
@@ -604,10 +640,15 @@ export class Tasks {
         id
       )
       if (input.documentIds) {
-        this.core.db.run('DELETE FROM document_links WHERE task_id = ?', id)
-        for (const document of new Set(input.documentIds)) this.catalog.link('task', id, document)
+        // Links that stay keep their origin, so a later undo still knows which came first.
+        this.core.db.run(
+          'DELETE FROM document_links WHERE task_id = ? AND document_id NOT IN (SELECT value FROM json_each(?))',
+          id,
+          JSON.stringify(input.documentIds)
+        )
+        for (const document of new Set(input.documentIds)) this.catalog.attach('task', id, document)
       }
-      if (definitionId !== null) this.#historyChanged(definitionId, before!, id)
+      if (definitionId !== null) this.#historyChanged(definitionId, before!, 'correction', id)
       return this.core.bump('shipkeeperTasks', id)
     })
   }
@@ -643,6 +684,8 @@ export class Tasks {
     chosen: LocalDate | null | undefined
   ): LocalDate | null {
     const rule = row.definition_id === null ? null : this.#ruleFor(row)
+    // It was one of the dates when the work was entered, whatever the terms are now.
+    if (chosen != null && chosen === current) return current
     if (chosen != null) {
       if (row.occurrence_id !== null) throw invalid('fixedDate', 'This work completed a scheduled occurrence')
       return this.#checkFixedDate(rule, chosen)
@@ -714,7 +757,7 @@ export class Tasks {
       }
       const later = this.#recordedAfter(id, definitionId)
       this.core.db.run('DELETE FROM completions WHERE task_id = ?', id)
-      this.core.db.run('DELETE FROM document_links WHERE task_id = ?', id)
+      this.core.db.run('DELETE FROM document_links WHERE task_id = ? AND evidence = 1', id)
       this.core.db.run("UPDATE tasks SET state = 'pending', backfilled = 0 WHERE id = ?", id)
       if (row.parent_id) this.core.touch('shipkeeperTasks', row.parent_id as string)
       const version = this.core.bump('shipkeeperTasks', id)
@@ -724,7 +767,7 @@ export class Tasks {
         const now = this.#cycleDue(definitionId)
         const without = this.#cycleDue(definitionId, this.schedules.services(definitionId).filter((s) => !later.has(s.taskId)))
         if (!samePoints(due, now) && !samePoints(now, without)) {
-          this.#storeConflict(definitionId, id, 'correction', null, null, now)
+          this.#storeConflict(definitionId, id, 'undo', this.#covering(definitionId, later), null, now)
         } else if (samePoints(due, now)) this.#relabel(id, due, now)
       }
       return version
@@ -749,7 +792,7 @@ export class Tasks {
       this.core.db.run('DELETE FROM tasks WHERE id = ?', id)
       this.core.touch('shipkeeperTasks', id)
       if (row.parent_id) this.core.touch('shipkeeperTasks', row.parent_id as string)
-      if (definitionId !== null) this.#historyChanged(definitionId, before!, null)
+      if (definitionId !== null) this.#historyChanged(definitionId, before!, 'deletion', null)
     })
   }
 
@@ -798,16 +841,33 @@ export class Tasks {
         id
       )
     )
+    const proposals = this.core.db.all<{ id: string }>(
+      "SELECT id FROM definitions WHERE conflict ->> '$.proposedService.details.reading.observationId' IN (SELECT value FROM json_each(?))",
+      JSON.stringify(observationIds)
+    )
     const before = new Map(
       services.flatMap((s) => (s.definition_id === null ? [] : [[s.definition_id, { due: this.#cycleDue(s.definition_id), taskId: s.id }] as const]))
     )
     settle()
     for (const { id } of services) this.core.bump('shipkeeperTasks', id)
-    for (const [definitionId, { due, taskId }] of before) this.#historyChanged(definitionId, due, taskId)
+    for (const { id } of proposals) this.#withdrawTotal(id)
+    for (const [definitionId, { due, taskId }] of before) this.#historyChanged(definitionId, due, 'correction', taskId)
+  }
+
+  /** Past work awaiting a decision keeps its number, but not the total of a reading that was discarded. */
+  #withdrawTotal(definitionId: string) {
+    const review = this.schedules.get(definitionId).schedule.conflict!
+    const proposal = review.proposedService as ProposedService
+    const reading = proposal.details.reading!
+    const { status } = this.core.db.get<{ status: string }>('SELECT status FROM observations WHERE id = ?', reading.observationId!)!
+    if (status === 'accepted') return
+    const details = { ...proposal.details, reading: { ...reading, offset: null, cumulativeReading: null } }
+    this.schedules.storeConflict(definitionId, { ...review, proposedService: { ...proposal, details } })
+    this.#historyChanged(definitionId, this.#cycleDue(definitionId), 'correction', null)
   }
 
   /** After history changed: reevaluate, or ask about outstanding work it contradicts. */
-  #historyChanged(definitionId: string, before: DuePoints, serviceTaskId: string | null) {
+  #historyChanged(definitionId: string, before: DuePoints, cause: 'correction' | 'deletion', serviceTaskId: string | null) {
     const task = this.schedules.outstanding(definitionId)
     if (!task) return this.#changed(definitionId)
     const existing = this.schedules.get(definitionId).schedule.conflict
@@ -822,12 +882,15 @@ export class Tasks {
     }
     if (existing) {
       const settled = samePoints(after, existing.currentDue)
-      this.schedules.storeConflict(definitionId, settled ? null : { ...existing, serviceTaskId, proposedDue: after })
+      // A change that moves nothing is not what the review is about, unless it removed the service it names.
+      const named = existing.serviceTaskId === null || this.core.exists('shipkeeperTasks', existing.serviceTaskId)
+      const reason = samePoints(before, after) && named ? {} : { cause, serviceTaskId }
+      this.schedules.storeConflict(definitionId, settled ? null : { ...existing, ...reason, proposedDue: after })
       if (settled) this.#changed(definitionId)
       return
     }
     if (!samePoints(before, after)) {
-      this.#storeConflict(definitionId, task.id, 'correction', serviceTaskId, null, after)
+      this.#storeConflict(definitionId, task.id, cause, serviceTaskId, null, after)
     } else this.#relabel(task.id, before, after)
   }
 
@@ -850,6 +913,12 @@ export class Tasks {
         )
         .map((r) => r.id)
     )
+  }
+
+  /** The latest of these services, which the schedule now counts from. */
+  #covering(definitionId: string, taskIds: Set<string>): string | null {
+    const { usageServiceId, calendarServiceId } = this.schedules.schedule(definitionId)
+    return [calendarServiceId, usageServiceId].find((id) => id !== null && taskIds.has(id)) ?? [...taskIds].at(-1) ?? null
   }
 
   #reschedule(taskId: string, due: DuePoints) {
@@ -1153,7 +1222,8 @@ export const completionOf = (r: Row): CompletionDetails => ({
   notes: r.notes as string | null,
   cost: r.cost as string | null,
   currency: r.currency as string | null,
-  missedCount: r.missed_count as number | null
+  missedCount: r.missed_count as number | null,
+  fixedDate: r.fixed_date as string | null
 })
 
 /** Amounts stay text, so they are never rounded (D28). */

@@ -1,0 +1,413 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { type App, expectNoSideScroll, startApp } from './app.js'
+import { block, pick, settles, taskIds } from './helpers.js'
+import type { Page } from './playwright.js'
+
+let app: App
+const ids: Record<string, string> = {}
+const vessel = { kind: 'vessel' }
+beforeAll(async () => {
+  app = await startApp()
+  const { create, day } = app.api
+  const make = async (name: string, record: object) => void (ids[name] = await create('shipkeeperTasks', { target: vessel, ...record }))
+  await make('urgentDue', { title: 'Urgent and due', priority: 'urgent', category: 'inspection', due: { date: day() } })
+  await make('urgentLater', { title: 'Urgent for later', priority: 'urgent', due: { date: day(30) } })
+  await make('overdue', { title: 'Normal and overdue', category: 'inspection', due: { date: day(-4) } })
+})
+afterAll(() => app?.close())
+
+const sortBy = async (page: Page, label: string) => page.getByRole('combobox', { name: 'Sort' }).selectOption({ label })
+const openWork = async (page: Page) => {
+  await page.getByRole('link', { name: 'Work', exact: true }).first().click()
+  await page.getByRole('heading', { name: 'Work' }).waitFor()
+}
+
+describe('D59 to D61: sorting and saved filters', () => {
+  it('sorts every match before paging, and keeps the choice through a dashboard link', async () => {
+    const page = await app.open('#/work?all=true&size=1')
+    const walk = async () => {
+      const seen: string[] = []
+      for (let n = 1; n <= 3; n++) {
+        await page.getByText(`Page ${n} of 3`).waitFor()
+        await settles(async () => (await taskIds(page)).length).toBe(1)
+        seen.push(...(await taskIds(page)))
+        if (n < 3) await page.getByRole('link', { name: 'Next' }).click()
+      }
+      return seen
+    }
+    expect(await walk()).toEqual([ids.urgentDue, ids.urgentLater, ids.overdue])
+    // Changing the sort goes back to the first page.
+    await sortBy(page, 'Due status first')
+    expect(await walk()).toEqual([ids.overdue, ids.urgentDue, ids.urgentLater])
+
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/`)
+    await block(page, 'Overdue').getByRole('link', { name: /^Overdue/ }).click()
+    await page.getByText('1 matching task').waitFor()
+    await openWork(page)
+    await settles(() => taskIds(page)).toEqual([ids.overdue, ids.urgentDue, ids.urgentLater])
+    await page.context().close()
+  })
+
+  it('opens Work with the saved default, lets links override it, and forgets it when deleted', async () => {
+    const { create, day } = app.api
+    const critical = { category: 'repair', severity: 'critical', target: vessel }
+    ids.critical = await create('shipkeeperTasks', { ...critical, title: 'Critical repair', due: { date: day(1) } })
+    const page = await app.open('#/work?category=repair&severity=critical', { as: 'second' })
+    await page.getByRole('button', { name: 'Saved filters' }).click()
+    await page.getByRole('menuitem', { name: 'Save these filters…' }).click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Critical repairs')
+    await page.getByRole('checkbox', { name: 'Use when opening Work' }).check()
+    await page.getByRole('button', { name: 'Save filter' }).click()
+    await page.getByRole('button', { name: 'Critical repairs' }).waitFor()
+    await sortBy(page, 'Due status first')
+
+    // The same login in another browser gets both settings, and new matches appear.
+    const tablet = await app.open('#/', { as: 'second', size: 'tablet' })
+    ids.critical2 = await create('shipkeeperTasks', { ...critical, title: 'Another critical repair' })
+    await openWork(tablet)
+    await settles(() => taskIds(tablet)).toEqual([ids.critical, ids.critical2])
+    await settles(() => tablet.getByRole('combobox', { name: 'Sort' }).inputValue()).toBe('due')
+    await tablet.goto(`${app.server.origin}/signalk-shipkeeper/#/`)
+    await block(tablet, 'Overdue').getByRole('link', { name: /^Overdue/ }).click()
+    await settles(() => taskIds(tablet)).toEqual([ids.overdue])
+    await tablet.goBack()
+    await openWork(tablet)
+    await tablet.getByText('2 matching tasks').waitFor()
+    await tablet.getByRole('button', { name: 'Clear filters' }).click()
+    await tablet.getByText('5 outstanding tasks').waitFor()
+
+    // Changing filters leaves the saved one alone until it is updated.
+    await openWork(page)
+    await page.getByRole('button', { name: 'Remove filter: Critical' }).click()
+    await page.getByRole('button', { name: 'Critical repairs (changed)' }).waitFor()
+    await openWork(page)
+    await page.getByRole('button', { name: 'Critical repairs', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Manage saved filters…' }).click()
+    await page.getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog', { name: 'Delete “Critical repairs”?' }).getByRole('button', { name: 'Delete filter' }).click()
+    await page.getByText('No saved filters.').waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: 'Dashboard' }).click()
+    await openWork(page)
+    await page.getByText('5 outstanding tasks').waitFor()
+    await settles(() => page.getByRole('combobox', { name: 'Sort' }).inputValue()).toBe('due')
+    await tablet.context().close()
+    await page.context().close()
+  })
+
+  it('keeps each account apart, even when the earlier account answers late', async () => {
+    const page = await app.open('#/work?all=true', { as: 'admin' })
+    await page.getByText('outstanding tasks').waitFor()
+    await sortBy(page, 'Severity first')
+    await settles(async () => (await app.server.request('/signalk/v1/applicationData/user/signalk-shipkeeper/1.0.0', { as: 'admin' })).body.sort).toBe('severity')
+    // Hold back the next read for admin until the reader is signed in.
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    let first = true
+    await page.route('**/applicationData/user/signalk-shipkeeper/**', async (route) => {
+      if (!first) return route.continue()
+      first = false
+      const response = await route.fetch()
+      await held
+      await route.fulfill({ response })
+    })
+    await page.reload()
+    await app.signIn(page.context(), 'reader')
+    await page.getByRole('button', { name: 'Account: reader' }).waitFor()
+    release()
+    await page.getByText('outstanding tasks').waitFor()
+    await settles(() => page.getByRole('combobox', { name: 'Sort' }).inputValue()).toBe('priority')
+    // A read-only account cannot store settings, and is told so.
+    await sortBy(page, 'Due status first')
+    await page.getByText('This choice was not saved').waitFor()
+    // Naming a filter keeps the name when it cannot be stored.
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work?priority=urgent`)
+    await page.getByRole('button', { name: 'Saved filters' }).click()
+    await page.getByRole('menuitem', { name: 'Save these filters…' }).click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Urgent')
+    await page.getByRole('button', { name: 'Save filter' }).click()
+    await page.getByText('This could not be saved. Try again.').waitFor()
+    expect(await page.getByRole('textbox', { name: 'Name' }).inputValue()).toBe('Urgent')
+    await page.context().close()
+  })
+})
+
+describe('D10, D62, D63: jobs with steps', () => {
+  const steps = ['Impeller', 'Belts', 'Zincs', 'Coolant', 'Alignment']
+  beforeAll(async () => {
+    const { create, day } = app.api
+    ids.job = await create('shipkeeperTasks', { title: 'Annual engine service', target: vessel, assigneeId: null, due: { date: day(60) } })
+    for (const [i, title] of steps.entries()) {
+      ids[title] = await create('shipkeeperTasks', { title, target: vessel, parentTaskId: ids.job, due: { date: day(i === 0 ? -1 : 50) } })
+    }
+  })
+  const close = async (title: string, operation: 'completeTask' | 'cancelTask') => {
+    const { revision } = await app.api.read('shipkeeperTasks', ids[title]!)
+    await app.api.ok(operation, { taskId: ids[title], expectedRevision: revision, ...(operation === 'completeTask' ? { completion: { dateQuality: 'unknown' } } : {}) })
+  }
+
+  it.each(['desktop', 'phone'] as const)('folds steps without changing the count, on a %s', async (size) => {
+    const page = await app.open('#/work?all=true', { size })
+    await page.getByText('11 outstanding tasks').waitFor()
+    await settles(async () => (await taskIds(page)).length).toBe(11)
+    await page.getByRole('button', { name: 'Steps of Annual engine service' }).click()
+    await settles(async () => (await taskIds(page)).length).toBe(6)
+    await page.getByText('11 outstanding tasks').waitFor()
+    await page.getByText('Flat', { exact: true }).click()
+    await settles(async () => (await taskIds(page)).length).toBe(11)
+    await settles(() => page.getByRole('link', { name: 'Part of Annual engine service' }).count()).toBe(5)
+    await page.context().close()
+  })
+
+  it('shows a job for context only, without counting it', async () => {
+    const page = await app.open('#/work?status=overdue')
+    await page.getByText('2 matching tasks').waitFor()
+    const row = page.getByRole('row').filter({ hasText: 'Context only' })
+    await settles(() => row.count()).toBe(1)
+    expect(await row.innerText()).toContain('Annual engine service')
+    await page.getByText('Flat', { exact: true }).click()
+    await settles(() => taskIds(page, 'main table')).toHaveLength(3) // Two matches, and the link to the job.
+    expect(await page.getByText('Context only').count()).toBe(0)
+    await page.context().close()
+  })
+
+  it('reports progress, and closes the job only when asked', async () => {
+    for (const title of steps.slice(0, 3)) await close(title, 'completeTask')
+    await close('Coolant', 'cancelTask')
+    const page = await app.open(`#/work/${ids.job}`, { size: 'phone' })
+    await page.getByText('3 of 5 completed · 1 canceled').waitFor()
+    await page.getByText('One step is still open').waitFor()
+    expect(await page.getByRole('button', { name: 'Complete' }).isDisabled()).toBe(true)
+    await close('Alignment', 'completeTask')
+    await settles(() => page.getByRole('button', { name: 'Complete' }).isEnabled()).toBe(true)
+    expect((await app.api.read('shipkeeperTasks', ids.job!)).state).toBe('pending')
+    await page.getByRole('button', { name: 'Complete' }).click()
+    await page.getByRole('button', { name: 'Confirm completion' }).click()
+    await page.getByText('Service recorded.').waitFor()
+    expect((await app.api.read('shipkeeperTasks', ids.job!)).state).toBe('completed')
+    await page.context().close()
+  })
+})
+
+describe('D39, D40, D41: entering and editing work', () => {
+  it('saves a task from a title alone, and finds it as unassessed', async () => {
+    // A boat's server usually has no HTTPS, so some browser features are missing.
+    const page = await app.open('#/work/new', { size: 'phone', plainHttp: true })
+    await page.getByRole('button', { name: 'Add task' }).click()
+    await page.getByText('Enter a title').waitFor()
+    await settles(() => page.evaluate(() => document.activeElement?.getAttribute('aria-invalid'))).toBe('true')
+    await page.getByLabel('Title').fill('Oil the teak')
+    await pick(page, 'For', 'vessel', 'Vessel')
+    await page.getByRole('button', { name: 'Add task' }).click()
+    await page.getByRole('heading', { name: 'Oil the teak' }).waitFor()
+    ids.teak = /work\/([0-9a-f-]+)/.exec(page.url())![1]!
+    expect(await app.api.read('shipkeeperTasks', ids.teak)).toMatchObject({ category: null, severity: null, priority: 'normal' })
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work?severity=none&category=none`)
+    await settles(() => taskIds(page)).toContain(ids.teak)
+    await page.context().close()
+  })
+
+  it('changes priority alone, and assigns a new name on the spot', async () => {
+    const id = await app.api.create('shipkeeperTasks', { title: 'Transmission leak', target: vessel, category: 'repair', severity: 'major', due: { date: app.api.day(9) } })
+    const page = await app.open(`#/work/${id}`)
+    await page.getByRole('link', { name: 'Edit' }).click()
+    await page.getByRole('combobox', { name: 'Priority' }).or(page.getByRole('textbox', { name: 'Priority' })).first().click()
+    await page.getByRole('option', { name: 'Urgent' }).click()
+    await pick(page, 'Assigned to', 'Coastal Boat Care', 'Add “Coastal Boat Care” As an organization')
+    await page.getByText('Coastal Boat Care added to People.').waitFor()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('Task saved.').waitFor()
+    const task = await app.api.read('shipkeeperTasks', id)
+    expect(task).toMatchObject({ priority: 'urgent', severity: 'major', category: 'repair', due: { date: app.api.day(9) } })
+    expect(await app.api.read('shipkeeperParties', task.assigneeId)).toMatchObject({ displayName: 'Coastal Boat Care', kind: 'organization' })
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work?severity=major&category=repair&priority=urgent`)
+    await settles(() => taskIds(page)).toEqual([id])
+    await page.context().close()
+  })
+
+  it('D27: follows up on completed work', async () => {
+    const { ok } = app.api
+    const { task } = await ok('recordService', { title: 'Fix the head pump', target: vessel, completion: { dateQuality: 'unknown' } })
+    const page = await app.open(`#/work/${task.id}`)
+    await page.getByRole('link', { name: 'Create follow-up' }).click()
+    await page.getByRole('button', { name: 'Add task' }).click()
+    await page.getByText('Follow-up to').waitFor()
+    const followUp = /work\/([0-9a-f-]+)/.exec(page.url())![1]!
+    expect(await app.api.read('shipkeeperTasks', followUp)).toMatchObject({ followUpOfTaskId: task.id, state: 'pending', title: 'Fix the head pump' })
+    await page.context().close()
+  })
+})
+
+describe('D11: canceling scheduled work', () => {
+  const dueSchedule = async (title: string) => {
+    const { create, ok, day } = app.api
+    const id = await create('shipkeeperDefinitions', { target: vessel, ownProcedure: { title, calendar: { kind: 'elapsed', interval: 10, unit: 'day' } } })
+    await ok('setScheduleBaseline', { definitionId: id, expectedRevision: 1, choice: 'baseline', date: day(-12) })
+    return { id, task: (await ok('createNextOccurrence', { definitionId: id })).task.id as string }
+  }
+  it.each([['Skip this one', 'active'], ['Suspend the schedule', 'suspended']])('needs a reason and a choice: %s', async (choice, status) => {
+    const { id, task } = await dueSchedule(choice)
+    const page = await app.open(`#/work/${task}`, { size: 'tablet' })
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Cancel task…' }).click()
+    await page.getByRole('button', { name: 'Cancel this task' }).click()
+    await page.getByText('Choose one').waitFor()
+    await page.getByText('Say why').waitFor()
+    await settles(() => page.evaluate(() => document.activeElement?.getAttribute('type'))).toBe('radio')
+    await page.getByRole('radio', { name: choice }).check()
+    await page.getByLabel('Reason').fill('Hauled out')
+    await page.getByRole('button', { name: 'Cancel this task' }).click()
+    await page.getByRole('heading', { name: 'Canceled' }).waitFor()
+    expect((await app.api.read('shipkeeperDefinitions', id)).status).toBe(status)
+    await page.context().close()
+  })
+  it('asks again when the task changes before it is canceled', async () => {
+    const { task } = await dueSchedule('Changed meanwhile')
+    const page = await app.open(`#/work/${task}`)
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Cancel task…' }).click()
+    await page.getByRole('radio', { name: 'Skip this one' }).check()
+    await page.getByLabel('Reason').fill('Hauled out')
+    await app.api.edit('shipkeeperTasks', task, { notes: 'Do not skip' })
+    const dialog = page.getByRole('dialog', { name: 'Cancel task' })
+    await dialog.getByText('Do not skip').waitFor()
+    expect(await dialog.getByRole('button', { name: 'Cancel this task' }).isDisabled()).toBe(true)
+    expect((await app.api.read('shipkeeperTasks', task)).state).toBe('pending')
+    await dialog.getByRole('button', { name: 'Continue' }).click()
+    expect(await page.getByLabel('Reason').inputValue()).toBe('Hauled out')
+    await dialog.getByRole('button', { name: 'Cancel this task' }).click()
+    await page.getByRole('heading', { name: 'Canceled' }).waitFor()
+    await page.context().close()
+  })
+  it('takes over a newer revision silently when nothing shown has changed', async () => {
+    const { task } = await dueSchedule('Gets a document')
+    const document = await app.api.create('shipkeeperDocuments', { title: 'Photo', type: 'photo', sourceKind: 'external', locator: 'Album' })
+    const page = await app.open(`#/work/${task}`)
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Cancel task…' }).click()
+    await page.getByRole('radio', { name: 'Skip this one' }).check()
+    await page.getByLabel('Reason').fill('Hauled out')
+    const { revision } = await app.api.read('shipkeeperTasks', task)
+    const refreshed = page.waitForResponse(async (r) => r.url().endsWith(`/tasks/${task}/evaluation`) && (await r.json()).task.revision > revision)
+    await app.api.ok('linkDocument', { ownerKind: 'task', ownerId: task, documentId: document })
+    await refreshed
+    await page.getByRole('button', { name: 'Cancel this task' }).click()
+    await page.getByRole('heading', { name: 'Canceled' }).waitFor()
+    expect(await page.getByText('This changed while you were here').count()).toBe(0)
+    await page.context().close()
+  })
+  it('waits for the schedule before offering to cancel', async () => {
+    const { task } = await dueSchedule('Slow schedule')
+    const page = await app.open('#/more')
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await page.route('**/resources/shipkeeperDefinitions/*', async (route) => (await held, route.continue()))
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work/${task}`)
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Cancel task…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Cancel task' })
+    await dialog.getByRole('status', { name: 'Loading the schedule' }).waitFor()
+    expect(await dialog.getByRole('button', { name: 'Cancel this task' }).count()).toBe(0)
+    release()
+    await dialog.getByRole('radio', { name: 'Skip this one' }).waitFor()
+    await page.context().close()
+  })
+  it('closes the dialog with Escape and returns focus, changing nothing', async () => {
+    const { task } = await dueSchedule('Left alone')
+    const page = await app.open(`#/work/${task}`)
+    await page.getByRole('button', { name: 'Complete' }).click()
+    await page.getByRole('dialog').waitFor()
+    await page.keyboard.press('Escape')
+    await settles(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Complete')
+    expect((await app.api.read('shipkeeperTasks', task)).state).toBe('pending')
+    await page.context().close()
+  })
+})
+
+it('D53: Back restores the filters and the place in a long list', async () => {
+  await Promise.all(Array.from({ length: 40 }, (_, i) => app.api.create('shipkeeperTasks', { title: `Chore ${i}`, target: vessel, priority: 'low' })))
+  const page = await app.open('#/work?priority=low', { size: 'phone' })
+  await page.getByText('40 matching tasks').waitFor()
+  // By position, since equal tasks are ordered by ID.
+  const row = page.getByRole('link', { name: /^Chore/ }).nth(25)
+  const title = /Chore \d+/.exec(await row.innerText())![0]
+  await row.scrollIntoViewIfNeeded()
+  const before = await page.evaluate(() => window.scrollY)
+  expect(before).toBeGreaterThan(500)
+  await row.click()
+  await page.getByRole('heading', { name: title }).waitFor()
+  await page.getByRole('link', { name: 'Work' }).first().click()
+  await page.getByText('40 matching tasks').waitFor()
+  await settles(() => page.evaluate(() => window.scrollY)).toBe(before)
+  expect(page.url()).toContain('priority=low')
+  await page.context().close()
+})
+
+it('keeps its place in the list beside an open task', async () => {
+  const page = await app.open('#/work?priority=low')
+  await page.getByRole('link', { name: /^Chore/ }).first().click()
+  const pane = page.getByRole('region', { name: 'Work list' })
+  await pane.getByText('40 matching tasks').waitFor()
+  const row = pane.getByRole('link', { name: /^Chore/ }).nth(20)
+  await row.scrollIntoViewIfNeeded()
+  const place = () => pane.evaluate((e) => e.scrollTop)
+  const before = await place()
+  expect(before).toBeGreaterThan(300)
+  const title = /Chore \d+/.exec(await row.innerText())![0]
+  await row.click()
+  await page.getByRole('heading', { name: title, level: 1 }).waitFor()
+  expect(await place()).toBe(before)
+  await page.context().close()
+})
+
+it('never counts or presents old rows as matches for new filters', async () => {
+  const page = await app.open('#/work?priority=low')
+  await page.getByText('40 matching tasks').waitFor()
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/work?*severity=critical*', async (route) => (await held, route.continue()))
+  await page.evaluate(() => void (window.location.hash = '#/work?severity=critical'))
+  const list = page.locator('[aria-busy="true"]')
+  await list.waitFor()
+  expect(await page.getByText(/matching task/).count()).toBe(0)
+  release()
+  await page.getByText('2 matching tasks').waitFor()
+  expect(await list.count()).toBe(0)
+  await page.context().close()
+})
+
+describe('D07, D11: canceled work', () => {
+  it.each(['phone', 'tablet', 'desktop'] as const)('is listed and searched apart from outstanding work, on a %s', async (size) => {
+    const { create, ok, read } = app.api
+    const crew = await create('shipkeeperParties', { kind: 'person', displayName: `Alex ${size}` })
+    const cancel = async (title: string, reason: string | null) => {
+      const id = await create('shipkeeperTasks', { title: `${title} ${size}`, target: vessel, assigneeId: crew })
+      await ok('cancelTask', { taskId: id, expectedRevision: (await read('shipkeeperTasks', id)).revision, reason })
+      return id
+    }
+    const first = await cancel('Rebed the stanchions', 'Yard replaced the deck')
+    const second = await cancel('Varnish the tiller', null)
+    const page = await app.open(`#/work?all=true&assignee=${crew}`, { size })
+    await page.getByText('0 matching tasks').waitFor()
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/people`)
+    const row = page.getByRole('listitem').filter({ hasText: `Alex ${size}` })
+    await row.getByRole('link', { name: '2 canceled tasks' }).click()
+    await page.getByRole('heading', { name: 'Canceled work' }).waitFor()
+    await page.getByText('2 canceled tasks', { exact: true }).waitFor()
+    expect(await taskIds(page)).toEqual([second, first])
+    await expectNoSideScroll(page)
+    await page.getByRole('searchbox').fill('replaced the deck')
+    await page.getByText('1 canceled task', { exact: true }).waitFor()
+    await page.getByRole('link', { name: /Rebed the stanchions.*Yard replaced the deck.*Canceled/ }).click()
+    await page.getByRole('heading', { name: `Rebed the stanchions ${size}`, level: 1 }).waitFor()
+    // Back finds the search as it was, and Work itself lists only what is still to do.
+    await page.locator('main header').getByRole('link', { name: 'Work' }).click()
+    await settles(() => new URL(page.url()).hash).toContain('search=replaced+the+deck')
+    await page.getByText('1 canceled task', { exact: true }).waitFor()
+    await page.locator('main header').getByRole('link', { name: 'Work' }).click()
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work?all=true`)
+    await page.getByRole('link', { name: 'Canceled work' }).waitFor()
+    await settles(async () => (await taskIds(page)).some((id) => id === first || id === second)).toBe(false)
+    await page.context().close()
+  })
+})

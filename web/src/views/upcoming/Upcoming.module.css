@@ -1,0 +1,21 @@
+.sections {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  max-width: 60rem;
+}
+.show {
+  width: 100%;
+}
+.ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--mantine-spacing-sm);
+}
+.ready > a:first-child {
+  flex: 1 1 16rem;
+}
+.ready > :last-child:not(:first-child) {
+  margin: 0 var(--mantine-spacing-md) var(--mantine-spacing-xs);
+}

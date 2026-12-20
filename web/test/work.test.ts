@@ -1,0 +1,297 @@
+import { QueryClient } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+import type { WorkItem } from '../src/api/types'
+import { displayUnit } from '../src/lib/units'
+
+// The router reads the address when it loads.
+vi.hoisted(() => {
+  Object.assign(globalThis, { window: { location: { hash: '' } }, sessionStorage: { getItem: () => null }, document: { cookie: '' } })
+})
+const { link, match } = await import('../src/app/router')
+const criteria = await import('../src/views/work/criteria')
+const { showsTask } = await import('../src/views/work/task-values')
+const { savePreference, parsePreferences, DEFAULTS } = await import('../src/views/work/preferences')
+const { closedFor, toNodes, visible } = await import('../src/views/work/hierarchy')
+const completion = await import('../src/views/work/completion')
+const { toSession } = await import('../src/session/session')
+
+const ID = '11111111-1111-4111-8111-111111111111'
+const HOUR = 3600
+
+describe('addresses', () => {
+  it('round trips filters and IDs', () => {
+    const to = link('task', { id: ID, status: 'overdue', severity: 'none', page: 2, exact: true })
+    expect(to).toBe(`#/work/${ID}?status=overdue&severity=none&exact=true&page=2`)
+    expect(match(to)).toEqual({ name: 'task', params: { id: ID }, search: { status: 'overdue', severity: 'none', page: 2, exact: true } })
+  })
+  it('drops filters it does not understand', () => {
+    expect(match('#/work?status=late&page=-1&other=1')).toEqual({ name: 'work', params: {}, search: {} })
+  })
+  it('prefers fixed paths and refuses unknown ones', () => {
+    expect(match('#/work/new')?.name).toBe('newTask')
+    expect(match('')?.name).toBe('dashboard')
+    expect(match('#/nowhere')).toBeNull()
+  })
+})
+
+describe('saved filters (D60)', () => {
+  it('stores null for records without a value, and restores the same address', () => {
+    const filters = { category: 'repair', severity: 'none', assignee: 'none', target: `component:${ID}`, exact: true } as const
+    const stored = criteria.toCriteria(filters)
+    expect(stored).toEqual({ category: 'repair', severity: null, assigneeId: null, target: { kind: 'component', id: ID }, includeSubcomponents: false })
+    expect(criteria.fromCriteria(JSON.parse(JSON.stringify(stored)))).toEqual(filters)
+  })
+  it('keeps paging and view out of the criteria', () => {
+    expect(criteria.filtersOf({ status: 'due', page: 3, view: 'flat', saved: 'x' })).toEqual({ status: 'due' })
+  })
+})
+
+describe('preferences (D61)', () => {
+  it('drops a default that no longer exists and anything malformed', () => {
+    const filter = { id: 'a', name: 'Critical', criteria: {} }
+    expect(parsePreferences({ sort: 'due', savedFilters: [filter, { id: 3 }, null], defaultFilterId: 'gone' })).toEqual({ sort: 'due', savedFilters: [filter], defaultFilterId: null })
+    for (const bad of [null, 'x', [], { sort: 'other', savedFilters: {} }]) expect(parsePreferences(bad)).toEqual(DEFAULTS)
+  })
+})
+
+describe('jobs with steps (D62, D63)', () => {
+  const item = (id: string, parentTaskId: string | null) => ({ task: { id, parentTaskId }, matches: true }) as WorkItem
+  const nodes = toNodes([item('job', null), item('part', 'job'), item('bolt', 'part'), item('seal', 'job'), item('other', null)])
+  it('works out depth from the order given', () => expect(nodes.map((n) => [n.item.task.id, n.depth, n.children])).toEqual([['job', 0, 2], ['part', 1, 1], ['bolt', 2, 0], ['seal', 1, 0], ['other', 0, 0]]))
+  it('hides only what is under a closed job', () => {
+    expect(visible(nodes, new Set(['part'])).map((n) => n.item.task.id)).toEqual(['job', 'part', 'seal', 'other'])
+    expect(visible(nodes, new Set(['job', 'part'])).map((n) => n.item.task.id)).toEqual(['job', 'other'])
+  })
+  it('opens everything again under new filters', () => expect(closedFor({ filters: 'a', jobs: new Set(['job']) }, 'b').size).toBe(0))
+})
+
+describe('completion (D64 to D66)', () => {
+  const TODAY = '2027-01-10'
+  const now = new Date('2027-01-10T12:00:00Z')
+  const OPENED = new Date('2027-01-10T11:00:00Z')
+  const UNIT = displayUnit({ kind: 'runtime', unit: 's' })
+  const info = (over: object = {}) => ({
+    unit: displayUnit({ kind: 'runtime', unit: 's' }),
+    meter: {
+      id: ID, sourceMode: 'manual', freshness: 'current', reviewPending: false, physicalReading: 920 * HOUR, currentObservationId: 'obs', currentOffset: 0, ...over
+    }
+  }) as never
+  const setup = (over?: object) => {
+    const i = info(over)
+    const prefill = completion.prefillFrom(i, [], OPENED)
+    return { i, prefill, values: completion.startingValues(TODAY, prefill, 'USD') }
+  }
+  const date = (d: string, quality: 'actual' | 'estimated' | 'unknown' = 'actual') => ({ date: d, quality })
+
+  it('refers to the existing reading when the suggestion is accepted', () => {
+    const { i, prefill, values } = setup()
+    expect(values.reading).toBe('920')
+    const sent = completion.toCompletion(values, i, prefill, TODAY)
+    expect(sent.observationId).toBe('obs')
+    expect(sent).not.toHaveProperty('updateCurrentMeter')
+    expect(sent).not.toHaveProperty('reading')
+  })
+  it('treats the original value typed back in as unchanged', () => {
+    const { i, prefill, values } = setup()
+    const edited = completion.changeReading(values, '935', TODAY, prefill, UNIT, now, [])
+    expect(completion.mayUpdateMeter(edited, i, prefill, TODAY)).toBe(true)
+    const back = completion.changeReading(edited, '920', TODAY, prefill, UNIT, now, [])
+    expect(completion.mayUpdateMeter(back, i, prefill, TODAY)).toBe(false)
+    expect(completion.toCompletion(back, i, prefill, TODAY).observationId).toBe('obs')
+  })
+  it('updates the meter for a new actual reading today, unless turned off', () => {
+    const { i, prefill, values } = setup()
+    const edited = completion.changeReading(values, '935', TODAY, prefill, UNIT, now, [])
+    expect(completion.toCompletion(edited, i, prefill, TODAY)).toMatchObject({
+      updateCurrentMeter: true, reading: { quality: 'actual', physicalReading: 935 * HOUR, observedAt: now.toISOString() }
+    })
+    expect(completion.toCompletion({ ...edited, keepMeter: true }, i, prefill, TODAY)).not.toHaveProperty('updateCurrentMeter')
+  })
+  it.each([['an earlier date', date('2027-01-03'), 'actual'], ['an estimated date', date(TODAY, 'estimated'), 'actual'], ['an unknown date', date(TODAY, 'unknown'), 'actual'], ['an estimated reading', date(TODAY), 'estimated']] as const)(
+    'never updates the meter for %s',
+    (_, service, readingQuality) => {
+      const { i, prefill, values } = setup()
+      const edited = { ...completion.changeService(completion.changeReading(values, '935', TODAY, prefill, UNIT, now, []), service, TODAY, prefill), readingQuality }
+      expect(edited.reading).toBe('935')
+      expect(completion.mayUpdateMeter(edited, i, prefill, TODAY)).toBe(false)
+      expect(completion.toCompletion(edited, i, prefill, TODAY)).not.toHaveProperty('updateCurrentMeter')
+    }
+  )
+  it("clears today's suggestion when the date changes, and brings it back", () => {
+    const { prefill, values } = setup()
+    const earlier = completion.changeService(values, date('2027-01-03'), TODAY, prefill)
+    expect(earlier.reading).toBe('')
+    expect(completion.changeService(earlier, date(TODAY), TODAY, prefill).reading).toBe('920')
+  })
+  it.each([{ freshness: 'stale' }, { reviewPending: true }, { physicalReading: null }])('suggests nothing for %o', (over) => {
+    expect(setup(over).prefill).toBeNull()
+  })
+  it('never updates a read-only feed', () => {
+    const { i, prefill, values } = setup({ sourceMode: 'signalk' })
+    expect(completion.mayUpdateMeter(completion.changeReading(values, '935', TODAY, prefill, UNIT, now, []), i, prefill, TODAY)).toBe(false)
+  })
+  it.each(['920.0', '920,0', ' 920 '])('treats %j as the suggested reading', (text) => {
+    const { i, prefill, values } = setup()
+    const same = completion.changeReading(values, text, TODAY, prefill, UNIT, now, [])
+    expect(completion.toCompletion(same, i, prefill, TODAY).observationId).toBe('obs')
+    expect(completion.mayUpdateMeter(same, i, prefill, TODAY)).toBe(false)
+  })
+  it.each(['actual', 'estimated', 'unknown'] as const)('sends what it shows for a read-only feed, whatever was entered for another day (%s)', (readingQuality) => {
+    const { i, prefill, values } = setup({ sourceMode: 'signalk' })
+    const yesterday = completion.changeService(values, date('2027-01-09'), TODAY, prefill)
+    const typed = { ...completion.changeReading(yesterday, '850', TODAY, prefill, UNIT, now, []), readingQuality }
+    const back = completion.changeService(typed, date(TODAY), TODAY, prefill)
+    expect(completion.readingOf(back, i, prefill, TODAY)).toEqual({ kind: 'feed', prefill })
+    expect(completion.toCompletion(back, i, prefill, TODAY)).toMatchObject({ observationId: 'obs' })
+    expect(completion.toCompletion(back, i, prefill, TODAY)).not.toHaveProperty('reading')
+  })
+  it('notices that the date moved on while the dialog was open', () => {
+    const { i, prefill, values } = setup()
+    const edited = completion.changeReading(values, '935', TODAY, prefill, UNIT, now, [])
+    expect(completion.mayUpdateMeter(edited, i, prefill, '2027-01-11')).toBe(false)
+  })
+  it('D66: asks which counter it was only when the date cannot say, and totals the one chosen', () => {
+    const vessel = { today: TODAY, timeZone: 'UTC' }
+    const { i, prefill, values } = setup({ currentOffset: 2450 * HOUR })
+    const offsets = [{ id: 'new', effectiveAt: `${TODAY}T08:00:00Z`, offset: 2450 * HOUR, kind: 'replacement' as const }]
+    const counters = (v: typeof values) => completion.countersFor(v, offsets, vessel)
+    const on = (service: ReturnType<typeof date>) => completion.changeReading({ ...values, service }, '150', TODAY, prefill, UNIT, now, offsets)
+    // Read just now, it can only be the counter in use.
+    expect(completion.counterOf(on(date(TODAY)), counters(on(date(TODAY))))?.offset).toBe(2450 * HOUR)
+    const guess = on(date(TODAY, 'estimated'))
+    expect(completion.counterOf(guess, counters(guess))).toBeUndefined()
+    expect(completion.checkCompletion(guess, i, prefill, TODAY, counters(guess))).toHaveProperty('offsetId')
+    const original = { ...guess, offsetId: 'original' }
+    expect(completion.counterOf(original, counters(original))?.offset).toBe(0)
+    expect(completion.toCompletion(original, i, prefill, TODAY, counters(original)).reading).toMatchObject({ offsetId: null })
+    const replaced = { ...guess, offsetId: 'new' }
+    expect(completion.toCompletion(replaced, i, prefill, TODAY, counters(replaced)).reading).toMatchObject({ offsetId: 'new' })
+    // An answer no longer needed is not sent.
+    const before = { ...replaced, service: date('2026-12-01') }
+    expect(completion.counterOf(before, counters(before))?.offset).toBe(0)
+    expect(completion.toCompletion(before, i, prefill, TODAY, counters(before)).reading).toMatchObject({ offsetId: null })
+  })
+  it('D66: sends when and on which counter an estimate was read, even if the suggested number was right', () => {
+    const { i, prefill, values } = setup({ currentOffset: 100 * HOUR })
+    // The meter was adjusted today, so the date alone does not say which offset applies.
+    const offsets = [{ id: 'adjusted', effectiveAt: `${TODAY}T08:00:00Z`, offset: 100 * HOUR, kind: 'adjustment' as const }]
+    const estimate = { ...values, readingQuality: 'estimated' as const }
+    const counters = completion.countersFor(estimate, offsets, { today: TODAY, timeZone: 'UTC' })
+    expect(completion.checkCompletion(estimate, i, prefill, TODAY, counters)).toEqual({})
+    expect(completion.toCompletion(estimate, i, prefill, TODAY, counters).reading).toEqual({
+      meterId: ID, quality: 'estimated', physicalReading: 920 * HOUR, observedAt: OPENED.toISOString(), offsetId: 'adjusted'
+    })
+  })
+  it('D66: ties a typed reading to the counter whose total is on screen, also if the offset changes later', () => {
+    const { i, prefill, values } = setup({ currentOffset: 0 })
+    const typed = completion.changeReading(values, '935', TODAY, prefill, UNIT, now, [])
+    const vessel = { today: TODAY, timeZone: 'UTC' }
+    const before = completion.countersFor(typed, [], vessel)
+    expect(completion.counterOf(typed, before)?.offset).toBe(0)
+    expect(completion.toCompletion(typed, i, prefill, TODAY, before)).toMatchObject({ updateCurrentMeter: true, reading: { observedAt: now.toISOString(), offsetId: null } })
+    // The person went on with the new offset. The number was typed before it, and gets its total all the same.
+    const adjusted = info({ currentOffset: 100 * HOUR })
+    const after = completion.countersFor(typed, [{ id: 'adjusted', effectiveAt: `${TODAY}T13:00:00Z`, offset: 100 * HOUR, kind: 'adjustment' }], vessel)
+    expect(completion.counterOf(typed, after)?.offset).toBe(100 * HOUR)
+    expect(completion.toCompletion(typed, adjusted, prefill, TODAY, after)).toMatchObject({ updateCurrentMeter: true, reading: { observedAt: now.toISOString(), offsetId: 'adjusted' } })
+  })
+  it('D66: leaves a typed number on the counter that showed it, through adjustments but not onto a newer counter', () => {
+    const vessel = { today: TODAY, timeZone: 'UTC' }
+    const change = (id: string, kind: 'adjustment' | 'reset' | 'replacement', hours: number, time: string) => ({ id, kind, offset: hours * HOUR, effectiveAt: `${TODAY}T${time}:00Z` })
+    const { i, prefill, values } = setup()
+    const typed = completion.changeReading(values, '935', TODAY, prefill, UNIT, now, [])
+    const sent = (offsets: ReturnType<typeof change>[], v = typed) => {
+      const counters = completion.countersFor(v, offsets, vessel)
+      return { total: completion.totalOf(v, i, prefill, TODAY, counters)! / HOUR, ...completion.toCompletion(v, i, prefill, TODAY, counters) }
+    }
+    // Confirmed afterwards, though it took effect before the number was typed.
+    const replaced = [change('adjusted', 'adjustment', 10, '09:00'), change('new', 'replacement', 945, '11:30')]
+    const old = sent(replaced)
+    expect(old).toMatchObject({ total: 945, reading: { physicalReading: 935 * HOUR, offsetId: 'adjusted' } })
+    // A clock a little behind must not date a number before the counter that showed it.
+    const behind = completion.changeReading(typed, '2', TODAY, prefill, UNIT, OPENED, replaced)
+    expect(sent(replaced, behind).reading).toMatchObject({ offsetId: 'new', observedAt: `${TODAY}T11:30:00Z` })
+    // A number from a counter that is gone says nothing about the one in use.
+    expect(old).not.toHaveProperty('updateCurrentMeter')
+    expect(old.reading).not.toHaveProperty('observedAt')
+    // Typed after that, it belongs to the new counter, which can be adjusted too.
+    const again = completion.changeReading(typed, '2', TODAY, prefill, UNIT, now, replaced)
+    expect(sent([...replaced, change('later', 'adjustment', 950, '12:30')], again)).toMatchObject({ total: 952, updateCurrentMeter: true, reading: { offsetId: 'later', observedAt: now.toISOString() } })
+  })
+  it('D64: sends a suggested reading with the total on screen, and a counter just fitted without a reading', () => {
+    const { i, prefill, values } = setup({ cumulativeReading: 930 * HOUR, observedAt: '2027-01-10T08:00:00Z' })
+    expect(completion.toCompletion(values, i, prefill, TODAY)).toMatchObject({ observationId: 'obs', observationTotal: 930 * HOUR })
+    const offsets = [{ id: 'new', kind: 'replacement' as const, offset: 940 * HOUR, effectiveAt: '2027-01-10T09:00:00Z' }]
+    const fitted = info({ physicalReading: 0, cumulativeReading: 940 * HOUR, currentOffset: 940 * HOUR, observedAt: '2027-01-10T08:00:00Z' })
+    const first = completion.prefillFrom(fitted, offsets, OPENED)
+    const start = completion.startingValues(TODAY, first, 'USD')
+    const sent = completion.toCompletion(start, fitted, first, TODAY, completion.countersFor(start, offsets, { today: TODAY, timeZone: 'UTC' }))
+    // The meter's last observation is from the old counter, so it is not what is on screen.
+    expect(sent).not.toHaveProperty('observationId')
+    expect(sent).not.toHaveProperty('updateCurrentMeter')
+    expect(sent.reading).toEqual({ meterId: ID, quality: 'actual', physicalReading: 0, observedAt: OPENED.toISOString(), offsetId: 'new' })
+  })
+  it('asks for what is missing', () => {
+    const { i, values } = setup()
+    expect(Object.keys(completion.checkCompletion({ ...values, service: date(''), reading: '9x', amount: '1.2.3', currency: null }, i, null, TODAY)).sort()).toEqual(['amount', 'currency', 'reading', 'service'])
+    expect(completion.checkCompletion({ ...values, reading: '' }, i, null, TODAY)).toEqual({})
+  })
+})
+
+describe('a deadline by reading', () => {
+  const unit = displayUnit({ kind: 'runtime', unit: 's' })
+  const meters = new Map([['m', { unit, meter: { id: 'm', currentOffset: 2450 * HOUR } }]]) as never
+  const sent = { title: 'Oil', due: { meterId: 'm', physicalUsage: 250 * HOUR } }
+  const stored = (usage: number, title = 'Oil') => ({ title, due: { date: null, meterId: 'm', usage } }) as never
+  it('recognizes the threshold the server worked out', () => {
+    expect(showsTask(sent, meters)(stored(2700 * HOUR))).toBe(true)
+    expect(showsTask(sent, meters)(stored(2701 * HOUR))).toBe(false)
+    expect(showsTask(sent, meters)(stored(2700 * HOUR, 'Belts'))).toBe(false)
+  })
+  it('still compares plain deadlines, and none', () => {
+    expect(showsTask({ due: { date: '2027-01-01' } }, meters)({ due: { date: '2027-01-01', usage: null } } as never)).toBe(true)
+    expect(showsTask({ due: null }, meters)(stored(1))).toBe(false)
+  })
+})
+
+describe('saving preferences (D61)', () => {
+  it('applies quick changes in order, however slow the first one is', async () => {
+    let stored: object = {}
+    let slow = true
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} })
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.includes('loginStatus')) return new Response(JSON.stringify({ status: 'loggedIn', username: 'ann', userLevel: 'admin' }))
+      if (init.method !== 'POST') return new Response(JSON.stringify(stored))
+      const body = JSON.parse(init.body as string)
+      if (slow) {
+        slow = false
+        await new Promise((done) => setTimeout(done, 30))
+      }
+      stored = body
+      return new Response('{}')
+    })
+    const client = new QueryClient()
+    const shown = () => client.getQueryData<{ sort: string; defaultFilterId: string | null }>(['preferences', 'user:ann'])!
+    const filter = { id: 'f', name: 'Mine', criteria: {} }
+    const changes = [
+      savePreference(client, 'user:ann', (p) => ({ ...p, sort: 'due' })),
+      savePreference(client, 'user:ann', (p) => ({ ...p, savedFilters: [filter], defaultFilterId: 'f' })),
+      savePreference(client, 'user:ann', (p) => ({ ...p, sort: 'severity' }))
+    ]
+    expect(shown()).toMatchObject({ sort: 'severity', defaultFilterId: 'f' })
+    await changes[0]
+    expect(shown()).toMatchObject({ sort: 'severity', defaultFilterId: 'f' })
+    await Promise.all(changes)
+    expect(stored).toEqual({ sort: 'severity', savedFilters: [filter], defaultFilterId: 'f' })
+  })
+})
+
+describe('session', () => {
+  it.each([
+    [{ status: 'notLoggedIn', authenticationRequired: false }, { identity: 'open', canRead: true, canWrite: true }],
+    [{ status: 'notLoggedIn', authenticationRequired: true, readOnlyAccess: true }, { identity: 'guest', canRead: true, canWrite: false }],
+    [{ status: 'notLoggedIn', authenticationRequired: true }, { identity: 'guest', canRead: false, canWrite: false }],
+    [{ status: 'loggedIn', authenticationRequired: true, username: 'ann', userLevel: 'readonly' }, { identity: 'user:ann', canRead: true, canWrite: false }],
+    [{ status: 'loggedIn', authenticationRequired: true, username: 'ann', userLevel: 'admin' }, { identity: 'user:ann', canRead: true, canWrite: true }]
+  ])('reads %o', (status, expected) => expect(toSession(status)).toMatchObject(expected))
+})

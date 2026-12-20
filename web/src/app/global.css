@@ -1,0 +1,58 @@
+:root {
+  /* Space that fixed navigation takes at the bottom of the page. */
+  --bottom-space: 0px;
+  color-scheme: light dark;
+}
+body {
+  background: var(--page);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@media (max-width: 47.99em) {
+  :root {
+    --bottom-space: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+}
+h1:focus {
+  outline: none;
+}
+/* Long names and serial numbers wrap instead of widening the page. */
+#root,
+[data-portal] {
+  overflow-wrap: anywhere;
+}
+/* Numbers line up in lists. */
+table,
+.numbers {
+  font-variant-numeric: tabular-nums;
+}
+/* Nothing focused ends up beneath the fixed navigation. */
+html {
+  scroll-padding: 1rem 0 calc(var(--bottom-space) + 5rem);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A tap anywhere on a choice selects it, also on its description. */
+.mantine-Checkbox-body,
+.mantine-Radio-body {
+  position: relative;
+  isolation: isolate;
+}
+.mantine-Checkbox-inner,
+.mantine-Radio-inner {
+  position: relative;
+  z-index: 1;
+}
+.mantine-Checkbox-label::after,
+.mantine-Radio-label::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}

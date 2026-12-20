@@ -790,7 +790,7 @@ describe('equipment explorer', () => {
 
   it('refuses an impossible page', () => {
     expect(() => catalog.explore({ page: 0 })).toThrow(refused('invalidInput', 'page'))
-    expect(() => catalog.explore({ pageSize: 201 })).toThrow(refused('invalidInput', 'pageSize'))
+    expect(() => catalog.explore({ pageSize: 501 })).toThrow(refused('invalidInput', 'pageSize'))
   })
 
   it('D05: lists an assembly\'s members, including itself', () => {

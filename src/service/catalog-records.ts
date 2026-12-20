@@ -24,6 +24,8 @@ import { invalid } from './errors.js'
 export interface CatalogHooks {
   /** A component has its first model. Runs inside the write that assigned it. */
   modelAssigned(componentId: string): void
+  /** Whether an upload's file is still on the server. */
+  isStored?(fileKey: string): boolean
 }
 
 export type TreeType = 'shipkeeperSystems' | 'shipkeeperLocations' | 'shipkeeperComponents'
@@ -181,11 +183,11 @@ export const components = (core: Core, hooks: CatalogHooks) =>
       locationId: { column: 'location_id', parse: optionalText },
       systemIds: { column: null, parse: idList },
       serialNumber: { column: 'serial_number', parse: optionalText },
-      installedOn: { column: 'installed_on', parse: optionalDate }
+      installedOn: { column: 'installed_on', parse: optionalDate },
+      removedOn: { column: 'removed_on', parse: optionalDate }
     },
     derived: ['manufacturer', 'modelNumber', 'variant'],
     managed: {
-      removedOn: null,
       status: 'installed',
       replacesId: null,
       manufacturer: null,
@@ -193,6 +195,10 @@ export const components = (core: Core, hooks: CatalogHooks) =>
       variant: null
     },
     check(next, before) {
+      if (next.removedOn !== (before?.removedOn ?? null)) {
+        if (next.status === 'installed') throw invalid('removedOn', 'Retire the unit to record its removal', 'managedField')
+        if (next.removedOn !== null && next.removedOn > core.vesselDate()) throw invalid('removedOn', 'Cannot be in the future')
+      }
       if (next.status === 'installed') {
         if (next.locationId === null) throw invalid('locationId', 'An installed component needs a location')
         if (next.systemIds.length === 0) throw invalid('systemIds', 'An installed component needs at least one system')
@@ -232,7 +238,7 @@ export const DESCRIPTION_FIELDS = {
   documentRevision: { column: 'document_revision', parse: optionalText }
 }
 
-export const documents = (core: Core) =>
+export const documents = (core: Core, hooks: CatalogHooks) =>
   new Collection<Document>(core, {
     type: 'shipkeeperDocuments',
     select: 'SELECT * FROM documents r',
@@ -248,7 +254,8 @@ export const documents = (core: Core) =>
       originalFilename: text(row.original_filename),
       mediaType: text(row.media_type),
       byteLength: row.byte_length as number | null,
-      contentDigest: text(row.content_digest)
+      contentDigest: text(row.content_digest),
+      available: row.file_key === null ? null : (hooks.isStored?.(String(row.file_key)) ?? true)
     }),
     fields: { ...DESCRIPTION_FIELDS, locator: { column: 'locator', parse: optionalText } },
     managed: {
@@ -258,6 +265,7 @@ export const documents = (core: Core) =>
       byteLength: null,
       contentDigest: null
     },
+    derived: ['available'],
     fixed: { source_kind: 'external' },
     check(next) {
       if (next.sourceKind === 'external' && next.locator === null) {
