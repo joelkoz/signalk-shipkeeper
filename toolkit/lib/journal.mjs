@@ -18,6 +18,8 @@ export class Journal {
   #revisions = {}
   /** Records the owner said the crew deleted. */
   #deleted = new Set()
+  /** The files that an unfinished check found to be right, with their digests. */
+  #checked = new Map()
   #file
   #installationId
   #rounds = new Map()
@@ -70,6 +72,9 @@ export class Journal {
     const news = Object.fromEntries(all.filter(([key, revision]) => this.#revisions[key] !== revision))
     if (Object.keys(news).length) this.write({ state: 'seen', revisions: news })
   }
+  wasChecked(document, digest) {
+    return this.#checked.get(document) === digest
+  }
   /** Whether a round that still counts left this value aboard. */
   valuesOf(key, group) {
     return [...this.#rounds.values()].filter((r) => !r.restored).map((r) => r.agreed[key]?.[group]).filter((v) => v !== undefined)
@@ -117,10 +122,13 @@ export class Journal {
   #apply(entry) {
     if (entry.state === 'started') this.started = entry.plan
     else if (entry.state === 'seen') Object.assign(this.#revisions, entry.revisions)
+    else if (entry.state === 'checked') this.#checked.set(entry.document, entry.digest)
+    else if (entry.state === 'allChecked') this.#checked.clear()
     else if (entry.state === 'deleted') for (const key of entry.records) this.#deleted.add(key)
     else if (entry.state === 'restored') {
       this.restoredAt = entry.at
       this.#revisions = {}
+      this.#checked.clear()
       for (const round of this.#rounds.values()) round.restored = true
     } else if (entry.round) {
       this.round(entry.round).apply(entry)
@@ -144,6 +152,8 @@ class Round {
   agreed = {}
   /** Stopgap values written on the way to the agreed one. */
   passing = {}
+  /** Starting points the server refused, because services set them already. */
+  moot = {}
   links = {}
   /** Records this round asked the server to create, whether or not it answered, with the names known. */
   created = new Map()
@@ -154,7 +164,7 @@ class Round {
     this.write = write
   }
 
-  apply({ state, step, slot, requestId, body, label, planId, agreed, passing, links, creates, names, unit, result }) {
+  apply({ state, step, slot, requestId, body, label, planId, agreed, passing, links, creates, names, unit, result, moot }) {
     for (const key of creates ?? []) this.created.set(key, names?.[key] ?? this.created.get(key) ?? null)
     if (state === 'begun') this.units.set(step, { planId, step: unit, answers: {} })
     if (state === 'submitted') this.unsettled.set(slot, { requestId, body, label, planId })
@@ -169,6 +179,7 @@ class Round {
       this.agreed[record] = { ...this.agreed[record], ...values }
       for (const group of Object.keys(values)) delete this.passing[`${record}/${group}`]
     }
+    Object.assign(this.moot, moot)
     for (const [type, ids] of Object.entries(links ?? {})) this.links[type] = { ...this.links[type], ...ids }
   }
 

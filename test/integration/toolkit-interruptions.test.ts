@@ -2,7 +2,7 @@
 // moment. Each of these is cut short around every one of its writes in turn and
 // run again until it is done. The vessel must then hold what it holds after an
 // undisturbed run: nothing missing, nothing twice and nothing else changed.
-import { cpSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { type LightVessel, startLightVessel } from './light-vessel.js'
@@ -37,8 +37,8 @@ class Crew extends Api {
 }
 type Ids = Record<string, string>
 interface Transfer {
-  /** What was aboard when the sandbox was copied. */
-  aboard(crew: Crew, ids: Ids): Promise<void>
+  /** What was aboard when the sandbox was copied. Without it, this is a first installation. */
+  aboard?(crew: Crew, ids: Ids): Promise<void>
   /** What the owner changes in the sandbox. */
   edit(sandbox: Crew, ids: Ids): Promise<void>
   /** What the crew does after the copy. */
@@ -47,6 +47,25 @@ interface Transfer {
 }
 
 const transfers: Record<string, Transfer> = {
+  'a first installation, with a unit whose model was corrected twice': {
+    async edit(sandbox, ids) {
+      const [system, place] = [await sandbox.create('Systems', { name: 'Deck' }), await sandbox.create('Locations', { name: 'Bow' })]
+      ids.meter = await sandbox.create('Meters', { displayName: 'Hours', quantity, sourceMode: 'manual' })
+      for (const m of ['W1', 'W2', 'W3']) {
+        ids[m] = await sandbox.create('Models', { manufacturer: 'Acme', modelNumber: m })
+        await sandbox.create('Templates', { modelId: ids[m], procedure: { title: `Oil ${m}`, calendar: monthly, usage: { quantity, interval: 100 * HOUR } } })
+      }
+      ids.winch = await sandbox.create('Components', { displayName: 'Winch', modelId: ids.W1, systemIds: [system], locationId: place })
+      for (const [m, date, hours] of [['W1', '2026-01-10', 100], ['W2', '2026-03-10', 200], ['W3', '2026-05-10', 300]] as const) {
+        if (m !== 'W1') await sandbox.act('changeComponentModel', 'componentId', 'Components', ids.winch!, { modelId: ids[m] })
+        const { id } = (await sandbox.scheduleOf('Winch', `Oil ${m}`))!
+        await sandbox.edit('Definitions', id, { meterId: ids.meter, severity: 'major' })
+        await sandbox.past(id, done(date, { reading: { meterId: ids.meter, quality: 'actual', physicalReading: hours * HOUR } }))
+      }
+      await sandbox.read(ids.meter, 320, 10)
+    },
+    answers: {}
+  },
   'service history that meets open work': {
     async aboard(crew, ids) {
       ids.paper = await crew.paper('Invoice')
@@ -154,15 +173,15 @@ describe('an interruption around any write', () => {
     const crew = new Crew(vessel.origin)
     const w = new Workspace(null)
     const ids: Ids = {}
-    await transfer.aboard(crew, ids)
-    await w.ok('pull', '--from', vessel.origin)
+    await transfer.aboard?.(crew, ids)
+    if (transfer.aboard) await w.ok('pull', '--from', vessel.origin)
     const sandbox = new Crew((await sandboxOf(w)).origin)
-    expect(await w.ok('populate', '--baseline')).toMatchObject({ failed: [], differences: [] })
+    if (transfer.aboard) expect(await w.ok('populate', '--baseline')).toMatchObject({ failed: [], differences: [] })
     await transfer.meanwhile?.(crew, ids)
     await transfer.edit(sandbox, ids)
     const plan = async () => (await w.run('plan', '--to', vessel.origin)).out
     const asked = (await plan()).conflicts
-    const file = w.read('decisions.json')
+    const file = existsSync(join(w.dir, 'decisions.json')) ? w.read('decisions.json') : { format: 2, decisions: {} }
     for (const c of asked) file.decisions[c.id].choose = transfer.answers[Object.keys(transfer.answers).find((name) => c.name.startsWith(name))!]
     for (const d of Object.values<any>(file.decisions)) if (d.choices.join() === 'vessel,sandbox' && !d.choose) d.choose = 'sandbox'
     w.write('decisions.json', file)
@@ -172,7 +191,12 @@ describe('an interruption around any write', () => {
     const restore = vessel.save()
     const state = join(w.dir, '.shipkeeper/destinations')
     const journal = join(scratch('journal'), 'kept')
-    cpSync(state, journal, { recursive: true })
+    const reset = () => {
+      restore()
+      rmSync(state, { recursive: true, force: true })
+      if (existsSync(journal)) cpSync(journal, state, { recursive: true })
+    }
+    if (existsSync(state)) cpSync(state, journal, { recursive: true })
     const before = await crew.everything()
     const saved = w.read(`.shipkeeper/plans/${id}/plan.json`)
     const known = JSON.stringify([before, saved])
@@ -187,9 +211,7 @@ describe('an interruption around any write', () => {
 
     for (const [index, write] of writes.entries()) {
       for (const how of ['killed before', 'killed after', 'cut off after'] as const) {
-        restore()
-        rmSync(state, { recursive: true })
-        cpSync(journal, state, { recursive: true })
+        reset()
         vessel.disturb({ at: index + 1, when: how.endsWith('before') ? 'before' : 'after', then: how.startsWith('killed') ? () => void w.running!.kill('SIGKILL') : undefined })
         let run = await apply()
         expect(vessel.isDisturbed()).toBe(false)
@@ -198,6 +220,14 @@ describe('an interruption around any write', () => {
         expect({ where: `${how} ${index + 1}: ${write}`, ...(await result(run)) }).toEqual({ where: expect.any(String), ...undisturbed })
       }
     }
+    // A weak link, on which no command gets through without losing some reads.
+    reset()
+    vessel.disturb(null)
+    vessel.dropReads(6)
+    let run = await apply()
+    for (let again = 0; run.code !== 0 && again < 2; again++) run = await apply()
+    vessel.dropReads(0)
+    expect(await result(run)).toEqual(undisturbed)
     expect(vessel.errors).toEqual([])
     expect(readFileSync(join(w.dir, 'decisions.json'), 'utf8')).not.toContain('vessel/missing')
   }, 240_000)

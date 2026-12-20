@@ -1,4 +1,5 @@
 import { Alert, Anchor, Button, Group, NumberInput, Stack, Switch, Text } from '@mantine/core'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { call, serverNow } from '../../api/client'
 import { explain } from '../../api/errors'
@@ -171,12 +172,16 @@ const PAGE = 10
 function Runs() {
   const [page, setPage] = useState(1)
   const runs = useOperation('listGenerationRuns', { page, pageSize: PAGE })
+  const client = useQueryClient()
   const vessel = useVessel()
   // Shortening how long runs are kept can leave fewer pages than the one shown.
   const last = runs.data ? Math.max(1, Math.ceil(runs.data.total / PAGE)) : page
   useEffect(() => {
-    if (page > last) setPage(last)
-  }, [page, last])
+    if (page <= last) return
+    // The pages read before still count the runs that have gone.
+    void client.invalidateQueries({ queryKey: ['op', 'listGenerationRuns'], refetchType: 'none' })
+    setPage(last)
+  }, [client, page, last])
   return (
     <Panel title="Past runs" count={runs.data?.total} flush>
       <QueryState query={runs} what="past runs">

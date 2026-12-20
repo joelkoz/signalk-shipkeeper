@@ -181,7 +181,7 @@ it('D71: goes to the last page left when older runs have gone', async () => {
   await page.getByText('Page 1 of 2').waitFor()
   total = 4
   await page.getByRole('button', { name: 'Older' }).click()
-  await settles(() => page.getByText(/^Page \d/).count()).toBe(0)
-  await region(page, /^Past runs/).getByRole('link').first().waitFor()
+  // Both at once, because neither shows while a page loads.
+  await settles(async () => [(await region(page, /^Past runs/).getByRole('link').count()) > 0, await page.getByText(/^Page \d/).count()]).toEqual([true, 0])
   await page.context().close()
 })

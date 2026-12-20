@@ -40,6 +40,8 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 
 The integration tests, browser tests, sandbox and toolkit need `SIGNALK_SERVER_DIR` set to a built `signalk-server` directory. Each creates its own configuration directory and never touches another server.
 
+`test/integration/toolkit-random.test.ts` builds up a random but repeatable `setup.json`, with corrections and webapp edits in between, and compares the result with a fresh start. After a change to the toolkit, run it with other seeds too, for example `TOOLKIT_SEEDS=1000-2999 npx vitest run --project integration test/integration/toolkit-random.test.ts`. It needs `npm run build`, but no server directory. A failure shows its seed and the shortest sequence that still fails.
+
 ## Webapp
 
 `web/src` is split by job: `api` (typed client, queries and saving), `session` (login state and the change stream), `app` (router, shell and theme), `lib` (pure logic), `components` (shared pieces) and `views`.

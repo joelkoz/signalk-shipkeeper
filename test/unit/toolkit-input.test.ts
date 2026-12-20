@@ -7,10 +7,13 @@ const HOUR = 3600
 let validateInput: (data: unknown, workspace: unknown) => Array<{ key: string; field: string; message: string }>
 let assignIds: any
 let toDataset: any
+let completeInput: any
+let emptyDataset: any
 let workspace: any
 let Workspace: any
 beforeAll(async () => {
-  ;({ validateInput, assignIds, toDataset } = await load('input'))
+  ;({ validateInput, assignIds, toDataset, completeInput } = await load('input'))
+  ;({ emptyDataset } = await load('dataset'))
   ;({ Workspace } = await load('workspace'))
   workspace = new Workspace(exampleDirectory())
 })
@@ -57,6 +60,7 @@ describe('validation', () => {
     ['a baseline without a value', 'sched-impeller-port baseline', (i) => delete find(i, 'schedules', 'sched-impeller-port').baseline.date],
     ['an actual date that is missing', 'svc-oil-port-0117 serviceDate', (i) => delete find(i, 'services', 'svc-oil-port-0117').serviceDate],
     ['an unknown date that is given', 'svc-pump-seal serviceDate', (i) => (find(i, 'services', 'svc-pump-seal').serviceDate = '2025-01-01')],
+    ['a follow-up that also counts toward a schedule', 'svc-oil-2026 followUpOf', (i) => { const s = i.services.find((x: any) => x.schedule); Object.assign(s, { key: 'svc-oil-2026', followUpOf: i.services.find((x: any) => x !== s).key }) }],
     ['a time on a day that does not exist', 'meter-port currentReading.observedAt', (i) => (find(i, 'meters', 'meter-port').currentReading.observedAt = '2026-02-30T09:00:00Z')],
     ['a service in the future', 'svc-oil-port-0117 serviceDate', (i) => (find(i, 'services', 'svc-oil-port-0117').serviceDate = '2999-01-01')],
     ['a reading of unknown quality with a value', 'svc-oil-port-0117 reading.value', (i) => (find(i, 'services', 'svc-oil-port-0117').reading.quality = 'unknown')],
@@ -145,7 +149,8 @@ describe('counter changes', () => {
       expect(validateInput(input, workspace)).toEqual([])
       const keys = assignIds(input, workspace)
       const { dataset } = await toDataset(input, keys, workspace)
-      expect(dataset.records.shipkeeperTasks[keys['svc-oil-port-0117'].id].values.reading).toMatchObject({ physical: value * HOUR, cumulative: total * HOUR })
+      const { records } = completeInput(dataset, emptyDataset(), 'Etc/UTC')
+      expect(records.shipkeeperTasks[keys['svc-oil-port-0117'].id].values.reading).toMatchObject({ physical: value * HOUR, cumulative: total * HOUR })
     }
   })
 })

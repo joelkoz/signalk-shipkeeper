@@ -6,9 +6,10 @@ import { findGaps } from './gaps.mjs'
 import { loadInput, validateInput } from './input.mjs'
 import { LABELS, TYPES } from './model.mjs'
 import { populate, seed } from './populate.mjs'
+import { privateDocuments } from './private.mjs'
 import { timeZoneWarning } from './report.mjs'
 import { rebuildSandbox, sandboxStatus, startSandbox, stopSandbox } from './sandbox.mjs'
-import { apply, latestBaseline, plan, pull, pulledTimeZone, verify } from './transfer.mjs'
+import { apply, latestBaseline, loadPlan, plan, pull, pulledTimeZone, verify } from './transfer.mjs'
 import { ToolkitError, plural } from './util.mjs'
 import { Workspace } from './workspace.mjs'
 
@@ -152,6 +153,10 @@ const COMMANDS = {
 
   async validate({ workspace }) {
     const problems = validateInput(loadInput(workspace), workspace)
+    // A mark counts from the first time it is read, if there can be a copy.
+    if (Object.keys(workspace.read('keys.json', { keys: {} }).keys).length) await privateDocuments(workspace).catch((error) => {
+      if (!(error instanceof ToolkitError)) throw error
+    })
     const lines = problems.length ? [`${plural(problems.length, 'problem')} in setup.json:`, ...problems.map((p) => `  ${p.key}${p.field ? ` · ${p.field}` : ''}: ${p.message}`)] : ['setup.json is valid.']
     return { result: { valid: !problems.length, problems }, lines, code: problems.length ? 1 : 0 }
   },
@@ -216,8 +221,9 @@ const COMMANDS = {
       throw Object.assign(new ToolkitError(`${what}, but the vessel could not be checked afterwards. ${error.message} Run verify to check it.`, [...(error.details ?? []), ...failures(outcome)]), { written: { done, requests, partial, unknown } })
     }
     const complete = outcome.state === 'applied' && checked.ok
-    const lines = [!outcome.requests && !outcome.unknown && complete ? 'The vessel already had everything. Nothing was written.' : writtenSoFar(outcome), ...failures(outcome), ...verified(checked)]
-    return { result: { ...brief(outcome), verification: checked }, lines, code: complete ? 0 : 2 }
+    const { leftOut = [] } = loadPlan(workspace, values.plan).summary
+    const lines = [!outcome.requests && !outcome.unknown && complete ? 'The vessel already had everything. Nothing was written.' : writtenSoFar(outcome), ...failures(outcome), ...verified(checked), ...notSent({ leftOut })]
+    return { result: { ...brief(outcome), leftOut, verification: checked }, lines, code: complete ? 0 : 2 }
   },
 
   async verify({ workspace, values, vessel }) {
@@ -239,18 +245,23 @@ const command = (values, ...parts) => {
   return ['shipkeeper-setup', ...parts, ...options, ...(values['trusted-network'] ? ['--trusted-network'] : [])].map(quote).join(' ')
 }
 const planned = (p, values) => ({
-  result: { id: p.id, path: p.path, destination: p.destination, changes: p.changes.length, steps: p.steps.length, conflicts: p.conflicts, held: p.held, kept: p.kept, interrupted: p.interrupted, underReview: p.underReview, notes: p.notes, limits: p.limits, attachments: p.attachments, merged: p.changes.filter((c) => c.merged).map((c) => c.name), unresolved: p.unresolved, satisfied: p.satisfied, warning: timeZoneWarning(p) },
+  result: { id: p.id, path: p.path, destination: p.destination, changes: p.changes.length, steps: p.steps.length, conflicts: p.conflicts, held: p.held, kept: p.kept, interrupted: p.interrupted, underReview: p.underReview, leftOut: p.leftOut, notes: p.notes, limits: p.limits, attachments: p.attachments, merged: p.changes.filter((c) => c.merged).map((c) => c.name), unresolved: p.unresolved, satisfied: p.satisfied, warning: timeZoneWarning(p) },
   lines: [
     `Plan ${p.id}: ${plural(p.changes.filter((c) => c.add).length, 'new record')}, ${plural(p.changes.filter((c) => !c.add).length, 'changed record')}, ${plural(p.attachments.count, 'file')}. Planning writes nothing.`,
     `Read it at ${p.path}`,
     ...(timeZoneWarning(p) ? [timeZoneWarning(p)] : []),
     ...p.interrupted.map((i) => `Left over from an earlier run: ${i}`),
     ...p.underReview.map((n) => `Waiting for a decision aboard: ${n}`),
+    ...notSent(p),
+    ...p.readings.map((r) => `Note: ${r}`),
+    ...p.limits.map((l) => `Note: ${l}`),
     ...p.conflicts.filter((c) => c.badAnswer).map((c) => `Answer not used: ${c.name}, ${c.label}. ${c.badAnswer}`),
     ...(p.unresolved ? [`${plural(p.unresolved, 'conflict')} to settle. Answer in decisions.json, then plan again.`] : [`To approve it: ${command(values, 'apply', '--to', p.destination.address, '--plan', p.id, '--confirm', p.destination.id)}`])
   ],
   code: p.unresolved || p.interrupted.length || p.underReview.length ? 2 : 0
 })
+/** What the last populate did not enter. The plan compares only the sandbox, so it can't show this otherwise. */
+const notSent = ({ leftOut }) => (leftOut?.length ? ['In setup.json, but left out of the sandbox, so not sent:', ...leftOut.map((l) => `  ${l}`)] : [])
 const verified = (v) => [
   v.ok ? `Verified: every planned value, ${plural(v.forecasts, 'forecast')} and ${plural(v.files, 'file')} match.` : `${plural(v.problems.length, 'difference')}:`,
   ...v.problems.map((p) => `  ${p}`),

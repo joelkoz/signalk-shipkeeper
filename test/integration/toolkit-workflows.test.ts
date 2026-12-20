@@ -318,6 +318,6 @@ describe('missing files', () => {
     const other = new Workspace(null)
     const pulled = await other.run('pull', '--from', sandbox.origin)
     expect(pulled.code).toBe(1)
-    expect(pulled.out.error).toMatch(/Could not copy the file/)
+    expect(pulled.out.error).toMatch(/missing on the vessel, so a copy would be incomplete/)
   })
 })

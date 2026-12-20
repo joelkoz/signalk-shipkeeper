@@ -2,7 +2,7 @@
 // Populating, seeding and transferring all come down to this.
 import { compare, recordKey } from './compare.mjs'
 import { allRecords, nameOf, translate } from './dataset.mjs'
-import { GROUPS } from './model.mjs'
+import { GROUPS, tidied } from './model.mjs'
 import { buildSteps } from './steps.mjs'
 import { fingerprint, same } from './util.mjs'
 
@@ -26,19 +26,35 @@ function linkOpenWork(source, dest, links) {
 }
 
 /**
+ * Scheduled dates that the server chose for services whose step was cut short
+ * before it could clear them. Nobody meant those, so they give way.
+ */
+export function stopgaps(units, dest) {
+  const found = {}
+  for (const { step } of units) {
+    if (step.op !== 'service' || step.intent.completion.fixedDate !== null) continue
+    const record = dest.records[step.type][step.id]
+    if (record?.revision === 1 && record.info.backfilled && record.values.fixedDate) found[`${recordKey(step.type, step.id)}/fixedDate`] = record.values.fixedDate
+  }
+  return found
+}
+
+/**
  * @param {object} o
  * @param o.source @param o.sourceBase in their own identifiers
  * @param o.dest @param o.destBase in the destination's
  * @param o.journal the round this work belongs to
  * @param o.before what was agreed before this round, where that still counts
  */
-export function work({ source, sourceBase, dest, destBase, links, decisions, journal, before = {}, realReading = null, copying = false }) {
+export function work({ source, sourceBase, dest, destBase, links, decisions, journal, before = {}, realReading = null, givenReadings = null, copying = false }) {
   const agreed = { ...before }
   for (const [record, values] of Object.entries(journal.agreed)) agreed[record] = { ...agreed[record], ...values }
+  const passing = { ...journal.passing }
+  for (const [place, v] of Object.entries(stopgaps(journal.units?.values() ?? [], dest))) passing[place] = [...(passing[place] ?? []), v]
   let all = linkOpenWork(source, dest, merge(links, journal.links))
   for (;;) {
     const moved = translate(source, all)
-    const result = compare({ source: moved, sourceBase: translate(sourceBase, all), dest, destBase, decisions, agreed, passing: journal.passing, created: journal.created, realReading })
+    const result = compare({ source: moved, sourceBase: translate(sourceBase, all), dest, destBase, decisions, agreed, passing, created: journal.created, moot: journal.moot, realReading, givenReadings })
     // One at a time, so that a second record can't take the place of the first.
     const match = result.conflicts.find((c) => c.decision?.choose === 'match')
     if (match) {
@@ -89,8 +105,18 @@ export function unseen(changes, approved) {
   })
 }
 
-/** Values both sides hold now, to remember as their last agreement. */
+/** Only the values that setup.json gives, out of records that were filled in. */
+export function onlyGiven(source, given) {
+  const records = {}
+  for (const [type, all] of Object.entries(source.records)) {
+    records[type] = Object.fromEntries(Object.values(all).map((r) => [r.id, { ...r, values: Object.fromEntries(Object.keys(given.records[type][r.sourceId ?? r.id].values).map((g) => [g, r.values[g]])) }]))
+  }
+  return { ...source, records }
+}
+
+/** Values both sides hold now, to remember as their last agreement. `source` is without leftovers already. */
 export function agreement(source, dest) {
+  dest = tidied(dest)
   const agreed = {}
   for (const record of allRecords(source)) {
     const other = dest.records[record.type][record.id]

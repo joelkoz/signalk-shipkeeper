@@ -1,17 +1,26 @@
 // An ordinary client of the public ShipKeeper API. It knows nothing about the
 // plugin's storage and makes no decisions about maintenance.
 import { X509Certificate, createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, readFileSync, statSync } from 'node:fs'
+import { createReadStream, createWriteStream, readFileSync, rmSync, statSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { pipeline } from 'node:stream/promises'
 import { checkServerIdentity } from 'node:tls'
-import { ToolkitError } from './util.mjs'
+import { ToolkitError, until } from './util.mjs'
 
 export const PLUGIN = '/plugins/signalk-shipkeeper'
 const RESOURCES = '/signalk/v2/api/resources'
-const REQUEST_TIMEOUT = 60_000
-const FILE_TIMEOUT = 15 * 60_000
+/** How long a connection may stay silent. A slow one that still delivers is left alone. */
+const SILENCE = 60_000
+/** A small server needs longer to store and check a large file. */
+const FILE_SILENCE = 15 * 60_000
+/** How often to try one request. */
+export const ATTEMPTS = 4
+/** How long to wait for the server to come back, in milliseconds. */
+export function patience(seconds = process.env.SHIPKEEPER_RECONNECT_SECONDS) {
+  const given = Number(seconds)
+  return (seconds && Number.isFinite(given) && given >= 0 ? given : 30) * 1000
+}
 
 /** The server refused. Nothing was changed. */
 export class ApiError extends ToolkitError {
@@ -81,7 +90,11 @@ export class Client {
   #token
   #tls = {}
   #hasFile
-  constructor(address, { token = null, trustedNetwork = false, caFile = null, name = 'the vessel' } = {}) {
+  #silence
+  /** Whether it ever answered. A wrong address should fail at once. */
+  #answered = false
+  constructor(address, { token = null, trustedNetwork = false, caFile = null, name = 'the vessel', silence = SILENCE } = {}) {
+    this.#silence = silence
     let url
     try {
       url = new URL(address)
@@ -120,20 +133,21 @@ export class Client {
         {
           method,
           headers: { ...headers, ...(this.#token ? { authorization: `Bearer ${this.#token}` } : {}) },
-          signal: AbortSignal.timeout(timeout),
+          timeout,
           ...this.#tls,
           // An environment variable could otherwise switch certificate checks off.
           rejectUnauthorized: true
         },
         done
       )
+      request.on('timeout', () => request.destroy(Object.assign(new Error('The connection went silent'), { code: 'ETIMEDOUT' })))
       request.on('error', fail)
       if (typeof body === 'string' || !body) request.end(body)
       // A refusal can arrive before the whole file is sent. Then the answer counts.
       else pipeline(body, request).catch(fail)
     })
   }
-  async #send(method, path, { timeout = REQUEST_TIMEOUT, ...options } = {}) {
+  async #send(method, path, { timeout = this.#silence, ...options } = {}) {
     const what = `${method} ${path.split('?')[0]}`
     let response
     try {
@@ -144,6 +158,7 @@ export class Client {
       throw new Uncertain(`No answer from ${this.name} at ${this.origin}: ${error.code ?? error.name}`)
     }
     const { statusCode: status } = response
+    if (status < 500) this.#answered = true
     if (status >= 200 && status < 300) return response
     if (status >= 300 && status < 400) {
       response.resume()
@@ -177,17 +192,37 @@ export class Client {
     }
   }
 
+  /** Waits until the server answers again. Returns whether it did. */
+  async returns() {
+    const isUp = () => this.#json('GET', `${PLUGIN}/status`).then((s) => s.running, () => false)
+    return until(isUp, { timeout: patience(), every: 250, failure: 'No answer' }).catch(() => false)
+  }
+  /** Repeats a read when the connection drops. Reading twice does no harm. */
+  async #patiently(read) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await read()
+      } catch (error) {
+        if (!(error instanceof Uncertain) || !this.#answered || attempt >= ATTEMPTS || !(await this.returns())) throw error
+      }
+    }
+  }
+
   get(path, query) {
-    return this.#json('GET', `${PLUGIN}${path}${query ? `?${new URLSearchParams(query)}` : ''}`)
+    return this.#patiently(() => this.#json('GET', `${PLUGIN}${path}${query ? `?${new URLSearchParams(query)}` : ''}`))
   }
   post(path, body) {
     return this.#json('POST', PLUGIN + path, { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+  }
+  /** A question that takes a body and changes nothing. */
+  ask(path, body) {
+    return this.#patiently(() => this.post(path, body))
   }
 
   // Ordinary records
 
   async list(type, query) {
-    const records = await this.#json('GET', `${RESOURCES}/${type}${query ? `?${new URLSearchParams(query)}` : ''}`)
+    const records = await this.#patiently(() => this.#json('GET', `${RESOURCES}/${type}${query ? `?${new URLSearchParams(query)}` : ''}`))
     if (!records || typeof records !== 'object' || Array.isArray(records)) {
       throw new ToolkitError(`${this.name} did not return the list of ${type}`)
     }
@@ -195,7 +230,7 @@ export class Client {
   }
   async read(type, id) {
     try {
-      return await this.#json('GET', `${RESOURCES}/${type}/${id}`)
+      return await this.#patiently(() => this.#json('GET', `${RESOURCES}/${type}/${id}`))
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null
       throw error
@@ -210,7 +245,7 @@ export class Client {
       })
     } catch (error) {
       if (!(error instanceof ApiError) || error.code === 'denied') throw error
-      const { error: reason } = await this.post(`/validate/${type}/${id}`, { record })
+      const { error: reason } = await this.ask(`/validate/${type}/${id}`, { record })
       throw new ApiError(error.status, reason ?? { code: 'refused', message: 'The server refused this record without a reason' }, `PUT ${type}/${id}`)
     }
   }
@@ -221,12 +256,18 @@ export class Client {
     return this.#json('POST', `${PLUGIN}/documents/${id}/content?${new URLSearchParams(metadata)}`, {
       body: createReadStream(file),
       headers: { 'content-type': 'application/octet-stream', 'content-length': String(statSync(file).size) },
-      timeout: FILE_TIMEOUT
+      timeout: FILE_SILENCE
     })
   }
   /** Reads a stored file, returning its digest and length. Saves it if given a path. */
-  async download(id, file) {
-    const response = await this.#send('GET', `${PLUGIN}/documents/${id}/content`, { timeout: FILE_TIMEOUT })
+  download(id, file) {
+    return this.#patiently(() => {
+      if (file) rmSync(file, { force: true })
+      return this.#download(id, file)
+    })
+  }
+  async #download(id, file) {
+    const response = await this.#send('GET', `${PLUGIN}/documents/${id}/content`)
     const hash = createHash('sha256')
     let length = 0
     const measure = async function* (source) {

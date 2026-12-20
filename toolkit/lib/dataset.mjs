@@ -141,6 +141,12 @@ export const uploadsIn = (dataset) => Object.values(dataset.records.shipkeeperDo
 /** Copies every uploaded file into the workspace, checking each against its digest. */
 export async function fetchFiles(client, dataset, workspace) {
   mkdirSync(workspace.path('files'), { recursive: true, mode: 0o700 })
+  const lost = uploadsIn(dataset).filter((d) => d.info.available === false && !existsSync(workspace.file(d.info.digest)))
+  if (lost.length) {
+    throw new ToolkitError(`${lost.length === 1 ? 'The file of a document is' : `The files of ${lost.length} documents are`} missing on ${client.name}, so a copy would be incomplete`, [
+      ...lost.map((d) => d.values.title), 'Put the uploads folder of ShipKeeper back from a backup, or delete these documents there. Then run the same command again.'
+    ])
+  }
   const wanted = new Map(uploadsIn(dataset).map((d) => [d.info.digest, d]))
   await eachLimit([...wanted.values()], 2, async (document) => {
     const { digest, length } = document.info

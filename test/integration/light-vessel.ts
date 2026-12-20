@@ -1,7 +1,7 @@
 // A vessel without Signal K around it: the built plugin behind a plain HTTP
 // server in this process. It starts in milliseconds, can be put back to a saved
 // state, and can lose the connection before or after it handles a request.
-import { cpSync, rmSync } from 'node:fs'
+import { cpSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -33,13 +33,19 @@ export async function startLightVessel() {
   }
   const plugin = require(join(ROOT, 'dist/index.js'))(app)
   let fault: Fault | null = null
+  /** Drops every so many reads. 0 drops none. */
+  let flaky = 0
+  let reads = 0
   /** Every write that arrived, in order. */
   const writes: string[] = []
 
   const host = express()
   host.use((req, res, next) => {
     const isWrite = req.method === 'PUT' || (req.method === 'POST' && !/\/(validate|review|preview)/.test(req.path))
-    if (!isWrite) return next()
+    if (!isWrite) {
+      if (flaky && ++reads % flaky === 0) return void req.socket.destroy()
+      return next()
+    }
     writes.push(`${req.method} ${req.path}`)
     if (!fault || writes.length !== fault.at) return next()
     const { when, then } = fault
@@ -82,6 +88,11 @@ export async function startLightVessel() {
       fault = next
     },
     isDisturbed: () => fault !== null,
+    /** Loses the connection on every so many reads, until called with 0. */
+    dropReads(every: number) {
+      flaky = every
+      reads = 0
+    },
     /** Keeps the records as they are now. Returns a function that puts them back. */
     save() {
       const copy = join(scratch('light-vessel-copy'), 'data')
@@ -93,6 +104,13 @@ export async function startLightVessel() {
       }
       reload(() => cpSync(data, copy, { recursive: true }))
       return () => reload(() => (rmSync(data, { recursive: true }), cpSync(copy, data, { recursive: true })))
+    },
+    /** Starts over as a new, empty installation. */
+    clear() {
+      plugin.stop()
+      for (const f of readdirSync(data)) rmSync(join(data, f), { recursive: true })
+      providers = {}
+      plugin.start({})
     },
     async close() {
       plugin.stop()

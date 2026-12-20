@@ -35,6 +35,10 @@ export class Workspace {
   read(name, fallback) {
     return readJson(this.path(name), fallback)
   }
+  folders(folder) {
+    const path = this.path(folder)
+    return existsSync(path) ? readdirSync(path, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : []
+  }
   /** The saved files in one of its folders. */
   list(folder) {
     const path = this.path(folder)

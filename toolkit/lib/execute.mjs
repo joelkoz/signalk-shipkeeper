@@ -2,23 +2,18 @@
 // records are created under an ID chosen beforehand, edits name the revision
 // that was read, and other operations carry a request ID.
 import { randomUUID } from 'node:crypto'
-import { ApiError, Uncertain } from './client.mjs'
+import { ATTEMPTS, ApiError, Uncertain } from './client.mjs'
 import { readRecord, readSchedulesOf, scheduleNames } from './dataset.mjs'
 import { GROUPS, LABELS, SERVICE_GROUPS, TERM_GROUPS, inheritedId, serviceUnderReview, setDifference, setUnion, targetType } from './model.mjs'
-import { recordKey } from './compare.mjs'
-import { ToolkitError, digestFile, pick, same, until } from './util.mjs'
+import { enteredByHand, recordKey } from './compare.mjs'
+import { stopgaps } from './engine.mjs'
+import { ToolkitError, digestFile, pick, same } from './util.mjs'
 
 /** The destination changed in a way that matters, so compare again before writing more. */
 export class Outdated extends ToolkitError {}
 /** The connection was lost. What was confirmed is recorded, so the same command continues. */
 export class Interrupted extends ToolkitError {}
 
-const ATTEMPTS = 4
-/** How long to wait for the server to come back, in milliseconds. */
-export function patience(seconds = process.env.SHIPKEEPER_RECONNECT_SECONDS) {
-  const given = Number(seconds)
-  return (seconds && Number.isFinite(given) && given >= 0 ? given : 30) * 1000
-}
 const REASON_OBSOLETE = 'Replaced by service history entered during setup'
 
 /**
@@ -46,6 +41,8 @@ const UNGUARDED = { shipkeeperMeters: ['reading'], shipkeeperModels: ['manuals']
 /** Steps that take more than one request. The plan approves each as a whole. */
 const UNITS = new Set(['service', 'correct', 'next'])
 
+const changedSince = (step, client) => new Outdated(`${step.name} changed on ${client.name} after the plan was reviewed`)
+
 export class Executor {
   /**
    * @param {object} o
@@ -63,8 +60,12 @@ export class Executor {
     this.aliases = {}
     /** Open work that a settled review has closed. */
     this.closed = new Set()
+    /** Values this run wrote, by record and group, as opposed to changes by the crew. */
+    this.written = new Map()
     /** The revisions that the server's answers to the current step named. */
     this.returned = new Map()
+    /** Steps that set a starting point which services had set already. */
+    this.moot = new Set()
   }
 
   async run(steps) {
@@ -105,8 +106,11 @@ export class Executor {
     const before = tally.requests
     this.sentFrom = null
     this.returned.clear()
+    // Earlier steps read this record again, so a change by the crew shows here and not in a refusal.
+    if (!this.journal.units?.has(step.key) && !this.#isAsReviewed(step)) throw changedSince(step, this.client)
     if (UNITS.has(step.op) && !this.journal.units.has(step.key)) this.journal.write({ planId: this.planId, step: step.key, state: 'begun', unit: step })
     await this[step.op](step)
+    for (const [g, v] of Object.entries(step.intent.values ?? {})) this.#hasWritten(step.type, this.id(step.type, step.id), g, this.#local(step.type, g, v))
     this.journal.write({ planId: this.planId, step: step.key, state: 'verified', agreed: this.#agreedBy(step) })
     // It may also be the rest of a step that an earlier run left halfway.
     if (tally.requests > before || tally.partial.includes(step.label)) {
@@ -116,7 +120,23 @@ export class Executor {
     }
     this.#nothingElseChanged(step)
   }
-  #close = (step) => this.journal.write({ planId: this.planId, step: step.key, state: 'closed' })
+  #close(step) {
+    const unit = this.journal.units.get(step.key)
+    this.journal.write({ planId: this.planId, step: step.key, state: 'closed', passing: stopgaps([unit], this.live) })
+  }
+  #hasWritten = (type, id, group, v) => this.written.set(`${recordKey(type, id)}/${group}`, v)
+  /** Whether the values that a step replaces are still the ones the owner approved replacing. */
+  #isAsReviewed(step) {
+    const now = this.live.records[step.type]?.[this.id(step.type, step.id)]
+    const { from, values = {}, start } = step.intent
+    if (!from || !now) return true
+    return Object.entries(from).every(([g, v]) => {
+      const aboard = now.values[g] ?? null
+      const place = `${recordKey(step.type, now.id)}/${g}`
+      const wanted = g === 'start' ? start : values[g]
+      return same(aboard, this.#local(step.type, g, v) ?? null) || (wanted !== undefined && same(aboard, this.#local(step.type, g, wanted))) || (this.written.has(place) && same(aboard, this.written.get(place)))
+    })
+  }
   /** Whether a request of this step got no answer. */
   #waits = (step) => [...this.journal.unsettled.keys()].some((slot) => slot.startsWith(`${step.key}|`))
 
@@ -219,30 +239,22 @@ export class Executor {
 
   // Sending
 
-  /** Repeats a read until the server answers or patience runs out. */
+  /** A read that failed for good ends the run, which the same command can continue. */
   async #reading(read) {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await read()
-      } catch (error) {
-        if (!(error instanceof Uncertain)) throw error
-        await this.#reconnect(attempt, error)
-      }
+    try {
+      return await read()
+    } catch (error) {
+      throw error instanceof Uncertain ? this.#interrupted(error) : error
     }
   }
+  #interrupted = (error) =>
+    new Interrupted(
+      error.status
+        ? `${error.message}. It may be a fault on ${this.client.name}, so check its server log. Run the same command again to continue where it stopped.`
+        : `The connection to ${this.client.name} was lost (${error.message}). Run the same command again to continue where it stopped.`
+    )
   async #reconnect(attempt, error) {
-    const interrupted = () =>
-      new Interrupted(
-        error.status
-          ? `${error.message}. It may be a fault on ${this.client.name}, so check its server log. Run the same command again to continue where it stopped.`
-          : `The connection to ${this.client.name} was lost (${error.message}). Run the same command again to continue where it stopped.`
-      )
-    if (attempt >= ATTEMPTS) throw interrupted()
-    try {
-      await until(() => this.client.get('/status').then((s) => s.running, () => false), { timeout: patience(), every: 250, failure: 'No answer' })
-    } catch {
-      throw interrupted()
-    }
+    if (attempt >= ATTEMPTS || !(await this.client.returns())) throw this.#interrupted(error)
   }
   /** Work that appeared since the comparison needs a new one, not a failed step. */
   async #stopIfNew(step, error) {
@@ -359,9 +371,8 @@ export class Executor {
   async #recheck(step) {
     const before = this.record(step.type, step.id)
     const now = await this.refresh(step.type, step.id)
-    const { from } = step.intent
-    const unchanged = now && (from ? Object.entries(from).every(([g, v]) => same(now.values[g] ?? null, v ?? null)) : same(now.values, before.values))
-    if (!unchanged) throw new Outdated(`${step.name} changed on ${this.client.name} after the plan was reviewed`)
+    const unchanged = now && (step.intent.from ? this.#isAsReviewed(step) : same(now.values, before.values))
+    if (!unchanged) throw changedSince(step, this.client)
   }
   #holds(type, record, values) {
     return Object.entries(values).every(([g, v]) => v === undefined || same(record.values[g], this.#local(type, g, v)))
@@ -389,7 +400,7 @@ export class Executor {
     const record = all[step.id] ?? Object.values(all).find((r) => r.sourceId === step.id)
     if (!record) return {}
     const { values = {}, sets = {}, completion, start, replacement } = step.intent
-    const groups = { ...values, ...(completion ?? {}), ...(start ? { start } : {}) }
+    const groups = { ...values, ...(completion ?? {}), ...(start && !this.moot.has(step.key) ? { start } : {}) }
     for (const g of Object.keys(sets)) groups[g] = record.values[g]
     if (['complete', 'cancel', 'undo', 'retire', 'service'].includes(step.op)) groups.lifecycle = record.values.lifecycle
     if (step.op === 'pause' || step.op === 'resume') groups.paused = step.op === 'pause'
@@ -514,7 +525,7 @@ export class Executor {
   // Meters
 
   async offset(step) {
-    const { kind, effectiveAt, reason, reviewed, ...rest } = step.intent
+    const { kind, effectiveAt, reason, reviewed, from: _from, ...rest } = step.intent
     const meter = this.wire(step.type, step.id)
     const body = () => ({ expectedRevision: this.record(step.type, step.id).revision, effectiveAt, reason, ...(kind === 'adjustment' ? pick(rest, ['offset']) : { kind, ...pick(rest, ['finalCumulative', 'initialPhysical']), reviewedIds: reviewed }) })
     try {
@@ -533,7 +544,17 @@ export class Executor {
   }
   async reading(step) {
     const meter = this.wire(step.type, step.id)
-    const result = await this.once(step, `/meters/${meter}/readings`, () => ({ physicalReading: step.intent.physical, observedAt: step.intent.observedAt }))
+    const { physical, observedAt } = step.intent
+    const body = async () => {
+      // This request names no revision, so look at the meter right before it.
+      const now = await this.refresh(step.type, step.id)
+      // One from before a counter change aboard is stored as an earlier reading, which overtakes nothing.
+      const isEarlier = now?.values.offsets.some((o) => o.kind !== 'adjustment' && o.effectiveAt > observedAt)
+      const isOvertaken = (now?.info.observedAt ?? '') > observedAt || (!isEarlier && ((now?.info.physical ?? 0) > physical || enteredByHand(now).length > 0))
+      if (!now || isOvertaken || !this.#isAsReviewed(step)) throw changedSince(step, this.client)
+      return { physicalReading: physical, observedAt }
+    }
+    const result = await this.once(step, `/meters/${meter}/readings`, body)
     await this.refresh(step.type, step.id)
     if (result.status === 'held') throw new ToolkitError(`${step.label}: the reading is lower than the current one, so it waits for review on ${this.client.name}`)
   }
@@ -555,14 +576,19 @@ export class Executor {
     const body = async () => {
       // From the record as it is now, so terms changed aboard meanwhile are not put back.
       const procedure = this.procedure(values, this.record(step.type, step.id))
-      const impacts = await this.client.post(`${path}/review`, { procedure })
+      const impacts = await this.#reading(() => this.client.ask(`${path}/review`, { procedure }))
       const affected = impacts.flatMap((i) => (i.task ? [i.task] : []))
       this.#only(step, decision?.tasks, affected)
       return { expectedRevision: this.record(step.type, step.id).revision, procedure, tasks: affected.map((t) => ({ taskId: t.taskId, revision: t.revision, action: decision.choose })) }
     }
     await this.once(step, `${path}/procedure`, body)
     this.#confirm(step, step.type, await this.refresh(step.type, step.id), values)
-    for (const d of refreshed()) await this.refresh(d.type, d.id)
+    const others = refreshed()
+    for (const d of others) await this.refresh(d.type, d.id)
+    // The server cleared what the new terms have no use for, as the plan showed.
+    for (const d of [...(step.intent.clears ? [step] : []), ...others]) {
+      for (const g of ['meter', 'usageLead', 'calendarLeadDays']) this.#hasWritten('shipkeeperDefinitions', d.id, g, GROUPS.shipkeeperDefinitions[g].fallback ?? null)
+    }
   }
   terms(step) {
     const definitions = Object.values(this.live.records.shipkeeperDefinitions)
@@ -580,7 +606,16 @@ export class Executor {
       ...(start.date ? { date: start.date, dateQuality: start.dateQuality } : {}),
       ...(start.usage != null ? { cumulativeReading: start.usage, usageQuality: start.usageQuality } : {})
     })
-    await this.once(step, `/schedules/${schedule}/baseline`, body)
+    const before = this.record(step.type, step.id)
+    try {
+      await this.once(step, `/schedules/${schedule}/baseline`, body)
+    } catch (error) {
+      if (error.code !== 'historyExists') throw error
+      // It would change no due date, so nothing that follows has to wait for it.
+      this.journal.write({ planId: this.planId, step: step.key, state: 'moot', moot: { [`${recordKey(step.type, step.id)}/start`]: { from: before.values.start, to: start } } })
+      this.moot.add(step.key)
+      return
+    }
     this.#confirm(step, step.type, await this.refresh(step.type, step.id), { start })
   }
   async pause(step) {
@@ -616,7 +651,7 @@ export class Executor {
     const unit = this.wire(step.type, step.id)
     const modelId = values.model && this.wire('shipkeeperModels', values.model)
     const body = async () => {
-      const review = await this.client.post(`/components/${unit}/model/review`, { modelId })
+      const review = await this.#reading(() => this.client.ask(`/components/${unit}/model/review`, { modelId }))
       const tasks = review.retiring.flatMap((r) => (r.task ? [r.task] : []))
       this.#only(step, cancelTasks, tasks)
       return { expectedRevision: this.record(step.type, step.id).revision, modelId, tasks: tasks.map((t) => ({ taskId: t.taskId, revision: t.revision, action: 'cancel' })) }
@@ -637,22 +672,25 @@ export class Executor {
     const path = `/components/${this.wire(type, id)}`
     const planned = (t, i) => this.source.records[t][i]
     const body = async () => {
-      const review = await this.client.get(`${path}/retirement`)
+      const review = await this.#reading(() => this.client.get(`${path}/retirement`))
       const children = review.descendants.filter((c) => c.parentComponentId === this.wire(type, id))
+      // Parts stay installed, and keep their own work.
+      const onPart = ({ taskId }) => review.descendants.some((c) => c.id === this.live.records.shipkeeperTasks[taskId]?.values.target?.id)
+      const open = review.tasks.filter((t) => !onPart(t))
       const unit = replacement && this.fields(type, replacement.values)
       if (unit) delete unit.parentComponentId
       // Canceling or detaching something the owner never saw would be a surprise.
       const seen = (t, i) => (effects ? effects.some((e) => e.type === t && e.id === i) : Boolean(planned(t, i)))
       // As the plan says. Only for a unit this same plan created is there no such list.
       const action = (t, i, placeOf, otherwise) => effects?.find((e) => e.type === t && e.id === i)?.action ?? (replacement && placeOf(planned(t, i)) === replacement.id ? 'transfer' : otherwise)
-      if (children.some((c) => !seen(type, c.id)) || review.tasks.some((t) => !seen('shipkeeperTasks', t.taskId))) {
+      if (children.some((c) => !seen(type, c.id)) || open.some((t) => !seen('shipkeeperTasks', t.taskId))) {
         throw new Outdated(`${step.name} gained work or parts after the plan was reviewed`)
       }
       return {
         expectedRevision: this.record(type, id).revision,
         removedOn,
         children: children.map((c) => ({ componentId: c.id, revision: c.revision, action: action(type, c.id, (r) => r?.values.parent, 'detach') })),
-        tasks: review.tasks.map((t) => ({ taskId: t.taskId, revision: t.revision, action: action('shipkeeperTasks', t.taskId, (r) => r?.values.target?.id, 'cancel') })),
+        tasks: open.map((t) => ({ taskId: t.taskId, revision: t.revision, action: action('shipkeeperTasks', t.taskId, (r) => r?.values.target?.id, 'cancel') })),
         ...(replacement ? { replacement: { id: replacement.id, ...unit } } : {})
       }
     }
@@ -829,7 +867,7 @@ export class Executor {
     const path = `/tasks/${this.wire(step.type, step.id)}/correct`
     const schedule = definitionId && this.live.records.shipkeeperDefinitions[definitionId]
     const body = async () => {
-      if (schedule && (values.serviceDate || 'reading' in values)) await this.#sameWork(schedule, resolution)
+      if (schedule && ['serviceDate', 'reading', 'fixedDate'].some((g) => g in values)) await this.#sameWork(schedule, resolution)
       const now = this.record(step.type, step.id)
       const date = values.serviceDate ?? now.values.serviceDate
       const full = this.completion(step.type, { ...values, serviceDate: date })

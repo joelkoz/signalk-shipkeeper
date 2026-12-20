@@ -2,15 +2,18 @@
 // vessel stays in charge. Only an approved plan writes to it, and only while the
 // facts it was approved on still hold.
 import { randomUUID } from 'node:crypto'
+import { adviceOnPrivate } from './advice.mjs'
 import { recordKey, sayReading } from './compare.mjs'
 import { allRecords, contentOf, countRecords, emptyDataset, isEmpty, nameOf, readDataset, readInstallation, translate, uploadsIn } from './dataset.mjs'
 import { agreement, approvals, unseen, work } from './engine.mjs'
 import { Executor, Outdated, checkFile, newTally } from './execute.mjs'
-import { GROUPS, LABELS, SERVICE_GROUPS, TYPES, inheritedId, setDifference } from './model.mjs'
-import { journalFor } from './populate.mjs'
-import { describeValue, inWords, namesIn, renderPlan } from './report.mjs'
+import { GROUPS, LABELS, SERVICE_GROUPS, TYPES, inheritedId, setDifference, tidied } from './model.mjs'
+import { journalFor, leftOut } from './populate.mjs'
+import { privateDocuments } from './private.mjs'
+import { describeValue, inWords, namesIn, readingNotes, renderPlan } from './report.mjs'
 import { connectSandbox, sandboxRecord } from './sandbox.mjs'
-import { ToolkitError, eachLimit, fingerprint, plural, readJson, same, writeJson, writeText } from './util.mjs'
+import { say } from './units.mjs'
+import { ToolkitError, eachLimit, fingerprint, pick, plural, readJson, same, tidy, writeJson, writeText } from './util.mjs'
 
 const ROUNDS = 8
 const FORMAT = 2
@@ -117,6 +120,7 @@ export async function plan(workspace, client) {
   if (!compatible(source.installation.version, destination.version)) {
     throw new ToolkitError(`The sandbox runs ShipKeeper ${source.installation.version} and the vessel ${destination.version}. Use the same version on both.`)
   }
+  await checkPrivate(workspace, source)
   const dest = await readDataset(client)
   const all = journalFor(workspace, destination.id)
   checkNotRestored(workspace, all, dest, sandbox)
@@ -129,16 +133,46 @@ export async function plan(workspace, client) {
     destination: { ...destination, address: client.origin },
     source, sourceBase: base.sourceBase, destBase: base.destBase, links: base.links,
     forecasts: await forecasts(sandboxClient, source),
-    realReadings: workspace.read('readings.json', { real: [] }).real
+    realReadings: workspace.read('readings.json', { real: [] }).real,
+    leftOut: leftOut(workspace, sandbox.installationId)
   }
   return savePlan(workspace, client, review, dest, journal, readDecisions(workspace))
+}
+
+/** A document marked as private never leaves the workspace. */
+async function checkPrivate(workspace, { records }) {
+  const found = (await privateDocuments(workspace))(records)
+  if (found.length) {
+    throw new ToolkitError(`The sandbox has ${found.length === 1 ? 'a copy of a private document' : `copies of ${found.length} private documents`}, so nothing was written to the vessel. Settle this, then make a new plan`, found.map(({ record, twin }) => `${record.values.title}: ${adviceOnPrivate(record.id, twin)}`))
+  }
 }
 
 const readDecisions = (workspace) => readJson(workspace.decisionsFile, { format: FORMAT, decisions: {} }).decisions ?? {}
 
 function computeWork(review, dest, journal, decisions) {
-  const real = new Map(review.realReadings.map((r) => [r.id, { physical: r.physical, observedAt: r.observedAt }]))
-  return work({ ...review, dest, journal, decisions, realReading: (record) => real.get(record.sourceId ?? record.id) ?? null })
+  return work({ ...review, dest, journal, decisions, realReading: realReadings(review.realReadings) })
+}
+/**
+ * The reading of a meter that is known to be real: the one setup.json gives, or
+ * one that it gave before, if it is silent now.
+ */
+function realReadings(list) {
+  const about = ({ sourceId, id }) => list.filter((r) => r.id === (sourceId ?? id))
+  // The same number means something else if the meter measures something else now.
+  const of = (record) => about(record).filter((r) => !r.quantity || same(r.quantity, record.values.quantity))
+  const plain = (r) => (r ? pick(r, ['physical', 'observedAt']) : null)
+  const given = (record) => of(record).find((r) => r.now !== false)
+  const isGiven = (record, reading) => of(record).some((r) => same(plain(r), reading))
+  const real = (record) => {
+    const { reading } = record.values
+    if (real.isOtherQuantity(record)) return null
+    if (given(record)) return plain(given(record))
+    return isGiven(record, reading) ? reading : plain(of(record).findLast((r) => observationOf(record, r)))
+  }
+  real.isOtherQuantity = (record) => about(record).some((r) => r.now !== false) && !given(record)
+  /** Whether the sandbox still holds one that setup.json has replaced since. */
+  real.wasCorrected = (record) => Boolean(given(record)) && isGiven(record, record.values.reading)
+  return real
 }
 
 async function savePlan(workspace, client, review, dest, journal, decisions) {
@@ -155,6 +189,7 @@ async function savePlan(workspace, client, review, dest, journal, decisions) {
     counts: { sandbox: countRecords(review.source), vessel: countRecords(dest) },
     changes: result.changes.map(({ key, type, id, name, add, values, sets, merged, effects = [], record }) => ({ key, type, id, sourceId: record.sourceId ?? id, name, add, merged, values, sets, effects })),
     interrupted: journal.interrupted(),
+    leftOut: review.leftOut ?? [],
     underReview: waitingAboard(dest),
     waitingReadings: Object.values(dest.records.shipkeeperMeters).filter((m) => m.info.waiting.length).map((m) => ({ name: m.values.name, readings: m.info.waiting.map((o) => sayReading(m, o)) })),
     steps: result.steps.map(({ key, label, needs }) => ({ key, label, needs })),
@@ -166,7 +201,7 @@ async function savePlan(workspace, client, review, dest, journal, decisions) {
   workspace.write(`${dir}/plan.json`, summary)
   writeText(workspace.path(dir, 'plan.md'), renderPlan(summary, named))
   offerDecisions(workspace, { ...result, conflicts }, named)
-  return { ...summary, path: workspace.path(dir, 'plan.md'), unresolved: result.conflicts.filter((c) => !c.decision).length }
+  return { ...summary, readings: readingNotes(summary, named), path: workspace.path(dir, 'plan.md'), unresolved: result.conflicts.filter((c) => !c.decision).length }
 }
 
 /**
@@ -177,7 +212,7 @@ async function addReturning(client, { changes, source }, dest) {
   for (const { type, id, values, effects } of changes) {
     const model = type === 'shipkeeperComponents' && dest.records[type][id]?.values.lifecycle.status === 'installed' && values.model?.to
     if (!model || !dest.records.shipkeeperModels[model]) continue
-    const { incoming } = await client.post(`/components/${id}/model/review`, { modelId: model })
+    const { incoming } = await client.ask(`/components/${id}/model/review`, { modelId: model })
     for (const { templateId } of incoming.filter((i) => i.status === 'suspended')) {
       const schedule = inheritedId(id, templateId)
       effects.push({ type: 'shipkeeperDefinitions', id: schedule, action: 'returnPaused', name: nameOf([source, dest], 'shipkeeperDefinitions', schedule) })
@@ -238,6 +273,7 @@ export async function apply(workspace, client, { planId, confirm, partial = fals
   checkTurn(all.started, summary)
   const open = summary.conflicts.filter((c) => !c.decision).length
   if (open && !partial) throw new ToolkitError(`${open} ${open === 1 ? 'conflict is' : 'conflicts are'} not settled. Answer in decisions.json and plan again, or add --partial to apply the rest.`)
+  await checkPrivate(workspace, review.source)
   await checkReviewedData(workspace, summary)
   for (const { name, ...file } of summary.attachments.files) await checkFile(workspace, file, name)
 
@@ -260,15 +296,20 @@ export async function apply(workspace, client, { planId, confirm, partial = fals
       first = false
       continue
     }
-    const questions = current.conflicts.filter((c) => !c.decision && !asked.has(`${c.id}|${c.about}`))
+    const questions = current.conflicts.filter((c) => !c.decision && !c.soft && !asked.has(`${c.id}|${c.about}`))
     if (unseen(current.changes, approved).length || questions.length) return { state: 'replanned', ...tally, plan: await reading(tally, () => replan(workspace, client, review, dest, journal)) }
     if (all.started?.id !== planId) all.start({ id: planId, createdAt: summary.createdAt })
     if (Object.keys(current.links).length) journal.write({ planId, state: 'linked', links: current.links })
     try {
       const before = tally.requests
       const outcome = await executor.run(current.steps)
+      // Starting points without an effect are left out of the next comparison.
+      if (executor.moot.size && !outcome.failed.length) {
+        first = false
+        continue
+      }
       const now = tally.requests > before || !first ? await readDataset(client) : dest
-      journal.agree(agreement(current.source, now))
+      journal.agree(agreement(tidied(current.source), now))
       all.saw(allRecords(now))
       settleAnswered(journal, outcome)
       const failed = [...leftovers, ...outcome.failed]
@@ -351,7 +392,8 @@ export async function verify(workspace, client, { planId, files = true }) {
   for (const c of current.conflicts.filter((x) => !x.decision)) problems.push(`${c.name}: ${c.label} is not settled`)
   for (const { name, because } of current.held) problems.push(`${name} was held back because of ${because}`)
   for (const name of waitingAboard(dest)) problems.push(`${name} has service evidence waiting for a decision aboard`)
-  problems.push(...checkLinksAndUnits(current.source, dest, current), ...changedSince(summary, current, dest))
+  problems.push(...checkTotals(current.source, dest))
+  problems.push(...checkLinksAndUnits(current.source, dest, current), ...changedSince(summary, current, dest, journal))
   const planned = new Set(summary.changes.map((c) => c.key))
   for (const [key, name] of all.missing(revisionIn(dest))) if (!planned.has(key)) problems.push(`${LABELS[key.slice(0, key.indexOf('/'))][0]} ${name ?? key} from an earlier transfer is no longer aboard`)
   if (isRestored(all, dest)) problems.unshift(`${RESTORED} ${PULL_AGAIN}`)
@@ -359,18 +401,25 @@ export async function verify(workspace, client, { planId, files = true }) {
   const { compared, differ, changedAboard } = await compareForecasts(client, review, current, dest)
   problems.push(...differ)
 
+  const lost = uploadsIn(dest).filter((d) => d.info.available === false)
+  for (const d of lost) problems.push(`The vessel has lost the file of "${d.values.title}"`)
   let checkedFiles = 0
   if (files) {
-    const sent = uploadsIn(current.source).filter((d) => dest.records.shipkeeperDocuments[d.id])
+    const sent = uploadsIn(current.source).filter((d) => dest.records.shipkeeperDocuments[d.id] && !lost.some((l) => l.id === d.id))
     await eachLimit(sent, 2, async (d) => {
-      const got = await client.download(d.id)
       checkedFiles++
+      // A run cut short goes on with the files it had not reached.
+      if (all.wasChecked(d.id, d.info.digest)) return
+      const got = await client.download(d.id)
       if (got.digest !== d.info.digest || got.length !== d.info.length) problems.push(`The file of "${d.values.title}" does not match`)
+      else all.write({ state: 'checked', document: d.id, digest: d.info.digest })
     })
+    // The next check reads every file again. Only one that was cut short goes on.
+    if (sent.length) all.write({ state: 'allChecked' })
   }
   if (all.started?.id === planId && installation.generation !== summary.destination.generation) problems.push(`Automatic generation is now ${installation.generation ? 'on' : 'off'}. It was ${summary.destination.generation ? 'on' : 'off'} when the plan was made.`)
   return {
-    plan: planId, ok: problems.length === 0, problems, files: checkedFiles, forecasts: compared, changedAboard, limits: summary.limits,
+    plan: planId, ok: problems.length === 0, problems, files: checkedFiles, forecasts: compared, changedAboard, limits: [...new Set([...summary.limits, ...current.limits])],
     generation: installation.generation,
     counts: { sandbox: countRecords(review.source), vessel: countRecords(dest) },
     keptAboard: current.kept.map((k) => `${k.name}: ${k.label}`)
@@ -381,7 +430,7 @@ export async function verify(workspace, client, { planId, files = true }) {
  * What this plan wrote that is no longer so. Someone aboard may have meant it,
  * but then the plan's values are not what the vessel holds.
  */
-function changedSince({ changes }, current, dest) {
+function changedSince({ changes }, current, dest, journal) {
   const unfinished = new Map(current.changes.map((c) => [c.key, c]))
   const elsewhere = new Set([...current.held.map((h) => h.key), ...current.conflicts.filter((c) => !c.decision).map((c) => recordKey(c.type, c.recordId))])
   const named = namesIn(dest, current.source)
@@ -400,7 +449,7 @@ function changedSince({ changes }, current, dest) {
     }
     for (const [group, { to }] of Object.entries(change.values)) {
       const now = record.values[group]
-      if (left?.values[group] || left?.sets[group] || now === undefined || to === undefined || same(to, now)) continue
+      if (left?.values[group] || left?.sets[group] || (group === 'start' && journal.moot[`${key}/start`]) || now === undefined || to === undefined || same(to, now)) continue
       // Evidence that completed an open task took over that task, with its own description.
       if (id !== change.id && change.type === 'shipkeeperTasks' && !SERVICE_GROUPS.includes(group)) continue
       if (GROUPS[change.type][group].set ? !setDifference(to ?? [], now).length : supersedes(change.type, group, to, record)) continue
@@ -414,12 +463,32 @@ function changedSince({ changes }, current, dest) {
   }
   return found
 }
+/** One reading of a meter, wherever it stands in the meter's history. */
+const observationOf = (meter, reading) => meter?.info.observations.find((o) => o.observedAt === reading.observedAt && same(o.physical, reading.physical))
+/** The same number can stand for another total, if it was put on another counter. */
+function checkTotals(source, dest) {
+  return Object.values(source.records.shipkeeperMeters).flatMap((meter) => {
+    const { reading, quantity, name } = meter.values
+    const [here, aboard] = [source, dest].map((d) => reading && observationOf(d.records.shipkeeperMeters[meter.id], reading))
+    if (!here || !aboard) return []
+    const [ours, theirs] = [[source, here], [dest, aboard]].map(([d, o]) => totalOf(d.records.shipkeeperMeters[meter.id], o))
+    if (same(ours, theirs)) return []
+    return [`meter ${name}: the reading of ${say(quantity, reading.physical)} counts as ${say(quantity, theirs)} in total aboard, and as ${say(quantity, ours)} in the sandbox`]
+  })
+}
+/** What a reading counts for now. An adjustment entered later can be from before it, and the server keeps the total it had. */
+function totalOf({ info: { periods }, values: { offsets } }, { physical, observedAt, period }) {
+  let last = periods.findIndex((p) => p.id === period)
+  while (offsets[last + 1]?.kind === 'adjustment' && offsets[last + 1].effectiveAt <= observedAt) last++
+  return tidy(physical + (periods[last]?.offset ?? 0))
+}
 /** A newer reading, or a further counter change, is how a meter is meant to go on. */
 const supersedes = (type, group, to, record) =>
-  type === 'shipkeeperMeters' && ((group === 'reading' && to && record.info.observedAt >= to.observedAt) || (group === 'offsets' && same(to, record.values.offsets.slice(0, to.length))))
+  type === 'shipkeeperMeters' && ((group === 'reading' && to && (record.info.observedAt >= to.observedAt || observationOf(record, to))) || (group === 'offsets' && same(to, record.values.offsets.slice(0, to.length))))
 
 /** Links that are fixed once made, which the value comparison leaves out. */
-function checkLinksAndUnits(source, dest, { changes, held }) {
+function checkLinksAndUnits(source, dest, { changes, held, conflicts }) {
+  const asked = new Set(conflicts.map((c) => c.id))
   const pending = new Set([...changes.map((c) => c.key), ...held.map((h) => h.key)])
   const problems = []
   for (const type of TYPES) {
@@ -427,6 +496,7 @@ function checkLinksAndUnits(source, dest, { changes, held }) {
       const other = dest.records[type][record.id]
       if (!other || pending.has(recordKey(type, record.id))) continue
       for (const [field, label] of [['replacesId', 'the unit it replaced'], ['followUpOf', 'the service it follows'], ['definitionId', 'its schedule'], ['modelId', 'its model']]) {
+        if (asked.has(`${recordKey(type, record.id)}/link-${field}`)) continue
         if (record.info[field] == null || same(record.info[field], other.info[field])) continue
         // Work handed to a replacement, or kept after a recommendation was removed, has no schedule.
         if (field === 'definitionId' && !source.records.shipkeeperDefinitions[record.info.definitionId]?.info.templateId) continue
@@ -440,7 +510,8 @@ function checkLinksAndUnits(source, dest, { changes, held }) {
 
 async function compareForecasts(client, review, current, dest) {
   const actual = await forecasts(client, dest)
-  const back = translate({ installation: null, records: review.source.records }, current.links)
+  const back = tidied(translate({ installation: null, records: review.source.records }, current.links))
+  dest = tidied(dest)
   const bySource = new Map(Object.values(back.records.shipkeeperDefinitions).map((d) => [d.sourceId, d]))
   const credited = (data, id) => Object.values(data.records.shipkeeperTasks).filter((t) => t.info.definitionId === id && t.values.lifecycle.state === 'completed').map((t) => [t.id, t.values.serviceDate, t.values.reading, t.values.fixedDate]).sort((a, b) => (a[0] < b[0] ? -1 : 1))
   const differ = []

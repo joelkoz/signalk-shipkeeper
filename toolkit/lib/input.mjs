@@ -6,8 +6,7 @@ import { basename, extname, isAbsolute, join } from 'node:path'
 import { Ajv } from 'ajv'
 import formats from 'ajv-formats'
 import { emptyDataset } from './dataset.mjs'
-import { inheritedId, recurrenceOf } from './model.mjs'
-import { fixedDates } from './steps.mjs'
+import { TYPES, fixedDates, inheritedId, recurrenceOf, setUnion } from './model.mjs'
 import { convert, storedQuantity, unitsFor } from './units.mjs'
 import { ToolkitError, digestFile, isDate, isInside, readJson, same, tidy } from './util.mjs'
 
@@ -160,6 +159,20 @@ export function validateInput(data, workspace) {
     }
   }
   for (const [names, field] of [[['systems'], 'parent'], [['locations'], 'parent'], [['components'], 'parent'], [['components'], 'replaces'], [['services', 'work'], 'partOf'], [['services', 'work'], 'followUpOf']]) loops(names, field)
+  // A job can only follow a finished one, and is finished after its steps. A step is entered after the job it belongs to.
+  const jobs = ['services', 'work'].flatMap(list)
+  const before = (at) => {
+    const [state, key] = [at.slice(0, 4), at.slice(5)]
+    const job = jobs.find((j) => j.key === key)
+    if (state === 'done') return [`open ${key}`, ...jobs.filter((j) => j.partOf === key).map((j) => `done ${j.key}`)]
+    return [...(job?.partOf ? [`open ${job.partOf}`] : []), ...(job?.followUpOf ? [`done ${job.followUpOf}`] : [])]
+  }
+  for (const job of jobs) {
+    if (!job.followUpOf || problems.some((p) => p.key === job.key && ['partOf', 'followUpOf'].includes(p.field))) continue
+    const seen = new Set([`done ${job.followUpOf}`])
+    for (const at of seen) for (const next of before(at)) seen.add(next)
+    if (seen.has(`open ${job.key}`)) problem(job, 'followUpOf', `${job.followUpOf} can't be finished before this, because this is one of its steps, or comes before one. Take out partOf or followUpOf.`)
+  }
 
   const zone = zoneOf(workspace)
   const today = localDate(new Date(), zone)
@@ -238,6 +251,12 @@ export function validateInput(data, workspace) {
   for (const c of list('components')) {
     const parent = find('components', c.parent)
     if (parent?.retired && !c.retired) problem(c, 'parent', `${parent.key} is retired, so nothing installed can be part of it`)
+    // A unit is entered before the one that replaced it.
+    const above = new Set()
+    for (let p = parent; p && !above.has(p); p = find('components', p.parent)) above.add(p)
+    const seen = new Set()
+    for (const p of above) for (let o = find('components', p.replaces); o && !seen.has(o); o = find('components', o.replaces)) seen.add(o)
+    if (seen.has(c)) problem(c, 'parent', `It was replaced before ${parent.key} was there, so it can't have been part of it`)
     const old = find('components', c.replaces)
     if (old && !old.retired) problem(c, 'replaces', `Mark ${old.key} as retired if this unit replaced it`)
     if (old && replaced.has(old.key)) problem(c, 'replaces', `${old.key} was already replaced by ${replaced.get(old.key)}`)
@@ -266,19 +285,23 @@ export function validateInput(data, workspace) {
     }
     const quantity = terms?.usage?.quantity
     const meter = find('meters', s.meter)
-    if (terms && s.meter && !terms.usage) problem(s, 'meter', 'This work has no usage interval')
+    // A schedule that exists already may have what its entry leaves out.
+    const lacks = (part) => terms && !terms[part] && !(s.id && terms[part] === undefined)
+    if (s.meter && lacks('usage')) problem(s, 'meter', 'This work has no usage interval')
     else if (meter && quantity && usable(quantity) && usable(meter.quantity) && !same(storedQuantity(quantity), storedQuantity(meter.quantity))) problem(s, 'meter', `${meter.key} measures ${meter.quantity.kind}, not ${quantity.kind}`)
-    if (terms && s.calendarLeadDays && !terms.calendar) problem(s, 'calendarLeadDays', 'This work has no calendar interval')
-    if (terms && s.usageLead && !terms.usage) problem(s, 'usageLead', 'This work has no usage interval')
+    if (s.calendarLeadDays && lacks('calendar')) problem(s, 'calendarLeadDays', 'This work has no calendar interval')
+    if (s.usageLead && lacks('usage')) problem(s, 'usageLead', 'This work has no usage interval')
     if (quantity) amount(s, 'usageLead', quantity, s.usageLead)
+    // An amount has to be converted before the sandbox's terms are known.
+    else if (terms && terms.usage === undefined && s.id && (s.usageLead || s.baseline?.usage)) problem(s, 'usage', 'Give the usage interval too, because it says what these amounts count')
     const b = s.baseline
     if (b) {
       if (b.choice === 'baseline' && !b.date && !b.usage) problem(s, 'baseline', 'Give a starting date or usage')
       if (b.choice !== 'baseline') for (const part of ['date', 'usage']) if (b[part]) problem(s, `baseline.${part}`, 'Only the choice baseline has this')
       if (b.dateQuality && !b.date) problem(s, 'baseline.dateQuality', 'There is no date to describe')
       if (b.usageQuality && !b.usage) problem(s, 'baseline.usageQuality', 'There is no usage to describe')
-      if (b.date && terms && terms.calendar?.kind !== 'elapsed') problem(s, 'baseline.date', 'This work has no elapsed calendar interval')
-      if (b.usage && terms && (!terms.usage || !s.meter)) problem(s, 'baseline.usage', 'This needs a usage interval and a meter')
+      if (b.date && (lacks('calendar') || (terms?.calendar && terms.calendar.kind !== 'elapsed'))) problem(s, 'baseline.date', 'This work has no elapsed calendar interval')
+      if (b.usage && (lacks('usage') || (terms && !s.meter))) problem(s, 'baseline.usage', 'This needs a usage interval and a meter')
       if (b.usage && quantity) amount(s, 'baseline.usage', quantity, b.usage)
       notFuture(s, 'baseline.date', b.date)
     }
@@ -288,6 +311,7 @@ export function validateInput(data, workspace) {
     const schedule = find('schedules', s.schedule)
     const terms = schedule && (schedule.recommendation ? find('recommendations', schedule.recommendation) : schedule)
     if (s.schedule && s.target) problem(s, 'target', 'This comes from the schedule')
+    if (s.schedule && s.followUpOf) problem(s, 'followUpOf', 'A service either counts toward a schedule or follows another one. Leave one of the two out.')
     if (!s.schedule) for (const part of ['target', 'title']) if (!s[part]) problem(s, part, 'Work without a schedule needs this')
     if (s.dateQuality === 'unknown' && s.serviceDate) problem(s, 'serviceDate', 'Leave the date out when its quality is unknown')
     if (s.dateQuality && s.dateQuality !== 'unknown' && !s.serviceDate) problem(s, 'serviceDate', `An ${s.dateQuality} date is required. Use the quality unknown if there is none.`)
@@ -296,9 +320,10 @@ export function validateInput(data, workspace) {
     if (s.cost == null && s.currency) problem(s, 'cost', 'Enter an amount, or leave the currency out')
     if (s.currency && !Intl.supportedValuesOf('currency').includes(s.currency)) problem(s, 'currency', `${s.currency} is not a currency code`)
     if (s.fixedDate) {
-      if (schedule && (!terms?.calendar || terms.calendar.kind === 'elapsed')) problem(s, 'fixedDate', 'This schedule has no fixed dates')
+      const known = terms?.calendar !== undefined || !schedule?.id
+      if (schedule && known && (!terms?.calendar || terms.calendar.kind === 'elapsed')) problem(s, 'fixedDate', 'This schedule has no fixed dates')
       else if (!schedule) problem(s, 'fixedDate', 'Only scheduled work has a fixed date')
-      else if (isDate(terms.calendar.firstDate ?? '') && !fixedDates(terms.calendar, s.fixedDate).includes(s.fixedDate)) problem(s, 'fixedDate', 'This is not one of the scheduled dates')
+      else if (isDate(terms?.calendar?.firstDate ?? '') && !fixedDates(terms.calendar, s.fixedDate).includes(s.fixedDate)) problem(s, 'fixedDate', 'This is not one of the scheduled dates')
     }
     const r = s.reading
     if (!r) continue
@@ -311,9 +336,11 @@ export function validateInput(data, workspace) {
       if (!r.unit) problem(s, 'reading.unit', 'This is required')
       if (meter) {
         const physical = amount(s, 'reading', meter.quantity, r)
-        const counter = physical === null ? null : counterFor(meter, s, zone)
-        if (counter?.problem) problem(s, 'reading.counter', counter.problem)
-        else if (counter && physical + counter.offset < 0) problem(s, 'reading.value', 'Total usage cannot be negative')
+        // Without changes here, the sandbox knows which counters there were.
+        const counter = physical === null || !meter.changes ? null : counterFor(meter, s, zone)
+        // It can name one that was confirmed in the webapp, which populate looks up.
+        if (counter?.problem && !r.counter) problem(s, 'reading.counter', counter.problem)
+        else if (counter && !counter.problem && physical + counter.offset < 0) problem(s, 'reading.value', 'Total usage cannot be negative')
         if (terms?.usage?.quantity && usable(terms.usage.quantity) && usable(meter.quantity) && !same(storedQuantity(terms.usage.quantity), storedQuantity(meter.quantity))) problem(s, 'reading.meter', `${meter.key} does not measure what this schedule counts`)
       }
     }
@@ -322,7 +349,8 @@ export function validateInput(data, workspace) {
     if (find('components', w.target?.kind === 'component' ? w.target.key : undefined)?.retired) problem(w, 'target.key', 'This unit is retired, so it needs no work')
     if (find('services', w.partOf)) problem(w, 'partOf', `${w.partOf} is finished. Open work can't be a step of it.`)
     if (w.due) {
-      if (!w.due.date && !w.due.usage) problem(w, 'due', 'Give a date or a usage')
+      const isOpen = w.id && (w.due.date === undefined || w.due.usage === undefined)
+      if (!w.due.date && !w.due.usage && !isOpen) problem(w, 'due', 'Give a date or a usage')
       const meter = refer(w, 'due.meter', w.due.meter, 'meters')
       if (w.due.usage && !w.due.meter) problem(w, 'due.meter', 'A usage deadline needs its meter')
       if (meter) amount(w, 'due.usage', meter.quantity, w.due.usage)
@@ -364,23 +392,28 @@ function offsetsOf(meter) {
 }
 /** Which counter a service reading came from, and the offset it had. */
 function counterFor(meter, service, zone) {
-  let offsets
   try {
-    offsets = offsetsOf(meter)
+    return counterAmong(offsetsOf(meter), service, zone)
   } catch {
     return null
   }
+}
+/** The counters that a meter had on a date, or on any. */
+function periodsOf(offsets, date, zone) {
   const periods = [null, ...offsets].map((o, i) => ({
     name: o ? o.effectiveAt : 'original',
     offset: !o ? 0 : o.kind === 'adjustment' ? o.offset : tidy(o.finalCumulative - o.initialPhysical),
     from: o && localDate(new Date(o.effectiveAt), zone),
     through: offsets[i] ? localDate(new Date(offsets[i].effectiveAt), zone) : null
   }))
-  const possible = periods.filter((p) => !service.serviceDate || ((!p.from || p.from <= service.serviceDate) && (!p.through || service.serviceDate <= p.through)))
+  return periods.filter((p) => !date || ((!p.from || p.from <= date) && (!p.through || date <= p.through)))
+}
+function counterAmong(offsets, service, zone) {
+  const possible = periodsOf(offsets, service.serviceDate, zone)
   const { counter } = service.reading
   if (counter) {
     const wanted = counter === 'original' ? counter : Number.isNaN(Date.parse(counter)) ? null : new Date(counter).toISOString()
-    return possible.find((p) => p.name === wanted) ?? { problem: 'That counter was not in use at the service. Use original, or the effectiveAt of a change.' }
+    return possible.find((p) => p.name === wanted) ?? { problem: `That counter was not in use at the service. Use one of: ${possible.map((p) => p.name).join(', ')}` }
   }
   return possible.length === 1 ? possible[0] : { problem: `The counter was changed, and the date does not settle which one this is. Use one of: ${possible.map((p) => p.name).join(', ')}` }
 }
@@ -411,7 +444,10 @@ export function assignIds(data, workspace) {
   return keys
 }
 
-/** The input as records. Anything left out stays undefined, which means "no opinion". */
+/**
+ * The input as records. Anything left out stays undefined, also inside a value.
+ * `completeInput` then fills it in, before anything is compared.
+ */
 export async function toDataset(data, keys, workspace) {
   const dataset = emptyDataset()
   const realReadings = []
@@ -428,7 +464,7 @@ export async function toDataset(data, keys, workspace) {
   }
   const measure = (quantity, m) => m && convert(storedQuantity(quantity), m.value, m.unit)
   const recurrence = ({ calendar, usage }) =>
-    recurrenceOf({ calendar: calendar ?? null, usage: usage ? { quantity: storedQuantity(usage.quantity), interval: measure(usage.quantity, usage.interval) } : null })
+    recurrenceOf({ calendar, usage: usage && { quantity: storedQuantity(usage.quantity), interval: measure(usage.quantity, usage.interval) } })
   const termsOf = (r) => ({ title: text(r.title), description: text(r.description), recurrence: recurrence(r) })
 
   for (const r of lists.systems) put('shipkeeperSystems', r, { name: text(r.name), parent: id(r.parent) })
@@ -441,17 +477,17 @@ export async function toDataset(data, keys, workspace) {
       const { path } = attachment(workspace, r.file)
       const { digest, length } = await keepFile(workspace, path)
       const mediaType = r.mediaType ?? MEDIA_TYPES[extname(r.file).toLowerCase()] ?? 'application/octet-stream'
-      put('shipkeeperDocuments', r, { ...values, locator: null }, { sourceKind: 'upload', filename: basename(r.file), mediaType, length, digest })
+      put('shipkeeperDocuments', r, { ...values, locator: null }, { sourceKind: 'upload', filename: basename(r.file), mediaType, givenMediaType: r.mediaType !== undefined, length, digest })
     } else put('shipkeeperDocuments', r, { ...values, locator: text(r.locator) }, { sourceKind: 'external', filename: null, mediaType: null, length: null, digest: null })
   }
   for (const r of lists.models) put('shipkeeperModels', r, { manufacturer: text(r.manufacturer), modelNumber: text(r.modelNumber), variant: text(r.variant), manuals: idList(r.manuals) })
   for (const r of lists.recommendations) {
-    const sources = r.sources?.map((s) => ({ documentId: id(s.document), section: text(s.section) ?? null })).sort((a, b) => (`${a.documentId}|${a.section ?? ''}` < `${b.documentId}|${b.section ?? ''}` ? -1 : 1))
+    const sources = r.sources?.map((s) => ({ documentId: id(s.document), section: text(s.section) }))
     put('shipkeeperTemplates', r, { ...termsOf(r), sources }, { modelId: id(r.model) })
   }
   for (const r of lists.meters) {
     const reading = r.currentReading && { physical: measure(r.quantity, r.currentReading), observedAt: new Date(r.currentReading.observedAt).toISOString() }
-    if (reading) realReadings.push({ id: id(r.key), ...reading })
+    if (reading) realReadings.push({ id: id(r.key), quantity: storedQuantity(r.quantity), ...reading })
     put('shipkeeperMeters', r, {
       name: text(r.name), quantity: storedQuantity(r.quantity), source: { mode: r.sourceMode, path: r.path ?? null }, maxAge: r.maxAge,
       offsets: r.changes && offsetsOf(r), reading
@@ -461,24 +497,24 @@ export async function toDataset(data, keys, workspace) {
     put('shipkeeperComponents', r, {
       name: text(r.name), model: id(r.model), parent: id(r.parent), location: id(r.location), systems: idList(r.systems),
       serialNumber: text(r.serialNumber), installedOn: r.installedOn,
-      lifecycle: r.retired && { status: 'retired', removedOn: r.retired.on ?? null }
-    }, { replacesId: id(r.replaces) ?? null })
+      lifecycle: r.retired && { status: 'retired', removedOn: r.retired.on }
+    }, { replacesId: id(r.replaces) })
   }
   for (const r of lists.schedules) {
     const recommendation = find('recommendations', r.recommendation)
     const terms = recommendation ?? r
     const target = recommendation ? { kind: 'component', id: id(r.component) } : targetOf(r.target)
-    const unit = target.kind === 'component' && lists.components.find((c) => id(c.key) === target.id)
     const b = r.baseline
     const usage = b?.usage && measure(terms.usage.quantity, b.usage)
+    const isRetired = target.kind === 'component' && lists.components.some((c) => id(c.key) === target.id && c.retired)
     put('shipkeeperDefinitions', r, {
       ...(recommendation ? {} : termsOf(r)),
       meter: id(r.meter), calendarLeadDays: r.calendarLeadDays, usageLead: r.usageLead && measure(terms.usage.quantity, r.usageLead),
       category: r.category, severity: r.severity, priority: r.priority, paused: r.paused,
       start: b && (b.choice === 'baseline'
-        ? { choice: b.choice, date: b.date ?? null, dateQuality: b.date ? (b.dateQuality ?? 'actual') : null, meterId: usage == null ? null : id(r.meter), usage: usage ?? null, usageQuality: usage == null ? null : (b.usageQuality ?? 'actual') }
+        ? { choice: b.choice, date: b.date, dateQuality: b.dateQuality, meterId: usage == null ? undefined : id(r.meter), usage, usageQuality: b.usageQuality }
         : { choice: b.choice })
-    }, { templateId: recommendation ? id(r.recommendation) : null, target, retired: Boolean(unit && unit.retired), title: text(terms.title) })
+    }, { templateId: recommendation ? id(r.recommendation) : null, target, retired: isRetired || undefined, title: text(terms.title) })
   }
   for (const r of lists.services) {
     const schedule = find('schedules', r.schedule)
@@ -490,19 +526,95 @@ export async function toDataset(data, keys, workspace) {
       title: text(r.title), description: text(r.description), target: schedule ? undefined : targetOf(r.target), parent: id(r.partOf),
       category: r.category, severity: r.severity, priority: r.priority, assignee: id(r.assignee), notes: text(r.taskNotes), lifecycle: { state: 'completed' },
       serviceDate: { date: r.serviceDate ?? null, quality: r.dateQuality },
-      reading: !r.reading ? undefined : physical === null ? null : { meterId: id(meterKey), quality: r.reading.quality, physical, cumulative: tidy(physical + counterFor(meter, r, zoneOf(workspace)).offset) },
+      reading: !r.reading ? undefined : physical === null ? null : { meterId: id(meterKey), quality: r.reading.quality, physical, cumulative: undefined },
       performer: id(r.performer), serviceNotes: text(r.notes), cost, fixedDate: r.fixedDate, evidence: idList(r.documents)
-    }, { definitionId: id(r.schedule) ?? null, followUpOf: id(r.followUpOf) ?? null, scheduled: false })
+    }, { definitionId: id(r.schedule), followUpOf: id(r.followUpOf), scheduled: false, counter: r.reading?.counter, openFixedDate: r.fixedDate === undefined })
   }
   for (const r of lists.work) {
     const meter = find('meters', r.due?.meter)
     put('shipkeeperTasks', r, {
       title: text(r.title), description: text(r.description), target: targetOf(r.target), parent: id(r.partOf), category: r.category, severity: r.severity,
       priority: r.priority, assignee: id(r.assignee), notes: text(r.notes), evidence: idList(r.documents),
-      deadline: r.due === undefined ? undefined : r.due === null ? null : { date: r.due.date ?? null, meterId: r.due.usage ? id(r.due.meter) : null, usage: r.due.usage ? measure(meter.quantity, r.due.usage) : null }
-    }, { definitionId: null, followUpOf: id(r.followUpOf) ?? null, scheduled: false })
+      deadline: r.due === undefined ? undefined : r.due === null ? null : { date: r.due.date, meterId: r.due.usage ? id(r.due.meter) : undefined, usage: r.due.usage && measure(meter.quantity, r.due.usage) }
+    }, { followUpOf: id(r.followUpOf), scheduled: false })
   }
   return { dataset, realReadings }
+}
+
+/** A value that was left out is the one aboard, if there is any. Null is an answer. */
+const or = (given, aboard, none = null) => (given !== undefined ? given : aboard !== undefined ? aboard : none)
+
+/**
+ * Left out means no opinion, so every gap in setup.json takes the value that the
+ * sandbox has. This is the only place that decides it: nothing after this can
+ * mistake a missing field for an empty one.
+ */
+export function completeInput(source, dest, zone) {
+  const records = Object.fromEntries(TYPES.map((t) => [t, {}]))
+  const problems = []
+  /** A change confirmed in the webapp counts as much as one listed in setup.json. */
+  const offsetsIn = (meterId) => {
+    const listed = [records, dest.records].flatMap((r) => r.shipkeeperMeters[meterId]?.values.offsets ?? [])
+    return [...new Map(listed.map((o) => [o.effectiveAt, o])).values()].sort((a, b) => (a.effectiveAt < b.effectiveAt ? -1 : 1))
+  }
+  for (const type of TYPES) {
+    for (const record of Object.values(source.records[type])) {
+      const aboard = dest.records[type][record.id]
+      const values = { ...aboard?.values, ...record.values, ...completeParts(record.values, aboard?.values ?? {}) }
+      const info = { ...record.info }
+      if (type === 'shipkeeperDefinitions') info.retired = or(info.retired, aboard?.info.retired, false)
+      // Work of an unknown date satisfies no scheduled one, unless setup.json once said so.
+      if (info.neverFixed && values.serviceDate?.date === null && aboard?.values.serviceDate?.date) values.fixedDate = null
+      for (const link of { shipkeeperComponents: ['replacesId'], shipkeeperTasks: ['definitionId', 'followUpOf'] }[type] ?? []) info[link] = or(info[link], aboard?.info[link])
+      if (type === 'shipkeeperTasks' && values.reading && values.reading.cumulative !== null) {
+        const { meterId, physical, cumulative } = values.reading
+        const { date } = values.serviceDate
+        const offsets = offsetsIn(meterId)
+        const known = aboard?.values.reading
+        // Without a reading in setup.json the sandbox's total stands, as long as its counter was in use on that date.
+        // A corrected date, or a change listed later, can have settled on another one.
+        if (cumulative === undefined || (date && !periodsOf(offsets, date, zone).some((p) => same(tidy(physical + p.offset), cumulative)))) {
+          const counter = counterAmong(offsets, { serviceDate: date, reading: { counter: info.counter } }, zone)
+          if (!counter.problem) values.reading = { ...values.reading, cumulative: tidy(physical + counter.offset) }
+          else if (cumulative === undefined && !info.counter && known?.meterId === meterId && same(known.physical, physical)) values.reading = { ...values.reading, cumulative: known.cumulative }
+          else problems.push(`${record.key} · reading.counter: ${counter.problem}`)
+        }
+      }
+      records[type][record.id] = { ...record, values, info }
+    }
+  }
+  if (problems.length) throw new ToolkitError(`setup.json has ${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}, so nothing was written`, problems)
+  return { ...source, records }
+}
+/** The same for values made of parts. */
+function completeParts({ recurrence, lifecycle, start, deadline, sources }, aboard) {
+  const parts = {}
+  if (recurrence) {
+    const before = aboard.recurrence ?? {}
+    parts.recurrence = { calendar: or(recurrence.calendar, before.calendar), usage: or(recurrence.usage, before.usage) }
+  }
+  if (lifecycle?.status === 'retired') parts.lifecycle = { ...lifecycle, removedOn: or(lifecycle.removedOn, aboard.lifecycle?.status === 'retired' ? aboard.lifecycle.removedOn : undefined) }
+  if (start?.choice === 'baseline') {
+    const before = aboard.start?.choice === 'baseline' ? aboard.start : {}
+    const [date, usage] = [or(start.date, before.date), or(start.usage, before.usage)]
+    const quality = (value, given, old, was) => (value === null ? null : (given ?? (same(value, old) ? was : null) ?? 'actual'))
+    parts.start = {
+      choice: 'baseline', date, dateQuality: quality(date, start.dateQuality, before.date, before.dateQuality),
+      meterId: usage === null ? null : or(start.meterId, before.meterId), usage, usageQuality: quality(usage, start.usageQuality, before.usage, before.usageQuality)
+    }
+  }
+  if (deadline) {
+    const before = aboard.deadline ?? {}
+    const usage = or(deadline.usage, before.usage)
+    const date = or(deadline.date, before.date)
+    parts.deadline = date === null && usage === null ? null : { date, meterId: usage === null ? null : or(deadline.meterId, before.meterId), usage }
+  }
+  if (sources) {
+    // A document cited without a section stands for the sections it is cited with.
+    const cited = (s) => (s.section !== undefined ? [s] : (aboard.sources ?? []).filter((a) => a.documentId === s.documentId))
+    parts.sources = setUnion(sources.flatMap((s) => (cited(s).length ? cited(s) : [{ ...s, section: null }])), [])
+  }
+  return parts
 }
 
 /** Copies an attachment into the toolkit's own store, so later edits to it can't change a reviewed plan. */

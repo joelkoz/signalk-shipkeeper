@@ -18,6 +18,7 @@ const PHASE = {
 }
 /** After everything else. */
 const LAST = 140
+const OPEN = { lifecycle: { state: 'pending' } }
 const VERBS = {
   create: 'Add', upload: 'Upload', edit: 'Edit', move: 'Move', terms: 'Change terms of', model: 'Change model of', configure: 'Set up',
   baseline: 'Set starting point of', pause: 'Pause', resume: 'Resume', retire: 'Retire', offset: 'Record counter change on', reading: 'Record reading on',
@@ -44,6 +45,8 @@ export function buildSteps(changes, { source, dest, copying = false }) {
   }
   /** The step after which a record exists. */
   const provides = new Map()
+  /** By unit, the step after which it has each of its models. */
+  const unitModels = new Map()
   const byKey = new Map(changes.map((c) => [c.key, c]))
   const current = (type, id) => dest.records[type][id] ?? null
   const proposed = (type, id) => source.records[type][id] ?? null
@@ -113,7 +116,13 @@ export function buildSteps(changes, { source, dest, copying = false }) {
     const counterChanges = change.add ? (values.offsets ?? []) : (change.values.offsets?.append ?? [])
     let previous = null
     let source = null
-    let readings = reading ? [reading] : []
+    const { periods = [], observations = [] } = change.record.info
+    /** Whether a reading was taken before a counter change. At the same moment, only its counter can tell. */
+    const precedes = (o, offset) => {
+      if (o.observedAt !== offset.effectiveAt) return o.observedAt < offset.effectiveAt
+      return o.period !== undefined && periods.findIndex((p) => p.id === o.period) < periods.findIndex((p) => p.effectiveAt === offset.effectiveAt)
+    }
+    let readings = reading ? [{ ...reading, period: observations.find((o) => o.observedAt === reading.observedAt && o.physical === reading.physical)?.period }] : []
     if (change.add) {
       const { reading: _r, offsets: _o, ...fields } = values
       // A sandbox has no sensors, and a meter that is read from Signal K takes no
@@ -122,18 +131,25 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       if (copying) {
         // Only the readings around a counter change matter, and the latest.
         const all = change.record.info.observations
-        readings = all.filter((o, i) => !all[i + 1] || counterChanges.some((c) => c.effectiveAt > o.observedAt && c.effectiveAt <= all[i + 1].observedAt))
+        readings = all.filter((o, i) => !all[i + 1] || counterChanges.some((c) => precedes(o, c) && !precedes(all[i + 1], c)))
       }
       previous = add('create', change, { values: source ? { ...fields, source: { mode: 'manual', path: null } } : fields })
     } else {
       if (change.values.source?.to.mode === 'signalk') source = values.source
       previous = planEdit(change, ['reading', 'offsets', ...(source ? ['source'] : [])])
     }
-    // In the order things happened. At the same moment, a reading is the first of the new counter.
-    const events = [
-      ...counterChanges.map((offset) => ({ at: offset.effectiveAt, offset })),
-      ...readings.map(({ physical, observedAt }) => ({ at: observedAt, reading: { physical, observedAt } }))
-    ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.offset ? -1 : 1))
+    // In the order things happened.
+    const events = counterChanges.map((offset) => ({ at: offset.effectiveAt, offset }))
+    for (const o of readings) {
+      const next = events.findIndex((e) => (e.offset ? precedes(o, e.offset) : e.at > o.observedAt))
+      events.splice(next < 0 ? events.length : next, 0, { at: o.observedAt, reading: { physical: o.physical, observedAt: o.observedAt } })
+    }
+    // Each is sent only while the counter history before it is the reviewed one.
+    let known = change.add ? [] : current(change.type, change.id).values.offsets
+    for (const event of events) {
+      event.from = { offsets: known }
+      if (event.offset) known = [...known, event.offset]
+    }
     const latest = events.at(-1)?.reading ? events.pop() : null
     for (const event of events) previous = addEvent(change, event, previous)
     // Schedules and services need to know its counters.
@@ -145,7 +161,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
   function addEvent(change, event, previous, phase = 75) {
     // The waiting readings that the plan shows, so that no other is decided on.
     const reviewed = enteredByHand(current(change.type, change.id)).map((o) => o.id)
-    return add(event.offset ? 'offset' : 'reading', change, event.offset ? { ...event.offset, reviewed } : event.reading, { suffix: `@${event.at}`, order: event.at, phase, needs: [previous] })
+    return add(event.offset ? 'offset' : 'reading', change, { ...(event.offset ? { ...event.offset, reviewed } : event.reading), from: event.from }, { suffix: `@${event.at}${event.reading ? `:${event.reading.physical}` : ''}`, order: event.at, phase, needs: [previous] })
   }
 
   function planUnit(change) {
@@ -153,8 +169,9 @@ export function buildSteps(changes, { source, dest, copying = false }) {
     if (!change.add) {
       planEdit(change, ['parent', 'model', 'lifecycle'])
       if (change.values.model) {
-        const op = change.values.model.from === null ? 'edit' : 'model'
-        add(op, change, { values: { model: change.values.model.to }, from: { model: change.values.model.from }, cancelTasks: change.choices.model?.tasks ?? [] }, { suffix: op === 'edit' ? '+model' : '' })
+        const { from: aboard, to: last } = change.values.model
+        const left = (m) => Object.values(dest.records.shipkeeperDefinitions).some((d) => d.info.target?.id === id && modelOf(d) === m)
+        planModels(change, null, [aboard, ...pastModels(record).filter((m) => m !== aboard && !left(m)), last], change.choices.model?.tasks)
       }
       if (change.sets.systems) add('edit', change, { sets: { systems: change.sets.systems } }, { suffix: '+systems' })
       if (change.values.lifecycle) {
@@ -178,13 +195,27 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       if (replaces) limits.push(`${change.name} can't be recorded as a replacement, because the unit it replaced is already retired`)
       provides.set(change.key, add('create', change, { values: { ...values, model: past[0] ?? values.model ?? null } }))
     }
-    let previous = provides.get(change.key)
-    ;[...past.slice(1), ...(past.length ? [values.model ?? null] : [])].forEach((model, i) => {
-      previous = add('model', change, { values: { model } }, { suffix: `#${i + 1}`, phase: 95, needs: [previous] })
-      steps.get(previous).leaves = past[i]
-    })
+    planModels(change, provides.get(change.key), past.length ? [...past, values.model ?? null] : [values.model ?? null])
     if (lifecycle?.status === 'retired') planRetirement(record)
     return id
+  }
+  /**
+   * Takes a unit through its models, the first of which it has after `previous`.
+   * The schedules of each get their settings before the unit leaves it, because
+   * a retired schedule can't change.
+   */
+  function planModels(change, previous, models, cancelTasks = []) {
+    const reached = new Map([[models[0], previous]])
+    unitModels.set(change.id, reached)
+    models.slice(1).forEach((model, i) => {
+      const left = models[i]
+      previous = add(left === null ? 'edit' : 'model', change, { values: { model }, from: { model: left }, cancelTasks: i ? [] : cancelTasks }, { suffix: `#${model}`, phase: 95, needs: [previous] })
+      steps.get(previous).leaves = left
+      reached.set(model, previous)
+    })
+  }
+  function modelOf({ info: { templateId } }) {
+    return templateId && (proposed('shipkeeperTemplates', templateId) ?? current('shipkeeperTemplates', templateId))?.info.modelId
   }
   function retiring(id) {
     const change = byKey.get(recordKey('shipkeeperComponents', id))
@@ -233,7 +264,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       need(key, change.after)
     }
     if (values.start && (!change.add || values.start.choice !== 'unresolved')) {
-      const key = add('baseline', change, { start: values.start, from: change.values.start.from }, { phase: 92, needs: [scheduleSteps.get(id)?.at(-1), change.after] })
+      const key = add('baseline', change, { start: values.start, from: { start: change.add ? { choice: 'unresolved' } : change.values.start.from } }, { phase: 92, needs: [scheduleSteps.get(id)?.at(-1), change.after] })
       onSchedule(id, key)
     }
     if (values.paused !== undefined && values.paused !== (change.values.paused.from ?? false)) {
@@ -241,15 +272,9 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       if (!retired) add(values.paused ? 'pause' : 'resume', change, { cancelTask: change.choices.paused?.task ?? null }, { phase: 130 })
     }
   }
-  /** The step that gives a new unit this model. */
+  /** The step that gives a unit this model. */
   function modelStep(componentId, model) {
-    const unit = byKey.get(recordKey('shipkeeperComponents', componentId))
-    if (!unit) return null
-    if (!unit.add) return unit.values.model?.to === model ? `model:${unit.key}` : null
-    const past = pastModels(unit.record)
-    const order = past.length ? [...past, unit.record.values.model ?? null] : [unit.record.values.model]
-    const index = order.indexOf(model)
-    return index > 0 ? `model:${unit.key}#${index}` : provides.get(unit.key)
+    return unitModels.get(componentId)?.get(model) ?? null
   }
 
   function planTasks() {
@@ -263,13 +288,18 @@ export function buildSteps(changes, { source, dest, copying = false }) {
         const { values, info } = change.record
         const state = values.lifecycle?.state ?? 'pending'
         const closed = state === 'completed' || state === 'canceled'
-        memo.set(change.id, closed && !info.definitionId && (state === 'canceled' || Boolean(info.followUpOf) || children(change.id).some(twoSteps)))
+        // Finished work is entered without a deadline, so one that had it is added as open work first.
+        const hadDeadline = values.deadline && !isOnRetired(change.record)
+        memo.set(change.id, closed && !info.definitionId && (state === 'canceled' || Boolean(info.followUpOf) || Boolean(hadDeadline) || children(change.id).some(twoSteps)))
       }
       return memo.get(change.id)
     }
+    const isOnRetired = ({ values: { target } }) => target?.kind === 'component' && current('shipkeeperComponents', target.id)?.values.lifecycle.status === 'retired'
+    /** Undoing a completion in the sandbox can leave work that no unit aboard can have. */
+    const isOpenOnRetired = ({ values: { target, lifecycle } }) => (lifecycle?.state ?? 'pending') === 'pending' && target?.kind === 'component' && proposed('shipkeeperComponents', target.id)?.values.lifecycle?.status === 'retired'
     const unsent = (change) => {
       const state = change?.record.values.lifecycle?.state
-      return state === 'returned' || (state === 'canceled' && Boolean(change.record.info.definitionId))
+      return state === 'returned' || (state === 'canceled' && Boolean(change.record.info.definitionId)) || (change && isOpenOnRetired(change.record))
     }
     const closing = new Map()
     for (const change of added.values()) {
@@ -284,9 +314,15 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       const order = { order: serviceOrder(change.record) }
       if (state === 'canceled' && info.definitionId) {
         omit(change, `${change.name} was canceled. Canceled scheduled work has no effect on service history, so it is not copied.`)
+      } else if (isOpenOnRetired(change.record)) {
+        omit(change, `${change.name} is open work on a retired unit, so it is not sent. Finish or cancel it in the sandbox.`)
       } else if (state === 'returned') {
         omit(change, `${change.name} is only a forecast, so it is not copied.`)
       } else if (state === 'completed' && !twoSteps(change)) {
+        if (ordinary.deadline && !info.definitionId) {
+          omit(change, `${change.name}: its deadline is not sent, because its unit is retired aboard already.`, 'deadline')
+          delete ordinary.deadline
+        }
         const intent = { values: ordinary, completion, definitionId, resolution: change.choices.outstanding ?? null, newSchedule: Boolean(definition?.add) }
         provides.set(change.key, add('service', change, intent, order))
       } else if (info.definitionId) {
@@ -294,8 +330,8 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       } else {
         const op = info.followUpOf ? 'followUp' : 'create'
         provides.set(change.key, add(op, change, { values: ordinary, ...(info.followUpOf ? { followUpOf: info.followUpOf } : {}) }, { phase: 105 }))
-        if (state === 'completed') closing.set(change.id, add('complete', change, { completion }, { phase: 115 }))
-        if (state === 'canceled') closing.set(change.id, add('cancel', change, { reason: lifecycle.reason ?? null, action: null }, { phase: 115 }))
+        if (state === 'completed') closing.set(change.id, add('complete', change, { completion, from: OPEN }, { phase: 115 }))
+        if (state === 'canceled') closing.set(change.id, add('cancel', change, { reason: lifecycle.reason ?? null, action: null, from: OPEN }, { phase: 115 }))
       }
     }
     for (const change of changes) {
@@ -312,13 +348,13 @@ export function buildSteps(changes, { source, dest, copying = false }) {
         if (state === 'completed') {
           // Only what the plan shows. New evidence is linked by steps of its own.
           const completion = Object.fromEntries(SERVICE_GROUPS.filter((g) => change.values[g]).map((g) => [g, change.values[g].to]))
-          closing.set(change.id, add('complete', change, { completion }, { phase: 110 }))
+          closing.set(change.id, add('complete', change, { completion, from: { lifecycle: lifecycle.from } }, { phase: 110 }))
         } else if (state === 'canceled' && lifecycle.from.state !== 'completed' && (!before.info.scheduled || action)) {
           // The schedule may have been suspended with the task and resumed since.
           const { definitionId } = before.info
           const resumes = action === 'suspend' && proposed('shipkeeperDefinitions', definitionId)?.values.paused === false ? definitionId : null
-          closing.set(change.id, add('cancel', change, { action: action ?? null, reason: reason ?? null, resumes }, { phase: 110 }))
-        } else if (state === 'pending' && lifecycle.from.state === 'completed') add('undo', change, {}, { phase: 110 })
+          closing.set(change.id, add('cancel', change, { action: action ?? null, reason: reason ?? null, resumes, from: { lifecycle: lifecycle.from } }, { phase: 110 }))
+        } else if (state === 'pending' && lifecycle.from.state === 'completed') add('undo', change, { from: pick(before.values, ['lifecycle', ...SERVICE_GROUPS, ...(change.sets.evidence?.remove.length ? [] : ['evidence'])]) }, { phase: 110 })
         else omit(change, `${change.name} changed from ${lifecycle.from.state} to ${state}. Make that change aboard.`, 'lifecycle')
       }
       const details = SERVICE_GROUPS.filter((g) => change.values[g])
@@ -448,21 +484,6 @@ function stepRecord(step) {
   if (replacement) Object.assign(all, replacement.values)
   const given = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined))
   return { type: step.type, id: step.id, values: given, info: { definitionId, followUpOf, modelId, target } }
-}
-
-/** Every fixed date up to one past the given date. Short months use their last day. */
-export function fixedDates(rule, through) {
-  const [year, month, day] = rule.firstDate.split('-').map(Number)
-  const stride = rule.kind === 'fixedMonthly' ? 1 : 12
-  const dates = []
-  for (let n = 0; dates.length < 5000; n++) {
-    const index = year * 12 + month - 1 + n * stride
-    const [y, m] = [Math.floor(index / 12), (index % 12) + 1]
-    const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
-    dates.push(`${y}-${String(m).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`)
-    if (dates.at(-1) > through) break
-  }
-  return dates
 }
 
 function sort(steps) {

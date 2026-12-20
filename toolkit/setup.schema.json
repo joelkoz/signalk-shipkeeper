@@ -940,7 +940,10 @@
               "description": "Only what the owner decided."
             },
             "date": {
-              "type": "string",
+              "type": [
+                "string",
+                "null"
+              ],
               "format": "date",
               "description": "Count from this date."
             },
@@ -952,7 +955,14 @@
               "description": "Quality of the date."
             },
             "usage": {
-              "$ref": "#/definitions/measure",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/measure"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "Count from this total usage."
             },
             "usageQuality": {
@@ -1176,9 +1186,16 @@
           }
         },
         "fixedDate": {
-          "type": "string",
-          "format": "date",
-          "description": "On a fixed schedule: the date this service satisfied."
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "On a fixed schedule: the date this service satisfied. Null if it satisfied none."
         },
         "category": {
           "anyOf": [
@@ -1321,7 +1338,10 @@
               "additionalProperties": false,
               "properties": {
                 "date": {
-                  "type": "string",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "format": "date",
                   "description": "Deadline."
                 },
@@ -1330,7 +1350,14 @@
                   "description": "Meter of the usage deadline."
                 },
                 "usage": {
-                  "$ref": "#/definitions/measure",
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/measure"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
                   "description": "Total usage by which it is due."
                 }
               }

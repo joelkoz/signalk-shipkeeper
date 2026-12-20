@@ -93,6 +93,11 @@ export const timeZoneWarning = ({ source, destination }) =>
 // Names come from the owner's records, so keep them from breaking the layout.
 const safe = (text) => String(text).replace(/[\r\n]+/g, ' ').replace(/([|`<>*_[\]])/g, '\\$1')
 
+const READINGS = ['trialReading', 'correctedReading', 'otherQuantity']
+/** What to know about the readings of a plan, which are easy to miss. */
+export const readingNotes = (plan, named) =>
+  plan.notes.filter((n) => READINGS.includes(n.kind)).map((n) => `${n.name}: ${NOTES[n.kind]} (${describeValue(n.type, 'reading', n.reading, named, n.id)})`)
+
 export function renderPlan(plan, named) {
   const show = (type, group, value, id) => safe(describeValue(type, group, value, named, id))
   const open = plan.conflicts.filter((c) => !c.decision)
@@ -128,12 +133,13 @@ export function renderPlan(plan, named) {
     lines.push(`## ${title}`, '', ...(items.length ? items : [none]), '')
   }
   section('Left over from an earlier run', plan.interrupted.map((i) => `- ${safe(i)}`))
+  section('Left out of the sandbox when setup.json was entered, so not in this plan', plan.leftOut.map((l) => `- ${safe(l)}`))
   section('Waiting for a decision aboard', plan.underReview.map((n) => `- ${safe(n)}: service evidence contradicts outstanding work. Settle it in the webapp aboard.`))
   section('Readings waiting for review aboard', plan.waitingReadings.map((m) => `- ${safe(m.name)}: ${safe(m.readings.join(', '))}`))
   section('Conflicts to settle', open.flatMap((c) => [
     `### ${safe(c.name)}: ${safe(c.label)}`, '', safe(c.reason), '',
     `- Original: ${safe(c.shown.original)}`, `- Vessel now: ${safe(c.shown.vessel)}`, `- Sandbox: ${safe(c.shown.sandbox)}`,
-    `- Choices: ${c.choices.join(', ')}`, ...(c.badAnswer ? [`- The answer in decisions.json was not used. ${safe(c.badAnswer)}`] : []), `- Answer in decisions.json under \`${c.id}\``, ''
+    `- Choices: ${c.choices.join(', ') || 'none. Correct it, then plan again.'}`, ...(c.badAnswer ? [`- The answer in decisions.json was not used. ${safe(c.badAnswer)}`] : []), `- Answer in decisions.json under \`${c.id}\``, ''
   ]), 'None.')
   section('Held back until those are settled', plan.held.map((h) => `- ${safe(h.name)}, because of ${safe(h.because)}`))
   section('Settled conflicts', settled.map((c) => `- ${safe(c.name)}, ${safe(c.label)}: ${c.decision.choose}${c.decision.choose === 'value' ? ` (${show(c.type, c.group, c.decision.value, c.recordId)})` : ''}`))
@@ -154,7 +160,7 @@ export function renderPlan(plan, named) {
   section('Files', plan.attachments.files.map((f) => `- ${safe(f.name)} (${f.length} bytes, SHA-256 ${f.digest})`))
   section('Vessel changes kept', plan.kept.map((k) => `- ${safe(k.name)}, ${safe(k.label)}: ${show(k.type, k.group, k.vessel, k.id)}`))
   section('Not transferred', [
-    ...plan.notes.map((n) => `- ${safe(n.name)}: ${NOTES[n.kind]}${n.kind === 'trialReading' ? ` (${show(n.type, 'reading', n.reading, n.id)})` : ''}`),
+    ...plan.notes.map((n) => `- ${safe(n.name)}: ${NOTES[n.kind]}${READINGS.includes(n.kind) ? ` (${show(n.type, 'reading', n.reading, n.id)})` : ''}`),
     ...plan.limits.map((l) => `- ${safe(l)}`),
     '- Credentials, sandbox settings and the automatic generation switch'
   ])
@@ -174,8 +180,10 @@ const EFFECTS = {
   settleFeed: 'settles the waiting readings from Signal K', settleTotal: 'settles the reading, and so the total, of the service',
   returnPaused: 'brings back a paused schedule, which creates no work until it is resumed'
 }
-const NOTES = {
+export const NOTES = {
   missingFromSource: 'removed in the sandbox, but kept aboard. Remove it aboard if that is what you want.',
   trialReading: 'a reading entered only in the sandbox counts as a trial',
+  correctedReading: 'setup.json has another reading now, which is sent instead of the one in the sandbox',
+  otherQuantity: 'setup.json has this meter measure something else now, so no reading is sent',
   readOnlyMeter: 'this meter is read only from Signal K aboard, so no reading is sent'
 }

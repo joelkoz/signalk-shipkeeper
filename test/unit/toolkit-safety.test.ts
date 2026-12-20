@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
+import { createServer } from 'node:http'
 import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -230,12 +231,39 @@ describe('a typed total', () => {
     const types = [tasks, meters, 'shipkeeperDefinitions']
     const records = () => ({ ...Object.fromEntries(types.map((t) => [t, {}])), [tasks]: { s: service }, [meters]: { m: { type: meters, id: 'm', values: { name: 'Hours' }, info: { periods } } } })
     const client = { name: 'the vessel', post: async (_path: string, body: any) => (sent.push(body), {}), read: async () => null }
-    const e = new Executor({ client, journal: { write() {}, unsettled: new Map(), units: new Map([['k', { answers: {} }]]) }, dest: { records: records() }, source: { records: records() }, planId: 'p' })
+    const e = new Executor({ client, journal: { write() {}, unsettled: new Map(), units: new Map([['k', { answers: {}, step: { op: 'correct' } }]]) }, dest: { records: records() }, source: { records: records() }, planId: 'p' })
     const { failed } = await e.run([{ key: 'k', op: 'correct', type: tasks, id: 's', label: 'Correct s', name: 's', needs: [], intent: { values: { reading } } }])
     if (fits) expect(sent).toEqual([expect.objectContaining({ reading: expect.objectContaining({ physicalReading: 5, offsetId: 'p' }) })])
     else {
       expect(sent).toEqual([])
       expect(failed[0].error.message).toMatch(/belongs to a counter that the vessel does not know/)
+    }
+  })
+})
+
+describe('a connection', () => {
+  /** A server whose answer takes `pieces` times 100 ms, with a byte each time, or falls silent after the first. */
+  const slow = async (pieces: number, silent: boolean) => {
+    const server = createServer((_, res) => {
+      const text = JSON.stringify({ running: true, pad: 'x'.repeat(pieces) })
+      res.writeHead(200, { 'content-length': text.length })
+      res.write(text.slice(0, text.length - pieces))
+      for (let i = 0; i < (silent ? 0 : pieces); i++) setTimeout(() => res.write(text.at(i - pieces)!), 100 * i)
+    })
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+    return { origin: `http://127.0.0.1:${(server.address() as any).port}`, close: () => (server.closeAllConnections(), new Promise((gone) => server.close(gone))) }
+  }
+  it.each([['slow but alive', false], ['silent', true]])('is given up only for silence: %s', async (_, silent) => {
+    const { Client } = await load('client')
+    const { origin, close } = await slow(8, silent)
+    process.env.SHIPKEEPER_RECONNECT_SECONDS = '0'
+    try {
+      const answer = new Client(origin, { silence: 300 }).get('/x')
+      if (silent) await expect(answer).rejects.toThrow(/closed the connection|No answer/)
+      else expect((await answer).running).toBe(true)
+    } finally {
+      delete process.env.SHIPKEEPER_RECONNECT_SECONDS
+      await close()
     }
   })
 })
@@ -246,7 +274,7 @@ describe('small traps', () => {
     expect([isInside('/a', '/a/..token'), isInside('/a', '/a/b'), isInside('/a', '/a'), isInside('/a', '/b'), isInside('/a/b', '/a')]).toEqual([true, true, true, false, false])
   })
   it('never waits for ever because of a mistyped number', async () => {
-    const { patience } = await load('execute')
+    const { patience } = await load('client')
     expect([patience('5'), patience('0'), patience('soon'), patience(''), patience('Infinity'), patience('-1'), patience(undefined)]).toEqual([5000, 0, 30000, 30000, 30000, 30000, 30000])
   })
   it('keeps the sandbox from asking the npm registry about updates', async () => {

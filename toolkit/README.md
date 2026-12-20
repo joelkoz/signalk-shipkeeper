@@ -47,7 +47,8 @@ Open the address it prints to see the example in the webapp. `shipkeeper-setup s
 4. `populate` applies the file to the sandbox. Run it again after every change. It writes only what changed.
 5. `gaps` lists what is missing or doubtful.
 6. Look through the webapp and correct anything there if you like. `populate` reports your corrections and never overwrites them.
-7. `plan --to <address>` compares the sandbox with the boat and writes a plan you can read. It changes neither.
+   Some corrections to `setup.json` can't be made in records that exist already, such as a typing mistake in `currentReading`. `populate` then says what to do. Usually that is `sandbox rebuild` and `populate`, which enter the whole file again. Edits made only in the webapp have to be made again.
+7. `plan --to <address>` compares the sandbox with the boat and writes a plan you can read. It changes neither. It sends what the sandbox has, not `setup.json` itself. So it also names what the last `populate` refused, held back or left out, and says if you changed the file since.
 8. `apply --to <address> --plan <id> --confirm <installation>` carries out that plan, then checks the result. `plan` prints the exact command. Leave the sandbox running, so it can check that nothing changed since you approved.
 
 From then on the boat has the authoritative records. Turn on automatic task generation there when you are ready. The toolkit never does.
@@ -103,12 +104,14 @@ Every record has a `key` that you choose once and never change. Names can change
 | `work` | Jobs still to do |
 | `observations`, `questions` | Notes for you and the agent. Never sent anywhere. |
 
-- **Left out means no opinion.** Removing a field or record changes nothing in ShipKeeper. Use `null` to clear a field.
+- **Left out means no opinion.** Removing a field, part of one or a whole record changes nothing in ShipKeeper. Use `null` to clear a field.
 - **Unknown stays unknown.** Dates and readings have a quality: `actual`, `estimated` or `unknown`.
 - **Amounts carry their unit**, such as `{ "value": 100, "unit": "h" }`.
 - **A survey shows what was aboard that day.** Put its hour readings under `observations`. They are neither a service nor a current reading.
-- **`"private": true`** keeps a document in the workspace. You can still cite it under `source`, which is private too.
-- **A replaced unit** stays as a component with `retired`. The new unit points to it with `replaces`.
+- **`"private": true`** keeps a document in the workspace. You can still cite it under `source`, which is private too. If the sandbox has a copy from before, delete that in the webapp. `plan` and `apply` refuse to go on while it is there, and also while `setup.json` can't be read. Once marked, a document stays private, even if you take its entry out or change its key, until `setup.json` lists it without the mark.
+- **A `currentReading` counts as real**, also after you leave it out later. One that you enter only in the sandbox's webapp is a trial. `plan` lists it and sends it only if you confirm it in `decisions.json`.
+- **A job keeps its `key`** when you move it from `work` to `services`. To move one back, undo its completion in the webapp, or delete it there and use a new key. `populate` says which.
+- **A replaced unit** stays as a component with `retired`. The new unit points to it with `replaces`. Enter both in the same run of `populate`, because retiring the old unit is what records the link.
 
 ## Access to the boat
 
@@ -142,7 +145,11 @@ That certificate, and no other, is then accepted for the boat. If the toolkit la
 - **The disk is full.** Nothing more is sent, and the toolkit's files stay as they were. Free some space and run the same command again.
 - **A reading waits for review aboard.** The plan lists it. If the plan also confirms a counter change on that meter, it says what happens to each waiting reading. If someone enters another one meanwhile, nothing is decided about it and you get a new plan.
 - **An hour meter was changed twice, and a reading waits aboard.** It isn't certain which change the reading belongs to, so nothing about that meter is sent. Settle the reading aboard and plan again.
+- **A link can't be changed.** Some things are fixed once a record exists: the schedule a service counts toward, the service it follows, the unit another one replaced, the model of a recommendation and what a schedule is for. If you change one in `setup.json`, `populate` says so and leaves it. The message says how to correct it, which depends on whether the boat has the record already.
+- **The connection keeps dropping.** Every request is tried a few times, and waits for the boat to come back. If a command still ends, run it again. It goes on where it stopped, also when it checks the files.
 - **Evidence waits for a decision aboard.** Open the schedule in the boat's webapp and settle it there.
+- **The counter of a meter was changed only aboard, or only in the sandbox.** A reading could end up on the wrong counter, so it isn't sent. Enter it aboard if it is missing there.
+- **A step was begun and you made a new plan.** Only a rerun of the old plan could have finished it. The new plan names the step. Check that record aboard and correct what is missing.
 - **A step was refused.** The message says why. The other steps still go ahead.
 - **You want to start over.** `sandbox rebuild` starts empty and keeps the old sandbox on disk. Edits made only in its webapp stay behind with it.
 

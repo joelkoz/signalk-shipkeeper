@@ -1,6 +1,6 @@
 // Rare combinations in later rounds: reviews raised by the crew, decisions cut
 // short, restored backups, and edits made aboard while the toolkit writes.
-import { cpSync, rmSync } from 'node:fs'
+import { cpSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { type Boat, cleanUpBoats, correct, done, killOn, newBoat, open, outcome, sandboxOf, toolsFor } from './toolkit-boat.js'
@@ -238,6 +238,175 @@ describe('what the crew does while the toolkit writes', () => {
   })
 })
 
+describe('a record that the crew edits between two steps of one plan', () => {
+  const bill = { serviceDate: '2026-06-01', dateQuality: 'actual', cost: '10.00', currency: 'EUR', notes: 'Old' }
+  const prepare = async () => {
+    const b = await newBoat()
+    const paper = await b.vessel.create('Documents', { title: 'Invoice', type: 'invoice', sourceKind: 'external', locator: 'Binder' })
+    const { task } = await b.vessel.call('recordService', { target: vessel, title: 'Wax', completion: bill })
+    return { b, paper, service: task.id as string, ...(await copyOf(b)) }
+  }
+  const stops = async (tools: ReturnType<typeof toolsFor>) => {
+    const { out } = await tools.plan()
+    expect(out.unresolved).toBe(0)
+    const stopped = await tools.apply(out.id)
+    expect([stopped.code, stopped.out.state]).toEqual([2, 'replanned'])
+    return open({ out: stopped.out.plan }).map((c: any) => c.group)
+  }
+
+  it('is not overwritten: a correction after linking its invoice', async () => {
+    const { b, paper, service, sandbox, tools } = await prepare()
+    await correct(sandbox, service, { serviceDate: '2026-06-15', notes: 'Sandbox' })
+    await sandbox.call('linkDocument', { ownerKind: 'task', ownerId: service, documentId: paper })
+    b.proxy.once({ match: (method, path) => method === 'POST' && path.includes('/links/task/'), before: () => correct(b.vessel, service, { serviceDate: '2026-07-07', notes: 'Crew' }) })
+    tools.meanwhile.push(`Tasks/${service}`)
+    expect(await stops(tools)).toEqual(['serviceDate', 'serviceNotes'])
+    expect((await b.vessel.get('Tasks', service)).completion).toMatchObject({ serviceDate: '2026-07-07', notes: 'Crew' })
+  })
+  it('is not overwritten: a correction after an ordinary edit', async () => {
+    const { b, service, sandbox, tools } = await prepare()
+    await sandbox.edit('Tasks', service, { priority: 'high' })
+    await correct(sandbox, service, { cost: '20.00' })
+    b.proxy.once({ match: (method) => method === 'PUT', before: () => correct(b.vessel, service, { cost: '999.00' }) })
+    tools.meanwhile.push(`Tasks/${service}`)
+    expect(await stops(tools)).toEqual(['cost'])
+    expect((await b.vessel.get('Tasks', service)).completion.cost).toBe('999.00')
+  })
+  it('is not erased: reopening after an ordinary edit', async () => {
+    const b = await newBoat()
+    const job = await b.vessel.create('Tasks', { title: 'Sew', target: vessel })
+    const { sandbox, tools } = await copyOf(b)
+    for (const api of [sandbox, b.vessel]) await api.call('completeTask', { taskId: job, expectedRevision: await revision(api, 'Tasks', job), completion: bill })
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    await sandbox.call('undoCompletion', { taskId: job, expectedRevision: await revision(sandbox, 'Tasks', job) })
+    await sandbox.edit('Tasks', job, { priority: 'high' })
+    b.proxy.once({ match: (method) => method === 'PUT', before: () => correct(b.vessel, job, { cost: '999.00' }) })
+    tools.meanwhile.push(`Tasks/${job}`)
+    expect(await stops(tools)).toEqual(['lifecycle'])
+    expect((await b.vessel.get('Tasks', job)).completion.cost).toBe('999.00')
+  })
+  it('does not get a reading of a counter that the crew has just replaced', async () => {
+    const b = await newBoat()
+    const meter = await meterOn(b.vessel)
+    await enter(b.vessel, meter, 1000, ago(90))
+    const { w, sandbox, tools } = await copyOf(b)
+    await sandbox.edit('Meters', meter, { displayName: 'Engine hours' })
+    await enter(sandbox, meter, 1005, ago(5))
+    const { out } = await confirmReading(w, tools, meter)
+    b.proxy.once({ match: (method) => method === 'PUT', before: () => replace(b.vessel, meter, ago(30), 1003) })
+    tools.meanwhile.push(`Meters/${meter}`)
+    const stopped = await tools.apply(out.id)
+    expect([stopped.code, stopped.out.state, open({ out: stopped.out.plan }).map((c: any) => c.id.split('/')[2])]).toEqual([2, 'replanned', ['reading-counter']])
+    expect((await b.vessel.call('listReadings', { meterId: meter })).map((o: any) => o.physicalReading / HOUR)).toEqual([1000])
+  })
+})
+
+describe('readings around a counter change aboard', () => {
+  it('asks about the last reading of the old counter, taken at the very moment of the change', async () => {
+    const b = await newBoat()
+    const meter = await meterOn(b.vessel)
+    await enter(b.vessel, meter, 1000, ago(90))
+    const { w, sandbox, tools } = await copyOf(b)
+    const at = ago(30)
+    await enter(sandbox, meter, 1005, at)
+    await replace(sandbox, meter, at, 1005)
+    // The change goes first, because the reading still counts as a trial.
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    const [question] = open(await confirmReading(w, tools, meter))
+    expect([question.id.split('/')[2], question.choices]).toEqual(['reading-counter', ['vessel']])
+    w.decide({ [question.id]: { choose: 'vessel' } })
+    const { out } = await tools.plan()
+    expect([out.unresolved, out.changes]).toEqual([0, 0])
+    expect((await b.vessel.get('Meters', meter)).cumulativeReading).toBe(1005 * HOUR)
+  })
+
+  it('finds the same number with another total', async () => {
+    const b = await newBoat()
+    const meter = await meterOn(b.vessel)
+    await enter(b.vessel, meter, 1000, ago(90))
+    const { sandbox, tools } = await copyOf(b)
+    const at = ago(30)
+    await enter(sandbox, meter, 1005, at)
+    await replace(sandbox, meter, at, 1005)
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    // Someone enters it aboard, where it lands on the new counter.
+    await enter(b.vessel, meter, 1005, at)
+    const { code, out } = await tools.verify()
+    expect([code, out.problems]).toEqual([2, [expect.stringContaining('counts as 2010 h in total aboard, and as 1005 h in the sandbox')]])
+  })
+
+  it('counts an accepted reading as present, also if the crew replaced the counter since', async () => {
+    const b = await newBoat()
+    const meter = await meterOn(b.vessel)
+    await enter(b.vessel, meter, 1000, ago(90))
+    const { w, sandbox, tools } = await copyOf(b)
+    await enter(sandbox, meter, 1005, ago(30))
+    await replace(b.vessel, meter, ago(10), 1010)
+    const { out } = await confirmReading(w, tools, meter)
+    expect(outcome(await tools.apply(out.id))).toEqual(done)
+    expect((await tools.verify()).code).toBe(0)
+    expect((await tools.plan()).out.changes).toBe(0)
+    expect((await b.vessel.call('listReadings', { meterId: meter })).map((o: any) => [o.physicalReading / HOUR, o.cumulativeReading / HOUR])).toEqual([[1005, 1005], [1000, 1000]])
+    expect((await b.vessel.get('Meters', meter)).cumulativeReading).toBe(1010 * HOUR)
+  })
+})
+
+describe('a model that a unit had only in the sandbox', () => {
+  it('leaves nothing behind, or asks about the services entered meanwhile', async () => {
+    const b = await newBoat()
+    const [system, place] = [await b.vessel.create('Systems', { name: 'Deck' }), await b.vessel.create('Locations', { name: 'Bow' })]
+    const models: string[] = []
+    for (const modelNumber of ['A', 'B']) {
+      const modelId = await b.vessel.create('Models', { manufacturer: 'Acme', modelNumber })
+      await b.vessel.create('Templates', { modelId, procedure: { title: `Oil ${modelNumber}`, calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+      models.push(modelId)
+    }
+    const [a, other] = models
+    const unit = await b.vessel.create('Components', { displayName: 'Winch', modelId: a, systemIds: [system], locationId: place })
+    const { w, sandbox, tools } = await copyOf(b)
+    const change = async (modelId: string) => sandbox.call('changeComponentModel', { componentId: unit, expectedRevision: await revision(sandbox, 'Components', unit), modelId })
+    await change(other!)
+    await change(a!)
+    await sandbox.edit('Components', unit, { displayName: 'Bow winch' })
+    const first = await tools.plan()
+    expect([first.out.changes, first.out.limits]).toEqual([1, [expect.stringContaining('Oil B (Bow winch) is left out')]])
+    expect(outcome(await tools.apply(first.out.id))).toEqual(done)
+
+    await change(other!)
+    const service = await past(sandbox, (await sandbox.scheduleOf('Bow winch', 'Oil B'))!.id, '2026-06-01')
+    await change(a!)
+    const [question] = open(await tools.plan())
+    expect([question.group, question.choices]).toEqual(['passingModel', ['vessel']])
+    // Both ways out work: leaving the service out, or deleting it in the sandbox.
+    w.decide({ [question.id]: { choose: 'vessel' } })
+    const left = await tools.plan()
+    expect([left.out.unresolved, left.out.changes]).toEqual([0, 0])
+    await sandbox.call('deleteServiceEntry', { taskId: service, expectedRevision: await revision(sandbox, 'Tasks', service) })
+    const deleted = await tools.plan()
+    expect([open(deleted), deleted.out.changes]).toEqual([[], 0])
+  })
+})
+
+describe('files that the vessel has lost', () => {
+  it('are reported by every later check, although they were right once', async () => {
+    const b = await newBoat()
+    const w = new Workspace(b.server.token('writer'), { example: true })
+    const tools = toolsFor(w, b)
+    await sandboxOf(w)
+    await w.ok('populate')
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    const files: string[] = []
+    const count = () => b.proxy.once({ match: (method, path) => method === 'GET' && path.endsWith('/content') && files.push(path) < 0 })
+    count()
+    expect((await tools.verify()).out).toMatchObject({ ok: true, files: 2 })
+    expect(files).toHaveLength(2)
+    const uploads = join(b.server.configDir, 'plugin-config-data/signalk-shipkeeper/uploads')
+    for (const f of readdirSync(uploads)) rmSync(join(uploads, f), { recursive: true })
+    const { code, out } = await tools.verify()
+    expect([code, out.problems]).toEqual([2, Array(2).fill(expect.stringContaining('has lost the file'))])
+  })
+})
+
 describe('what a run reports', () => {
   it('includes what was written if the vessel can not be checked afterwards', async () => {
     const b = await newBoat()
@@ -269,7 +438,76 @@ describe('what a run reports', () => {
   })
 })
 
+describe('a half-written service and a new plan', () => {
+  it('still clears the date that the server chose', async () => {
+    const b = await newBoat()
+    const id = await b.vessel.create('Definitions', { target: vessel, ownProcedure: { title: 'Survey', calendar: { kind: 'fixedAnnual', firstDate: '2024-05-01' } } })
+    const { w, sandbox, tools } = await copyOf(b)
+    const service = await past(sandbox, id, '2025-06-01')
+    await correct(sandbox, service, { fixedDate: null })
+    const first = await tools.plan()
+    killOn(w, b, '/correct')
+    expect((await tools.apply(first.out.id)).code).toBeNull()
+    await sandbox.create('Parties', { kind: 'person', displayName: 'Pat' })
+    const second = await tools.plan()
+    expect([second.out.kept, second.out.changes, second.out.interrupted.length]).toEqual([[], 2, 1])
+    expect(outcome(await tools.apply(second.out.id))).toEqual(done)
+    expect((await b.vessel.get('Tasks', service)).completion.fixedDate).toBeNull()
+  })
+})
+
+describe('a connection that keeps dropping', () => {
+  it('does not keep the files from being checked', async () => {
+    const b = await newBoat()
+    const { sandbox, tools } = await copyOf(b)
+    const query = (title: string) => new URLSearchParams({ title, type: 'manual', originalFilename: 'm.txt', mediaType: 'text/plain' })
+    for (let i = 0; i < 6; i++) await fetch(`${sandbox.origin}/plugins/signalk-shipkeeper/documents/${crypto.randomUUID()}/content?${query(`Manual ${i}`)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: `manual ${i}`.repeat(500) })
+    const { out } = await tools.plan()
+    const seen: string[] = []
+    const isFile = (method: string, path: string) => method === 'GET' && path.endsWith('/content')
+    // One drop is made up for within the run.
+    b.proxy.once({ match: (method, path) => isFile(method, path) && seen.push(path) === 3, before: () => false })
+    expect(outcome(await tools.apply(out.id))).toEqual(done)
+    // A check that was cut short goes on with the files it had not reached.
+    seen.length = 0
+    let first = true
+    b.proxy.fail((method, path) => isFile(method, path) && (first ? seen.push(path) > 3 : false), 500)
+    expect((await tools.verify()).code).toBe(1)
+    const cut = new Set(seen.slice(0, 3))
+    first = false
+    const rest: string[] = []
+    b.proxy.once({ match: (method, path) => isFile(method, path) && rest.push(path) < 0 })
+    expect((await tools.verify()).out).toMatchObject({ ok: true, files: 6 })
+    expect([rest.length, rest.some((path) => cut.has(path))]).toEqual([3, false])
+    // Once finished, the next one reads every file again.
+    b.proxy.fail(null)
+    rest.length = 0
+    expect((await tools.verify()).code).toBe(0)
+    expect(rest).toHaveLength(6)
+  })
+})
+
 describe('setup.json in a later round', () => {
+  it('says that a service can not move to another schedule', async () => {
+    const w = new Workspace(null)
+    const own = (key: string) => ({ key, target: vessel, title: `${key} oil`, calendar: { kind: 'elapsed', interval: 1, unit: 'month' } })
+    const input = (schedule: string, key = 'oil') => ({ format: 1, schedules: [own('port'), own('starboard')], services: [{ key, schedule, serviceDate: '2026-06-01', dateQuality: 'actual' }] })
+    w.write('setup.json', input('port'))
+    const sandbox = await sandboxOf(w)
+    await w.ok('populate')
+    w.write('setup.json', input('starboard'))
+    const moved = await w.run('populate')
+    expect([moved.code, moved.out.conflicts]).toEqual([2, [expect.objectContaining({ key: 'oil', label: 'its schedule', shown: expect.objectContaining({ sandbox: 'starboard oil (the vessel)', vessel: 'port oil (the vessel)' }) })]])
+    expect(await w.text('populate')).toContain('new key')
+    const service = Object.values(await sandbox.list('Tasks'))[0]
+    await sandbox.call('deleteServiceEntry', { taskId: service.id, expectedRevision: service.revision })
+    w.write('setup.json', input('starboard', 'oil-starboard'))
+    await w.ok('populate')
+    const [after] = Object.values(await sandbox.list('Tasks'))
+    expect((await sandbox.get('Definitions', after.definitionId)).procedure.title).toBe('starboard oil')
+  })
+
+
   it('makes an edit again that was never sent, and keeps what the crew changed', async () => {
     const b = await newBoat()
     const [deck, hull] = [await b.vessel.create('Systems', { name: 'Deck' }), await b.vessel.create('Systems', { name: 'Hull' })]

@@ -7,7 +7,8 @@ let fixedDates: any
 const TYPES = ['Systems', 'Locations', 'Parties', 'Documents', 'Models', 'Templates', 'Meters', 'Components', 'Definitions', 'Tasks'].map((t) => `shipkeeper${t}`)
 beforeAll(async () => {
   ;({ compare } = await load('compare'))
-  ;({ buildSteps, fixedDates } = await load('steps'))
+  ;({ buildSteps } = await load('steps'))
+  ;({ fixedDates } = await load('model'))
 })
 
 type Values = Record<string, unknown>
@@ -222,7 +223,7 @@ describe('readings that wait for a counter change', () => {
       ['is asked about below the starting value', at(3, 9), [], [[['reading', 10]], []]],
       ['is asked about below a waiting one that fits', at(4, 12), [waits(3, 15)], [[['reading', 15]], []]],
       ['is asked about behind one that keeps waiting', at(4, 12), [waits(3, 5)], [[['reading', 1]], []]],
-      ['goes before the change if it was taken before', at(1, 1005), [], [[], ['reading', 'offset']]],
+      ['goes before the change if it was taken before', at(1, 1000), [], [[], ['reading', 'offset']]],
       ['is asked about if it is lower and was taken before', at(1, 12), [], [[['reading', 1000]], []]]
     ])('%s', (_, reading, waiting, expected) => {
       expect(plan(reading, waiting)).toEqual(expected)
@@ -259,6 +260,13 @@ describe('what happened to a meter', () => {
     const aboard = meter({ offsets: [change(11, 1000), change(13, 1200)], reading: observations[3] }, { observations })
     expect(steps(data(...ship), aboard, { copying: true })).toEqual([['create', null], ['reading', 1000], ['offset', null], ['reading', 200], ['offset', null], ['reading', 2]])
   })
+  it('keeps a reading of the old counter before its change, even at the same moment', () => {
+    const [old, first] = [{ ...read(1000, 11), period: null }, { ...read(3, 11), period: 'p' }]
+    const periods = [{ id: 'p', offset: 0, effectiveAt: '2026-01-11T00:00:00Z' }]
+    const copy = (...observations: any[]) => steps(data(...ship), meter({ offsets: [change(11, 1000)], reading: observations.at(-1) }, { observations, periods }), { copying: true }).slice(1)
+    expect(copy(old)).toEqual([['reading', 1000], ['offset', null]])
+    expect(copy(old, first)).toEqual([['reading', 1000], ['offset', null], ['reading', 3]])
+  })
   it('sends the last reading before the meter is read from Signal K', () => {
     const live = { source: { mode: 'signalk', path: 'p' } }
     expect(steps(meter({}), meter({ ...live, reading: read(5, 10) }))).toEqual([['reading', 5], ['connect', null]])
@@ -278,6 +286,130 @@ describe('what happened to a meter', () => {
     const held = plan(change(11, 1000), change(13, 1020))
     expect([held.changes, held.conflicts]).toEqual([[], [expect.objectContaining({ id: 'shipkeeperMeters/m/offsets-waiting', choices: ['vessel'] })]])
     expect(plan(change(11, 1000)).conflicts).toEqual([])
+  })
+})
+
+describe('links that can not be changed', () => {
+  const model = (id: string): [string, string, Values, Values] => ['Models', id, { manufacturer: 'Acme', modelNumber: id, variant: null, manuals: [] }, { templateIds: [] }]
+  const template = (modelId: string): [string, string, Values, Values] => ['Templates', 't', { title: 'Oil', description: null, recurrence: { calendar: null, usage: null }, sources: [] }, { modelId }]
+  const follow = (followUpOf: string | null): [string, string, Values, Values] => [...service('s', null).slice(0, 3), { definitionId: null, followUpOf, scheduled: false }] as any
+  const pairs: Array<[string, string, any, any]> = [
+    ['the schedule of a service', 'definitionId', [schedule('a'), schedule('b'), service('s', 'a')], [schedule('a'), schedule('b'), service('s', 'b')]],
+    ['the service it follows', 'followUpOf', [service('x', null), follow(null)], [service('x', null), follow('x')]],
+    ['the unit it replaced', 'replacesId', [unit('o'), unit('u')], [unit('o'), unit('u', {}, { replacesId: 'o' })]],
+    ['the model of a recommendation', 'modelId', [model('a'), model('b'), template('a')], [model('a'), model('b'), template('b')]],
+    ['the target of a schedule', 'target', [unit('u'), schedule('a')], [unit('u'), schedule('a', {}, { target: { kind: 'component', id: 'u' } })]]
+  ]
+  it.each(pairs)('are reported, without holding anything back: %s', (_, field, aboard, proposed) => {
+    const [vessel, sandbox] = [data(...ship, ...aboard), data(...ship, ...proposed, ['Parties', 'p', { kind: 'person', name: 'Pat' }, {}])]
+    const { conflicts, changes, held } = three(vessel, vessel, sandbox)
+    expect(conflicts).toEqual([expect.objectContaining({ id: expect.stringMatching(new RegExp(`/link-${field}$`)), choices: [field === 'replacesId' ? 'withoutLink' : 'vessel'] })])
+    expect([changes.map((c: any) => c.id), held]).toEqual([['p'], []])
+    expect(three(vessel, vessel, vessel).conflicts).toEqual([])
+  })
+  it('but not for open work that moved to a replacement', () => {
+    const vessel = data(...ship, schedule('a'), open('t', 'a'))
+    const moved = data(...ship, schedule('a'), ['Tasks', 't', { title: 't', target: { kind: 'vessel' }, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId: null, scheduled: false, followUpOf: null }])
+    expect(three(vessel, vessel, moved).conflicts).toEqual([])
+  })
+})
+
+describe('every question in a plan', () => {
+  const HOUR = 3600
+  const quantity = { kind: 'runtime', unit: 's', name: null }
+  const meter = (id: string, more: Values = {}, info: Values = {}): [string, string, Values, Values] => ['Meters', id, { name: id, quantity, source: { mode: 'manual', path: null }, maxAge: null, offsets: [], reading: null, ...more }, { waiting: [], observations: [], periods: [], physical: null, observedAt: null, ...info }]
+  const read = (hours: number, day: number) => ({ physical: hours * HOUR, observedAt: `2026-01-${day}T00:00:00Z` })
+  const reset = (day: number) => ({ kind: 'replacement', effectiveAt: `2026-01-${day}T00:00:00Z`, reason: 'New', finalCumulative: 1000 * HOUR, initialPhysical: 0 })
+  const model = (id: string): [string, string, Values, Values] => ['Models', id, { manufacturer: 'Acme', modelNumber: id, variant: null, manuals: [] }, { templateIds: [] }]
+  const template = (id: string, modelId: string): [string, string, Values, Values] => ['Templates', id, { title: `Oil ${id}`, description: null, recurrence: { calendar: null, usage: null }, sources: [] }, { modelId }]
+  const inherited = (t: string, retired = false): [string, string, Values, Values] => {
+    const [type, , { title, description, recurrence, ...values }, info] = schedule('x', {}, { templateId: t, target: { kind: 'component', id: 'u' }, retired })
+    return [type, `inherited:u:${t}`, values, info]
+  }
+  const task = (id: string, definitionId: string | null, target: Values = { kind: 'vessel' }): [string, string, Values, Values] => ['Tasks', id, { title: id, target, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId, scheduled: definitionId !== null, followUpOf: null }]
+  const onUnit = { kind: 'component', id: 'u' }
+  const onMeter = (meterId: string | null, more: Values = {}) => schedule('d', { recurrence: { calendar: null, usage: { quantity, interval: 100 * HOUR } }, meter: meterId, ...more })
+  const total = (meterId: string, cumulative: number | null) => ({ meterId, quality: 'actual', physical: 5 * HOUR, cumulative })
+  const base = data(...ship, unit('u'))
+  const withMeter = (more: Values = {}, info: Values = {}) => data(...ship, meter('m', { reading: read(1000, 1), ...more }, { ...read(1000, 1), ...info }))
+  const gone = { status: 'retired', removedOn: null }
+  const cases: Array<[string, any, any, any]> = [
+    ['values', base, data(...ship, unit('u', { serialNumber: 'A' })), data(...ship, unit('u', { serialNumber: 'B' }))],
+    ['removed', base, data(...ship), data(...ship, unit('u', { serialNumber: 'B' }))],
+    ['unknown history', data(...ship), base, data(...ship, unit('u', { serialNumber: 'B' }))],
+    ['duplicate', data(...ship), data(...ship, unit('a', { name: 'Pump' })), data(...ship, unit('b', { name: 'Pump' }))],
+    ['file', ...(['x', 'x', 'y'].map((digest) => data(['Documents', 'd', { title: 'd', documentType: 'manual', edition: null, locator: null }, { digest, sourceKind: 'upload' }])) as [any, any, any])],
+    ['a fixed link', data(schedule('a'), schedule('b'), service('s', 'a')), data(schedule('a'), schedule('b'), service('s', 'a')), data(schedule('a'), schedule('b'), service('s', 'b'))],
+    ['a replacement recorded too late', data(...ship, unit('o')), data(...ship, unit('o', { lifecycle: gone })), data(...ship, unit('o', { lifecycle: gone }), unit('n', {}, { replacesId: 'o' }))],
+    ['a job reopened aboard', data(service('s', null)), data(task('s', null)), data(service('s', null, { serviceNotes: 'x' }))],
+    ['a reading without a total', data(meter('m'), service('s', null)), data(meter('m'), service('s', null, { reading: total('m', null) })), data(meter('m'), service('s', null, { reading: total('m', 5 * HOUR) }))],
+    ['a reading of another counter', withMeter(), withMeter({ offsets: [reset(5)] }), withMeter({ reading: read(1005, 9) }, read(1005, 9))],
+    ['a reading behind a waiting one', withMeter(), withMeter({}, { waiting: [{ id: 'w', ...read(3, 5), source: 'manual' }] }), withMeter({ reading: read(1005, 9) }, read(1005, 9))],
+    ['a lower reading', withMeter(), withMeter(), withMeter({ reading: read(5, 9) }, read(5, 9))],
+    ['other counter changes', withMeter(), withMeter({ offsets: [reset(9)] }), withMeter({ offsets: [reset(5)] })],
+    ['two counter changes and a waiting reading', withMeter(), withMeter({}, { waiting: [{ id: 'w', ...read(3, 9), source: 'manual' }] }), withMeter({ offsets: [reset(5), reset(8)] })],
+    ['a schedule retired aboard', data(schedule('d')), data(schedule('d', {}, { retired: true })), data(schedule('d', { priority: 'high' }))],
+    ['a reading for the old meter', data(meter('m'), meter('n'), onMeter('m')), data(meter('m'), meter('n'), onMeter('n')), data(meter('m'), meter('n'), onMeter('m'), service('s', 'd', { reading: total('m', 5 * HOUR) }))],
+    ['a starting point on the old meter', data(meter('m'), meter('n'), onMeter('m')), data(meter('m'), meter('n'), onMeter('n')), data(meter('m'), meter('n'), onMeter('m', { start: { choice: 'baseline', date: null, dateQuality: null, meterId: 'm', usage: 5, usageQuality: 'actual' } }))],
+    ['new readings on the old meter', data(meter('m'), meter('n'), onMeter('m')), data(meter('m'), meter('n'), onMeter('m'), service('s', 'd', { reading: total('m', 5 * HOUR) })), data(meter('m'), meter('n'), onMeter('n'))],
+    ['evidence under review', data(schedule('d')), data(schedule('d', {}, { underReview: true, review: { cause: 'correction', due: null } })), data(schedule('d'), service('s', 'd'))],
+    ['evidence for open work', data(schedule('d')), data(schedule('d'), task('t', 'd')), data(schedule('d'), service('s', 'd'))],
+    ['a meter while work is open', data(meter('m'), meter('n'), onMeter('m')), data(meter('m'), meter('n'), onMeter('m'), task('t', 'd')), data(meter('m'), meter('n'), onMeter('n'))],
+    ['pausing open work', data(schedule('d')), data(schedule('d'), task('t', 'd')), data(schedule('d', { paused: true }))],
+    ['new terms for open work', data(schedule('d')), data(schedule('d'), task('t', 'd')), data(schedule('d', { title: 'New' }))],
+    ['retiring a unit with new work', base, data(...ship, unit('u'), task('t', null, onUnit)), data(...ship, unit('u', { lifecycle: gone }))],
+    ['changing a model with open work', ...((['a', 'a', 'b'] as const).map((m, i) => data(...ship, model('a'), model('b'), template('t', 'a'), unit('u', { model: m }), inherited('t', i === 2), ...(i === 1 ? [task('w', 'inherited:u:t', onUnit)] : []))) as [any, any, any])],
+    ['a unit without a system', data(...ship, unit('u', { systems: ['s1', 's2'] })), data(...ship, unit('u', { systems: ['s1'] })), data(...ship, unit('u', { systems: ['s2'] }))],
+    ['a reference to a record removed aboard', data(...ship, place('p')), data(...ship), data(...ship, place('p'), unit('n', { location: 'p' }))],
+    ['moves that close a circle', data(...ship, place('p'), place('q')), data(...ship, place('p', 'q'), place('q')), data(...ship, place('p'), place('q', 'p'))],
+    ['services of a model the vessel never had', ...([0, 0, 1].map((i) => data(...ship, model('a'), model('b'), template('t', 'b'), unit('u', { model: 'a' }), ...(i ? [inherited('t', true), service('s', 'inherited:u:t', { target: onUnit })] : []))) as [any, any, any])]
+  ]
+  it.each(cases)('can be answered for good, whatever is chosen: %s', (_, original, vessel, sandbox) => {
+    const ask = (decisions: any) => three(original, vessel, sandbox, { decisions }).conflicts.filter((c: any) => !c.decision)
+    const [first] = ask({})
+    expect(first).toBeDefined()
+    for (const choose of first.choices) {
+      const decisions: any = { [first.id]: { choose, about: first.about, vessel: first.vessel, sandbox: first.sandbox, value: first.group === 'parent' ? null : (first.sandbox ?? undefined) } }
+      // A match moves the sandbox record to the other ID, which is the caller's work.
+      if (choose === 'match') continue
+      const seen = new Set([first.id])
+      for (let open = ask(decisions); open.length; open = ask(decisions)) {
+        for (const c of open) {
+          expect([choose, c.id, seen.has(c.id), c.badAnswer]).toEqual([choose, c.id, false, null])
+          seen.add(c.id)
+          decisions[c.id] = { choose: c.choices[0], about: c.about, vessel: c.vessel, sandbox: c.sandbox }
+        }
+      }
+    }
+  })
+  it('leaves out a schedule that the unit had only for a while, if nothing was done on it', () => {
+    const at = (...more: any[]) => data(...ship, model('a'), model('b'), template('t', 'b'), unit('u', { model: 'a' }), ...more)
+    const result = three(at(), at(), at(inherited('t', true)))
+    expect([result.changes, result.conflicts, result.limits]).toEqual([[], [], [expect.stringContaining('is left out')]])
+  })
+})
+
+describe('a unit that had other models', () => {
+  const model = (id: string): [string, string, Values, Values] => ['Models', id, { manufacturer: 'Acme', modelNumber: id, variant: null, manuals: [] }, { templateIds: [] }]
+  const template = (m: string): [string, string, Values, Values] => ['Templates', `t-${m}`, { title: `Oil ${m}`, description: null, recurrence: { calendar: null, usage: null }, sources: [] }, { modelId: m }]
+  const catalog = ['a', 'b', 'c'].flatMap((m) => [model(m), template(m)])
+  const inherited = (m: string, retired: boolean, more: Values = {}): [string, string, Values, Values] => {
+    const [type, , values, info] = schedule('x', more, { templateId: `t-${m}`, target: { kind: 'component', id: 'u' }, retired })
+    const { title, description, recurrence, ...rest } = values
+    return [type, `inherited:u:t-${m}`, rest, info]
+  }
+  const sandbox = data(...ship, ...catalog, unit('u', { model: 'c' }), inherited('a', true, { severity: 'major' }), inherited('b', true, { severity: 'minor' }), inherited('c', false))
+  const steps = (aboard: any, created: string[] = []) => {
+    const none = data()
+    const { changes } = compare({ source: sandbox, sourceBase: none, dest: aboard, destBase: none, created: new Set(created.map((id) => `shipkeeper${id}`)), passing: { 'shipkeeperComponents/u/model': ['a', 'b'] } })
+    return buildSteps(changes, { source: sandbox, dest: aboard }).steps.filter((s: any) => ['model', 'configure'].includes(s.op)).map((s: any) => `${s.op} ${s.intent.values.model ?? s.id.split('-')[1]}`)
+  }
+  it('goes through each of them, also when it was created by an interrupted run', () => {
+    const all = ['configure a', 'model b', 'configure b', 'model c']
+    expect(steps(data(...ship, ...catalog))).toEqual(all)
+    const created = ['Components/u', ...['a', 'b', 'c'].map((m) => `Definitions/inherited:u:t-${m}`)]
+    expect(steps(data(...ship, ...catalog, unit('u', { model: 'a' }), inherited('a', false)), created)).toEqual(all)
+    expect(steps(data(...ship, ...catalog, unit('u', { model: 'b' }), inherited('a', true, { severity: 'major' }), inherited('b', false)), created)).toEqual(all.slice(2))
   })
 })
 
@@ -406,11 +538,22 @@ describe('values that belong together', () => {
 
   it('never joins a new meter binding with a reading for the old meter, either way round', () => {
     const meters = ['m1', 'm2'].map((id): [string, string, Values] => ['Meters', id, { name: id }])
-    const at = (meter: string, physical: number) => data(...meters, schedule('d', { meter }), service('s', 'd', { reading: { meterId: 'm1', quality: 'actual', physical, cumulative: physical } }))
+    const recurrence = { calendar: null, usage: { quantity: { kind: 'runtime', unit: 's', name: null }, interval: 360 } }
+    const at = (meter: string, physical: number) => data(...meters, schedule('d', { meter, recurrence }), service('s', 'd', { reading: { meterId: 'm1', quality: 'actual', physical, cumulative: physical } }))
     const one = three(at('m1', 5), at('m2', 5), at('m1', 6))
     expect([one.changes, one.conflicts[0].kind]).toEqual([[], 'meterBinding'])
     const other = three(at('m1', 5), at('m1', 6), at('m2', 5))
     expect([other.changes, other.conflicts[0].kind, other.conflicts[0].group]).toEqual([[], 'meterBinding', 'meter'])
+
+    // An answer of one's own is settled once it was carried out, also when it is a copy of the values shown.
+    const [question] = one.conflicts
+    const value = { meterId: 'm2', quality: 'actual', physical: 7, cumulative: 7 }
+    for (const given of [value, { ...question.vessel, reading: value }]) {
+      const decisions = { [question.id]: { choose: 'value', value: given, about: question.about, vessel: question.vessel, sandbox: question.sandbox } }
+      expect(changed(three(at('m1', 5), at('m2', 5), at('m1', 6), { decisions })).s.reading).toEqual(value)
+      const aboard = data(...meters, schedule('d', { meter: 'm2', recurrence }), service('s', 'd', { reading: value }))
+      expect(three(at('m1', 5), aboard, at('m1', 6), { decisions })).toMatchObject({ changes: [], conflicts: [] })
+    }
   })
 
   it('compares systems one by one, but never leaves a unit without any', () => {

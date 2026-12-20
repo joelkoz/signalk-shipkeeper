@@ -224,7 +224,7 @@ export class Api {
 // What a plan lets change aboard, in the API's own terms. Written apart from the
 // toolkit's code, so that a mistake there can't excuse itself here.
 const DONE = ['state', 'occurrenceId', 'completion.recordedAt', 'completion.recorderId', 'completion.missedCount']
-const FIELDS: Record<string, Record<string, string[]>> = {
+export const FIELDS: Record<string, Record<string, string[]>> = {
   Systems: { name: ['name'], parent: ['parentSystemId'] },
   Locations: { name: ['name'], parent: ['parentLocationId'] },
   Parties: { kind: ['kind'], name: ['displayName'] },
@@ -255,7 +255,7 @@ const DERIVED: Record<string, RegExp> = {
 }
 type Everything = Awaited<ReturnType<Api['everything']>>
 /** A record's fields as paths, down to the values that a plan names. */
-function flat(record: any, type: string): Map<string, string> {
+export function flat(record: any, type: string): Map<string, string> {
   const fields = new Map<string, string>()
   const open = /^(completion|schedule|procedure|ownProcedure)$/
   const add = (path: string, v: any) => {

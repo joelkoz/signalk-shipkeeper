@@ -1,6 +1,6 @@
 // The owner's facts in each record, split into the values that are compared as
 // one (D51). Identifiers, timestamps, derived values and forecasts are left out.
-import { ToolkitError } from './util.mjs'
+import { ToolkitError, same } from './util.mjs'
 
 /** In the order records can be created. */
 export const TYPES = [
@@ -198,7 +198,9 @@ const PARSERS = {
       filename: f('originalFilename'),
       mediaType: f('mediaType'),
       length: f('byteLength'),
-      digest: f('contentDigest')
+      digest: f('contentDigest'),
+      /** False if the server has lost the stored file. */
+      available: f('available')
     }
   }),
   shipkeeperModels: (f, { links }) => ({
@@ -230,7 +232,7 @@ const PARSERS = {
         periods: offsets.map((o) => ({ id: o.id, offset: o.offset, effectiveAt: o.effectiveAt })),
         observations: observations
           .filter((o) => o.status === 'accepted')
-          .map((o) => ({ physical: o.physicalReading, observedAt: o.observedAt, source: o.source }))
+          .map((o) => ({ physical: o.physicalReading, observedAt: o.observedAt, source: o.source, period: o.offsetId, total: o.cumulativeReading }))
           .reverse(),
         /** Readings that wait for someone to say which counter they came from. */
         waiting: observations
@@ -274,6 +276,8 @@ const PARSERS = {
       target: f('target'),
       retired: f('status') === 'retired',
       title: f('procedure').title,
+      /** The next date of a schedule with fixed dates. */
+      nextFixedDate: f('schedule').nextFixedDate,
       skipped: f('schedule').calendarAfterSkip !== null || f('schedule').usageAfterSkip !== null,
       underReview: f('schedule').conflict !== null,
       /** What that review is about, as the owner sees it in a question. */
@@ -349,6 +353,80 @@ export const setDifference = (a, b) => {
   return a.filter((i) => !other.has(sortKey(i)))
 }
 export const setUnion = (a, b) => sortSet([...a, ...b])
+
+/** The settings of a schedule that its terms or its meter can make useless. */
+export const SETTINGS = ['meter', 'calendarLeadDays', 'usageLead', 'start']
+/**
+ * A schedule's settings without what its terms, or its meter, have no use for.
+ * ShipKeeper keeps such leftovers when an interval goes away, and ignores them,
+ * but refuses them from anyone else. So they are never compared or sent.
+ * @param recurrence its terms
+ * @param quantityOf what a meter counts, if that is known
+ * @param meter the one the schedule has, which a starting reading must be from
+ */
+export function withoutLeftovers(values, recurrence, quantityOf, meter = values.meter) {
+  if (!recurrence) return values
+  const { calendar, usage } = recurrence
+  const counts = (id) => Boolean(usage && id) && same(quantityOf(id) ?? usage.quantity, usage.quantity)
+  const result = { ...values }
+  if (values.meter && !counts(values.meter)) result.meter = null
+  if (values.calendarLeadDays && !calendar) result.calendarLeadDays = 0
+  if (values.usageLead && !usage) result.usageLead = 0
+  const { start } = values
+  if (start?.choice === 'baseline') {
+    const hasDate = start.date != null && calendar?.kind === 'elapsed'
+    const hasUsage = start.usage != null && start.meterId === meter && counts(meter)
+    result.start = !hasDate && !hasUsage ? { choice: 'unresolved' } : {
+      ...start,
+      ...(hasDate ? {} : { date: null, dateQuality: null }),
+      ...(hasUsage ? {} : { meterId: null, usage: null, usageQuality: null })
+    }
+  }
+  return result
+}
+/** Every fixed date up to one past the given date. Short months use their last day. */
+export function fixedDates(rule, through) {
+  const [year, month, day] = rule.firstDate.split('-').map(Number)
+  const stride = rule.kind === 'fixedMonthly' ? 1 : 12
+  const dates = []
+  for (let n = 0; dates.length < 5000; n++) {
+    const index = year * 12 + month - 1 + n * stride
+    const [y, m] = [Math.floor(index / 12), (index % 12) + 1]
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
+    dates.push(`${y}-${String(m).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`)
+    if (dates.at(-1) > through) break
+  }
+  return dates
+}
+
+/**
+ * The date a service satisfied, under the terms its schedule has now. One from
+ * earlier terms counts on in ShipKeeper, but can't be entered again. Then the last
+ * date of the present terms by that time stands for it, with the same next date.
+ */
+export function usableFixedDate(date, serviceDate, recurrence) {
+  if (!date || !recurrence) return date
+  const { calendar } = recurrence
+  if (!calendar || calendar.kind === 'elapsed') return null
+  const dates = fixedDates(calendar, date)
+  if (dates.includes(date)) return date
+  const through = serviceDate > date ? serviceDate : date
+  return fixedDates(calendar, through).findLast((d) => d <= through) ?? null
+}
+/** Every schedule and service of one dataset without leftovers from earlier terms. */
+export function tidied({ records, ...rest }) {
+  const quantityOf = (id) => records.shipkeeperMeters[id]?.values.quantity
+  const termsOf = (d) => d && (d.values.recurrence ?? records.shipkeeperTemplates[d.info.templateId]?.values.recurrence)
+  const each = (type, change) => Object.fromEntries(Object.entries(records[type]).map(([id, r]) => [id, { ...r, values: change(r) }]))
+  return {
+    ...rest,
+    records: {
+      ...records,
+      shipkeeperDefinitions: each('shipkeeperDefinitions', (d) => withoutLeftovers(d.values, termsOf(d), quantityOf)),
+      shipkeeperTasks: each('shipkeeperTasks', ({ values, info }) => (values.fixedDate ? { ...values, fixedDate: usableFixedDate(values.fixedDate, values.serviceDate?.date, termsOf(records.shipkeeperDefinitions[info.definitionId])) } : values))
+    }
+  }
+}
 
 // Moving a record between ID spaces
 

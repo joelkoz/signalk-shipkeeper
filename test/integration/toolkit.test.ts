@@ -386,8 +386,10 @@ describe('updating a vessel in use', () => {
     const stranger = new Workspace(null)
     const denied = await stranger.run('pull', '--from', proxy.origin)
     expect([denied.code, denied.out.code]).toEqual([1, 'denied'])
-    proxy.once({ match: (_, path) => path.includes('/resources/shipkeeperTasks'), after: () => false })
+    // One drop is made up for, so this one lasts.
+    proxy.fail((_, path) => path.includes('/resources/shipkeeperTasks'), 500)
     expect((await w.run('pull', '--from', proxy.origin)).code).toBe(1)
+    proxy.fail(null)
     for (const x of [stranger, w]) expect(existsSync(join(x.dir, '.shipkeeper/baselines'))).toBe(false)
     // Someone edits the vessel halfway through.
     const { id } = await vessel.named('Parties', 'Example Harbor Yard')

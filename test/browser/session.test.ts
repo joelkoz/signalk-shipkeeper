@@ -186,7 +186,8 @@ describe('with security on', () => {
     const task = await app.api.create('shipkeeperTasks', { title: 'Keyboard only', target: vessel })
     const page = await app.open('#/work?all=true')
     await page.getByRole('link', { name: 'Keyboard only' }).waitFor()
-    const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim())
+    // Just after Tab leaves a date field, the dialog corrects the focus. Tabs a millisecond apart would overtake that.
+    const focused = () => page.evaluate(() => new Promise<string | undefined>((done) => setTimeout(() => done(document.activeElement?.textContent?.trim()))))
     const tabTo = async (text: string) => {
       for (let i = 0; i < 60 && (await focused()) !== text; i++) await page.keyboard.press('Tab')
       expect(await focused()).toBe(text)
