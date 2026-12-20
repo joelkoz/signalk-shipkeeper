@@ -211,8 +211,10 @@ export interface ScheduleConflict {
   taskId: string
   taskRevision: number
   cause: 'backfill' | 'correction'
+  /** The corrected service. Null if the change was deleting an entry. */
   serviceTaskId: string | null
-  proposedCompletion: unknown
+  /** The past work waiting for a decision, exactly as submitted. */
+  proposedService: unknown
   currentDue: DuePoints
   proposedDue: DuePoints
   detectedAt: Instant
@@ -304,6 +306,8 @@ export const REASONS = [
   'missingCalendarBaseline',
   'missingUsageBaseline',
   'latestServiceHasNoReading',
+  'serviceReadingUnderReview',
+  'serviceReadingDismissed',
   'ambiguousServiceOrder',
   'missingMeterBinding',
   'missingReading',

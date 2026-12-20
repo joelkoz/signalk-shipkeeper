@@ -1,0 +1,724 @@
+// Logical meters: readings, review of decreases, and offsets across counter
+// changes (D17 to D21, D65, D66).
+import { dateAt } from '../domain/dates.js'
+import type { MeterView } from '../domain/schedule.js'
+import type {
+  Instant,
+  LocalDate,
+  Meter,
+  MeterObservation,
+  MeterOffset,
+  Quality,
+  Quantity,
+  ServiceReading,
+  SourceMode
+} from '../domain/types.js'
+import type { Row } from '../storage/database.js'
+import type { Caller, Core, ResourceVersion } from './core.js'
+import { ServiceError, conflict, invalid, notFound } from './errors.js'
+import { rejectManaged, requireAmount, requireInstant, requireText } from './input.js'
+
+/** Units follow Signal K: seconds, metres, whole counts and cubic metres. */
+export const STANDARD_UNITS = { runtime: 's', distance: 'm', cycles: 'count', volume: 'm3' } as const
+/** Allowance for a client's clock running ahead of the server's. */
+const CLOCK_SKEW_MS = 5 * 60_000
+
+export interface MeterInput {
+  revision?: number
+  displayName?: string
+  quantity?: { kind: Quantity['kind']; unit?: string; name?: string | null }
+  sourceMode?: SourceMode
+  path?: string | null
+  maxAgeSeconds?: number | null
+}
+export interface ReadingInput {
+  meterId: string
+  physicalReading?: number | null
+  quality: Quality
+  observedAt?: Instant | null
+  /** The counter period, when the date alone can't settle it. Null is the original period. */
+  offsetId?: string | null
+}
+export interface ObserveResult {
+  observationId: string
+  status: 'accepted' | 'held'
+  /** Whether this became the meter's current reading. */
+  current: boolean
+  meter: ResourceVersion
+}
+interface OffsetRow extends Row {
+  id: string
+  kind: MeterOffset['kind']
+  effective_at: string
+  previous_offset: number
+  final_cumulative: number | null
+  initial_physical: number | null
+  offset_value: number
+}
+
+// Readings change without an edit, so what a client sends back for them is ignored.
+const MANAGED = ['id', 'currentOffset'] as const
+/** How long every live sample is kept, so a reading on screen can still be used. */
+const KEEP_SAMPLES_MS = 60 * 60_000
+
+/** Removes floating point noise from a sum of decimal readings. */
+const tidy = (value: number) => Number(value.toPrecision(15))
+
+export class Meters {
+  /** `changed` runs after commit when a reading or offset may affect schedules. */
+  constructor(
+    private readonly core: Core,
+    private readonly hooks: {
+      changed(meterId: string, cause: 'reading' | 'offset'): void
+      /** Runs `settle`, then follows up on services completed with these readings. */
+      settling?(observationIds: string[], settle: () => void): void
+      /** The units Signal K reports for a path, if it knows them. */
+      unitsOf?(path: string): string | undefined
+    }
+  ) {
+    core.registerReader('shipkeeperMeters', (id) => (core.exists('shipkeeperMeters', id) ? this.get(id) : null))
+  }
+
+  list(): Meter[] {
+    return this.core.db
+      .all<{ id: string }>('SELECT id FROM meters ORDER BY display_name COLLATE NOCASE, id')
+      .map((r) => this.get(r.id))
+  }
+
+  get(id: string): Meter {
+    const row = this.core.row('shipkeeperMeters', id)
+    const state = this.#state(row)
+    const observation = state.observation
+    const maxAge = row.max_age_seconds as number | null
+    const age = observation && this.core.clock.now().getTime() - Date.parse(observation.observed_at as string)
+    return {
+      id,
+      revision: row.revision as number,
+      displayName: row.display_name as string,
+      quantity: quantityOf(row),
+      sourceMode: row.source_mode as SourceMode,
+      path: row.path as string | null,
+      maxAgeSeconds: maxAge,
+      currentObservationId: row.current_observation_id as string | null,
+      currentOffset: state.offset,
+      physicalReading: state.physical,
+      cumulativeReading: state.cumulative,
+      observedAt: (observation?.observed_at as string | undefined) ?? null,
+      source: (observation?.source as Meter['source'] | undefined) ?? null,
+      freshness: !observation ? 'missing' : maxAge !== null && age! > maxAge * 1000 ? 'stale' : 'current',
+      reviewPending: this.#held(id) !== undefined
+    }
+  }
+
+  /** What scheduling needs to know about a meter. */
+  view(id: string): MeterView {
+    const row = this.core.row('shipkeeperMeters', id)
+    const state = this.#state(row)
+    return {
+      cumulative: state.cumulative,
+      offset: state.offset,
+      observedAt: (state.observation?.observed_at as string | undefined) ?? null,
+      maxAgeSeconds: row.max_age_seconds as number | null,
+      counterStart: this.#offsets(id).findLast((o) => o.kind !== 'adjustment')?.initial_physical ?? 0
+    }
+  }
+
+  quantity(id: string): Quantity {
+    return quantityOf(this.core.row('shipkeeperMeters', id))
+  }
+
+  #offsets(meterId: string): OffsetRow[] {
+    return this.core.db.all<OffsetRow>('SELECT * FROM meter_offsets WHERE meter_id = ? ORDER BY effective_at', meterId)
+  }
+
+  #held(meterId: string, source?: string): Row | undefined {
+    return this.core.db.get(
+      `SELECT * FROM observations WHERE meter_id = ? AND status = 'held' AND (? IS NULL OR source = ?)
+       ORDER BY observed_at LIMIT 1`,
+      meterId,
+      source ?? null,
+      source ?? null
+    )
+  }
+
+  /**
+   * An adjustment recalibrates the current reading. A counter reset after that
+   * reading means the counter has since shown its confirmed starting value.
+   */
+  #state(row: Row) {
+    const offsets = this.#offsets(row.id as string)
+    const observation =
+      row.current_observation_id === null
+        ? undefined
+        : this.core.db.get('SELECT * FROM observations WHERE id = ?', row.current_observation_id!)
+    const offset = offsets.at(-1)?.offset_value ?? 0
+    const reset = offsets.findLast(
+      (o) => o.kind !== 'adjustment' && (!observation || o.effective_at > (observation.observed_at as string))
+    )
+    const physical = reset ? reset.initial_physical! : ((observation?.physical_reading as number | undefined) ?? null)
+    return { observation, offset, physical, cumulative: physical === null ? null : tidy(physical + offset) }
+  }
+
+  put(id: string, input: MeterInput): ResourceVersion {
+    return this.core.write(() => {
+      const current = this.core.exists('shipkeeperMeters', id) ? this.get(id) : null
+      if (current) {
+        if (!input.revision) throw conflict('alreadyExists', 'A meter with this ID already exists')
+        this.core.expect('shipkeeperMeters', id, input.revision)
+      } else if (input.revision) throw notFound('meter', id)
+      rejectManaged({ ...input, id: (input as { id?: string }).id }, current ?? { id }, MANAGED)
+
+      const displayName = requireText(input.displayName ?? current?.displayName, 'displayName')
+      const quantity = input.quantity ? checkQuantity(input.quantity, 'quantity') : current?.quantity
+      if (!quantity) throw invalid('quantity', 'Choose what this meter measures')
+      const sourceMode = input.sourceMode ?? current?.sourceMode
+      if (!sourceMode) throw invalid('sourceMode', 'Choose where readings come from')
+      let path = input.path === undefined ? (current?.path ?? null) : input.path
+      if (sourceMode === 'manual') {
+        if (input.path) throw invalid('path', 'A manual meter has no Signal K path')
+        path = null
+      } else {
+        path = requireText(path, 'path')
+        if (/^vessels\./.test(path)) throw invalid('path', 'Leave out the vessel. Meters read this vessel only.')
+        const units = this.hooks.unitsOf?.(path)
+        if (units !== undefined && units !== quantity.unit) {
+          throw invalid('path', `This path reports ${units}, but the meter needs ${quantity.unit}`, 'incompatibleUnit')
+        }
+      }
+      const maxAge = input.maxAgeSeconds === undefined ? (current?.maxAgeSeconds ?? null) : input.maxAgeSeconds
+      if (maxAge !== null) requireAmount(maxAge, 'maxAgeSeconds', { whole: true, positive: true })
+
+      const values = [displayName, quantity.kind, quantity.unit, quantity.name, sourceMode, path, maxAge]
+      if (!current) {
+        this.core.db.run(
+          `INSERT INTO meters (display_name, quantity_kind, unit, quantity_name, source_mode, path, max_age_seconds, id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          ...values,
+          id
+        )
+        this.core.touch('shipkeeperMeters', id)
+        return { type: 'shipkeeperMeters', id, revision: 1 }
+      }
+      if (!sameQuantity(quantity, current.quantity) && this.#used(id)) {
+        throw conflict('meterInUse', 'What a meter measures cannot change once it has readings or schedules')
+      }
+      this.core.db.run(
+        `UPDATE meters SET display_name = ?, quantity_kind = ?, unit = ?, quantity_name = ?, source_mode = ?,
+         path = ?, max_age_seconds = ? WHERE id = ?`,
+        ...values,
+        id
+      )
+      const version = this.core.bump('shipkeeperMeters', id)
+      if (maxAge !== current.maxAgeSeconds) this.#changed(id, 'reading')
+      return version
+    })
+  }
+
+  #references(id: string) {
+    const count = (table: string) =>
+      Number(this.core.db.get(`SELECT count(*) AS n FROM ${table} WHERE meter_id = ?`, id)!.n)
+    const due = (table: string) =>
+      Number(this.core.db.get(`SELECT count(*) AS n FROM ${table} WHERE due ->> '$.meterId' = ?`, id)!.n)
+    const underReview = Number(
+      this.core.db.get("SELECT count(*) AS n FROM definitions WHERE conflict ->> '$.proposedService.details.reading.meterId' = ?", id)!.n
+    )
+    return {
+      schedules: count('definitions'),
+      services: count('completions') + underReview,
+      deadlines: due('tasks') + due('occurrences'),
+      readings: count('observations')
+    }
+  }
+  #used(id: string): boolean {
+    return Object.values(this.#references(id)).some((n) => n > 0)
+  }
+
+  /** Readings go with an unreferenced meter. Service history never does. */
+  remove(id: string, expectedRevision: number): void {
+    this.core.write(() => {
+      this.core.expect('shipkeeperMeters', id, expectedRevision)
+      const { schedules, services, deadlines } = this.#references(id)
+      if (schedules || services || deadlines) {
+        throw conflict('inUse', `This meter is used by ${schedules} schedules, ${services} services and ${deadlines} due points`, {
+          schedules,
+          services,
+          deadlines
+        })
+      }
+      this.core.db.run('UPDATE meters SET current_observation_id = NULL WHERE id = ?', id)
+      this.core.db.run('DELETE FROM observations WHERE meter_id = ?', id)
+      this.core.db.run('DELETE FROM meter_offsets WHERE meter_id = ?', id)
+      this.core.db.run('DELETE FROM meters WHERE id = ?', id)
+      this.core.touch('shipkeeperMeters', id)
+    })
+  }
+
+  /** Records a reading entered by a person. Refused on a read-only feed (D19). */
+  observeManually(caller: Caller, meterId: string, input: { physicalReading: number; observedAt: Instant }): ObserveResult {
+    return this.core.write(() => {
+      const row = this.core.row('shipkeeperMeters', meterId)
+      if (row.source_mode === 'signalk') {
+        throw conflict('readOnlyMeter', 'This meter is read only from Signal K. Adjust its offset instead.')
+      }
+      const observedAt = requireInstant(input.observedAt, 'observedAt')
+      if (Date.parse(observedAt) > this.core.clock.now().getTime() + CLOCK_SKEW_MS) {
+        throw invalid('observedAt', 'A reading cannot be in the future')
+      }
+      return this.#observe(row, { ...input, observedAt, source: 'manual', path: null, recorder: caller.principal })!
+    })
+  }
+
+  /** Records a sample from the configured path. Null means it was late or added nothing. */
+  observeSignalK(meterId: string, physicalReading: number, observedAt: Instant): ObserveResult | null {
+    return this.core.write(() => {
+      const row = this.core.row('shipkeeperMeters', meterId)
+      if (row.source_mode === 'manual') return null
+      const now = this.core.clock.now().getTime()
+      const at = Math.min(Date.parse(observedAt) || now, now)
+      return this.#observe(row, {
+        physicalReading,
+        observedAt: new Date(at).toISOString(),
+        source: 'signalk',
+        path: row.path as string,
+        recorder: null
+      })
+    })
+  }
+
+  #observe(
+    row: Row,
+    sample: { physicalReading: number; observedAt: Instant; source: 'manual' | 'signalk'; path: string | null; recorder: string | null }
+  ): ObserveResult | null {
+    const meterId = row.id as string
+    const value = requireAmount(sample.physicalReading, 'physicalReading', { whole: row.quantity_kind === 'cycles' })
+    const { observation, physical } = this.#state(row)
+    const lastReset = this.#offsets(meterId).findLast((o) => o.kind !== 'adjustment')
+    const newest = [observation?.observed_at as string | undefined, lastReset?.effective_at].reduce(
+      (a, b) => (b !== undefined && (a === undefined || b > a) ? b : a),
+      undefined
+    )
+    const late = newest !== undefined && sample.observedAt < newest
+    const same = observation?.observed_at === sample.observedAt
+    if (sample.source === 'signalk' && (late || same)) return null
+    if (same && observation!.physical_reading === value && observation!.source === sample.source) {
+      return { observationId: observation!.id as string, status: 'accepted', current: true, meter: this.#version(row) }
+    }
+
+    const held = !late && (this.#held(meterId, sample.source) !== undefined || (physical !== null && value < physical))
+    const id = this.core.newId()
+    const offset = late ? this.#offsetAt(meterId, sample.observedAt) : this.#offsets(meterId).at(-1)
+    this.core.db.run(
+      `INSERT INTO observations (id, meter_id, physical_reading, source, source_path, observed_at, recorded_at,
+       recorder_id, status, offset_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      meterId,
+      value,
+      sample.source,
+      sample.path,
+      sample.observedAt,
+      this.core.instant(),
+      sample.recorder,
+      held ? 'held' : 'accepted',
+      held ? null : (offset?.id ?? null)
+    )
+    if (held) {
+      // Keep the first and newest held samples. A live feed would add one a minute.
+      if (sample.source === 'signalk') {
+        this.core.db.run(
+          `DELETE FROM observations WHERE meter_id = ? AND status = 'held' AND source = 'signalk' AND id NOT IN (?, ?)`,
+          meterId,
+          this.#held(meterId, 'signalk')!.id!,
+          id
+        )
+      }
+      this.core.touch('shipkeeperMeters', meterId)
+      return { observationId: id, status: 'held', current: false, meter: this.#version(row) }
+    }
+    if (!late) {
+      this.#makeCurrent(meterId, id)
+      if (sample.source === 'signalk') this.#thin(meterId, sample.observedAt, observation?.observed_at as string | undefined)
+      this.#changed(meterId, 'reading')
+    }
+    return { observationId: id, status: 'accepted', current: !late, meter: this.#version(row) }
+  }
+
+  #version = (row: Row): ResourceVersion => ({
+    type: 'shipkeeperMeters',
+    id: row.id as string,
+    revision: this.core.revision('shipkeeperMeters', row.id as string)
+  })
+
+  /** Readings are data, not edits, so they leave the meter's revision alone. */
+  #makeCurrent(meterId: string, observationId: string) {
+    this.core.db.run('UPDATE meters SET current_observation_id = ? WHERE id = ?', observationId, meterId)
+    this.core.touch('shipkeeperMeters', meterId)
+  }
+
+  /** Keeps the last hour of live samples and one a day before that, plus any a service refers to. */
+  #thin(meterId: string, observedAt: Instant, previous: Instant | undefined) {
+    const cutoff = new Date(Date.parse(observedAt) - KEEP_SAMPLES_MS).toISOString()
+    // Reaches back past an outage, so the samples just before it are thinned too.
+    const from = Math.min(Date.parse(cutoff), Date.parse(previous ?? cutoff)) - 2 * 86_400_000
+    this.core.db.run(
+      `DELETE FROM observations WHERE meter_id = ?1 AND source = 'signalk' AND status = 'accepted'
+       AND observed_at < ?2 AND observed_at >= ?3
+       AND EXISTS (SELECT 1 FROM observations later WHERE later.meter_id = ?1 AND later.source = 'signalk'
+         AND later.status = 'accepted' AND later.observed_at > observations.observed_at
+         AND substr(later.observed_at, 1, 10) = substr(observations.observed_at, 1, 10))
+       AND NOT EXISTS (SELECT 1 FROM completions WHERE observation_id = observations.id)
+       AND NOT EXISTS (SELECT 1 FROM definitions
+         WHERE conflict ->> '$.proposedService.details.reading.observationId' = observations.id)`,
+      meterId,
+      cutoff,
+      new Date(from).toISOString()
+    )
+  }
+
+  #changed(meterId: string, cause: 'reading' | 'offset') {
+    this.core.db.onCommit(() => this.hooks.changed(meterId, cause))
+  }
+
+  observations(meterId: string, limit = 100): MeterObservation[] {
+    this.core.row('shipkeeperMeters', meterId)
+    const offsets = new Map(this.#offsets(meterId).map((o) => [o.id, o.offset_value]))
+    return this.core.db
+      .all('SELECT * FROM observations WHERE meter_id = ? ORDER BY observed_at DESC, id LIMIT ?', meterId, limit)
+      .map((r) => ({
+        id: r.id as string,
+        meterId,
+        physicalReading: r.physical_reading as number,
+        source: r.source as 'manual' | 'signalk',
+        sourcePath: r.source_path as string | null,
+        observedAt: r.observed_at as string,
+        recordedAt: r.recorded_at as string,
+        recorderId: r.recorder_id as string | null,
+        status: r.status as MeterObservation['status'],
+        offsetId: r.offset_id as string | null,
+        cumulativeReading:
+          r.status === 'accepted' ? tidy((r.physical_reading as number) + (offsets.get(r.offset_id as string) ?? 0)) : null
+      }))
+  }
+
+  offsets(meterId: string): MeterOffset[] {
+    this.core.row('shipkeeperMeters', meterId)
+    return this.#offsets(meterId).map((o) => ({
+      id: o.id,
+      meterId,
+      kind: o.kind,
+      effectiveAt: o.effective_at,
+      reason: o.reason as string,
+      recorderId: o.recorder_id as string | null,
+      recordedAt: o.recorded_at as string,
+      previousOffset: o.previous_offset,
+      finalCumulative: o.final_cumulative,
+      initialPhysical: o.initial_physical,
+      offset: o.offset_value
+    }))
+  }
+
+  /**
+   * Discards readings that were wrong: the held ones, or the last accepted one
+   * when that was the mistake. Held readings that fit what remains are accepted.
+   */
+  dismissReadings(meterId: string, expectedRevision: number, discard: 'held' | 'lastAccepted' = 'held'): ResourceVersion {
+    return this.core.write(() => {
+      this.core.expect('shipkeeperMeters', meterId, expectedRevision)
+      const row = this.core.row('shipkeeperMeters', meterId)
+      const held = this.#heldReadings(meterId)
+      if (discard === 'held' && !held.length) {
+        throw conflict('nothingToReview', 'This meter has no readings waiting for review')
+      }
+      const current = row.current_observation_id as string | null
+      if (discard === 'lastAccepted') {
+        const { observation } = this.#state(row)
+        const lastReset = this.#offsets(meterId).findLast((o) => o.kind !== 'adjustment')
+        if (!observation) throw conflict('nothingToReview', 'This meter has no accepted reading')
+        if (lastReset && lastReset.effective_at > (observation.observed_at as string)) {
+          throw conflict('resetConfirmed', 'The counter was changed after that reading. Adjust the offset instead.')
+        }
+      }
+      const affected = [...held.map((o) => o.id as string), ...(discard === 'lastAccepted' ? [current!] : [])]
+      this.#settle(affected, () => {
+        if (discard === 'lastAccepted') {
+          this.core.db.run("UPDATE observations SET status = 'dismissed' WHERE id = ?", current!)
+          const previous = this.core.db.get<{ id: string }>(
+            "SELECT id FROM observations WHERE meter_id = ? AND status = 'accepted' ORDER BY observed_at DESC, recorded_at DESC LIMIT 1",
+            meterId
+          )
+          this.core.db.run('UPDATE meters SET current_observation_id = ? WHERE id = ?', previous?.id ?? null, meterId)
+        }
+        const { physical } = this.#state(this.core.row('shipkeeperMeters', meterId))
+        const offset = this.#offsets(meterId).at(-1)
+        for (const o of this.#accept(meterId, held, physical ?? 0, offset)) {
+          this.core.db.run("UPDATE observations SET status = 'dismissed' WHERE id = ?", o.id!)
+        }
+      })
+      this.#changed(meterId, 'reading')
+      return this.core.bump('shipkeeperMeters', meterId)
+    })
+  }
+
+  #heldReadings(meterId: string): Row[] {
+    return this.core.db.all("SELECT * FROM observations WHERE meter_id = ? AND status = 'held' ORDER BY observed_at, id", meterId)
+  }
+
+  #settle(observationIds: string[], settle: () => void) {
+    if (this.hooks.settling) this.hooks.settling(observationIds, settle)
+    else settle()
+  }
+
+  /** Accepts the readings that never go below the one before, and returns the rest. */
+  #accept(meterId: string, readings: Row[], from: number, offset: OffsetRow | undefined): Row[] {
+    const refused: Row[] = []
+    let last = from
+    for (const o of readings) {
+      const value = o.physical_reading as number
+      if (value < last) {
+        refused.push(o)
+        continue
+      }
+      this.core.db.run("UPDATE observations SET status = 'accepted', offset_id = ? WHERE id = ?", offset?.id ?? null, o.id!)
+      // A service completed with this reading was waiting for the same answer.
+      const applied = offset?.offset_value ?? 0
+      this.core.db.run(
+        'UPDATE completions SET offset_value = ?, cumulative_reading = ? WHERE observation_id = ?',
+        applied,
+        tidy(value + applied),
+        o.id!
+      )
+      this.#makeCurrent(meterId, o.id as string)
+      last = value
+    }
+    return refused
+  }
+
+  /** Recalibrates the meter without touching its source, readings or services. */
+  adjustOffset(
+    caller: Caller,
+    meterId: string,
+    input: { expectedRevision: number; offset: number; reason: string; effectiveAt?: Instant }
+  ): ResourceVersion {
+    return this.core.write(() => {
+      this.core.expect('shipkeeperMeters', meterId, input.expectedRevision)
+      if (!Number.isFinite(input.offset)) throw invalid('offset', 'Enter a number')
+      const row = this.core.row('shipkeeperMeters', meterId)
+      if (row.quantity_kind === 'cycles' && !Number.isInteger(input.offset)) {
+        throw invalid('offset', 'Must be a whole number')
+      }
+      const { physical } = this.#state(row)
+      if ((physical ?? 0) + input.offset < 0) throw invalid('offset', 'Cumulative usage cannot be negative')
+      this.#insertOffset(caller, meterId, 'adjustment', input, input.offset, null, null)
+      return this.#afterOffset(meterId)
+    })
+  }
+
+  /** Confirms that the counter was reset or replaced (D20). */
+  confirmReset(
+    caller: Caller,
+    meterId: string,
+    input: {
+      expectedRevision: number
+      kind: 'reset' | 'replacement'
+      effectiveAt: Instant
+      reason: string
+      finalCumulative: number
+      initialPhysical: number
+    }
+  ): ResourceVersion {
+    return this.core.write(() => {
+      this.core.expect('shipkeeperMeters', meterId, input.expectedRevision)
+      const row = this.core.row('shipkeeperMeters', meterId)
+      const whole = row.quantity_kind === 'cycles'
+      const final = requireAmount(input.finalCumulative, 'finalCumulative', { whole })
+      const initial = requireAmount(input.initialPhysical, 'initialPhysical', { whole })
+      const { observation, cumulative } = this.#state(row)
+      if (cumulative !== null && final < cumulative) {
+        throw invalid('finalCumulative', 'Cannot be less than the last accepted cumulative reading')
+      }
+      const effectiveAt = requireInstant(input.effectiveAt, 'effectiveAt')
+      if (observation && effectiveAt < (observation.observed_at as string)) {
+        throw invalid('effectiveAt', 'The change must come after the last accepted reading')
+      }
+      const offset = this.#insertOffset(caller, meterId, input.kind, input, tidy(final - initial), final, initial)
+      this.#releaseHeld(meterId, effectiveAt, offset, initial)
+      return this.#afterOffset(meterId)
+    })
+  }
+
+  #insertOffset(
+    caller: Caller,
+    meterId: string,
+    kind: MeterOffset['kind'],
+    input: { reason: string; effectiveAt?: Instant },
+    offset: number,
+    final: number | null,
+    initial: number | null
+  ): string {
+    const now = this.core.instant()
+    const effectiveAt = input.effectiveAt === undefined ? now : requireInstant(input.effectiveAt, 'effectiveAt')
+    if (effectiveAt > now) throw invalid('effectiveAt', 'Cannot be in the future')
+    const previous = this.#offsets(meterId).at(-1)
+    if (previous && effectiveAt <= previous.effective_at) {
+      throw invalid('effectiveAt', 'Must come after the previous offset change')
+    }
+    const id = this.core.newId()
+    this.core.db.run(
+      `INSERT INTO meter_offsets (id, meter_id, kind, effective_at, reason, recorder_id, recorded_at,
+       previous_offset, final_cumulative, initial_physical, offset_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      meterId,
+      kind,
+      effectiveAt,
+      requireText(input.reason, 'reason'),
+      caller.principal,
+      now,
+      previous?.offset_value ?? 0,
+      final,
+      initial,
+      offset
+    )
+    return id
+  }
+
+  /**
+   * Reconsiders held readings against the new counter. Earlier ones were not from
+   * it. Once one doesn't fit, it and the later ones stay for another review.
+   */
+  #releaseHeld(meterId: string, effectiveAt: Instant, offsetId: string, initialPhysical: number) {
+    const held = this.#heldReadings(meterId)
+    this.#settle(held.map((o) => o.id as string), () => {
+      const offset = this.#offsets(meterId).find((o) => o.id === offsetId)
+      const later: Row[] = []
+      for (const o of held) {
+        if ((o.observed_at as string) >= effectiveAt) later.push(o)
+        else this.core.db.run("UPDATE observations SET status = 'dismissed' WHERE id = ?", o.id!)
+      }
+      let last = initialPhysical
+      const misfit = later.findIndex((o) => {
+        const below = (o.physical_reading as number) < last
+        last = o.physical_reading as number
+        return below
+      })
+      this.#accept(meterId, misfit < 0 ? later : later.slice(0, misfit), initialPhysical, offset)
+    })
+  }
+
+  #afterOffset(meterId: string): ResourceVersion {
+    this.#changed(meterId, 'offset')
+    return this.core.bump('shipkeeperMeters', meterId)
+  }
+
+  #offsetAt(meterId: string, instant: Instant): OffsetRow | undefined {
+    return this.#offsets(meterId).findLast((o) => o.effective_at <= instant)
+  }
+
+  /**
+   * Turns a service reading into a snapshot, applying the offset of the counter
+   * in use at the time exactly once (D66). If the date can't identify that
+   * counter, the caller must choose or record the reading as unknown.
+   */
+  serviceReading(input: ReadingInput, serviceDate: LocalDate | null): ServiceReading {
+    const row = this.core.row('shipkeeperMeters', input.meterId)
+    const base = { meterId: input.meterId, quality: input.quality, unit: row.unit as string, observationId: null }
+    if (input.quality === 'unknown') {
+      if (input.physicalReading != null) throw invalid('reading.physicalReading', 'Leave empty when the reading is unknown')
+      return { ...base, physicalReading: null, offset: null, cumulativeReading: null }
+    }
+    const physical = requireAmount(input.physicalReading, 'reading.physicalReading', {
+      whole: row.quantity_kind === 'cycles'
+    })
+    const offset = this.#servicePeriod(input, serviceDate)
+    const cumulative = tidy(physical + offset)
+    if (cumulative < 0) throw invalid('reading.physicalReading', 'Cumulative usage cannot be negative')
+    return { ...base, physicalReading: physical, offset, cumulativeReading: cumulative }
+  }
+
+  #servicePeriod(input: ReadingInput, serviceDate: LocalDate | null): number {
+    const offsets = this.#offsets(input.meterId)
+    if (input.offsetId === undefined && input.observedAt) {
+      const at = requireInstant(input.observedAt, 'reading.observedAt')
+      if (serviceDate !== null && dateAt(at, this.core.clock.timeZone()) !== serviceDate) {
+        throw invalid('reading.observedAt', 'The reading was not taken on the service date')
+      }
+      return this.#offsetAt(input.meterId, at)?.offset_value ?? 0
+    }
+    const zone = this.core.clock.timeZone()
+    // Dates are inclusive at both ends, so a change during the day leaves two candidates.
+    const periods = [undefined, ...offsets].map((o, i) => ({
+      id: o?.id ?? null,
+      offset: o?.offset_value ?? 0,
+      from: o ? dateAt(o.effective_at, zone) : null,
+      through: offsets[i] ? dateAt(offsets[i].effective_at, zone) : null
+    }))
+    const possible = periods.filter(
+      (p) =>
+        serviceDate === null ||
+        ((p.from === null || p.from <= serviceDate) && (p.through === null || serviceDate <= p.through))
+    )
+    if (input.offsetId !== undefined) {
+      if (!periods.some((p) => p.id === input.offsetId)) throw notFound('meter period', String(input.offsetId))
+      const chosen = possible.find((p) => p.id === input.offsetId)
+      if (!chosen) throw invalid('reading.offsetId', 'That counter was not in use on the service date')
+      return chosen.offset
+    }
+    if (possible.length === 1) return possible[0]!.offset
+    throw new ServiceError(
+      400,
+      'ambiguousMeterPeriod',
+      'The meter was changed, and the date does not settle which counter this reading came from',
+      { 'reading.offsetId': 'Choose the counter in use, or record the reading as unknown' },
+      { periods: possible }
+    )
+  }
+
+  /** Snapshots an existing observation for a service, without creating a new one (D64). */
+  readingFromObservation(observationId: string, meterId: string): ServiceReading {
+    const o = this.core.db.get('SELECT * FROM observations WHERE id = ?', observationId)
+    if (!o) throw notFound('reading', observationId)
+    if (o.meter_id !== meterId) throw invalid('observationId', 'That reading belongs to a different meter')
+    if (o.status !== 'accepted') throw invalid('observationId', 'That reading is waiting for review')
+    const row = this.core.row('shipkeeperMeters', meterId)
+    const physical = o.physical_reading as number
+    const { offset: currentOffset, physical: currentPhysical } = this.#state(row)
+    // A later adjustment recalibrates the current reading. A later reset does not.
+    const isCurrent = row.current_observation_id === o.id && currentPhysical === physical
+    const own = this.core.db.get('SELECT offset_value FROM meter_offsets WHERE id = ?', o.offset_id!)
+    const offset = isCurrent ? currentOffset : ((own?.offset_value as number | undefined) ?? 0)
+    return {
+      meterId,
+      quality: 'actual',
+      unit: row.unit as string,
+      physicalReading: physical,
+      offset,
+      cumulativeReading: tidy(physical + offset),
+      observationId
+    }
+  }
+}
+
+const quantityOf = (row: Row): Quantity => ({
+  kind: row.quantity_kind as Quantity['kind'],
+  unit: row.unit as string,
+  name: row.quantity_name as string | null
+})
+
+export const sameQuantity = (a: Quantity, b: Quantity) => a.kind === b.kind && a.unit === b.unit && a.name === b.name
+
+export function checkQuantity(
+  input: { kind: Quantity['kind']; unit?: string; name?: string | null },
+  field: string
+): Quantity {
+  if (input.kind === 'custom') {
+    return {
+      kind: 'custom',
+      unit: requireText(input.unit, `${field}.unit`),
+      name: requireText(input.name, `${field}.name`)
+    }
+  }
+  const unit = STANDARD_UNITS[input.kind]
+  if (input.unit !== undefined && input.unit !== unit) {
+    throw invalid(`${field}.unit`, `This quantity is stored in ${unit}. Convert the value first.`, 'incompatibleUnit')
+  }
+  if (input.name) throw invalid(`${field}.name`, 'Only custom quantities are named')
+  return { kind: input.kind, unit, name: null }
+}

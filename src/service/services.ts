@@ -1,0 +1,164 @@
+// Wires the services together. Both the plugin and the tests build them here.
+import type { Document } from '../domain/types.js'
+import { type FileStore, fileMissing } from '../files/store.js'
+import type { Database } from '../storage/database.js'
+import { Catalog, type CatalogType } from './catalog.js'
+import { type Clock, Core, RESOURCES, type ResourceType, type ResourceVersion, systemClock } from './core.js'
+import { ServiceError, notFound } from './errors.js'
+import { Generation, type GenerationWarning, type Timers } from './generation.js'
+import { Lifecycle } from './lifecycle.js'
+import { Meters } from './meters.js'
+import { Queries } from './queries.js'
+import { Schedules } from './schedules.js'
+import { Tasks } from './tasks.js'
+
+export interface ServiceOptions {
+  version?: string
+  clock?: Clock
+  timers?: Timers
+  onWarning?(warning: GenerationWarning | null): void
+  unitsOf?(path: string): string | undefined
+  /** Where uploads are kept. Without it, only external documents work. */
+  files?: FileStore
+  vesselName?(): string | null
+}
+interface Store {
+  list(query: Record<string, any>): Array<{ id: string }>
+  put(id: string, input: any): unknown
+}
+
+export class Services {
+  readonly version: string
+  readonly core: Core
+  readonly catalog: Catalog
+  readonly meters: Meters
+  readonly schedules: Schedules
+  readonly tasks: Tasks
+  readonly lifecycle: Lifecycle
+  readonly queries: Queries
+  readonly generation: Generation
+  readonly #stores: Record<ResourceType, Store>
+  readonly files: FileStore | null
+  readonly vesselName: () => string | null
+
+  constructor(db: Database, options: ServiceOptions = {}) {
+    const core = new Core(db, options.clock ?? systemClock)
+    const scheduleChanged = (id: string) => void this.generation.evaluateDefinitions([id], 'change')
+    this.core = core
+    this.version = options.version ?? '0.0.0'
+    this.meters = new Meters(core, {
+      changed: (id, cause) => void this.generation.meterChanged(id, cause),
+      settling: (ids, settle) => this.tasks.settleReadings(ids, settle),
+      unitsOf: options.unitsOf
+    })
+    this.schedules = new Schedules(core, this.meters, { scheduleChanged })
+    this.catalog = new Catalog(core, { modelAssigned: (id) => this.lifecycle.inherit(id) })
+    this.tasks = new Tasks(core, this.schedules, this.meters, this.catalog, { scheduleChanged })
+    this.lifecycle = new Lifecycle(core, this.catalog, this.schedules, this.tasks, { scheduleChanged })
+    this.queries = new Queries(core, this.catalog, this.meters, this.schedules, this.tasks)
+    this.generation = new Generation(core, this.schedules, {
+      timers: options.timers,
+      onWarning: options.onWarning ?? (() => {})
+    })
+    this.files = options.files ?? null
+    this.vesselName = options.vesselName ?? (() => null)
+    const { catalog, meters, schedules, tasks, lifecycle } = this
+    this.#stores = {
+      shipkeeperSystems: catalog.systems,
+      shipkeeperLocations: catalog.locations,
+      shipkeeperParties: catalog.parties,
+      shipkeeperModels: catalog.models,
+      shipkeeperComponents: catalog.components,
+      shipkeeperDocuments: catalog.documents,
+      shipkeeperMeters: meters,
+      shipkeeperTemplates: { list: (q) => lifecycle.templates(q.modelId), put: (id, i) => lifecycle.putTemplate(id, i) },
+      shipkeeperDefinitions: schedules,
+      shipkeeperTasks: tasks
+    }
+  }
+
+  // The ordinary resource operations, alike for every collection
+
+  list(type: ResourceType, query: Record<string, unknown> = {}): Array<{ id: string }> {
+    return this.#stores[type].list(query)
+  }
+  get(type: ResourceType, id: string): unknown {
+    const record = this.core.read(type, id)
+    if (record === null) throw notFound(RESOURCES[type].label, id)
+    return record
+  }
+  put(type: ResourceType, id: string, input: unknown): ResourceVersion {
+    this.#stores[type].put(id, input)
+    return { type, id, revision: this.core.revision(type, id) }
+  }
+
+  validate(type: ResourceType, id: string, input: unknown) {
+    try {
+      this.core.preview(() => this.put(type, id, input))
+      return { valid: true, error: null }
+    } catch (error) {
+      if (!(error instanceof ServiceError)) throw error
+      return { valid: false, error: errorBody(error) }
+    }
+  }
+
+  // Uploads
+
+  fileKey(documentId: string): string | null {
+    return this.core.row('shipkeeperDocuments', documentId).file_key as string | null
+  }
+
+  /**
+   * Stores a file, then indexes it. The document ID is chosen by the client, so
+   * sending the same file again returns the record that already exists.
+   */
+  async upload(id: string, metadata: Record<string, unknown>, source: AsyncIterable<Uint8Array>): Promise<Document> {
+    if (!this.files) throw new Error('No file store')
+    const stored = await this.files.store(source)
+    try {
+      const existing = this.core.read('shipkeeperDocuments', id) as Document | null
+      if (existing?.contentDigest === stored.digest) {
+        this.files.delete(stored.fileKey)
+        return existing
+      }
+      return this.catalog.createUpload(id, metadata, stored.fileKey, stored.byteLength, stored.digest)
+    } catch (error) {
+      this.files.delete(stored.fileKey)
+      throw error
+    }
+  }
+
+  storedFile(documentId: string): { document: Document; path: string } {
+    const document = this.catalog.documents.get(documentId)
+    const key = this.fileKey(documentId)
+    if (key === null) throw new ServiceError(409, 'externalDocument', 'This document is kept outside ShipKeeper', undefined, { locator: document.locator })
+    if (!this.files?.exists(key)) throw fileMissing()
+    return { document, path: this.files.path(key) }
+  }
+
+  remove(type: ResourceType, id: string, expectedRevision: number): void {
+    if (type === 'shipkeeperMeters') this.meters.remove(id, expectedRevision)
+    else if (type === 'shipkeeperDefinitions') this.tasks.removeDefinition(id, expectedRevision)
+    else if (type === 'shipkeeperTasks' || type === 'shipkeeperTemplates') {
+      throw new ServiceError(
+        400,
+        'wrongOperation',
+        type === 'shipkeeperTasks'
+          ? 'Cancel a task, or delete a service entry. Tasks are not removed.'
+          : 'Use removeRecommendation, which reviews the schedules it affects.'
+      )
+    } else {
+      this.core.write(() => {
+        const { fileKey } = this.catalog.remove(type as CatalogType, id, expectedRevision)
+        if (fileKey !== null) this.core.db.onCommit(() => this.files?.delete(fileKey))
+      })
+    }
+  }
+}
+
+export const errorBody = ({ code, message, fields, details }: ServiceError) => ({
+  code,
+  message,
+  ...(fields ? { fields } : {}),
+  ...(details === undefined ? {} : { details })
+})

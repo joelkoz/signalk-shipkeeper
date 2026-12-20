@@ -56,12 +56,12 @@ describe('change events', () => {
     expect(changes.flat().map((c) => c.id)).toEqual(['b'])
   })
 
-  it('leaves the record a resource write covers to the server', () => {
+  it('marks the record the server publishes itself, and still tells internal listeners', () => {
     core.writeFromResourceApi('shipkeeperSystems', 'a', () => {
       add('a')
       add('b')
     })
-    expect(changes.flat().map((c) => c.id)).toEqual(['b'])
+    expect(changes.flat().map((c) => [c.id, c.publishedByServer])).toEqual([['a', true], ['b', false]])
   })
 })
 

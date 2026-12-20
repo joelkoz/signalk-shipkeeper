@@ -1,0 +1,224 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Queries, addMoney } from '../../src/service/queries.js'
+import type { BackfillInput, TaskInput } from '../../src/service/tasks.js'
+import { type Services, createServices, hours } from './harness.js'
+
+const me = { principal: 'ann' }
+const vessel = { kind: 'vessel' as const }
+let s: Services
+let q: Queries
+let system: string
+let place: string
+beforeEach(() => {
+  s = createServices()
+  q = new Queries(s.core, s.catalog, s.meters, s.schedules, s.tasks)
+  system = s.id()
+  place = s.id()
+  s.catalog.systems.put(system, { name: 'Propulsion' })
+  s.catalog.locations.put(place, { name: 'Engine Room' })
+})
+afterEach(() => {
+  expect(s.errors).toEqual([])
+  s.close()
+})
+
+const unit = (displayName: string, parentComponentId: string | null = null) => {
+  const id = s.id()
+  s.catalog.components.put(id, { displayName, parentComponentId, locationId: place, systemIds: [system] })
+  return id
+}
+const on = (id: string) => ({ kind: 'component' as const, id })
+const task = (title: string, input: Partial<TaskInput> = {}) => {
+  const id = s.id()
+  s.tasks.put(id, { title, target: vessel, ...input })
+  return id
+}
+const service = (title: string, date: string | null, input: Partial<BackfillInput> & { cost?: string } = {}) => {
+  const { cost, ...rest } = input
+  const id = s.id()
+  s.tasks.backfill(me, {
+    id, title, target: vessel, ...rest,
+    completion: {
+      serviceDate: date, dateQuality: date ? 'actual' : 'unknown', ...(cost ? { cost, currency: 'USD' } : {}), ...rest.completion
+    }
+  })
+  return id
+}
+const past = { date: '2027-01-01' }
+const today = { date: '2027-01-15' }
+const later = { date: '2027-03-01' }
+const titles = (items: Array<{ task: { title: string } }>) => items.map((i) => i.task.title)
+
+describe('work list', () => {
+  it('D59: sorts by priority then due status, or the reverse, before paging', () => {
+    task('urgent later', { priority: 'urgent', due: later })
+    task('normal overdue', { due: past })
+    task('urgent today', { priority: 'urgent', due: today })
+    const pages = (sort: 'priority' | 'due') =>
+      [1, 2, 3].flatMap((page) => titles(q.work({}, { sort, page, pageSize: 1 }).items))
+    expect(pages('priority')).toEqual(['urgent today', 'urgent later', 'normal overdue'])
+    expect(pages('due')).toEqual(['normal overdue', 'urgent today', 'urgent later'])
+  })
+
+  it('D59: puts unassessed work last when sorting by severity', () => {
+    task('none', { priority: 'urgent' })
+    task('cosmetic', { severity: 'cosmetic' })
+    task('critical', { severity: 'critical', priority: 'low' })
+    expect(titles(q.work({}, { sort: 'severity' }).items)).toEqual(['critical', 'cosmetic', 'none'])
+  })
+
+  it('D39, D40: filters by each classification, including missing ones', () => {
+    task('leak', { category: 'repair', severity: 'major', priority: 'urgent' })
+    task('note')
+    expect(titles(q.work({ category: 'repair', severity: 'major', priority: 'urgent' }).items)).toEqual(['leak'])
+    expect(titles(q.work({ severity: null }).items)).toEqual(['note'])
+    expect(q.work({ assigneeId: null }).total).toBe(2)
+  })
+
+  it('D62: counts the same tasks in both views and keeps progress on the parent', () => {
+    const job = task('Annual service')
+    const steps = [1, 2, 3, 4, 5].map((n) => task(`Step ${n}`, { parentTaskId: job }))
+    expect([q.work({}, { view: 'flat' }).total, q.work().total]).toEqual([6, 6])
+    for (const id of steps.slice(0, 3)) s.tasks.complete(me, id, 1, { dateQuality: 'unknown' })
+    s.tasks.cancel(steps[3]!, 1, {})
+    expect([q.work({}, { view: 'flat' }).total, q.work().total]).toEqual([2, 2])
+    expect(q.work().items[0]!.task).toMatchObject({ childCount: 5, completedChildCount: 3, canceledChildCount: 1 })
+  })
+
+  it('D63: adds ancestors for context without counting them, on every page that needs them', () => {
+    const annual = task('Annual')
+    const port = task('Port', { parentTaskId: annual })
+    task('a', { parentTaskId: port, due: past })
+    task('b', { parentTaskId: port, due: past })
+    task('c', { parentTaskId: port, due: later })
+    expect(titles(q.work({ status: 'overdue' }, { view: 'flat' }).items).sort()).toEqual(['a', 'b'])
+    const pages = [1, 2].map((page) => q.work({ status: 'overdue' }, { page, pageSize: 1 }))
+    for (const p of pages) {
+      expect(p.total).toBe(2)
+      expect(p.items.map((i) => [i.task.title, i.matches]).slice(0, 2)).toEqual([['Annual', false], ['Port', false]])
+      expect(p.items).toHaveLength(3)
+    }
+    expect(new Set(pages.map((p) => p.items[2]!.task.title))).toEqual(new Set(['a', 'b']))
+    s.tasks.put(port, { revision: 1, due: past })
+    const all = q.work({ status: 'overdue' })
+    expect([all.total, all.items.filter((i) => i.matches).length, all.items.length]).toEqual([3, 3, 4])
+  })
+})
+
+describe('history', () => {
+  it('D79: applies dates to known ones and adds undated work only on request', () => {
+    const [port, starboard] = [unit('Port Engine'), unit('Starboard Engine')]
+    service('first', '2027-01-01', { target: on(port) })
+    s.at('2027-03-01T12:00:00Z')
+    service('last', '2027-01-31', { target: on(port), completion: { dateQuality: 'estimated' } })
+    service('after', '2027-02-01', { target: on(port) })
+    service('undated', null, { target: on(port) })
+    service('other', null, { target: on(starboard) })
+    const january = { componentId: port, from: '2027-01-01', through: '2027-01-31' }
+    expect(titles(q.history(january).items)).toEqual(['last', 'first'])
+    expect(titles(q.history({ ...january, includeUndated: true }).items)).toEqual(['last', 'first', 'undated'])
+    expect(q.history({ componentId: port })).toMatchObject({ total: 4, undated: 1 })
+    expect(q.history().total).toBe(5)
+    expect(() => q.history({ from: '2027-02-01', through: '2027-01-01' })).toThrow(/before the start/)
+  })
+
+  it('D57, D58: follows the current assembly, so a moved part takes its costs along', () => {
+    const [port, starboard] = [unit('Port Engine'), unit('Starboard Engine')]
+    const alternator = unit('Alternator', port)
+    service('engine', '2027-01-02', { target: on(port), cost: '300' })
+    service('repair', '2027-01-03', { target: on(alternator), cost: '120.50' })
+    const cost = (componentId: string, includeSubcomponents = true) => q.history({ componentId, includeSubcomponents }).costs
+    expect(cost(port)).toEqual({ USD: '420.50' })
+    expect(cost(port, false)).toEqual({ USD: '300.00' })
+    s.catalog.components.put(alternator, { revision: 1, parentComponentId: starboard })
+    expect([cost(port), cost(starboard), cost(alternator)]).toEqual([{ USD: '300.00' }, { USD: '120.50' }, { USD: '120.50' }])
+    expect(q.history().costs).toEqual({ USD: '420.50' })
+  })
+
+  it('D28: keeps currencies apart and counts missing costs separately from zero', () => {
+    service('a', '2027-01-02', { cost: '0' })
+    service('b', '2027-01-02')
+    service('c', '2027-01-02', { completion: { dateQuality: 'actual', serviceDate: '2027-01-02', cost: '10.125', currency: 'EUR' } })
+    expect(q.history()).toMatchObject({ costs: { EUR: '10.125', USD: '0.00' }, missingCosts: 1 })
+  })
+
+  it('orders by service date, or by entry for recent activity', () => {
+    service('new', '2027-01-10')
+    s.at('2027-01-16T12:00:00Z')
+    service('old invoice', '2020-05-01')
+    expect(titles(q.history().items)).toEqual(['new', 'old invoice'])
+    expect(titles(q.history({}, { sort: 'recorded' }).items)).toEqual(['old invoice', 'new'])
+    expect(titles(q.history({ search: ' INVOICE ' }).items)).toEqual(['old invoice'])
+  })
+})
+
+describe('dashboard and forecasts', () => {
+  it('D52: counts each section by distinct task, matching the work list', () => {
+    task('repair', { severity: 'critical', due: past })
+    task('worry', { severity: 'critical' })
+    task('today', { due: today })
+    const canceled = task('gone', { due: past })
+    s.tasks.cancel(canceled, 1, {})
+    const d = q.dashboard()
+    expect([d.overdue.total, d.critical.total, d.due.total, d.outstanding]).toEqual([1, 2, 1, 3])
+    expect(q.work({ status: 'overdue' }).total).toBe(d.overdue.total)
+    expect(q.work({ severity: 'critical' }).total).toBe(d.critical.total)
+  })
+
+  it('D52: shows an advance task once as upcoming, returned or not, then once as due', () => {
+    const engine = unit('Engine')
+    const schedule = s.id()
+    s.schedules.put(schedule, {
+      target: on(engine),
+      ownProcedure: { title: 'Zincs', calendar: { kind: 'fixedAnnual', firstDate: '2027-02-01' } }
+    })
+    const { task: created } = s.tasks.createNext(schedule)
+    const upcoming = () => q.dashboard().upcoming.items.map((i) => i.taskState)
+    expect(upcoming()).toEqual(['pending'])
+    s.tasks.returnToForecast(created.id!, created.revision)
+    expect(upcoming()).toEqual(['returned'])
+    s.at('2027-02-01T17:00:00Z')
+    s.enable()
+    const d = q.dashboard()
+    expect([d.upcoming.total, d.due.total, d.due.items[0]!.task.id]).toEqual([0, 1, created.id])
+  })
+
+  it('D52: reports a due schedule that has no task, and one with no starting point', () => {
+    const engine = unit('Engine')
+    const put = (title: string) => {
+      const id = s.id()
+      s.schedules.put(id, { target: on(engine), ownProcedure: { title, calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+      return id
+    }
+    put('unresolved')
+    s.schedules.setBaseline(put('late'), 1, { choice: 'baseline', date: '2025-01-01' })
+    const d = q.dashboard()
+    expect(d.dueWithoutTask.items.map((i) => i.procedure.title)).toEqual(['late'])
+    expect(d.uncertain.items.map((i) => i.procedure.title)).toEqual(['unresolved'])
+    expect(q.componentSummaries([engine])).toEqual([{ componentId: engine, overdue: 1, due: 0, critical: 0, uncertain: 1 }])
+  })
+
+  it('never compares hours with dates when ordering', () => {
+    const engine = unit('Engine')
+    const meter = s.id()
+    s.meters.put(meter, { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    s.meters.observeManually(me, meter, { physicalReading: hours(10), observedAt: '2027-01-15T12:00:00Z' })
+    for (const [title, left] of [['far', 90], ['near', 20]] as const) {
+      const id = s.id()
+      s.schedules.put(id, {
+        target: on(engine), meterId: meter,
+        ownProcedure: { title, usage: { quantity: { kind: 'runtime' }, interval: hours(left) } }
+      })
+      s.schedules.setBaseline(id, 1, { choice: 'baseline', cumulativeReading: hours(10) })
+    }
+    const dated = s.id()
+    s.schedules.put(dated, { target: vessel, ownProcedure: { title: 'dated', calendar: { kind: 'fixedAnnual', firstDate: '2028-01-01' } } })
+    expect(q.upcoming().map((i) => i.procedure.title)).toEqual(['dated', 'near', 'far'])
+  })
+})
+
+it('adds money exactly', () => {
+  expect(addMoney(Array.from({ length: 10 }, () => '0.1'))).toBe('1.00')
+  expect(addMoney(['999999999999.9999', '0.0001'])).toBe('1000000000000.0000')
+  expect(addMoney([])).toBe('0.00')
+})

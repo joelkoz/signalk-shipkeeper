@@ -157,6 +157,8 @@ CREATE TABLE definitions (
   usage_lead REAL NOT NULL DEFAULT 0 CHECK (usage_lead >= 0),
   ${CLASSIFICATION},
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','retired')),
+  -- What a retired definition returns to if its model comes back (D80).
+  status_before_retirement TEXT CHECK (status_before_retirement IN ('active','suspended')),
   initial TEXT NOT NULL CHECK (json_valid(initial)),
   skip TEXT NOT NULL CHECK (json_valid(skip)),
   conflict TEXT CHECK (json_valid(conflict)),
@@ -237,6 +239,7 @@ CREATE TABLE completions (
   CHECK ((cost IS NULL) = (currency IS NULL))
 ) STRICT;
 CREATE INDEX completions_date ON completions(service_date);
+CREATE INDEX completions_observation ON completions(observation_id);
 
 CREATE TABLE cancellations (
   task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,

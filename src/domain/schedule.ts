@@ -27,6 +27,8 @@ export interface CreditedService {
   /** The due points of the occurrence this service closed, if any. */
   satisfied?: DuePoints | null
   recordedAt?: Instant
+  /** Why its reading earns no credit, when the meter's owner has yet to accept it or threw it out. */
+  withheld?: 'held' | 'dismissed' | null
 }
 
 /**
@@ -49,6 +51,8 @@ export interface ScheduleInputs {
   initial: InitialBaseline
   services: CreditedService[]
   skip: SkipState
+  /** The vessel's date when the owner chose the starting point. */
+  decidedDate?: LocalDate | null
 }
 
 export interface Schedule {
@@ -89,7 +93,7 @@ const reached = (value: number, threshold: number) =>
   value >= threshold || threshold - value <= Math.max(1, Math.abs(threshold)) * 1e-9
 const tidy = (value: number) => Number(value.toPrecision(15))
 
-function latestDated(services: CreditedService[]): CreditedService | null {
+export function latestDated(services: CreditedService[]): CreditedService | null {
   let latest: CreditedService | null = null
   for (const s of services) {
     if (s.serviceDate === null) continue
@@ -142,6 +146,10 @@ function usageBaseline(services: CreditedService[], meterId: string): UsageBasel
   }
   const sameDay = highest(services.filter((s) => s.serviceDate === latest.serviceDate))
   if (!sameDay) {
+    const withheld = latest.withheld
+    if (withheld) {
+      return { found: false, reason: withheld === 'held' ? 'serviceReadingUnderReview' : 'serviceReadingDismissed' }
+    }
     // An undated reading can't be placed before or after a service with none.
     return { found: false, reason: undated ? 'ambiguousServiceOrder' : 'latestServiceHasNoReading' }
   }
@@ -149,10 +157,21 @@ function usageBaseline(services: CreditedService[], meterId: string): UsageBasel
 }
 
 /** Whether a service with no usable reading came after the owner chose a starting point. */
-function followsDecision(s: CreditedService, initial: InitialBaseline): boolean {
+function followsDecision(s: CreditedService, initial: InitialBaseline, decidedDate: LocalDate | null): boolean {
+  // It closed work that was counted from that starting point.
+  if (
+    s.satisfied?.usage != null &&
+    initial.cumulativeReading !== null &&
+    s.satisfied.usage > initial.cumulativeReading &&
+    s.recordedAt !== undefined &&
+    initial.decidedAt !== null &&
+    s.recordedAt >= initial.decidedAt
+  ) {
+    return true
+  }
   if (s.serviceDate === null || initial.decidedAt === null) return false
   if (initial.date !== null) return s.serviceDate > initial.date
-  const decided = initial.decidedAt.slice(0, 10)
+  const decided = decidedDate ?? initial.decidedAt.slice(0, 10)
   if (s.serviceDate !== decided) return s.serviceDate > decided
   return s.recordedAt !== undefined && s.recordedAt > initial.decidedAt
 }
@@ -165,11 +184,12 @@ function usageFromInitial(
   initial: InitialBaseline,
   meterId: string,
   services: CreditedService[],
-  service: UsageBaseline
+  service: UsageBaseline,
+  decidedDate: LocalDate | null
 ): boolean {
   if (initial.choice !== 'baseline' || initial.meterId !== meterId || initial.cumulativeReading === null) return false
   if (service.found) return service.value < initial.cumulativeReading
-  return !services.some((s) => followsDecision(s, initial))
+  return !services.some((s) => followsDecision(s, initial, decidedDate))
 }
 
 export function computeSchedule(input: ScheduleInputs): Schedule {
@@ -229,7 +249,7 @@ export function computeSchedule(input: ScheduleInputs): Schedule {
       reasons.push('missingMeterBinding')
     } else {
       const service = usageBaseline(services, meterId)
-      const base = usageFromInitial(initial, meterId, services, service)
+      const base = usageFromInitial(initial, meterId, services, service, input.decidedDate ?? null)
         ? {
             value: initial.cumulativeReading!,
             quality: initial.usageQuality,
@@ -266,10 +286,34 @@ export function computeSchedule(input: ScheduleInputs): Schedule {
     if (procedure.usage && meterId === null) reasons.push('missingMeterBinding')
   }
 
-  // Work that closed this very due point is done, even if nobody knows when or at
-  // what reading. The next point is then unknown. The old one is not still due.
+  // Undated work that closed this very due point is done, even if nobody knows
+  // when or at what reading. The next point is then unknown. The old one is not
+  // still due. Work with a known date or reading has already moved the point,
+  // unless it was entered later with a date before the service counted from.
+  const counted = latestDated(services)
+  const contradicts = (s: CreditedService) =>
+    s.serviceDate !== null &&
+    counted !== null &&
+    s.serviceDate < counted.serviceDate! &&
+    s.recordedAt !== undefined &&
+    counted.recordedAt !== undefined &&
+    s.recordedAt > counted.recordedAt
+  const beforeDecision = (s: CreditedService, basis: string | null) =>
+    basis?.startsWith('initial') === true &&
+    s.recordedAt !== undefined &&
+    initial.decidedAt !== null &&
+    s.recordedAt < initial.decidedAt
   const spent = (key: 'date' | 'usage') =>
-    due[key] !== null && services.some((s) => s.satisfied?.[key] != null && s.satisfied[key]! >= due[key]!)
+    due[key] !== null &&
+    services.some(
+      (s) =>
+        (contradicts(s) ||
+          (s.serviceDate === null &&
+            !(key === 'usage' && s.reading?.meterId === meterId && s.reading.cumulativeReading !== null))) &&
+        !beforeDecision(s, key === 'date' ? calendarBasis : usageBasis) &&
+        s.satisfied?.[key] != null &&
+        s.satisfied[key]! >= due[key]!
+    )
   if (rule?.kind === 'elapsed' && spent('date')) {
     due.date = null
     due.dateQuality = 'unknown'

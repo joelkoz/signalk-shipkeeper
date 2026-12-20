@@ -100,7 +100,7 @@ COMPONENT in the diagrams. One physical unit retains its ID through a move. Repl
 | `revision` | `integer` | Managed | `1` | Increase on each committed edit. Check the expected revision on updates. |
 | `displayName` | `string` | Required | — | Nonblank name distinguishing this installation. |
 | `modelId` | UUID → [ComponentModel](#componentmodel) | Optional | `null` | Selected model or variant. Adding it later triggers inheritance. |
-| `parentComponentId` | UUID → [ComponentInstance](#componentinstance) | Optional | `null` | Current physical parent. Null for a root. Reject cycles. |
+| `parentComponentId` | UUID → [ComponentInstance](#componentinstance) | Optional | `null` | Current physical parent. Null for a root. Reject cycles. A retired record may preserve its last parent, so an assembly's history still includes parts since replaced. |
 | `locationId` | UUID → [Location](#location) | Conditional | `null` | Exactly one while installed. A retired record may preserve its last location. |
 | `systemIds` | UUID → [System](#system)[] | Required | `links` | Direct memberships. Supply at least one on installation. An empty list is allowed only after retirement. Persist through [SystemMembership](#systemmembership). |
 | `serialNumber` | `string` | Optional | `null` | Preserve as text. A missing number does not prevent registration. |
@@ -409,8 +409,8 @@ One unresolved baseline conflict per affected definition. A model edit uses the 
 | `taskId` | UUID → [TaskInstance](#taskinstance) | Required | — | Pending or returned task whose terms are affected. |
 | `taskRevision` | `integer` | Required | — | Revision reviewed. Recheck all dependencies before applying the decision. |
 | `cause` | `enum` | Required | — | backfill or correction. |
-| `serviceTaskId` | UUID → [TaskInstance](#taskinstance) | Conditional | `null` | Existing service for a correction. No second service may be credited. |
-| `proposedCompletion` | [CompletionInput](#completioninput) | Conditional | `null` | Incoming service details for new evidence still under review. No service credit until resolution. |
+| `serviceTaskId` | UUID → [TaskInstance](#taskinstance) | Conditional | `null` | Existing service for a correction. Null when an entry was deleted (D81). No second service may be credited. |
+| `proposedService` | `object` | Conditional | `null` | Incoming past work for new evidence still under review, with its [CompletionInput](#completioninput) and recorder. No service credit until resolution. |
 | `currentDue` | [DuePoints](#duepoints) | Required | — | Original due points of the outstanding work. |
 | `proposedDue` | [DuePoints](#duepoints) | Required | — | Due points after applying the evidence. |
 | `detectedAt` | `instant` | Managed | `now` | Detection time. Keep the conflict until explicitly resolved. |

@@ -49,6 +49,8 @@ export interface Change {
   id: string
   /** The public record, or null once it is deleted. */
   value: unknown
+  /** The Signal K server publishes this one itself. */
+  publishedByServer: boolean
 }
 /** Reads one public record, or null if it doesn't exist. */
 export type Reader = (id: string) => unknown
@@ -75,6 +77,8 @@ export class Core {
   readonly #readers = new Map<ResourceType, Reader>()
   readonly #listeners = new Set<(changes: Change[]) => void>()
   #touched = new Map<string, { type: ResourceType; id: string }>()
+  /** Whether the current write already has its announcement scheduled. */
+  #announcing = false
   /** The record a generic resource write will announce itself. */
   #announcedElsewhere: string | null = null
 
@@ -103,10 +107,23 @@ export class Core {
   /** Runs a write. Changes are announced together, and only after it commits. */
   write<T>(work: () => T): T {
     try {
-      return this.db.transaction(work)
+      return this.db.transaction(() => {
+        // Registered first, so this write is announced before anything it sets off.
+        if (!this.#announcing) {
+          this.#announcing = true
+          this.db.onCommit(() => {
+            this.#announcing = false
+            this.#announce()
+          })
+        }
+        return work()
+      })
     } catch (error) {
       // Rolled back, so nothing it touched may reach the next write's events.
-      if (!this.db.inTransaction) this.#touched.clear()
+      if (!this.db.inTransaction) {
+        this.#touched.clear()
+        this.#announcing = false
+      }
       throw error
     }
   }
@@ -127,25 +144,23 @@ export class Core {
       return this.db.dryRun(work)
     } finally {
       this.#touched.clear()
+      this.#announcing = false
     }
   }
 
   /** Marks a record whose public form changed, including derived fields. */
   touch(type: ResourceType, id: string) {
-    if (this.#touched.size === 0) {
-      this.db.onCommit(() => this.#announce())
-    }
     this.#touched.set(`${type}/${id}`, { type, id })
   }
 
   #announce() {
     const touched = this.#touched
     this.#touched = new Map()
+    if (!touched.size) return
     const changes: Change[] = []
     for (const [key, { type, id }] of touched) {
-      if (key !== this.#announcedElsewhere) changes.push({ type, id, value: this.read(type, id) })
+      changes.push({ type, id, value: this.read(type, id), publishedByServer: key === this.#announcedElsewhere })
     }
-    if (!changes.length) return
     for (const listener of this.#listeners) {
       try {
         listener(changes)

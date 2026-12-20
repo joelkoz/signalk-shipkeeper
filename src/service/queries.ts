@@ -1,0 +1,437 @@
+// Read models shared by the webapp, REST, MCP and exports, so all of them count
+// the same records (D52, D56 to D63, D79). Filters apply before counting,
+// summing and paging.
+import {
+  type Category,
+  type CompletionDetails,
+  type DueEvaluation,
+  type Forecast,
+  type Instant,
+  type LocalDate,
+  type Meter,
+  PRIORITIES,
+  type Priority,
+  type Procedure,
+  SEVERITIES,
+  type Severity,
+  type TaskInstance,
+  type TaskTarget,
+  type WorkStatus
+} from '../domain/types.js'
+import type { Catalog } from './catalog.js'
+import type { Core } from './core.js'
+import { invalid } from './errors.js'
+import { requireDate } from './input.js'
+import type { Meters } from './meters.js'
+import { type Schedules, sameTarget, targetOf } from './schedules.js'
+import type { Tasks } from './tasks.js'
+
+export interface Page {
+  page?: number
+  pageSize?: number
+}
+/** For nullable fields, null selects records without a value. Omitted means any. */
+export interface WorkCriteria {
+  category?: Category | null
+  severity?: Severity | null
+  priority?: Priority
+  assigneeId?: string | null
+  status?: WorkStatus
+  target?: TaskTarget
+  includeSubcomponents?: boolean
+}
+export const WORK_SORTS = ['priority', 'due', 'severity'] as const
+export type WorkSort = (typeof WORK_SORTS)[number]
+export interface WorkItem {
+  task: TaskInstance
+  targetName: string
+  evaluation: DueEvaluation
+  /** False for an ancestor shown only to give a match its context (D63). */
+  matches: boolean
+}
+export interface WorkPage {
+  items: WorkItem[]
+  total: number
+  page: number
+  pageSize: number
+  evaluatedAt: Instant
+}
+export interface HistoryCriteria {
+  componentId?: string
+  includeSubcomponents?: boolean
+  category?: Category | null
+  assigneeId?: string | null
+  performerId?: string | null
+  search?: string
+  from?: LocalDate
+  through?: LocalDate
+  includeUndated?: boolean
+}
+export interface HistoryItem {
+  task: TaskInstance & { completion: CompletionDetails }
+  targetName: string
+}
+export interface HistoryPage {
+  items: HistoryItem[]
+  total: number
+  undated: number
+  /** Exact decimal totals by currency. */
+  costs: Record<string, string>
+  missingCosts: number
+  page: number
+  pageSize: number
+}
+export interface UpcomingItem {
+  forecast: Forecast
+  procedure: Procedure
+  target: TaskTarget
+  targetName: string
+  taskState: 'pending' | 'returned' | null
+}
+export interface MaintenanceSummary {
+  componentId: string
+  overdue: number
+  due: number
+  critical: number
+  uncertain: number
+}
+
+const STATUS_ORDER: WorkStatus[] = ['overdue', 'due', 'uncertain', 'upcoming', 'undated']
+const fold = (text: string) => text.toLocaleLowerCase()
+
+/** Adds decimal text exactly. Stored amounts have at most four decimals. */
+export function addMoney(amounts: string[]): string {
+  let sum = 0n
+  let places = 2
+  for (const amount of amounts) {
+    const [whole, fraction = ''] = amount.split('.')
+    places = Math.max(places, fraction.length)
+    sum += BigInt(whole! + fraction.padEnd(4, '0'))
+  }
+  const digits = sum.toString().padStart(5, '0')
+  return `${digits.slice(0, -4)}.${digits.slice(-4).slice(0, places)}`
+}
+
+export class Queries {
+  constructor(
+    private readonly core: Core,
+    private readonly catalog: Catalog,
+    private readonly meters: Meters,
+    private readonly schedules: Schedules,
+    private readonly tasks: Tasks
+  ) {}
+
+  targetName(target: TaskTarget): string {
+    switch (target.kind) {
+      case 'vessel':
+        return 'Vessel'
+      case 'component':
+        return this.core.row('shipkeeperComponents', target.id).display_name as string
+      case 'system':
+        return this.core.row('shipkeeperSystems', target.id).name as string
+      case 'location':
+        return this.core.row('shipkeeperLocations', target.id).name as string
+    }
+  }
+
+  #page({ page = 1, pageSize = 50 }: Page) {
+    if (!Number.isInteger(page) || page < 1) throw invalid('page', 'Must be 1 or more')
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 500) throw invalid('pageSize', 'Must be from 1 to 500')
+    return { page, pageSize, skip: (page - 1) * pageSize }
+  }
+
+  // Outstanding work
+
+  workItem(id: string, now = this.schedules.now(), matches = true): WorkItem {
+    const task = this.tasks.get(id)
+    const procedure = task.occurrenceId === null ? null : this.schedules.occurrence(task.occurrenceId).procedure
+    return {
+      task,
+      targetName: this.targetName(task.target),
+      evaluation: this.schedules.compare(task.due, procedure, now),
+      matches
+    }
+  }
+
+  #inScope(criteria: WorkCriteria): (target: TaskTarget) => boolean {
+    const { target, includeSubcomponents = true } = criteria
+    if (!target) return () => true
+    if (target.kind !== 'component' || !includeSubcomponents) return (t) => sameTarget(t, target)
+    const units = new Set(this.catalog.descendants(target.id))
+    return (t) => t.kind === 'component' && units.has(t.id)
+  }
+
+  /** Pending tasks that match, in order. */
+  #work(criteria: WorkCriteria, sort: WorkSort, now = this.schedules.now()): WorkItem[] {
+    const inScope = this.#inScope(criteria)
+    return this.core.db
+      .all<{ id: string }>("SELECT id FROM tasks WHERE state = 'pending'")
+      .map((r) => this.workItem(r.id, now))
+      .filter(
+        ({ task, evaluation }) =>
+          (criteria.category === undefined || task.category === criteria.category) &&
+          (criteria.severity === undefined || task.severity === criteria.severity) &&
+          (criteria.priority === undefined || task.priority === criteria.priority) &&
+          (criteria.assigneeId === undefined || task.assigneeId === criteria.assigneeId) &&
+          (criteria.status === undefined || evaluation.status === criteria.status) &&
+          inScope(task.target)
+      )
+      .sort(compareWork(sort))
+  }
+
+  /**
+   * One page of matches. In the hierarchy, matches follow their jobs, siblings
+   * are sorted together, and each page adds the ancestors its rows need.
+   */
+  work(criteria: WorkCriteria = {}, options: Page & { sort?: WorkSort; view?: 'hierarchy' | 'flat' } = {}): WorkPage {
+    const { page, pageSize, skip } = this.#page(options)
+    const sort = options.sort ?? 'priority'
+    const now = this.schedules.now()
+    const matches = this.#work(criteria, sort, now)
+    const result = { total: matches.length, page, pageSize, evaluatedAt: now.instant }
+    if (options.view === 'flat') return { ...result, items: matches.slice(skip, skip + pageSize) }
+
+    const nodes = new Map(matches.map((item) => [item.task.id, item]))
+    for (const item of matches) {
+      for (let id = item.task.parentTaskId; id !== null && !nodes.has(id); id = nodes.get(id)!.task.parentTaskId) {
+        nodes.set(id, this.workItem(id, now, false))
+      }
+    }
+    const children = new Map<string | null, WorkItem[]>()
+    for (const item of nodes.values()) {
+      const parent = item.task.parentTaskId
+      children.set(parent, [...(children.get(parent) ?? []), item])
+    }
+    const ordered: WorkItem[] = []
+    const visit = (parent: string | null) => {
+      for (const item of (children.get(parent) ?? []).sort(compareWork(sort))) {
+        ordered.push(item)
+        visit(item.task.id)
+      }
+    }
+    visit(null)
+    const shown = new Set(ordered.filter((i) => i.matches).slice(skip, skip + pageSize).map((i) => i.task.id))
+    const needed = new Set(shown)
+    for (const id of shown) {
+      for (let up = nodes.get(id)!.task.parentTaskId; up !== null; up = nodes.get(up)!.task.parentTaskId) needed.add(up)
+    }
+    // A matching ancestor from another page is context here, so it isn't counted twice.
+    const items = ordered
+      .filter((i) => needed.has(i.task.id))
+      .map((i) => (shown.has(i.task.id) ? i : { ...i, matches: false }))
+    return { ...result, items }
+  }
+
+  // Forecasts
+
+  /** One row per cycle of every schedule in scope that is not already due work. */
+  upcoming(criteria: { componentId?: string; includeSubcomponents?: boolean; status?: WorkStatus } = {}): UpcomingItem[] {
+    return this.schedules.reading(() => this.#upcoming(criteria))
+  }
+
+  #upcoming(
+    criteria: { componentId?: string; includeSubcomponents?: boolean; status?: WorkStatus } = {},
+    now = this.schedules.now()
+  ): UpcomingItem[] {
+    const inScope = this.#inScope({
+      target: criteria.componentId === undefined ? undefined : { kind: 'component', id: criteria.componentId },
+      includeSubcomponents: criteria.includeSubcomponents
+    })
+    // A suspended schedule asks for nothing until it is resumed.
+    const items = this.core.db
+      .all("SELECT * FROM definitions WHERE status = 'active'")
+      .filter((row) => inScope(targetOf(row)))
+      .map((row): UpcomingItem => {
+        const id = row.id as string
+        const target = targetOf(row)
+        return {
+          forecast: this.schedules.forecast(id, now),
+          procedure: this.schedules.procedure(row),
+          target,
+          targetName: this.targetName(target),
+          taskState: this.schedules.outstanding(id)?.state ?? null
+        }
+      })
+      // Due pending work belongs to the work list. A due forecast without work stays visible.
+      .filter(({ forecast: f, taskState }) => !(taskState === 'pending' && (f.status === 'due' || f.status === 'overdue')))
+      .filter(({ forecast }) => criteria.status === undefined || forecast.status === criteria.status)
+    return items.sort(compareUpcoming)
+  }
+
+  // Service history
+
+  /** IDs of matching services, in the order shown. */
+  historyIds(criteria: HistoryCriteria = {}, sort: 'service' | 'recorded' = 'service'): string[] {
+    const { from, through } = criteria
+    if (from !== undefined) requireDate(from, 'from')
+    if (through !== undefined) requireDate(through, 'through')
+    if (from !== undefined && through !== undefined && from > through) {
+      throw invalid('through', 'Must not be before the start date')
+    }
+    const dated = from !== undefined || through !== undefined
+    const inScope = this.#inScope({
+      target: criteria.componentId === undefined ? undefined : { kind: 'component', id: criteria.componentId },
+      includeSubcomponents: criteria.includeSubcomponents
+    })
+    const search = fold(criteria.search?.trim() ?? '')
+    const is = (value: unknown, wanted: string | null | undefined) => wanted === undefined || value === wanted
+    return this.core.db
+      .all<Record<string, string | null> & { id: string }>(
+        `SELECT t.id, t.title, t.category, t.assignee_id, t.target_kind AS kind,
+           coalesce(t.target_component_id, t.target_system_id, t.target_location_id) AS target_id,
+           coalesce(co.display_name, sy.name, lo.name, 'Vessel') AS target_name, c.service_date, c.performer_id
+         FROM completions c JOIN tasks t ON t.id = c.task_id
+         LEFT JOIN components co ON co.id = t.target_component_id
+         LEFT JOIN systems sy ON sy.id = t.target_system_id
+         LEFT JOIN locations lo ON lo.id = t.target_location_id
+         ORDER BY ${sort === 'recorded' ? '' : 'c.service_date IS NULL, c.service_date DESC,'} c.recorded_at DESC, t.id`
+      )
+      .filter(
+        (r) =>
+          inScope({ kind: r.kind, id: r.target_id } as TaskTarget) &&
+          is(r.category, criteria.category) &&
+          is(r.assignee_id, criteria.assigneeId) &&
+          is(r.performer_id, criteria.performerId) &&
+          (search === '' || fold(r.title!).includes(search) || fold(r.target_name!).includes(search)) &&
+          (!dated ||
+            (r.service_date === null
+              ? criteria.includeUndated === true
+              : (from === undefined || r.service_date! >= from) && (through === undefined || r.service_date! <= through)))
+      )
+      .map((r) => r.id)
+  }
+
+  historyItem(id: string): HistoryItem {
+    const task = this.tasks.get(id)
+    if (!task.completion) throw invalid('taskIds', 'Only completed work is in the history')
+    return { task: task as HistoryItem['task'], targetName: this.targetName(task.target) }
+  }
+
+  /** Totals for a set of services, each counted once (D28). */
+  totals(ids: string[]) {
+    const wanted = new Set(ids)
+    const amounts: Record<string, string[]> = {}
+    let missingCosts = 0
+    let undated = 0
+    for (const r of this.core.db.all('SELECT task_id, service_date, cost, currency FROM completions')) {
+      if (!wanted.has(r.task_id as string)) continue
+      if (r.service_date === null) undated++
+      if (r.cost === null) missingCosts++
+      else (amounts[r.currency as string] ??= []).push(r.cost as string)
+    }
+    const costs = Object.fromEntries(
+      Object.entries(amounts)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([currency, list]) => [currency, addMoney(list)])
+    )
+    return { undated, costs, missingCosts }
+  }
+
+  history(criteria: HistoryCriteria = {}, options: Page & { sort?: 'service' | 'recorded' } = {}): HistoryPage {
+    const { page, pageSize, skip } = this.#page(options)
+    const ids = this.historyIds(criteria, options.sort)
+    return {
+      items: ids.slice(skip, skip + pageSize).map((id) => this.historyItem(id)),
+      total: ids.length,
+      ...this.totals(ids),
+      page,
+      pageSize
+    }
+  }
+
+  // Summaries
+
+  /** Maintenance indicators for equipment rows, for each unit on its own. */
+  componentSummaries(componentIds: string[]): MaintenanceSummary[] {
+    return this.schedules.reading(() => this.#componentSummaries(componentIds))
+  }
+
+  #componentSummaries(componentIds: string[]): MaintenanceSummary[] {
+    const summary = new Map(
+      componentIds.map((id) => [id, { componentId: id, overdue: 0, due: 0, critical: 0, uncertain: 0 }])
+    )
+    for (const { task, evaluation } of this.#work({}, 'priority')) {
+      const entry = task.target.kind === 'component' ? summary.get(task.target.id) : undefined
+      if (!entry) continue
+      if (evaluation.status === 'overdue') entry.overdue++
+      if (evaluation.status === 'due') entry.due++
+      if (task.severity === 'critical') entry.critical++
+    }
+    for (const { target, forecast } of this.#upcoming()) {
+      const entry = target.kind === 'component' ? summary.get(target.id) : undefined
+      if (!entry) continue
+      if (forecast.status === 'uncertain' || forecast.status === 'undated') entry.uncertain++
+      else if (forecast.status !== 'upcoming') entry[forecast.status]++
+    }
+    return [...summary.values()]
+  }
+
+  dashboard(limit = 5) {
+    return this.schedules.reading(() => this.#dashboard(limit))
+  }
+
+  #dashboard(limit: number) {
+    const now = this.schedules.now()
+    const work = this.#work({}, 'priority', now)
+    const section = (items: WorkItem[]) => ({ total: items.length, items: items.slice(0, limit) })
+    const forecasts = this.#upcoming({}, now)
+    const future = forecasts.filter((i) => i.forecast.status === 'upcoming')
+    const forecastList = (items: UpcomingItem[]) => ({ total: items.length, items: items.slice(0, limit) })
+    const recent = this.historyIds({}, 'recorded')
+    const meters: Meter[] = this.meters.list()
+    return {
+      evaluatedAt: now.instant,
+      vesselDate: now.date,
+      outstanding: work.length,
+      overdue: section(work.filter((i) => i.evaluation.status === 'overdue')),
+      due: section(work.filter((i) => i.evaluation.status === 'due')),
+      critical: section(work.filter((i) => i.task.severity === 'critical')),
+      upcoming: forecastList(future),
+      /** Due by forecast, but not on the work list. Usually generation is off. */
+      dueWithoutTask: forecastList(
+        forecasts.filter((i) => ['due', 'overdue'].includes(i.forecast.status))
+      ),
+      uncertain: forecastList(forecasts.filter((i) => ['uncertain', 'undated'].includes(i.forecast.status))),
+      conflicts: this.core.db.all<{ id: string }>('SELECT id FROM definitions WHERE conflict IS NOT NULL ORDER BY id').map((d) => d.id),
+      recent: { total: recent.length, items: recent.slice(0, limit).map((id) => this.historyItem(id)) },
+      meters,
+      empty: ['tasks', 'definitions', 'meters', 'components', 'models'].every(
+        (table) => !this.core.db.get(`SELECT 1 AS found FROM ${table} LIMIT 1`)
+      )
+    }
+  }
+}
+
+function compareWork(sort: WorkSort) {
+  const priority = (i: WorkItem) => -PRIORITIES.indexOf(i.task.priority)
+  const due = (i: WorkItem) => STATUS_ORDER.indexOf(i.evaluation.status)
+  const severity = (i: WorkItem) => (i.task.severity === null ? 1 : -SEVERITIES.indexOf(i.task.severity))
+  const keys = {
+    priority: [priority, due],
+    due: [due, priority],
+    severity: [severity, priority, due]
+  }[sort]
+  return (a: WorkItem, b: WorkItem) => {
+    for (const key of keys) {
+      const difference = key(a) - key(b)
+      if (difference) return difference
+    }
+    return a.task.id < b.task.id ? -1 : 1
+  }
+}
+
+/** Dated work by date, then usage by quantity. Hours are never compared with dates. */
+function compareUpcoming(a: UpcomingItem, b: UpcomingItem): number {
+  const key = ({ forecast: f, procedure, targetName }: UpcomingItem) =>
+    [
+      STATUS_ORDER.indexOf(f.status),
+      f.due.date ?? '9999',
+      procedure.usage ? `${procedure.usage.quantity.kind}${procedure.usage.quantity.unit}` : '',
+      f.remainingUsage ?? Infinity,
+      targetName,
+      f.definitionId
+    ] as const
+  const [x, y] = [key(a), key(b)]
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i]! < y[i]! ? -1 : 1
+  return 0
+}

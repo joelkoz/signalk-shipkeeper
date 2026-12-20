@@ -1,0 +1,661 @@
+// Automatic task generation: when definitions are evaluated, and what is kept
+// about each run. Schedules decides what each evaluation creates.
+import { addDays, dateAt } from '../domain/dates.js'
+import type { Instant, LocalDate } from '../domain/types.js'
+import type { Row } from '../storage/database.js'
+import type { Core } from './core.js'
+import { conflict, invalid, notFound } from './errors.js'
+import { requireAmount } from './input.js'
+import type { EvaluationResult, Schedules } from './schedules.js'
+
+export interface Timers {
+  set(callback: () => void, ms: number): unknown
+  clear(handle: unknown): void
+}
+const globalTimers: Timers = {
+  set: (callback, ms) => setTimeout(callback, ms).unref(),
+  clear: (handle) => clearTimeout(handle as NodeJS.Timeout)
+}
+
+export interface GenerationSettings {
+  revision: number
+  installationId: string
+  enabled: boolean
+  retentionDays: number
+  serverTimeZone: string
+  vesselDate: LocalDate
+  nightlyTime: string
+  mcpEnabled: boolean
+}
+export interface SettingsInput {
+  expectedRevision: number
+  enabled?: boolean
+  retentionDays?: number
+  mcpEnabled?: boolean
+}
+
+type VesselTrigger = 'enable' | 'startup' | 'nightly' | 'manual' | 'retry'
+export type RunTrigger = VesselTrigger | 'meter' | 'change'
+export interface OutcomeCounts {
+  createdCount: number
+  reactivatedCount: number
+  reusedCount: number
+  forecastCount: number
+  skippedCount: number
+  failedCount: number
+}
+/** One definition's result. A failure's reason is its error text. */
+export type RunDetail = Omit<EvaluationResult, 'reasons'> & { reasons: string[] }
+export interface RunSummary extends OutcomeCounts {
+  id: string
+  trigger: RunTrigger
+  startedAt: Instant
+  finishedAt: Instant | null
+  outcome: 'running' | 'succeeded' | 'partial' | 'failed'
+  originRunId: string | null
+  attempt: number
+  error: string | null
+}
+export interface GenerationRun extends RunSummary {
+  details: RunDetail[]
+}
+export interface RunPage {
+  items: RunSummary[]
+  total: number
+  page: number
+  pageSize: number
+}
+/** What a run would do now. `taskId` is null for work it would create. */
+export interface GenerationPreview extends OutcomeCounts {
+  evaluatedAt: Instant
+  details: RunDetail[]
+}
+
+/** The one unresolved failure (D72). */
+export interface GenerationWarning {
+  failedAt: Instant
+  runId: string
+  /** Only a successful vessel-wide run clears it. */
+  vesselWide: boolean
+  /** Definitions still failing in narrower evaluations. */
+  definitionIds: string[]
+  message: string
+}
+interface RetryState {
+  originRunId: string
+  attemptsUsed: number
+  nextRetryAt: Instant | null
+}
+export interface GenerationStatus {
+  /** The last successful vessel-wide run. */
+  lastSuccessAt: Instant | null
+  failure: GenerationWarning | null
+  /** `nextAttempt` is null once the retries are exhausted. */
+  retry: (RetryState & { nextAttempt: number | null }) | null
+}
+
+type NewRun = Pick<RunSummary, 'id' | 'startedAt' | 'originRunId' | 'attempt'> & { trigger: RunTrigger }
+interface Evaluated {
+  details: RunDetail[]
+  /** Generation was turned off before every definition was evaluated. */
+  stopped: boolean
+  /** Why the run as a whole broke. */
+  error?: string
+}
+
+const MINUTE = 60_000
+const DAY = 86_400_000
+const NIGHTLY_TIME = '00:05'
+const MAX_RETRIES = 3
+const RETRY_DELAY = 15 * MINUTE
+// Waking hourly also notices a corrected clock, a changed time zone, or sleep.
+const MAX_WAIT = 60 * MINUTE
+const DEFAULT_PAGE_SIZE = 50
+const MAX_PAGE_SIZE = 200
+const WARNING =
+  'ShipKeeper could not check every maintenance schedule, so some tasks may be missing. Open the run history in ShipKeeper for details.'
+
+const later = (from: Instant, ms: number): Instant => new Date(Date.parse(from) + ms).toISOString()
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const parse = <T>(json: unknown): T | null => (json === null ? null : (JSON.parse(json as string) as T))
+
+/** The zone's offset from UTC at an instant, in milliseconds. */
+function offsetAt(time: number, timeZone: string): number {
+  const fields = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric'
+  }).formatToParts(time)
+  const get = (type: string) => Number(fields.find((f) => f.type === type)!.value)
+  const local = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
+  return local - Math.floor(time / 1000) * 1000
+}
+
+/**
+ * When the nightly run falls on a date. If the clock shows 00:05 twice this is
+ * the first, and if it skips 00:05 this is five minutes into the new day.
+ */
+function nightlyTimeOn(date: LocalDate, timeZone: string): number {
+  const local = Date.parse(`${date}T${NIGHTLY_TIME}:00Z`)
+  const before = local - offsetAt(local - DAY, timeZone)
+  const after = local - offsetAt(local + DAY, timeZone)
+  const matches = (time: number) => time + offsetAt(time, timeZone) === local
+  return !matches(before) && matches(after) ? after : before
+}
+
+function countOutcomes(details: Array<Pick<EvaluationResult, 'outcome'>>): OutcomeCounts {
+  const count = (outcome: EvaluationResult['outcome']) => details.filter((d) => d.outcome === outcome).length
+  return {
+    createdCount: count('created'),
+    reactivatedCount: count('reactivated'),
+    reusedCount: count('reused'),
+    forecastCount: count('forecast'),
+    skippedCount: count('skipped'),
+    failedCount: count('failed')
+  }
+}
+
+export class Generation {
+  readonly #core: Core
+  readonly #schedules: Pick<Schedules, 'evaluate'>
+  readonly #timers: Timers
+  readonly #onWarning: (warning: GenerationWarning | null) => void
+  #timer: unknown
+  #nextNightly = 0
+  /** Set while started. */
+  #unsubscribe: (() => void) | null = null
+
+  constructor(
+    core: Core,
+    schedules: Pick<Schedules, 'evaluate'>,
+    options: { timers?: Timers; onWarning(warning: GenerationWarning | null): void }
+  ) {
+    this.#core = core
+    this.#schedules = schedules
+    this.#timers = options.timers ?? globalTimers
+    this.#onWarning = (warning) => options.onWarning(warning)
+  }
+
+  // Settings
+
+  settings(): GenerationSettings {
+    const row = this.#settingsRow()
+    return {
+      revision: row.revision as number,
+      installationId: row.installation_id as string,
+      enabled: row.enabled === 1,
+      retentionDays: row.retention_days as number,
+      serverTimeZone: this.#core.clock.timeZone(),
+      vesselDate: this.#core.vesselDate(),
+      nightlyTime: NIGHTLY_TIME,
+      mcpEnabled: row.mcp_enabled === 1
+    }
+  }
+
+  /** `run` is the immediate evaluation when this turned generation on, otherwise null. */
+  updateSettings(input: SettingsInput): { settings: GenerationSettings; run: GenerationRun | null } {
+    this.#refuseTransaction()
+    const turnedOn = this.#core.write(() => {
+      this.#core.expectAll([{ type: 'settings', revision: input.expectedRevision }])
+      const current = this.settings()
+      const enabled = input.enabled ?? current.enabled
+      const retentionDays =
+        input.retentionDays === undefined
+          ? current.retentionDays
+          : requireAmount(input.retentionDays, 'retentionDays', { whole: true, positive: true })
+      this.#core.db.run(
+        'UPDATE settings SET enabled = ?, retention_days = ?, mcp_enabled = ?, revision = revision + 1',
+        Number(enabled),
+        retentionDays,
+        Number(input.mcpEnabled ?? current.mcpEnabled)
+      )
+      if (!enabled) this.#setRetry(null)
+      if (retentionDays !== current.retentionDays) this.#prune()
+      return enabled && !current.enabled
+    })
+    const run = turnedOn ? this.#runVessel('enable') : null
+    return { settings: this.settings(), run }
+  }
+
+  #settingsRow(): Row {
+    return this.#core.db.get('SELECT * FROM settings')!
+  }
+  #enabled(): boolean {
+    return this.#settingsRow().enabled === 1
+  }
+
+  // Scheduling
+
+  start() {
+    if (this.#unsubscribe) return
+    this.#core.write(() => {
+      this.#prune()
+      if (!this.#recoverCrashedRuns() && !this.#dropMissingDefinitions()) {
+        const { failure } = this.#scheduler()
+        if (failure) this.#core.db.onCommit(() => this.#onWarning(failure))
+      }
+    })
+    this.#unsubscribe = this.#core.onChanges((changes) => {
+      if (changes.some((change) => change.type === 'shipkeeperDefinitions')) {
+        this.#core.write(() => this.#dropMissingDefinitions())
+      }
+    })
+    this.#planNightly()
+    try {
+      this.#runVessel('startup')
+      this.#postponeOverdueRetry()
+    } catch (error) {
+      this.#core.db.onCallbackError(error)
+    }
+    this.#arm()
+  }
+
+  stop() {
+    this.#unsubscribe?.()
+    this.#unsubscribe = null
+    this.#disarm()
+  }
+
+  #disarm() {
+    if (this.#timer !== undefined) this.#timers.clear(this.#timer)
+    this.#timer = undefined
+  }
+
+  /** Waits for whichever comes first: the next nightly run or the next retry. */
+  #arm(minimum = 0) {
+    this.#disarm()
+    if (!this.#unsubscribe) return
+    const retryAt = this.#scheduler().retry?.nextRetryAt
+    const next = Math.min(this.#nextNightly, retryAt ? Date.parse(retryAt) : Infinity)
+    const wait = Math.max(next - this.#core.clock.now().getTime(), minimum)
+    this.#timer = this.#timers.set(() => this.#wake(), Math.min(wait, MAX_WAIT))
+  }
+
+  #wake() {
+    this.#timer = undefined
+    let failed = false
+    try {
+      const now = this.#core.clock.now().getTime()
+      if (now >= this.#nextNightly) this.#nightly(now)
+      else if (Date.parse(this.#scheduler().retry?.nextRetryAt ?? '') <= now) this.#runVessel('retry')
+      this.#planNightly()
+    } catch (error) {
+      // Nothing could be saved, so the work is still due. Leave storage time to recover.
+      failed = true
+      this.#core.db.onCallbackError(error)
+    }
+    this.#arm(failed ? RETRY_DELAY : 0)
+  }
+
+  #planNightly() {
+    const now = this.#core.clock.now()
+    const timeZone = this.#core.clock.timeZone()
+    const today = dateAt(now, timeZone)
+    const tonight = nightlyTimeOn(today, timeZone)
+    this.#nextNightly = tonight > now.getTime() ? tonight : nightlyTimeOn(addDays(today, 1), timeZone)
+  }
+
+  #nightly(now: number) {
+    this.#core.write(() => this.#prune())
+    const timeZone = this.#core.clock.timeZone()
+    const today = dateAt(new Date(now), timeZone)
+    // A late wake-up before 00:05 belongs to the previous night.
+    this.#runVessel('nightly', nightlyTimeOn(today, timeZone) <= now ? today : addDays(today, -1))
+  }
+
+  /** The startup run stands in for a retry missed while the server was off. */
+  #postponeOverdueRetry() {
+    this.#core.write(() => {
+      const { retry } = this.#scheduler()
+      const now = this.#core.instant()
+      if (retry?.nextRetryAt && retry.nextRetryAt <= now) {
+        this.#setRetry({ ...retry, nextRetryAt: later(now, RETRY_DELAY) })
+      }
+    })
+  }
+
+  // Evaluating
+
+  /** Evaluates every definition as if generation were on, and keeps nothing (D70). */
+  preview(): GenerationPreview {
+    const now = this.#now()
+    const details = this.#definitionIds().map((id): RunDetail => {
+      try {
+        const result = this.#core.preview(() => this.#schedules.evaluate(id, now))
+        return result.outcome === 'created' ? { ...result, taskId: null } : result
+      } catch (error) {
+        return failedDetail(id, error)
+      }
+    })
+    return { evaluatedAt: now.instant, details, ...countOutcomes(details) }
+  }
+
+  runNow(): GenerationRun {
+    const run = this.#runVessel('manual')
+    if (!run) throw conflict('generationDisabled', 'Turn on automatic task generation first')
+    return run
+  }
+
+  /** Evaluates the work a reading or an offset change could affect. */
+  meterChanged(meterId: string, cause: 'reading' | 'offset' = 'reading'): GenerationRun | null {
+    const bound = this.#core.db.all<{ id: string }>(
+      "SELECT id FROM definitions WHERE meter_id = ? AND status = 'active' ORDER BY id",
+      meterId
+    )
+    return this.evaluateDefinitions(
+      bound.map((d) => d.id),
+      cause === 'reading' ? 'meter' : 'change'
+    )
+  }
+
+  /** Returns the run if one was recorded, which takes new work or a failure. */
+  evaluateDefinitions(ids: string[], trigger: 'meter' | 'change'): GenerationRun | null {
+    this.#refuseTransaction()
+    if (!ids.length || !this.#enabled()) return null
+    const now = this.#now()
+    const run: NewRun = { id: this.#core.newId(), trigger, startedAt: now.instant, originRunId: null, attempt: 0 }
+    const result = this.#evaluate([...new Set(ids)], now)
+    const worthRecording = result.details.some((d) => ['created', 'reactivated', 'failed'].includes(d.outcome))
+    this.#core.write(() => {
+      if (!worthRecording) return this.#settle(run.id, false, result.details, false)
+      this.#insert(run)
+      this.#finish(run, result)
+    })
+    return worthRecording ? this.run(run.id) : null
+  }
+
+  /** Runs over the whole vessel, or returns null if there is nothing to claim. */
+  #runVessel(trigger: VesselTrigger, nightlyDate: LocalDate | null = null): GenerationRun | null {
+    this.#refuseTransaction()
+    const now = this.#now()
+    const run = this.#core.write(() => this.#claim(trigger, now.instant, nightlyDate))
+    if (!run) return null
+    let result: Evaluated
+    try {
+      result = this.#evaluate(this.#definitionIds(), now)
+    } catch (error) {
+      result = { details: [], stopped: false, error: messageOf(error) }
+    }
+    try {
+      this.#core.write(() => this.#finish(run, result))
+    } catch (error) {
+      this.#core.write(() => this.#finish(run, { details: [], stopped: false, error: messageOf(error) }))
+    }
+    return this.run(run.id)
+  }
+
+  /**
+   * Records the start of a run. A nightly run or retry also books the attempt
+   * that follows if it fails, so a crash partway through cannot lose the rest.
+   */
+  #claim(trigger: VesselTrigger, startedAt: Instant, nightlyDate: LocalDate | null): NewRun | null {
+    if (!this.#enabled()) return null
+    const run: NewRun = { id: this.#core.newId(), trigger, startedAt, originRunId: null, attempt: 0 }
+    const { retry, lastNightlyDate } = this.#scheduler()
+    if (trigger === 'nightly') {
+      if (lastNightlyDate === nightlyDate) return null
+      this.#core.db.run('UPDATE scheduler SET last_nightly_date = ?, revision = revision + 1', nightlyDate)
+    }
+    if (trigger === 'retry') {
+      if (!retry?.nextRetryAt || retry.nextRetryAt > startedAt) return null
+      run.originRunId = retry.originRunId
+      run.attempt = retry.attemptsUsed + 1
+    }
+    if (trigger === 'nightly' || trigger === 'retry') this.#bookRetry(run, startedAt)
+    this.#insert(run)
+    return run
+  }
+
+  /** Evaluates each definition in its own transaction, so one failure leaves the rest. */
+  #evaluate(ids: string[], now: { instant: Instant; date: LocalDate }): Evaluated {
+    const details: RunDetail[] = []
+    for (const id of ids) {
+      try {
+        const result = this.#core.write(() => {
+          if (!this.#enabled()) return 'stopped'
+          return this.#isCurrent(id) ? this.#schedules.evaluate(id, now) : null
+        })
+        if (result === 'stopped') return { details, stopped: true }
+        if (result) details.push(result)
+      } catch (error) {
+        details.push(failedDetail(id, error))
+      }
+    }
+    return { details, stopped: false }
+  }
+
+  #now() {
+    const now = this.#core.clock.now()
+    return { instant: now.toISOString(), date: dateAt(now, this.#core.clock.timeZone()) }
+  }
+  #definitionIds(): string[] {
+    return this.#core.db
+      .all<{ id: string }>("SELECT id FROM definitions WHERE status <> 'retired' ORDER BY id")
+      .map((d) => d.id)
+  }
+  #isCurrent(id: string): boolean {
+    return this.#core.db.get("SELECT 1 AS found FROM definitions WHERE id = ? AND status <> 'retired'", id) !== undefined
+  }
+  /** Inside one, a failed definition could not roll back on its own. */
+  #refuseTransaction() {
+    if (this.#core.db.inTransaction) throw new Error('Task generation cannot run inside a transaction')
+  }
+
+  // Recording. Everything here runs inside the caller's transaction.
+
+  #insert(run: NewRun) {
+    this.#core.db.run(
+      `INSERT INTO runs (id, trigger_kind, started_at, outcome, origin_run_id, attempt)
+       VALUES (?, ?, ?, 'running', ?, ?)`,
+      run.id,
+      run.trigger,
+      run.startedAt,
+      run.originRunId,
+      run.attempt
+    )
+  }
+
+  #finish(run: NewRun, { details, stopped, error }: Evaluated) {
+    const { failedCount } = countOutcomes(details)
+    const problem =
+      error ??
+      (failedCount
+        ? `${failedCount} of ${details.length} schedules could not be evaluated`
+        : stopped
+          ? 'Automatic task generation was turned off before this run finished'
+          : null)
+    const outcome = problem === null ? 'succeeded' : details.length > failedCount ? 'partial' : 'failed'
+    const finishedAt = this.#core.instant()
+    this.#core.db.run(
+      'UPDATE runs SET finished_at = ?, outcome = ?, error = ? WHERE id = ?',
+      finishedAt,
+      outcome,
+      problem,
+      run.id
+    )
+    for (const d of details) {
+      this.#core.db.run(
+        'INSERT INTO run_details (run_id, definition_id, outcome, task_id, due, reasons) VALUES (?, ?, ?, ?, ?, ?)',
+        run.id,
+        d.definitionId,
+        d.outcome,
+        d.taskId,
+        d.due && JSON.stringify(d.due),
+        JSON.stringify(d.reasons)
+      )
+    }
+
+    const failed = failedCount > 0 || error !== undefined
+    const vesselWide = run.trigger !== 'meter' && run.trigger !== 'change'
+    if (vesselWide && outcome === 'succeeded') {
+      this.#core.db.run('UPDATE scheduler SET last_success_at = ?, revision = revision + 1', finishedAt)
+      this.#setRetry(null)
+      this.#setFailure(null)
+      return
+    }
+    this.#settle(run.id, vesselWide, details, failed)
+    if (failed && (run.trigger === 'nightly' || run.trigger === 'retry') && this.#enabled()) {
+      this.#bookRetry(run, finishedAt)
+    }
+  }
+
+  #bookRetry(run: NewRun, from: Instant) {
+    this.#setRetry({
+      originRunId: run.originRunId ?? run.id,
+      attemptsUsed: run.attempt,
+      nextRetryAt: run.attempt < MAX_RETRIES ? later(from, RETRY_DELAY) : null
+    })
+  }
+
+  /**
+   * Updates the warning after anything short of a full success. Returns whether
+   * it changed.
+   */
+  #settle(runId: string, vesselWide: boolean, details: RunDetail[], failed: boolean): boolean {
+    const prior = this.#scheduler().failure
+    const recovered = new Set(details.filter((d) => d.outcome !== 'failed').map((d) => d.definitionId))
+    const definitionIds = new Set(
+      (prior?.definitionIds ?? []).filter((id) => !recovered.has(id) && this.#isCurrent(id))
+    )
+    if (failed) {
+      if (!vesselWide) {
+        for (const d of details) if (d.outcome === 'failed') definitionIds.add(d.definitionId)
+      }
+      return this.#setFailure({
+        failedAt: this.#core.instant(),
+        runId,
+        vesselWide: vesselWide || (prior?.vesselWide ?? false),
+        definitionIds: [...definitionIds],
+        message: WARNING
+      })
+    }
+    if (!prior) return false
+    return this.#setFailure(
+      prior.vesselWide || definitionIds.size ? { ...prior, definitionIds: [...definitionIds] } : null
+    )
+  }
+
+  #dropMissingDefinitions(): boolean {
+    return this.#settle('', false, [], false)
+  }
+
+  /** Returns whether there were any. */
+  #recoverCrashedRuns(): boolean {
+    const crashed = this.#core.db.get<{ id: string }>(
+      "SELECT id FROM runs WHERE outcome = 'running' ORDER BY started_at DESC, rowid DESC"
+    )
+    if (!crashed) return false
+    this.#core.db.run(
+      "UPDATE runs SET outcome = 'failed', finished_at = ?, error = ? WHERE outcome = 'running'",
+      this.#core.instant(),
+      'ShipKeeper stopped before this run finished'
+    )
+    return this.#settle(crashed.id, true, [], true)
+  }
+
+  #prune() {
+    const { retentionDays } = this.settings()
+    const cutoff = Math.max(0, this.#core.clock.now().getTime() - retentionDays * DAY)
+    this.#core.db.run('DELETE FROM runs WHERE finished_at < ?', new Date(cutoff).toISOString())
+  }
+
+  #scheduler() {
+    const row = this.#core.db.get('SELECT * FROM scheduler')!
+    return {
+      lastSuccessAt: row.last_success_at as Instant | null,
+      lastNightlyDate: row.last_nightly_date as LocalDate | null,
+      failure: parse<GenerationWarning>(row.failure),
+      retry: parse<RetryState>(row.retry)
+    }
+  }
+  #setRetry(retry: RetryState | null) {
+    this.#core.db.run(
+      'UPDATE scheduler SET retry = ?1, revision = revision + 1 WHERE retry IS NOT ?1',
+      retry && JSON.stringify(retry)
+    )
+  }
+  #setFailure(warning: GenerationWarning | null): boolean {
+    const changed = this.#core.db.run(
+      'UPDATE scheduler SET failure = ?1, revision = revision + 1 WHERE failure IS NOT ?1',
+      warning && JSON.stringify(warning)
+    )
+    if (changed) this.#core.db.onCommit(() => this.#onWarning(warning))
+    return changed > 0
+  }
+
+  // Reading
+
+  status(): GenerationStatus {
+    const { lastSuccessAt, failure, retry } = this.#scheduler()
+    return {
+      lastSuccessAt,
+      failure,
+      retry: retry && { ...retry, nextAttempt: retry.nextRetryAt === null ? null : retry.attemptsUsed + 1 }
+    }
+  }
+
+  /** Recorded runs, newest first. */
+  runs({ page = 1, pageSize = DEFAULT_PAGE_SIZE }: { page?: number; pageSize?: number } = {}): RunPage {
+    if (!Number.isInteger(page) || page < 1) throw invalid('page', 'page must be 1 or more')
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+      throw invalid('pageSize', `pageSize must be from 1 to ${MAX_PAGE_SIZE}`)
+    }
+    const { db } = this.#core
+    const items = db
+      .all(
+        'SELECT * FROM runs ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?',
+        pageSize,
+        (page - 1) * pageSize
+      )
+      .map((row) => {
+        const outcomes = db.all<Pick<EvaluationResult, 'outcome'>>(
+          'SELECT outcome FROM run_details WHERE run_id = ?',
+          row.id!
+        )
+        return { ...summaryOf(row), ...countOutcomes(outcomes) }
+      })
+    return { items, total: Number(db.get('SELECT count(*) AS n FROM runs')!.n), page, pageSize }
+  }
+
+  run(id: string): GenerationRun {
+    const row = this.#core.db.get('SELECT * FROM runs WHERE id = ?', id)
+    if (!row) throw notFound('run', id)
+    const details = this.#core.db
+      .all('SELECT * FROM run_details WHERE run_id = ? ORDER BY definition_id', id)
+      .map((d) => ({
+        definitionId: d.definition_id,
+        outcome: d.outcome,
+        taskId: d.task_id,
+        due: parse(d.due),
+        reasons: parse(d.reasons)
+      })) as RunDetail[]
+    return { ...summaryOf(row), ...countOutcomes(details), details }
+  }
+}
+
+const summaryOf = (row: Row) => ({
+  id: row.id as string,
+  trigger: row.trigger_kind as RunTrigger,
+  startedAt: row.started_at as Instant,
+  finishedAt: row.finished_at as Instant | null,
+  outcome: row.outcome as RunSummary['outcome'],
+  originRunId: row.origin_run_id as string | null,
+  attempt: row.attempt as number,
+  error: row.error as string | null
+})
+
+/** Keeps the error text for run history. The owner's warning never includes it. */
+const failedDetail = (definitionId: string, error: unknown): RunDetail => ({
+  definitionId,
+  outcome: 'failed',
+  taskId: null,
+  due: null,
+  reasons: [messageOf(error)]
+})

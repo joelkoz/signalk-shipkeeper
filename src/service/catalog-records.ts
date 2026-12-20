@@ -1,0 +1,270 @@
+// What each catalog record looks like in storage, and the rules a generic
+// write to it must satisfy.
+import type {
+  ComponentInstance,
+  ComponentModel,
+  Document,
+  Location,
+  Party,
+  System
+} from '../domain/types.js'
+import type { Row } from '../storage/database.js'
+import {
+  Collection,
+  idList,
+  oneOf,
+  optionalDate,
+  optionalText,
+  requireReference,
+  requiredText
+} from './catalog-collection.js'
+import { type Core, RESOURCES } from './core.js'
+import { invalid } from './errors.js'
+
+export interface CatalogHooks {
+  /** A component has its first model. Runs inside the write that assigned it. */
+  modelAssigned(componentId: string): void
+}
+
+export type TreeType = 'shipkeeperSystems' | 'shipkeeperLocations' | 'shipkeeperComponents'
+
+/** Selects the IDs of one record and everything beneath it. */
+export const branch = (type: TreeType) => {
+  const { table } = RESOURCES[type]
+  return `WITH RECURSIVE tree(id) AS (
+    SELECT id FROM ${table} WHERE id = ?
+    UNION SELECT child.id FROM ${table} child JOIN tree ON child.parent_id = tree.id
+  ) SELECT id FROM tree`
+}
+
+function checkParent(core: Core, type: TreeType, id: string, parentId: string | null, field: string) {
+  if (parentId === null) return
+  const { label } = RESOURCES[type]
+  if (parentId === id) throw invalid(field, `A ${label} cannot be its own parent`, 'cycle')
+  requireReference(core, type, parentId, field)
+  if (core.db.get(`SELECT 1 AS found WHERE ? IN (${branch(type)})`, parentId, id)) {
+    throw invalid(field, `This parent is already beneath the ${label}`, 'cycle')
+  }
+}
+
+const text = (value: Row[string] | undefined) => value as string | null
+const ids = (value: Row[string] | undefined) => JSON.parse(value as string) as string[]
+
+export const systems = (core: Core) =>
+  new Collection<System>(core, {
+    type: 'shipkeeperSystems',
+    select: 'SELECT * FROM systems r',
+    order: 'r.name COLLATE NOCASE, r.id',
+    toRecord: (row) => ({
+      id: String(row.id),
+      revision: Number(row.revision),
+      name: String(row.name),
+      parentSystemId: text(row.parent_id)
+    }),
+    fields: {
+      name: { column: 'name', parse: requiredText },
+      parentSystemId: { column: 'parent_id', parse: optionalText }
+    },
+    managed: {},
+    check: (next) => checkParent(core, 'shipkeeperSystems', next.id, next.parentSystemId, 'parentSystemId')
+  })
+
+export const locations = (core: Core) =>
+  new Collection<Location>(core, {
+    type: 'shipkeeperLocations',
+    select: 'SELECT * FROM locations r',
+    order: 'r.name COLLATE NOCASE, r.id',
+    toRecord: (row) => ({
+      id: String(row.id),
+      revision: Number(row.revision),
+      name: String(row.name),
+      parentLocationId: text(row.parent_id)
+    }),
+    fields: {
+      name: { column: 'name', parse: requiredText },
+      parentLocationId: { column: 'parent_id', parse: optionalText }
+    },
+    managed: {},
+    check: (next) => checkParent(core, 'shipkeeperLocations', next.id, next.parentLocationId, 'parentLocationId')
+  })
+
+export const parties = (core: Core) =>
+  new Collection<Party>(core, {
+    type: 'shipkeeperParties',
+    select: 'SELECT * FROM parties r',
+    order: 'r.display_name COLLATE NOCASE, r.id',
+    toRecord: (row) => ({
+      id: String(row.id),
+      revision: Number(row.revision),
+      kind: row.kind as Party['kind'],
+      displayName: String(row.display_name)
+    }),
+    fields: {
+      kind: { column: 'kind', parse: oneOf('person', 'organization') },
+      displayName: { column: 'display_name', parse: requiredText }
+    },
+    managed: {}
+  })
+
+export const models = (core: Core) =>
+  new Collection<ComponentModel>(core, {
+    type: 'shipkeeperModels',
+    select: `SELECT r.*,
+      (SELECT json_group_array(document_id ORDER BY document_id) FROM document_links WHERE model_id = r.id) AS manual_ids,
+      (SELECT json_group_array(id ORDER BY id) FROM templates WHERE model_id = r.id AND removed = 0) AS template_ids
+      FROM models r`,
+    order: 'r.manufacturer COLLATE NOCASE, r.model_number COLLATE NOCASE, r.variant COLLATE NOCASE, r.id',
+    toRecord: (row) => ({
+      id: String(row.id),
+      revision: Number(row.revision),
+      manufacturer: String(row.manufacturer),
+      modelNumber: String(row.model_number),
+      variant: text(row.variant),
+      manualIds: ids(row.manual_ids),
+      templateIds: ids(row.template_ids)
+    }),
+    fields: {
+      manufacturer: { column: 'manufacturer', parse: requiredText },
+      modelNumber: { column: 'model_number', parse: requiredText },
+      variant: { column: 'variant', parse: optionalText }
+    },
+    managed: { manualIds: [], templateIds: [] },
+    derived: ['manualIds', 'templateIds'],
+    saved(next, before) {
+      if (
+        !before ||
+        (next.manufacturer === before.manufacturer &&
+          next.modelNumber === before.modelNumber &&
+          next.variant === before.variant)
+      ) {
+        return
+      }
+      // Components show their model's name.
+      for (const { id } of core.db.all<{ id: string }>('SELECT id FROM components WHERE model_id = ?', next.id)) {
+        core.touch('shipkeeperComponents', id)
+      }
+    }
+  })
+
+export const COMPONENT_SELECT = `SELECT r.*, m.manufacturer, m.model_number, m.variant,
+  (SELECT json_group_array(system_id ORDER BY system_id) FROM memberships WHERE component_id = r.id) AS system_ids
+  FROM components r LEFT JOIN models m ON m.id = r.model_id`
+export const COMPONENT_ORDER = 'r.display_name COLLATE NOCASE, r.id'
+export const toComponent = (row: Row): ComponentInstance => ({
+  id: String(row.id),
+  revision: Number(row.revision),
+  displayName: String(row.display_name),
+  modelId: text(row.model_id),
+  parentComponentId: text(row.parent_id),
+  locationId: text(row.location_id),
+  systemIds: ids(row.system_ids),
+  serialNumber: text(row.serial_number),
+  installedOn: text(row.installed_on),
+  removedOn: text(row.removed_on),
+  status: row.status as ComponentInstance['status'],
+  replacesId: text(row.replaces_id),
+  manufacturer: text(row.manufacturer),
+  modelNumber: text(row.model_number),
+  variant: text(row.variant)
+})
+
+export const components = (core: Core, hooks: CatalogHooks) =>
+  new Collection<ComponentInstance>(core, {
+    type: 'shipkeeperComponents',
+    select: COMPONENT_SELECT,
+    order: COMPONENT_ORDER,
+    toRecord: toComponent,
+    fields: {
+      displayName: { column: 'display_name', parse: requiredText },
+      modelId: { column: 'model_id', parse: optionalText },
+      parentComponentId: { column: 'parent_id', parse: optionalText },
+      locationId: { column: 'location_id', parse: optionalText },
+      systemIds: { column: null, parse: idList },
+      serialNumber: { column: 'serial_number', parse: optionalText },
+      installedOn: { column: 'installed_on', parse: optionalDate }
+    },
+    derived: ['manufacturer', 'modelNumber', 'variant'],
+    managed: {
+      removedOn: null,
+      status: 'installed',
+      replacesId: null,
+      manufacturer: null,
+      modelNumber: null,
+      variant: null
+    },
+    check(next, before) {
+      if (next.status === 'installed') {
+        if (next.locationId === null) throw invalid('locationId', 'An installed component needs a location')
+        if (next.systemIds.length === 0) throw invalid('systemIds', 'An installed component needs at least one system')
+      }
+      requireReference(core, 'shipkeeperLocations', next.locationId, 'locationId')
+      for (const id of next.systemIds) requireReference(core, 'shipkeeperSystems', id, 'systemIds')
+      if (next.installedOn && next.removedOn && next.installedOn > next.removedOn) {
+        throw invalid('installedOn', `installedOn cannot be after the unit was removed on ${next.removedOn}`)
+      }
+      if (before && before.modelId !== null && next.modelId !== before.modelId) {
+        throw invalid('modelId', 'Use the model change review to change or clear a model', 'useModelChange')
+      }
+      requireReference(core, 'shipkeeperModels', next.modelId, 'modelId')
+      // An unchanged parent may have been retired since, and that is not this edit's concern.
+      if (next.parentComponentId !== null && next.parentComponentId !== before?.parentComponentId) {
+        checkParent(core, 'shipkeeperComponents', next.id, next.parentComponentId, 'parentComponentId')
+        if (next.status === 'retired') {
+          throw invalid('parentComponentId', 'A retired component cannot join an assembly', 'retired')
+        }
+        if (core.row('shipkeeperComponents', next.parentComponentId).status === 'retired') {
+          throw invalid('parentComponentId', 'A retired component cannot be a parent', 'retired')
+        }
+      }
+    },
+    saved(next, before) {
+      core.db.run('DELETE FROM memberships WHERE component_id = ?', next.id)
+      for (const systemId of next.systemIds) {
+        core.db.run('INSERT INTO memberships (component_id, system_id) VALUES (?, ?)', next.id, systemId)
+      }
+      if (next.modelId !== null && !before?.modelId) hooks.modelAssigned(next.id)
+    }
+  })
+
+export const DESCRIPTION_FIELDS = {
+  title: { column: 'title', parse: requiredText },
+  type: { column: 'type', parse: requiredText },
+  documentRevision: { column: 'document_revision', parse: optionalText }
+}
+
+export const documents = (core: Core) =>
+  new Collection<Document>(core, {
+    type: 'shipkeeperDocuments',
+    select: 'SELECT * FROM documents r',
+    order: 'r.title COLLATE NOCASE, r.id',
+    toRecord: (row) => ({
+      id: String(row.id),
+      revision: Number(row.revision),
+      title: String(row.title),
+      type: String(row.type),
+      documentRevision: text(row.document_revision),
+      sourceKind: row.source_kind as Document['sourceKind'],
+      locator: text(row.locator),
+      originalFilename: text(row.original_filename),
+      mediaType: text(row.media_type),
+      byteLength: row.byte_length as number | null,
+      contentDigest: text(row.content_digest)
+    }),
+    fields: { ...DESCRIPTION_FIELDS, locator: { column: 'locator', parse: optionalText } },
+    managed: {
+      sourceKind: 'external',
+      originalFilename: null,
+      mediaType: null,
+      byteLength: null,
+      contentDigest: null
+    },
+    fixed: { source_kind: 'external' },
+    check(next) {
+      if (next.sourceKind === 'external' && next.locator === null) {
+        throw invalid('locator', 'An external document needs a locator')
+      }
+      if (next.sourceKind === 'upload' && next.locator !== null) {
+        throw invalid('locator', 'An uploaded document cannot have a locator', 'managedField')
+      }
+    }
+  })
