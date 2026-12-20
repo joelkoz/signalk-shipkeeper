@@ -1,0 +1,336 @@
+# ShipKeeper web application
+
+## Frontend architecture (D54)
+
+Build a single React webapp with strict TypeScript, Vite and the React plugin for Vite. Keep the browser source in `web/` and emit production assets to the package’s `public/` directory. Bundle the UI, icons, styles and any fonts locally. Ship the built assets with the Signal K plugin. No separate web server is required aboard.
+
+| Concern | Design |
+|---|---|
+| Production hosting | Use `/signalk-shipkeeper/` as the Vite build base and Signal K launcher location. Register the package as both `signalk-webapp` and `signalk-node-server-plugin`. |
+| Development | Serve at `/` and proxy `/signalk`, `/plugins` and `/skServer` to the configured development Signal K origin. Forward WebSocket upgrades on the stream path. Use the same application requests and session behavior in development and production. |
+| Navigation | Use hash routing beneath the package URL so reloading a record or filtered view requires only the static index page. For example, `/signalk-shipkeeper/#/work?severity=critical` opens the filtered work list. |
+| Data access | Use one browser client with TypeScript request and response types derived from the OpenAPI contract. Resolve API URLs from the server origin. Share record identities and cache invalidation across all layouts. Keep scheduling and domain validation authoritative on the provider. |
+| Change handling | Own one Signal K resource stream per app instance. Refresh affected records and lists after notifications. Keep unsaved form state separate from server data. If an edited record changes remotely, retain the draft and require reconciliation before overwriting newer data. |
+
+### Build acceptance
+
+- Run the webapp TypeScript check independently of Vite bundling. Fail the build on type errors.
+- Verify the packaged output on Signal K from a fresh browser with no internet connection. Open a filtered work list, reload a task link and verify that scripts, styles and lazy-loaded views resolve under the package URL.
+- Repeat a login, a write and a second-client notification through the development proxy. Confirm that production assets contain no development server address or credentials.
+
+## Component library (D55)
+
+Use Mantine for all three layouts. Share one MantineProvider theme for spacing, typography, focus indicators, action sizes and status colors. Use CSS Modules for application-specific layout. Include the required styles in the production bundle. Keep form and selection state above layout-specific components so a width change preserves edits.
+
+| Surface | Implementation |
+|---|---|
+| Navigation | [AppShell](https://mantine.dev/core/app-shell/) with the D53 navigation regions. Select the destination from the route and preserve browser history. |
+| Equipment | [Tree](https://mantine.dev/core/tree/) for expanded hierarchies. Compact layouts use the same hierarchy data with a parent link and child list. Use a distinct node key for each appearance of a component under different systems. Open the canonical component ID from every appearance. |
+| Work and history | [Table](https://mantine.dev/core/table/) with accessible sort controls on wider screens. Compact rows use the same query, selection, sort and pagination state. |
+| Record editors | [useForm](https://mantine.dev/form/use-form/) for draft state, validation messages and dirty tracking. Preserve entered data on provider validation errors. Show field errors beside the relevant inputs and focus the first invalid field. |
+| Status and confirmation | Pair status text with color. Use persistent alerts for blocked operations and inline confirmation or a dialog for destructive actions. Restore focus to the initiating control on dismissal. |
+
+Test that editing a component from either of two system memberships changes one record and refreshes both appearances. On a failed save, verify the draft survives a layout change and can be corrected without reentry.
+
+## Dashboard (D52)
+
+Open the dashboard at the webapp root. Preserve direct links to records and filtered views. The dashboard answers what needs attention, what is coming up and how current the underlying data is. Use the same provider queries for previews, counts and destination lists. The webapp never runs its own scheduler.
+
+| Section | Include | Selecting the heading opens |
+|---|---|---|
+| Overdue | Pending tasks past at least one known due point | Work list filtered to overdue tasks |
+| Due now | Pending tasks at a known threshold, excluding those already overdue on another threshold | Work list filtered to due now |
+| Critical issues | Pending tasks with critical severity, including those without a due point | Work list filtered by critical severity |
+| Upcoming maintenance | Next future occurrences, including advance tasks and work returned to forecast | Upcoming view with the same selection |
+| Recent activity | Recently recorded completions, newest entry first. Distinguish service date from entry time. | History ordered by recording time |
+| Meter status | Latest observation per meter with source, time, freshness and unresolved decreases | Meter list with the selected status filter |
+
+### Navigation and counts
+
+- Lead with overdue, due and critical work. Each row shows the task or procedure, target and relevant due or service information. Open the underlying record on selection. Provide direct actions for adding a task and recording completed work.
+- Count distinct task IDs before pagination. One critical overdue task belongs to both views. Never add overlapping counts to produce a total. A monthly task with three missed dates counts once. Show its original due date and missed count.
+- For upcoming work, show an existing advance task in place of its forecast for the same cycle. Keep dates and remaining usage visible separately. Do not predict a calendar date from a meter reading. Keep incomparable units in separate groups. Show estimated and stale values explicitly.
+- Show uncertain schedules separately from confirmed overdue work. If a due forecast has no pending task, link to the forecast and show why generation has not occurred. Keep unresolved conflicts and missing baselines visible with links to the affected definitions.
+- Preserve destination filters in navigation. Back returns to the prior dashboard position. Reconcile both summaries and underlying lists after a change notification or reconnect. Compare counts using the same evaluation time and data revision.
+
+### Setup and failure states
+
+On a new vessel, provide entry points for equipment setup and historical service entry. While automatic generation is off, explain that forecasts remain available and link to generation settings. Opening the dashboard never enables generation.
+
+Show loading, unavailable and empty states separately. A failed query must not display zero as a successful count. Identify loss of connection, stop writes and refetch on reconnect under D01.
+
+### Acceptance
+
+1. Create a critical overdue repair, a critical undated task, a task due today and a canceled overdue task. Expect one overdue, two critical and one due now. Verify each destination contains exactly the expected IDs.
+2. Generate an advance task, then return it to forecast. Expect a single upcoming row throughout. At its due point, verify it appears once in due work after evaluation.
+3. Backfill an older service today. Verify recent activity shows both the original service date and today's entry time. An undated completion must remain distinguishable.
+4. Disable generation with a threshold already reached. Confirm the due forecast and the disabled state are visible without creating work. Disconnect the server and verify the UI does not report a clean bill of health.
+
+## Adaptive layouts (D53)
+
+Use one application with shared routes, form state and provider operations. Choose a layout by available CSS width, including split-screen and zoomed windows. Every webapp workflow must be available at every width. The local setup utilities in D49 remain separate from the browser UI.
+
+| Layout | Navigation and lists | Detail and editing |
+|---|---|---|
+| Compact, below 768 px | Bottom navigation for Dashboard, Work, Equipment, History and More. Use a single column, labeled rows and a full-screen filter panel. | Navigate to a full-width detail or edit view. Keep the primary action reachable above the safe area. Navigate equipment trees one level at a time with a parent link. |
+| Medium, 768–1199 px | Collapsible navigation rail and two-column dashboard. Use a list beside the selected item when each pane has sufficient width. | If either pane would fall below 320 px, use the compact detail flow. Use a full-width editor for multi-step operations. |
+| Wide, 1200 px and above | Persistent sidebar, multi-column dashboard and sortable tables with visible filters. | Keep the results or equipment tree beside the selected record. Use the full content area for replacements and conflict comparisons. |
+
+More and its larger-layout equivalents must expose all remaining views, including forecasts, definitions, meters, parties, documents and settings. Use the same record URLs and filter parameters at all widths. Preserve selected IDs, scroll position, form edits and filters when rotating or resizing. A layout change never submits a form or discards work.
+
+### Interaction rules
+
+- Keep touch targets at least 44 by 44 CSS pixels. All actions must work with keyboard and touch. Provide visible focus, text for status indicators and alternatives to drag, hover and swipe.
+- In narrow lists, place secondary fields on the detail view. Preserve filter and sort options. Show comparisons as stacked, labeled original, vessel and sandbox values when side-by-side presentation would clip content.
+- For manual readings and completion costs, display units or currency beside the input and use a decimal-friendly keyboard where appropriate. Let the user attach an existing file or choose a camera image where supported. Keep file selection available without camera access.
+- Ensure the on-screen keyboard and fixed navigation do not cover required fields, errors or actions. Long equipment names, serial numbers and document titles must remain readable.
+
+### Acceptance across layouts
+
+1. At 390 × 844, 820 × 1180 and 1440 × 900, open an overdue task from the dashboard, record service with a reading and invoice, then retrieve the same record in history. Check the same field values, task ID and next due point at every size.
+2. Rotate during an unsaved edit and resize across both breakpoints. Retain input and selected target without an extra write. Back restores the original filters and list position.
+3. At 320 CSS pixels wide, complete a guided replacement and inspect a schedule conflict without page-level horizontal scrolling or unavailable actions. Repeat with keyboard alone at desktop width.
+
+## Equipment explorer (D56)
+
+Provide one Equipment screen with three selectable views. A hierarchy selection scopes the results. Each result opens the same component detail URL by stable ID. In the assembly tree provide separate actions to browse a branch and open its root component.
+
+| View | Selection includes |
+|---|---|
+| By System | Components directly assigned to the selected system or any subordinate system |
+| By Location | Components located directly at the selected location or any location beneath it |
+| By Assembly | The selected physical unit and all its nested components |
+
+Support one active branch per dimension. Keep selected filters visible and individually removable when switching views. Combine the active dimensions by intersection. Search within the result using a trimmed, case-insensitive substring of display name, manufacturer, model number, variant or serial number. Empty search leaves the branch filters unchanged. Display the selected paths and provide a clear-all action. Back from detail restores the view, expanded branches, filters, search and list position.
+
+Show labeled maintenance indicators beside each unit. Distinguish known due or overdue work, critical issues and uncertain schedules. Link indicators to the corresponding work or schedule view. Keep display names and locations visible to distinguish identical units. Keep retired records accessible through an explicit status filter.
+
+The provider applies branch expansion, search, intersection and deduplication by component ID before counting, sorting or paging. Use the display name and then the stable ID for default ordering. Tree paths may repeat a unit under different memberships. Never count it twice within a single result. The UI, REST and MCP must agree on matching IDs.
+
+### Explorer acceptance
+
+1. Put two identical inverters in Salon under both AC Systems and DC Systems. Place two DC converters in Engine Room → Forward and two DC batteries directly in Engine Room. With AC and DC under Electrical, expect six units under Electrical, six under DC, two under AC, four in Engine Room and two in Forward. Verify six unique IDs across three pages of two Electrical results.
+2. Select DC and Forward together. Move one of the two matching converters to Salon. Expect one remaining match and unchanged membership and service history for the moved unit. Search by serial number in Salon and confirm the moved unit's ID.
+3. Register Port Engine → Raw Water Pump → Impeller and a second engine with the same model. Browsing Port Engine returns three distinct units. Filtering by the impeller's serial number returns just the impeller. Opening it by location and by assembly resolves to the same detail record.
+
+## Component detail (D57)
+
+Show the component name, manufacturer, model, serial number, installation status, location, systems and physical parent when available. Provide links to its model, manuals and child units. Keep the selected unit visible while navigating its work and history.
+
+Place one **Include subcomponents** toggle above the related views. Default it on when the detail URL has no explicit scope. Preserve the selection across tabs, pagination, back navigation and resizing. Send the same `includeSubcomponents` boolean to every scoped query. The provider computes counts and costs over the complete filtered result before pagination.
+
+| View | Scope behavior |
+|---|---|
+| Outstanding work | Show pending tasks targeted to the selected unit and, when enabled, its physical descendants. |
+| Upcoming maintenance | Include forecasts and advance tasks in scope. Represent each occurrence once under D23–D24. |
+| Service history | Show completed instances in scope with actual component names and links. Preserve date quality and performer information. |
+| Costs | Sum the same filtered completions once per task ID, separately by currency. Show the number of missing costs separately. |
+
+Disabling the toggle restricts all four views to the selected component ID. Shared models, locations, systems, meters, invoices and task parentage do not extend this scope. Aggregation never changes ownership, stored cost or service credit. Choosing a child task opens that task with its actual target.
+
+When **Include subcomponents** is on, label history and cost totals as covering the current assembly (D58). Date filters select services within that assembly. After a transfer, refresh both affected branches, including views filtered to periods before the move.
+
+### Component detail acceptance
+
+For Port Engine → Raw Water Pump → Impeller, record USD 300 on the engine and USD 40 on the impeller, with a shared invoice. Add a pending pump repair and a future impeller service. With the toggle on, show both completions, USD 340, the repair and the forecast. With it off, show only the engine completion and USD 300. Switching back must restore the same task IDs without creating work. Exclude a separate engine of the same model.
+
+## Work list sorting (D59)
+
+Show the active sort on every layout. Offer priority first, due status first and severity first. Remember the last explicit selection across visits. Opening a dashboard link applies its filters without replacing the saved sort.
+
+- **Priority first** is the initial order. Sort urgent, high, normal, low. Within each priority, sort by due status.
+- **Due status first** groups overdue, due now, uncertain, upcoming and undated work in that order. Within each group, sort by priority. Use the same status rules as the dashboard. A known reached threshold takes precedence over uncertainty on another meter or date.
+- **Severity first** sorts critical through cosmetic, followed by unassessed work. Break ties by priority and then due status.
+
+The provider applies the selected keys to the filtered list, breaking remaining ties by stable task ID before pagination. Do not compare hours against dates. Changing the sort returns to the first page and preserves active filters.
+
+### Sorting acceptance
+
+With one row per page, open Work with two urgent tasks (one due now, one upcoming) and one normal overdue task. Expect that order initially. Select due status first and verify overdue, due now, upcoming. Reopen Work, visit a filtered dashboard link and return. Verify the chosen order persists and each task appears exactly once across the unfiltered pages.
+
+## Saved Work filters (D60)
+
+Let users save the current filter combination under a name, apply it, rename it, update its criteria or delete it. Store filter criteria only. Show the active filters and make temporary changes without overwriting the saved view. Require an explicit save to update it.
+
+- Opening Work from the main navigation applies the designated default, or shows all outstanding work if none is set. Choosing a new default replaces the previous one. Clearing the designation or deleting the default leaves no default.
+- Dashboard links and other explicitly filtered links use exactly the requested filters. Back navigation restores the previous view. Neither action changes the default.
+- Provide **Clear filters** to see all outstanding work immediately while leaving the default intact. Keep the D59 sort when switching views.
+
+### Saved filter acceptance
+
+Save Critical Repairs with category repair and severity critical. Make it the default, switch to due status first and reopen Work. Verify both criteria and the sort. Clear filters and verify all outstanding work appears. Add a new critical repair and reopen Work. Verify the new task appears in the default view. Delete that view and reopen Work. Verify all outstanding tasks appear, still sorted by due status first.
+
+## Work preferences (D61)
+
+Load saved filters, the optional default and the remembered sort together for the active Signal K account. A person can use one login across devices. A shared helm can use a dedicated login so its preferences stay with the station. ShipKeeper needs no device registration.
+
+Use browser-local storage scoped to ShipKeeper on this server for anonymous sessions, including servers with security disabled. On login, logout or account change, clear the previous preference state, ignore stale responses and load the new scope. Keep anonymous settings separate from each account. A failed account read must never cause anonymous settings or defaults to overwrite server preferences. If a save fails, indicate that the change was not saved.
+
+### Preference acceptance
+
+Save different filters and sorts under two accounts and in anonymous mode on the same browser. Switch between them, including a delayed response from the previous account. Confirm each selection is restored in its own scope. Open a second browser and verify it retrieves the signed-in account’s preferences while retaining independent anonymous settings.
+
+## Multi-step jobs in Work (D62)
+
+Offer **Hierarchy** and **Flat** on every layout. Start in Hierarchy. Use the task parent links from D10, independently of the physical equipment tree. Keep the active filters and sort choice when switching views.
+
+- **Hierarchy** groups children beneath expandable parent rows. Apply the D59 sort to top-level tasks and separately to each set of siblings. Collapsing a branch hides rows without changing the matching task count.
+- **Flat** shows each matching task once in the selected order across the entire result. Link each child to its parent job.
+
+In both views, show progress on each parent row, such as **3 of 5 completed**. Count all direct children regardless of filtering, expansion or pagination. Show cancellations separately and never credit them as completions. A child returned to forecast still blocks closure. When every child is completed or canceled, the parent remains pending until explicitly closed.
+
+### Multi-step job acceptance
+
+Create Annual Engine Service with five pending children. Expand the parent and compare the six task IDs with Flat. Collapse the branch and verify the count stays six. Complete three children and cancel one. Expect two outstanding tasks, with parent progress showing **3 of 5 completed** and **1 canceled**. Complete the last child and verify the parent can now be closed explicitly without duplicating service credit.
+
+## Filtered task hierarchy (D63)
+
+When applying a filter, expand the paths to matching tasks so the results are visible. Show nonmatching ancestors in a subdued but readable style with a **Context only** label. Omit branches without matches. A matching parent appears as a normal result and does not cause its other children to match.
+
+Count and page distinct matching task IDs. Add the ancestor paths needed on each page, showing each shared ancestor once per page. An ancestor included only for context consumes no result slot. Keep D62 progress based on all direct children. Flat shows only the matches.
+
+### Filtered hierarchy acceptance
+
+Under Annual Engine Service, put two overdue tasks and one upcoming task beneath a non-overdue Port Engine Service job. Neither parent is overdue. Filter by Overdue. Expect two matches in both views. Hierarchy shows both ancestors once, with only the two overdue tasks beneath them. At one match per page, show the same ancestor path on each page and a different overdue task on each. Make the intermediate job overdue and verify it now counts once as a third match.
+
+## Meter source selection (D19)
+
+Select **Manual**, **Signal K (read-only)** or **Signal K with manual fallback** when configuring each meter. Show the path selector for the two connected modes. A vessel can mix all three modes. A meter without engine telemetry can be set up and used entirely by hand.
+
+For a read-only feed, show the physical value, source, observation time and freshness. Omit manual current entry and **Update current meter reading** from every workflow. In meter settings, offer **Adjust offset** with a preview of cumulative usage. An outage leaves the source mode unchanged. With manual fallback enabled, identify manual observations separately and keep the configured path.
+
+### Source selection acceptance
+
+Select read-only Signal K on one engine and Manual on another. Confirm that only the second engine allows manual current readings. On the first, apply a +100 h offset to a 920 h reading. Expect 920 h physical and 1,020 h cumulative. Receive 921 h from the path and expect 1,021 h cumulative. Backfill a prior service and verify the live value stays unchanged.
+
+## Completion dialog (D64)
+
+**Complete** opens a compact dialog showing the task, target and editable service date. Default to the server’s vessel date under D68. For a metered task, show the bound meter, reading, units and observation time. Prefill its latest accepted physical reading when current and free of unresolved meter issues. Show cumulative usage alongside under D66. In read-only mode, present the current observation as a fixed value. Historical service entry remains available without changing the meter. Keep the displayed value stable during editing. Omit the meter field for work without a meter.
+
+- If the reading is stale or under review, show the last accepted observation for reference only. Leave the service reading blank when no usable reading exists. Allow an actual reading, an explicit estimate or unknown under D15.
+- Clear the automatic meter suggestion if the user changes the service date to an earlier, estimated or unknown date. Preserve manually entered values. Never infer historical service data from today's observations.
+- Expand **More details** for cost and currency, performer, notes and documents. Preserve edits when collapsing or expanding. Leave the performer unset until selected. Allow linking an existing document or adding new evidence.
+- **Confirm completion** submits the reviewed values and evidence links through the existing completion action. Keep D10 closure checks in force. Show success only after confirmation from the provider. **Cancel** exits without completing the task.
+
+### Completion acceptance
+
+Open a metered task, change the date to last week and verify the automatic reading clears. Enter an estimated reading and add a performer and invoice. Collapse and reopen the details, then save. Verify the same task ID, estimated reading, selected performer and a single invoice link in history. Repeat on another task with a stale reading. Confirm without a reading and verify the usage forecast remains unknown.
+
+## Meter update at completion (D65)
+
+Only show this control for Manual and Signal K with manual fallback. Start the editable service field with the existing physical reading under D64. For example, if the task was due at 900 h and the meter reads 920 h, show **920 h**. Place **Update current meter reading** beside the field. Check it by default when the user enters a new actual observation for today's service. Keep it off when the value is unchanged, including when the user edits it and restores the original value. Respect an explicit opt-out while editing the form. Explain that updating the meter also affects other schedules using it.
+
+Clear and disable the checkbox if the service date differs from the server’s vessel date, or if either the date or reading is estimated or unknown. Keep the service reading editable. Submit the choice with the completion. Report any observation held for review without presenting it as the current reading.
+
+### Meter update acceptance
+
+1. Test Manual and Signal K with manual fallback. Verify the field initially shows the existing reading. Accept it unchanged, then repeat on a separate task after editing and restoring the original value. Verify neither action creates a meter observation or changes its timestamp or source.
+2. Manually enter an actual reading for today. Verify the box starts checked. Change the date to yesterday or mark the reading estimated. Verify the box clears and is disabled in each case. Saving preserves the current meter.
+3. With the box checked, receive a newer observation before submission. Verify the older manual observation cannot replace it. Canceling the dialog must never submit a meter update.
+
+## Physical meter input (D66)
+
+Where D19 allows entry, label the editable field **Meter reading** and the read-only value **Cumulative usage**. Update the calculated value as the user types. Use the same display units for both. Submit the physical reading to the provider. The preview is never an input to the offset calculation.
+
+### Physical input acceptance
+
+1. On a manual meter with a 2,450 h offset, enter 150 h. Verify 2,600 h cumulative. Reopen the completion dialog and verify the input still shows 150 h. Change it to 155 h with the meter update checked. Expect 2,605 h for both the current cumulative usage and the service baseline, including after a retry.
+2. Backfill a service at 2,400 h before that replacement, when the offset was zero. Expect a 2,400 h historical baseline for that service and no change to the live meter.
+
+## Service thresholds (D67)
+
+Lead with the reading the owner can compare to the physical meter. Use the same presentation on the dashboard, Work list, forecasts and component detail. Apply the meter’s preferred display unit to all three quantities. For a combined schedule show the calendar deadline separately.
+
+| Current physical reading | Offset | Cumulative due | Display |
+|---|---|---|---|
+| 150 h | 2,450 h | 2,700 h | Due at 250 h (2,700 h cumulative) · 100 h remaining |
+| 150 h | 0 h | 250 h | Due at 250 h · 100 h remaining |
+| 250 h | 2,450 h | 2,700 h | Due at 250 h (2,700 h cumulative) · Due now |
+| 255 h | 2,450 h | 2,700 h | Due at 250 h (2,700 h cumulative) · 5 h overdue |
+
+If the threshold predates the current counter’s range, show the cumulative threshold and overdue amount without inventing a physical reading. Keep estimated and stale indicators visible. When the current reading is missing, show a known threshold with remaining usage marked unknown.
+
+## Vessel dates (D68)
+
+Use the date supplied by the provider for **Today**, dashboard filters and completion defaults. Display date-only values as recorded, without converting them through browser-local midnight. Show the server time zone beside the default service date when the browser and server dates differ.
+
+If the server date changes during editing, preserve the selected service date and recheck whether the current meter may be updated. Refresh date-sensitive views on the server’s date change and after reconnecting.
+
+## Nightly reconciliation (D69)
+
+Show the fixed schedule as **12:05 AM** with the server time zone beside the automatic generation switch. Provide no time picker. When a forecast becomes due before the nightly run, keep it visible under D52 until the corresponding task appears.
+
+## Manual reconciliation (D70)
+
+Place **Preview** and **Run Now** beside the generation switch. Keep Preview available during backfill. Disable Run Now when generation is off and explain why. Neither action requires toggling the switch.
+
+Show the evaluation time and distinguish proposed actions from committed results. Group tasks by create, reactivate or reuse. Show future forecasts and skipped definitions with reasons. Link to affected definitions and existing tasks. A preview must leave the last actual run summary intact.
+
+### Manual reconciliation acceptance
+
+With generation enabled, preview a due service before the nightly run. Record that service from another client, moving its next deadline into the future. Select Run Now and verify the result reflects the new forecast with no obsolete task created.
+
+## Reconciliation history (D71)
+
+In generation settings, show the vessel-wide retention period in days. List actual runs newest first with their trigger, time, outcome and task counts. Open a run to inspect the tasks affected, skipped definitions and reasons, and any errors. Distinguish a successful run with no work due from a failed run.
+
+When shortening retention, explain that older summaries will expire and that service history is unaffected. Keep the last successful evaluation time visible even if the associated summary has expired.
+
+## Generation warning (D72)
+
+Show **Task generation failed** on the dashboard with the time of the latest failure, a short explanation and a link to generation history. Explain that outstanding work may be incomplete. Keep the warning visible across reloads and reconnects until the provider reports recovery. If the underlying summary has expired, retain the warning without a broken record link. Keep ordinary skipped definitions in the setup and data quality views.
+
+## Retry progress (D73)
+
+Show the next retry time and attempt number in the generation warning, for example **Retry 2 of 3 at 12:35 AM**. After the final failure, show that automatic retries are exhausted. Keep **Run Now** available while generation is enabled. Remove the retry time when no retry is pending.
+
+## Service history exports (D74)
+
+Offer **Export CSV** and **Export PDF** from History. Use the same selection across formats and include matching records beyond the visible page.
+
+- CSV provides one row per completed task with a stable task ID and labeled columns. Preserve commas, quotes, line breaks and non-ASCII text in notes and names.
+- PDF provides a printable maintenance log with the vessel name when available, service dates, equipment and work performed. Keep undated services in a separate group. Show any cost totals separately by currency.
+
+Verify that a multi-page export contains every matching task once, including a service linked to several documents.
+
+## Supporting documents (D75)
+
+Offer **Include supporting documents (ZIP)** when exporting CSV or PDF. Leave the report available as a standalone download. When ZIP is selected, show how many distinct files will be included and identify external references and unavailable uploads separately. Make clear that shared invoices are included in full and can describe other work.
+
+Include a readable index with the service IDs, document titles and relative file paths inside the archive. Distinguish reference-only documents from missing uploads. Verify that the report and included files open without a connection to the vessel.
+
+## Document selection (D76)
+
+When ZIP is selected, show one checked row per distinct eligible document. Identify the linked services so that the effect of excluding a shared invoice is clear. Recalculate file and reference counts as the selection changes. Keep the selection for this export only.
+
+Exclude unchecked document references from the report and index as well as the files. Explain that this leaves service notes and costs unchanged. Selecting no documents must never restore the default selection on submission.
+
+## Export privacy (D77)
+
+Provide four independent checkboxes for **Costs**, **Notes**, **Assignees** and **Performers**. Start each export with all four selected. Preserve the choices when switching formats or adding a ZIP within that export.
+
+Explain that excluding a field does not redact mentions in other text, document titles or attachments. When exporting a ZIP, remind the user to review the original documents and deselect any sensitive files under D76.
+
+## Export scope (D78)
+
+Show the number of distinct completed services beside each choice before export.
+
+| Scope | Included records |
+|---|---|
+| Entire history | All completed services, including undated entries and work on retired equipment |
+| Filtered results | Every match for the active History filters, including other pages |
+| Selected records | Only the services checked by the user, identified by task ID |
+
+Keep the selection visible across pages and sort changes. Allow users to review or clear the selection. Disable **Selected records** when empty. Recalculate eligible documents when the scope changes. Preserve explicit exclusions for documents that remain eligible.
+
+## Service history
+
+List completed instances by service date, newest first, followed by the Undated group. Break ties by recorded time and task ID. The dashboard’s Recent activity link instead orders the whole result by recording time so an old invoice entered today remains visible. Keep the service date distinct from the recording timestamp. Support searching by title and target, filtering by component scope, category, party role and service dates, and opening the original task and evidence.
+
+Offer separate actions for correcting details, undoing a mistaken completion and creating a follow-up. Show the revised due points before resolving a D25 conflict. Correcting a service never creates a second service. A historical entry starts with unknown date and reading, independent of today's completion defaults.
+
+## History date filters (D79)
+
+Offer **From** and **Through** for the service date. With either date set, show **Include undated records**, initially unchecked. Preserve the selection while paging, sorting or opening a service and returning. Clearing both dates restores all otherwise matching services and resets the checkbox for the next date filter.
+
+Show qualifying undated services under **Undated**. Keep estimated dates labeled in their calendar position. Use the same result for the count, cost totals, filtered export and list of supporting documents. Changing the date filter never edits a record.

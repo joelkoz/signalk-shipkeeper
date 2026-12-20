@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+dist/
+public/
+coverage/
+*.tgz
+*.log
+.env*
+test-results/
+playwright-report/
+/private/

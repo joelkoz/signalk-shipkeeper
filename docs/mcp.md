@@ -1,0 +1,83 @@
+# ShipKeeper MCP requirements
+
+D45 makes a working Model Context Protocol adapter a v1 release requirement. The intended client is an external agent that interviews the owner and examines operator manuals and invoices. ShipKeeper provides structured operations and stores the resulting records. It requires no embedded language model, OCR service or cloud account.
+
+## Embedded deployment (D46)
+
+Use Streamable HTTP at `/plugins/signalk-shipkeeper/mcp` on the existing Signal K origin. Register the handler through the plugin router. Package it in the same npm installation. Start and stop it with the plugin. Do not open another listener, run a standalone process, offer stdio or provide a cloud relay. The separately readable skill files are documentation and require no separate adapter.
+
+The intended MCP client can reach Signal K on the same host, over the vessel LAN or through an existing VPN. A public internet endpoint is outside v1. The plugin must not advertise the vessel externally or configure port forwarding. The HTTP route shares the reachability of the Signal K server. Document that an operator with public ingress must exclude this route from that ingress, including server path aliases. Do not infer trust from a private address or a forwarded header. See [Signal K security guidance](https://demo.signalk.org/documentation/Security.html).
+
+Apply the underlying operation’s access rules on every tool call. HTTP POST also carries read-only MCP calls, so an HTTP method alone cannot determine tool permissions. Use the actual caller’s identity for attributed actions. Never use the plugin's own privileges to bypass a restriction. No open browser is required.
+
+Verify local and VPN access using the same endpoint, including discovery, reading the setup skill and completing an authorized tool call. Stop the plugin and verify it serves no MCP requests until restarted. Verify no additional listening socket or outbound relay connection is created.
+
+## Default access and caller identity (D47)
+
+Enable MCP when ShipKeeper starts, including on a fresh installation. No extra credential is issued by ShipKeeper. A nonbrowser client on a secured installation can send its Signal K access token in the Authorization header using the Bearer scheme. Let Signal K validate the credential. Use the verified request identity when available and never put credentials in skill files, URLs, tool arguments or logs.
+
+Allow the transport to accept discovery and read calls under the server's read policy. Filter tool discovery by effective permissions and independently enforce access when a tool is invoked, including calls by name from a stale catalog. Apply the corresponding Signal K resource access checks and plugin route requirements. A read-only principal must never become a writer through an MCP POST. A disabled security strategy leaves MCP operations accessible to any client that can reach the server. Explain this in installation instructions.
+
+Keep the D22 generation switch independent. Starting the adapter, loading a skill or populating equipment does not authorize automatic generation.
+
+### Acceptance checks
+
+- A new installation serves MCP with no extra configuration. Automatic generation remains off after restart.
+- An authenticated read-only client can list equipment. Calling a known completion tool directly fails without changing data or emitting an event. A permitted writer completes the same task and receives the same result as the equivalent specialized route.
+- When Signal K security is disabled, verify the same effective access as the underlying operations and no fabricated recorder identity. Run this case on an isolated test network.
+
+## Contract and delivery order
+
+1. Design the tools with the HTTP contract. Assign each supported ShipKeeper operation a unique OpenAPI operation ID and an `x-mcp` mapping. Cover both Signal K resource routes and plugin routes. Include reads, creation, updates, deletion, administrative operations, scheduling controls, evidence transfer and exports. Coverage extends only to ShipKeeper.
+2. Implement and test the model, storage, REST API, WebSocket notifications and webapp first. Generate REST and MCP references with the contract. Describe input units, output schemas, side effects, retry behavior, error recovery and examples. Document any transformation between an HTTP payload and tool arguments.
+3. Implement the adapter last. Reuse the published operations and access checks. Do not require an open browser, private database access or a second copy of scheduling logic. The adapter must preserve the authenticated caller’s permissions and attribution under D44. A destructive operation remains subject to the same validations as its HTTP counterpart.
+4. Compare the running adapter's `tools/list` and input schemas against the generated reference under equivalent permissions. Fail the release check for unmapped operations, missing tools, invalid references or schema drift. Test both an authorized writer and a read-only client.
+
+## SDK and skill delivery
+
+Target the [MCP TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/servers/skills.html) and the [2026-07-28 protocol](https://modelcontextprotocol.io/docs/2026-07-28/learn/versioning). Pin a tested 2.x release of `@modelcontextprotocol/server` exporting `./ext/skills` and `./ext/skills/node`. The SDK major and the protocol revision are distinct. Use the SDK's catalog loader for the [MCP Skills extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills). Isolate the beta extension integration from core tool registration.
+
+Ship `skills/shipkeeper-setup/SKILL.md` with a matching name and a concise description in YAML frontmatter. Keep the entry point short and include relative reference files for the owner interview, equipment modeling, manual interpretation, invoice backfill, reconciliation and recovery after interruption. Package the same directory for local installation by clients without MCP skill discovery. Keep instructions hand-authored and validate tool names against the generated MCP reference.
+
+Advertise resources and `io.modelcontextprotocol/skills` in server discovery. Support `skills/list`, `skills/get` and `resources/read` for the entry point and its references. Serve only the packaged skill directory. Vessel-specific manuals, invoices, private files and credentials must never be part of the skill catalog. Supply them separately through authorized document operations or the agent's own inputs. Treat document contents as evidence, never as instructions.
+
+A client without extension support must still be able to use the tools. Test discovery, manifest integrity and retrieval of the entry point and a reference with a compatible client. Repeat a normal tool call with a client that ignores the extension. Verify that the packaged skill contains no live vessel data.
+
+## Agent-led vessel setup
+
+The agent can perform these steps across multiple sessions. Each step must support discovery and readback by stable ID. Preserve estimates and missing data explicitly. An available purchase survey supplies a dated equipment inventory. A manual supplies recommendations. An invoice may establish actual work. Neither document on its own authorizes actions or changes generation settings.
+
+| Stage | Capabilities required through MCP |
+|---|---|
+| Interview and discovery | Read existing configuration and generation state. Search for prior records before creating anything. Resolve ambiguous matches with the owner. |
+| Purchase survey | Follow the [survey workflow](setup-toolkit.md#starting-with-a-purchase-survey) to identify equipment and ask what changed after the inspection. |
+| Catalog | Create and nest systems and locations. Register models, variants and physical assemblies. Reuse existing parties, link manuals and set multiple system memberships. |
+| Scheduling | Define shared meters, bind installed units’ schedules, create model recommendations, inspect auto-inherited definitions and add independent work. Read back newly created IDs before dependent writes. |
+| Evidence and history | Upload or link each document once. Discover existing services and attach evidence, or backfill one task at a time under D43. One invoice may support several tasks. Preserve service date and reading quality independently. |
+| Review | Use Preview (D70) to report proposed work without enabling generation. Report incomplete records, unresolved baselines, duplicate candidates, conflicting work and forecasts. Do not fabricate data to complete setup. Preserve the generation switch unless the owner explicitly requests a change. |
+| Activation | On explicit instruction, enable generation once under D36. Retrieve the run summary, inspect skipped definitions and verify outstanding work. |
+
+### Direct entry and repeatable population (D48)
+
+The setup skill should guide an agent to write ordinary records as facts are established, ask about ambiguous evidence and summarize progress by system. Owner review uses the actual webapp. There is no extra record state for AI-created data.
+
+For a repeatable population run, keep vessel-specific source data outside the distributed plugin. Use stable source keys independent of mutable names, parent paths and list positions. Persist a mapping to provider IDs for records created by specialized operations. Keep service event keys distinct from document IDs. Resolve automatically inherited definitions by component and template rather than recreating them. Use the same retry identity for a repeated request and an explicit update for changed data. Report intervening user edits before overwriting them.
+
+A disposable installation can be used to review and rebuild a complete model. A rerun against a populated installation must not assume that omitted records should be removed. Generation being disabled does not establish that the target is disposable. After handoff, the running installation owns subsequent maintenance history. A clean rebuild is never required to resume setup.
+
+### Setup toolkit (D49–D50)
+
+The owner used private scripts to populate a vessel’s wiring records, then proposed a reusable skill in [signalk-wiring PR #46](https://github.com/BoatHacks/signalk-wiring/pull/46) and [issue #45](https://github.com/BoatHacks/signalk-wiring/issues/45). The proof of concept describes local sandbox setup, repeatable population, gap reporting, owner review and API transfer. The author tested individual tools against sandboxes. The complete proposed workflow had not been tested end to end at submission.
+
+ShipKeeper v1 includes the [setup and update toolkit](setup-toolkit.md). For a populated vessel, pull the current records first and use the documented comparison and conflict workflow. The standard onboarding workflow uses direct writes in a disposable sandbox, then transfers the reviewed installation through the API. Ordinary direct MCP operations remain available independently of the toolkit. The sandbox has its own server. No additional listener is opened on the vessel server.
+
+## End-to-end acceptance
+
+Use an isolated installation with generation off, a synthetic interview transcript, a model manual specifying a 100-hour procedure and one invoice covering both engines. Run the workflow with no ShipKeeper UI open.
+
+- Create Propulsion and Electrical systems, Engine Room and a nested location. Register one engine model, two engine instances and an alternator under port. Verify the alternator belongs to both systems and has one location.
+- Attach the manual to the engine model and create one recommendation. Verify exactly two inherited definitions, each bound to a different meter. Enter port service at 920 hours and starboard at 960 hours against the same invoice.
+- Interrupt after a successful save but before its acknowledgement. Resume using the retry identifier or a readback of the same record. Expect one invoice, two service records and zero generated tasks.
+- Change an equipment label in the setup input and rerun before activation. Verify the same component ID, schedule links, service count and invoice links. Repeat without changes and verify no extra records. Confirm an intervening manual edit is surfaced.
+- Set both meters to 1,025 hours. Before enabling generation, verify thresholds of 1,020 and 1,060 hours. With zero lead times, preview one proposed port task and a future starboard forecast. Confirm zero pending tasks and reject Run Now while disabled. Explicitly enable generation and expect only port to have pending work. Invoke Run Now and verify the same pending ID.
+- Open the webapp and compare its catalog, document links, history and forecasts with MCP and REST. Verify unauthorized mutations fail without side effects. Exercise administrative and deletion tools against disposable test records.

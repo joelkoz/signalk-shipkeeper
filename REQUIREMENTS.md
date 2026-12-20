@@ -1,0 +1,558 @@
+# ShipKeeper for Signal K
+
+**Product interview complete · Design reviewed · Implementation on hold**
+
+Start with the [design review and implementation handoff](docs/design-review.md). The [data dictionary](docs/data-dictionary.md) lists properties, types, defaults, ownership and validation rules by record. The [decision log](docs/decisions.md) records the 79 product decisions. The [acceptance scenarios](#acceptance-scenarios) specify expected behavior.
+
+ShipKeeper helps an owner plan maintenance, track outstanding work and reconstruct service history.
+
+## First release (D04, amended by D45, D49 and D50)
+
+V1 includes the equipment catalog, system and location trees, task definitions and instances, automatic scheduling, service history and manual backfill, people and service providers, document indexing, the Signal K resource provider, REST and WebSocket integration, a web application, OpenAPI, generated REST and MCP references, an operational MCP adapter covering the entire ShipKeeper API and the initial setup toolkit.
+
+Defer trip profiles, departure restriction evaluation, checklists, inventory and replenishment, an embedded AI assistant and document extraction performed by ShipKeeper itself. V1 supports an external AI agent performing interviews and document analysis through the workflow in D45. The corresponding examples in the brief are future scenarios outside v1 acceptance.
+
+## Connectivity (D01)
+
+V1 requires clients to reach the vessel’s Signal K server. All core workflows must work without internet access. Serve required client assets locally. The server holds the authoritative records. Disconnected browsing, queued writes and synchronization are out of scope. If connectivity fails during a save, show that the outcome is unknown until the client verifies it with the server.
+
+## Vessel scope (D02)
+
+Each installation manages only the vessel represented by `vessels.self`. All equipment, tasks, history and operating settings share this scope. D61 personalizes the Work view independently. Provide no vessel selector or client-supplied vessel routing. Resolve live meter paths against self only.
+
+## Shared access (D03)
+
+All users authorized to use ShipKeeper have the same application capabilities, including schedule changes, history corrections and generation settings. Respect Signal K access controls across every interface. Do not introduce ShipKeeper roles, per-user grants or assignment-based restrictions. Keep the recording identity, assignee and performer separate. Listing a person or organization as a party grants no access.
+
+## Physical assemblies (D05)
+
+Each component instance has a stable ID and an optional `parentComponentId` referencing one other physical instance. Allow multiple roots and arbitrary nesting depth. Reject missing parents, self-parenting and any change that creates a cycle. A model, system or location cannot serve as a physical parent.
+
+Each child may have its own model, serial number, schedules and service history. Attaching a component to an assembly does not merge their records. Physical containment, functional system membership and location are independent relationships.
+
+## Guided replacement (D06)
+
+Create a new physical identity for the replacement and retire the original. Before applying changes, show the affected assembly and let the user transfer children to the replacement, retire them with the original or detach them from the assembly. Show the resulting hierarchy, including nested descendants. Detaching removes the parent link and preserves the component record. Preserve the IDs, schedules and histories of transferred parts. Keep the retired unit’s history accessible under its original ID.
+
+Apply the confirmed replacement as one transaction. Canceling or failing validation leaves the original assembly intact. Show open work and schedules affected by retirement.
+
+### Retirement and outstanding work (D07)
+
+For each retired component, deactivate recurring definitions and preserve their history. Default its pending tasks to canceled with reason `Component retired`. During replacement, allow the owner to select applicable pending tasks for transfer instead. Show the proposed dispositions before confirmation. These retirement rules do not apply to transferred parts.
+
+Distinguish pending, returned-to-forecast, completed and canceled tasks explicitly. Retain canceled records for historical lookup. Exclude them from open work, completed service exports and scheduling baselines. Completed work stays associated with the original component. Initialize the replacement’s schedules from its model recommendations with independent baselines. Transferring pending work does not establish a completion or carry over prior service credit.
+
+## Minimum equipment record (D08)
+
+Registering an installed component requires a nonblank display name, one existing location and at least one direct membership in an existing system. Apply the same validation to roots, subassemblies and replacements. A parent’s memberships do not satisfy the child’s requirement. Manufacturer, model, serial number, installation date, physical parent and meter binding are optional.
+
+Enforce these constraints in the provider on every write. Reject edits or tree deletions that would leave an installed component without a location or a system. Permit reassignment in the same transaction. Allow the owner to link a model later without changing the component ID or its history.
+
+## Task targets (D09)
+
+Each task instance and recurring definition has exactly one target. Use a discriminated union with `kind` equal to `component`, `system`, `location` or `vessel`. The first three require the ID of an existing record of that kind. The vessel target carries no ID and means self. No synthetic component is required for vessel-wide work. Generate instances with the definition’s target.
+
+Targeting a system or location records work on that system or location. It does not create component completions or advance the service baselines of its members. Keep target identity separate from the optional parent task link.
+
+## Multi-step jobs (D10)
+
+A task instance may have one parent task instance. Reject cycles. Each child has its own target, lifecycle and service record. A system-level parent may group tasks targeting different components.
+
+Require explicit closure of the parent. Reject a request to complete or cancel a parent while any child is pending or returned to forecast. Check this in the same transaction as closure. Completing or canceling the last open child leaves the parent pending until explicitly closed. Reject adding an open child to a closed parent. Closing the parent never repeats the children's service credit.
+
+## Canceling recurring work (D11)
+
+For cancellation of a pending recurring task with an active definition, require a nonblank cancellation reason and an explicit choice of `skip` or `suspend`. Returning work to forecast (D24) is a separate, reversible action. Store the cancellation choice, reason and cancellation time on the canceled instance. Persist cancellation and its scheduling effect atomically. Retrying a cancellation must not skip another interval.
+
+- **Skip** consumes only the selected occurrence. Keep the definition active. For a single interval, advance from the scheduled due point by one interval, independent of cancellation time. Preserve the skipped occurrence so reevaluation cannot regenerate it.
+- **Suspend** pauses the definition until explicit resumption. Preserve the outstanding due point. On resumption, reevaluate against intervening service history. If still due and generation is enabled, issue one new pending task while retaining the canceled record.
+
+Neither action constitutes service or changes the last actual completion. Retirement follows D07 and requires no separate skip or suspend choice.
+
+## Calendar and usage intervals (D12)
+
+Support a calendar rule (D37), a positive meter interval or both on one service definition. Combined rules use whichever threshold is reached first. Equality counts as due. Expose both due points and which thresholds have been reached. Create at most one pending instance for the cycle, even when both thresholds are reached. A known due threshold suffices when the other cannot be evaluated. If neither is known to be due and one required input is missing, report uncertainty.
+
+Completion resets elapsed intervals from the supplied service date (D42) and usage intervals from the meter reading at service, regardless of which threshold triggered the work. Fixed dates retain their alignment under D37. Never substitute the entry date or current meter reading for missing historical information. AND rules are outside v1.
+
+### Skipping a combined occurrence (D13)
+
+At cancellation, advance each reached threshold by exactly one of its own intervals from its scheduled due point. Preserve future thresholds and any threshold whose status is unknown. If both are reached, advance both once. If a threshold is still overdue, the next evaluation can generate one pending task for that next occurrence. Persist the before and after due points with the skip. A subsequent completion follows D12 and D37.
+
+## Initial service baseline (D14)
+
+When reliable history is absent, ask the owner to choose separately for each definition. New elapsed and usage intervals start unresolved. A configured fixed calendar rule has its own first date under D37. Never assume that equipment was serviced at installation or at the current meter reading.
+
+| Choice | Result |
+|---|---|
+| Due now | Mark the initial occurrence due at the time of the decision. Do not require a prior service or a working meter to establish that it is due. |
+| Explicit baseline | Record owner-supplied starting values for the applicable intervals. Calculate the first thresholds by adding the intervals. Label the source as owner-supplied in the API and UI. |
+| Unresolved | Report missing history and exclude this definition from automatic generation. Other eligible definitions continue normally. |
+
+Persist the decision independently of task history. None of these choices creates a completed task. Due now and explicit baseline resolve the missing-history requirement for initial scheduling. Neither bypasses the vessel-wide generation switch. Subsequent service follows D12 and D37.
+
+## Service readings and estimates (D15)
+
+Accept a completed service with a known service date even if its meter reading is missing. For meter-based work, store reading quality as `actual`, `estimated` or `unknown`. Require a value for actual and estimated readings and no value for unknown. Only use an estimate explicitly supplied and identified by the owner.
+
+The latest service resets an elapsed calendar interval independently. If its meter reading is unknown, report the usage threshold and remaining usage as unknown. Do not fall back to an older service reading. An owner estimate permits a provisional usage forecast. Mark derived thresholds and remaining usage as estimated in provider responses, the UI and exports. Keep the calendar deadline independent of that uncertainty. Correcting the reading updates the existing service and recalculates the forecast.
+
+### Automatic generation from estimates (D16)
+
+For an eligible definition with generation enabled, use a threshold derived from an owner-estimated service reading exactly as an actual threshold for scheduling. When the current meter reading reaches or exceeds it, create or reuse the pending occurrence without another confirmation. Preserve the estimated quality on the task’s usage due point and expose it in the API, UI and exports. Do not label the observed current reading or the independent calendar deadline as estimated.
+
+## Shared meters (D17)
+
+A meter is a vessel-scoped resource with a stable ID and display name. A usage-based task definition references exactly one meter by ID, independently of its target. Calendar-only definitions require no meter. Any number of definitions may reference the same meter. Physical parentage does not select or change a definition’s meter. A Signal K source path, when used, belongs to the meter.
+
+Store the current reading once per meter. Each definition retains its own interval, service baseline and skip decisions. A completion records the meter identity and reading at service separately from the changing current reading. Renaming a meter preserves all references. Reject deletion of a referenced meter.
+
+### Cumulative measurements (D18)
+
+Support running time, distance, cycle count, volume and owner-defined cumulative measurements. Use the same threshold and skip rules for every kind. Each meter declares a measurement kind and a storage unit. Store readings, usage intervals and due points in that unit. Use seconds for running time, metres for distance, whole counts for cycles and cubic metres for volume. A custom meter requires a quantity name and unit. Do not infer conversions between arbitrary custom units.
+
+Accept finite, nonnegative cumulative readings and strictly positive intervals. Require whole values for cycle counts. Reject incompatible source units. For Signal K paths honor server display-unit preferences, convert user input to storage units and apply rounding only for display. Changing display units must never alter a stored reading, baseline, interval or due point.
+
+### Reading sources (D19)
+
+Choose the [source mode](docs/webapp.md#meter-source-selection-d19) per logical meter. Equipment type does not determine the mode. All definitions sharing a meter use its source policy.
+
+| Mode | Signal K path | Current physical reading |
+|---|---|---|
+| Manual | None required | Entered by the user |
+| Signal K (read-only) | Required | Supplied exclusively by the configured path |
+| Signal K with manual fallback | Required | Supplied by the path or an explicit manual observation that preserves the binding |
+
+For read-only feeds, reject manual current observations through every interface, including task completion. Missing or stale data never changes the selected mode. Allow the owner to adjust the ShipKeeper offset under D20. Never write a reading or offset back to the source path. Historical service readings remain independent of the current meter.
+
+Apply the same validation and scheduling rules to accepted current readings from either source. Manual entry of an observed value does not by itself make that value an estimate.
+
+Record the meter ID, normalized value, source (`manual` or `signalk`), observation time and server recording time for each accepted reading. Retain the recorder identity when available for manual entries and the source path for Signal K readings. Expose the current value, source and observation time to clients. A late observation must not replace a more recent current reading solely because it arrived later. Entering a historical service reading does not update the live meter.
+
+### Meter resets and replacements (D20)
+
+Maintain a continuous cumulative value for each logical meter. In storage units, cumulative value = physical reading + offset. Start with zero offset. Keep physical readings, effective offsets and cumulative values distinguishable. Use cumulative values for service baselines, thresholds and scheduling. Replacing a physical counter does not replace the logical meter or the equipment it measures.
+
+Allow a confirmed offset adjustment independently of a detected decrease. Show the physical reading and resulting cumulative usage before confirmation. Record the effective time, reason and previous offset. Reevaluate affected schedules without altering the source observation, its freshness or prior service records. Apply the following reset procedure when the counter itself changes.
+
+After checking observation order, flag a newer decreasing physical reading for review. Keep the last accepted value and offset unchanged. Hold subsequent readings from the affected source for review until resolved. Show the last accepted observation and proposed reading. Never infer a reset solely from a decrease. Allow the owner to dismiss erroneous data or confirm a reset or replacement.
+
+On confirmation, record the effective time, reason, recorder, final cumulative value before the change and initial physical reading after the change. Set the new offset to the final cumulative value minus the initial physical reading. Apply it only from the change onward. Preserve previous offsets and service history. Do not treat the first sample received after an outage as the initial physical reading unless confirmed. Persist the change atomically and prevent retries from applying it twice.
+
+### Reading freshness (D21)
+
+Each meter may specify a positive maximum reading age in seconds. Default to no age limit. Compare the server evaluation time with the current reading’s observation time. Flag the reading as stale when its age exceeds the limit. A missing reading is unknown regardless of this setting. Retain the last accepted value, source and observation time across restarts.
+
+Expose freshness separately from estimate quality. Show stale forecasts as of the observation time. Below threshold, report the remaining usage at that observation and flag current due status as uncertain. Do not extrapolate usage or generate work from elapsed time alone on a meter-only rule. At or above threshold, the last accepted reading suffices to generate due work even if stale. Evaluate calendar deadlines independently. Reassess freshness when a new reading is accepted.
+
+## Automatic evaluation triggers (D22)
+
+Persist the vessel-wide generation switch, initially off. While off, keep recording readings and showing forecasts without creating automatic tasks. When enabled, evaluate immediately, reconcile nightly at 00:05 server-local time (D69) and run one catch-up evaluation at startup. Evaluate the current state once after downtime instead of replaying missed nights.
+
+On acceptance of a manual or Signal K reading, immediately evaluate affected eligible definitions whose generation or due thresholds are newly met or exceeded. Include the first usable observation already at or above a threshold. Do not wait for the nightly run. Evaluate against the accepted cumulative value, including any confirmed offset. Unrelated definitions need no event-driven scan.
+
+Use the same evaluation logic for every trigger. Recheck eligibility, generation state, current service baseline and existing work before committing. Enforce one pending occurrence per definition and cycle in storage. Preserve the original due point, assignment and notes when reusing pending work.
+
+### Advance planning (D23)
+
+Each definition may specify a nonnegative lead for each configured interval. Default both leads to zero. Express calendar lead in whole days and usage lead in the meter’s units. Evaluate each known threshold independently. Automatic creation becomes eligible when the date or cumulative reading reaches its corresponding due point minus its lead. Apply D21 first. A stale reading below the due point cannot trigger advance creation on its own. A lead changes when work appears, never when it is due.
+
+Offer an explicit action to create the next occurrence of an active definition with a usable baseline and no unresolved conflict immediately, even outside the lead window. Use the same occurrence identity for manual creation, lead-time generation and due-time evaluation. Return existing pending work unchanged on retry. Allow assignment and notes before the due point. Distinguish pending work due later from work already due or overdue. Early completion follows D12 and D37.
+
+### Return to forecast (D24)
+
+Allow a pending recurring task created in advance to return to forecast only before it is due. Recheck due status when applying the action. Reject it at or beyond either applicable due threshold. Retain the occurrence ID, due points, assignment and notes. Keep it visible in forecasts and exclude it from the active list. This action records no completion, cancellation or skip.
+
+Suppress automatic lead-time creation for this occurrence only, including after restart. With generation enabled, reactivate the same task when either actual due threshold is reached. Explicit manual creation before then restores the existing task. Apply normal lead times to the next cycle.
+
+### Late evidence and pending work (D25)
+
+When a backfill or correction changes the baseline behind a pending or returned-to-forecast occurrence, preserve the existing task and flag the conflict for owner review. Show the evidence, old and proposed due points, assignment and notes. Pause automatic changes to that definition while the conflict is unresolved, including across restarts. Continue evaluating unrelated definitions. Older history that leaves the baseline unchanged does not trigger this conflict.
+
+For newly reported service, offer the three resolutions below. For a D26 correction, the service already exists. Keep its ID and offer rescheduling or cancellation of obsolete work against that corrected record. Never record it again or complete a second task with the same event. Apply the selected resolution, evidence links and baseline update atomically. Recheck for intervening edits and prevent repeated requests from counting the service twice.
+
+- **Reschedule** retains the historical service separately and updates the outstanding task's due points, preserving its ID, assignment and notes.
+- **Cancel obsolete task** keeps the historical service and cancels the superseded task with a reason. This reconciliation does not skip a future interval or suspend the definition. Resume normal generation from the corrected baseline.
+- **Complete existing task** uses the documented service date, reading and evidence to complete the outstanding task under its existing ID. Do not create a second completion for the same service.
+
+## Corrections to completed work (D26)
+
+Authorized users can directly edit completed service details, including the service date, meter reading and its quality, performer, notes and evidence links. Overwrite the edited fields on the existing task ID. Preserve the original recording time and recorder. Do not retain prior field versions, require a correction reason or create a replacement service. History, exports and subsequent reads show the corrected values.
+
+Recompute affected service baselines from corrected history, including when a date correction changes which completion is latest. If an outstanding task conflicts with the result, apply D25. The conflict review concerns the outstanding task and its proposed schedule. It does not require a revision log of the edited service.
+
+## Mistaken completions and unsuccessful repairs (D27)
+
+Offer two distinct actions on completed tasks.
+
+- **Undo completion** applies when the work was recorded as complete by mistake. Return the same instance to pending, clear its completion details and remove its service credit. Preserve the task description, assignment and general notes. Remove completion evidence links without deleting indexed documents or links to other tasks. Recalculate the definition from the remaining history. If the parent is closed, require it to be reopened first (D10). If undo would duplicate outstanding work for the same cycle, require reconciliation before committing. Apply the change atomically.
+- **Create follow-up** applies when the work occurred but the problem persists or recurs. Create a new pending one-off task with its own ID and a `followUpOfTaskId` reference to the completed attempt. Default to the same target. This relationship is separate from the parent link and does not reopen the previous task. Preserve the original completion, evidence, recorded costs and service credit. The follow-up does not automatically satisfy the next scheduled service.
+
+## Maintenance costs (D28)
+
+A completed task may carry one total cost and currency. Require both fields together. Store an exact nonnegative decimal amount with an uppercase ISO 4217 currency code. A missing amount means unknown. Zero explicitly means no cost. Include the amount and currency in history, the API and exports unless the export excludes costs under D77. Keep totals separate by currency. V1 excludes line items, payment tracking and exchange-rate conversion.
+
+Costs belong to individual completed tasks. Linking an invoice never copies its total to a task. When one invoice covers several tasks, the owner may enter each task’s share manually. Count each completed task once regardless of document links. Do not roll child costs into a parent’s stored amount. Undoing completion clears its cost. A follow-up has no cost until separately recorded.
+
+## Document sources (D29)
+
+Maintain one document index supporting both externally referenced documents and local uploads. Give each document a stable ID, title, type, optional revision and a source kind. An external record stores a locator. An upload stores a managed file reference, original filename, media type and byte length. Link the same document to multiple records without duplicating its contents. Link shared manuals to models and service evidence to individual task instances.
+
+Display the source kind and keep metadata and links available when external files are unreachable. Saving an external reference requires no network fetch and does not automatically cache the file. An external locator never grants the server permission to read arbitrary host files. Store uploaded files persistently outside the webapp's public assets and make them retrievable through the authorized provider while disconnected from the internet. Removing one link must preserve the document and all other links.
+
+## Persistence and external backups (D30–D31)
+
+Use SQLite for structured records, relationships, meter observations, offsets, operational settings and scheduler state. Store uploaded document bytes as private files. Keep both under the plugin data directory returned by `app.getDataDirPath()`. Require no external database or cloud service. Enforce foreign keys, transactional writes and versioned migrations. An external system backs up plugin data directories. Do not implement backup or restore commands, endpoints, screens, archives, retention or scheduling. Service history export remains in scope. See [storage design](docs/storage.md) for consistency and recovery requirements.
+
+## Manufacturer maintenance templates (D32)
+
+Every installed component automatically receives one linked task definition for every maintenance template on its model. Apply this when registering a component, identifying its model later, adding a recommendation to a model with existing installations and registering a replacement. Enforce uniqueness of the component and template pair. Reapplying inheritance must preserve the existing definition ID, settings and history.
+
+Keep the template link for the lifetime of the inherited definition. Each definition targets its own component and maintains its own meter binding, service baseline, scheduling state and task instances. A template is never itself completed. Creating an inherited definition does not establish a service baseline or create a pending task. Apply D14 before automatic generation. Owner-authored definitions may exist alongside inherited definitions.
+
+### Strict inheritance (D33)
+
+The model template owns the recommended procedure, interval rules and source references. Resolve these fields through the template link. Show them read-only on inherited definitions, direct edits to the model and reject per-unit overrides in the provider. A model edit applies to every linked installation. Keep definition IDs stable and recompute forecasts against each unit’s own baseline. Do not rewrite completed service records.
+
+Operational data remains local to the definition, including meter binding, lead times (D23), suspension and skip decisions. These settings cannot change the recommended intervals. Definitions authored independently of a model retain their own editable procedures and rules.
+
+### Model change impact review (D34)
+
+Before saving a change to a model recommendation, compute its impact on every linked definition. Recalculate forecasts automatically for definitions without outstanding work. For affected pending or returned-to-forecast tasks, require review before committing. Show the unit, current and proposed procedure and due points, task state, assignment and notes. Highlight any task that would become due immediately.
+
+For each affected occurrence, allow the owner to apply the revised terms to the existing task or keep that occurrence’s original terms. Preserve task identity, assignment and notes in either case. Keeping the original terms is a one-occurrence decision. All linked definitions still inherit the updated template under D33, and the next cycle uses the revised rule.
+
+Commit the model change and confirmed dispositions together. Abandoning review leaves the model and tasks unchanged. If another client changes the affected work before confirmation, refresh the impact review before saving. Reevaluate eligible definitions after commit without duplicating existing work. Never change a completed task as a side effect of editing its model.
+
+### Model variants (D35)
+
+Identify a model record by a stable ID. Require manufacturer and model number, with an optional owner-assigned variant label. Show the variant in model selectors and equipment details. Treat each variant as an independent record with its own manual links and maintenance templates. The same document may be explicitly linked to several variants.
+
+Each identified component references exactly one model record. Apply D32–D34 only to that record’s installations. The owner selects the appropriate variant. Do not infer applicability from a serial number or production date, inherit from a base variant or copy changes across variants.
+
+## Global backfill confirmation (D36)
+
+Enabling generation is the only backfill confirmation. Derive readiness from available information on each evaluation. Do not store a per-definition approval flag. For elapsed intervals use the latest dated completion. For usage intervals apply D15 and D42 independently, including usable readings from undated service. D14 supplies initial values when history is absent. For fixed schedules use the first scheduled date and subsequent occurrence dates (D37). A definition with a usable baseline becomes eligible automatically, including when the baseline is supplied after enablement. Never reactivate suspended or retired definitions or bypass unresolved D25 conflicts.
+
+Evaluate each available interval independently under D12. Report missing inputs for unevaluable intervals. Show the enablement run summary with created and reused tasks, future forecasts and skipped definitions with reasons. A definition without usable history or a D14 decision stays unresolved and does not block other work.
+
+## Calendar recurrence (D37)
+
+Choose one calendar rule per definition when calendar scheduling applies. Use vessel-local dates. Lead times affect task visibility only.
+
+| Rule | Configuration | Effect of completion |
+|---|---|---|
+| Elapsed | Positive whole number of days, weeks, months or years | Add the interval to the actual or explicitly estimated service date. |
+| Fixed monthly | First scheduled date, recurring on that day of each month | Satisfy the selected occurrence. Keep the configured day for subsequent months. |
+| Fixed annual | First scheduled date, recurring on that month and day each year | Satisfy the selected occurrence. Keep the configured month and day for subsequent years. |
+
+Store the scheduled date separately from the actual service date. Use the original scheduled date to identify a fixed occurrence, including when completed early. The first scheduled date establishes the calendar starting point without fabricating a completion. Do not infer earlier occurrences. If a scheduled day does not exist in a target month, use its last day and retain the original fixed rule for later months. Weekday-based patterns are outside v1.
+
+### Missed fixed dates (D38)
+
+Keep one outstanding occurrence for a fixed schedule even when additional dates pass. Preserve its earliest unsatisfied due date, ID, assignment and notes. On each evaluation, count the additional scheduled dates after that due date through the evaluation date, inclusive. Expose this count alongside the original due date in the API and work list. Derive the count from the schedule, independent of the number of scheduler runs. Apply the same rule after downtime.
+
+Completing the task records one actual service. Preserve the original due date and number of additional dates missed through the actual completion date in history. Advance to the first aligned date strictly after both the original due date and actual completion date. If service was entered late, evaluate from that next date through today. Never create fictional completions or automatic cancellations for intervening dates. Explicitly skipping remains a one-interval action under D11 and D13.
+
+## Task classification (D39)
+
+Keep three independent fields on task instances. Category describes the kind of work. Severity describes the consequence of leaving it unresolved. Priority describes how urgently to act. Expose all three in the API and allow the work list to filter on them individually or in combination.
+
+Changing one classification must leave the other two unchanged. Do not derive priority from severity or overdue status. Changing a classification does not change due points, completion state or scheduling eligibility. Departure restrictions remain outside v1.
+
+### Fixed classifications (D40)
+
+ShipKeeper defines the allowed values. Use stable lowercase identifiers in the provider and OpenAPI schemas. Do not expose configuration for adding, renaming or reordering values. Reject unsupported identifiers. These restrictions apply to work classification only. Equipment systems and locations remain owner-defined.
+
+| Field | V1 identifiers | Default when no value is supplied |
+|---|---|---|
+| Category | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` | Null, displayed as Unclassified |
+| Severity, lowest to highest | `cosmetic`, `minor`, `major`, `critical` | Null, displayed as Unassessed |
+| Priority, lowest to highest | `low`, `normal`, `high`, `urgent` | `normal` |
+
+Allow quick entry without answering classification questions. Unassessed severity carries no rank. Make missing category and severity independently filterable. For generated work, use the definition’s supplied values before applying defaults.
+
+## Assignment and performance (D41)
+
+Use one party directory for people and organizations. Each party has a stable ID, a kind (`person` or `organization`) and a nonblank display name. A task has at most one `assigneeId` and a completion has at most one `performerId`. Both reference the directory. The same party may fill both roles. Do not infer the performer from the assignee or the user recording the completion.
+
+Allow an unassigned task and preserve an unknown performer as null when the evidence is incomplete. If an invoice names only the yard, record the yard as the performer. Additional technician names may be recorded in notes. Preserve assignment on completion. Show the assignee and performer separately in the task view, history and export. Apply D77 exclusions to exports only. Keep the recorder identity independent under D03.
+
+## Historical service date quality (D42)
+
+Determine completion from the explicit task state. A completed task has a server-recorded entry timestamp and a separate service date with one of three quality values. Date quality and meter reading quality are independent.
+
+| Date quality | Required value | Scheduling behavior |
+|---|---|---|
+| `actual` | Known service date | Use the date for calendar evaluation. |
+| `estimated` | Date explicitly estimated by the owner | Evaluate and generate normally. Label any elapsed deadline derived from it as estimated, including on pending tasks. |
+| `unknown` | Null service date | Retain the completion in history and exports. Exclude it from calendar baseline selection and do not infer a fixed occurrence from it. |
+
+For elapsed rules, select the latest actual or estimated service date. An undated entry cannot displace a dated baseline by being recorded later. If no usable calendar baseline exists, report it as missing unless the owner supplied a D14 starting point. A usable meter baseline can still drive generation under D12. Never substitute a document date, upload time or entry timestamp for an unknown service date.
+
+Show undated work in a distinct history group. Include date quality in the API and exports. Adding or correcting a date updates the same task under D26. Recalculate affected schedules and invoke D25 for conflicts.
+
+## Task-by-task backfill (D43)
+
+Enter one historical service at a time. Start from its target or recurring definition, or create a completed one-off task. Search for a matching task before saving. If the work is already recorded, attach evidence to the existing instance. For outstanding work use the existing completion action or D25 conflict review as applicable.
+
+For an undated backfill, leave the service date unknown until the owner supplies an actual date or an explicit estimate. The D64 default applies only to the completion of outstanding work.
+
+Within the task form, select an existing indexed document or register a new upload or external reference. Save the task and its evidence links together. For a multi-service invoice, repeat the task workflow and reuse the same document ID. Do not duplicate the file, infer that linking an invoice completes work, or use a document ID as a unique service key. Apply D28 costs independently. V1 has no invoice-led batch entry screen.
+
+## Direct entry and repeatable setup (D48)
+
+Agents can populate a vessel with normal API or MCP operations. Writes immediately become real records visible in the webapp. There are no staging tables or approval gates on individual writes. The owner can review the result in the regular equipment and history views. Retain all domain validation and conflict checks. Enabling automatic task generation remains a separate explicit decision under D36.
+
+A setup client must be able to rediscover its previous records and resume interrupted work without creating duplicates. Support repeatable setup through the public interfaces. Do not require direct SQLite access or a database reset endpoint. See [setup workflow](docs/mcp.md).
+
+## Setup and update toolkit (D49–D51)
+
+Ship the [setup toolkit](docs/setup-toolkit.md) in v1. The owner can iterate on a disposable local installation, inspect real records in the normal webapp, review gaps and transfer the reviewed result to the vessel through the public API. Treat the vessel installation as authoritative after handoff. Keep these utilities separate from production server operations and the automatic generation switch.
+
+When available, use the purchase survey to seed the initial equipment list. Reconcile observations with later evidence and the owner’s account of changes since purchase. Follow the [survey workflow](docs/setup-toolkit.md#starting-with-a-purchase-survey).
+
+For an existing installation, pull the vessel records into an isolated sandbox, retain a baseline for comparison, then apply reviewed changes through the API. Automatically combine independent field edits on the same record. Compare related fields as a group and require review for incompatible changes. Check for conflicts during review and again at write time. This is a deliberate toolkit operation separate from disconnected editing by ordinary clients (D01).
+
+## Domain rules from the brief
+
+See [domain relationships and task lifecycle](docs/domain-model.md) for the links between these records.
+
+- Give each physical unit its own identity. Two engines can share a model, manuals and recommendations while accumulating independent histories. Replacement creates a new identity.
+- Track one current location per installed unit and allow multiple system memberships. Keep both hierarchies independent.
+- A recurring definition specifies the procedure and interval. Each performance is a distinct task instance. Completing a pending instance preserves its ID. One-off work can exist without a definition.
+- Derive history from completed instances. Preserve when the work happened, when it was recorded, who was responsible and who performed it. One invoice may cover multiple services and multiple documents may support one service.
+- Allow manual backfill with generation disabled. Require explicit enablement. Repeated evaluation of the same outstanding occurrence must never duplicate it.
+
+## Provider and clients (D44)
+
+Use the [hybrid interface](docs/signal-k-integration.md). Expose ordinary records through Signal K v2 custom resource providers. Use plugin routes for lifecycle actions, operations requiring recorder identity, multi-record workflows, document transfers and derived queries. Enforce domain rules and atomicity in one shared service layer. A generic resource write must never bypass a specialized operation.
+
+The bundled webapp uses the same public operations as independent clients and shares the Signal K server session. Record the authenticated principal on service entry when available. A generic edit has no verified recorder and must not overwrite a completion’s attribution.
+
+Independent clients must be able to use the same Signal K resource provider and observe changes over WebSockets. Maintain one versioned OpenAPI contract covering all ShipKeeper HTTP operations. Generate offline REST and MCP references from it. Map every supported ShipKeeper operation to an MCP tool under D45.
+
+## Full MCP coverage and agent-led setup (D45–D47)
+
+Enable MCP by default under the existing Signal K permissions. Keep automatic task generation off until explicitly enabled. Embed the MCP adapter in the Signal K plugin at `/plugins/signalk-shipkeeper/mcp` over Streamable HTTP. Support local and existing VPN access only. Exclude a standalone adapter, additional listener and public relay from v1. Use the TypeScript SDK v2 Skills extension to publish the vessel setup workflow alongside the tools. Keep the same workflow available as a locally installable skill. Design the OpenAPI mappings alongside the REST contract. Implement and test the adapter as the final phase after the data model, API and UI have passed their acceptance tests. V1 is incomplete until an external agent can set up the vessel and backfill maintenance through MCP without UI-only steps. See [MCP requirements](docs/mcp.md).
+
+## Default landing page (D52)
+
+Open the [dashboard](docs/webapp.md) by default. Summarize overdue and due work, critical issues, upcoming maintenance, recent activity and meter status. Link each summary to the matching filtered view. Keep generation state and data quality visible.
+
+## Adaptive webapp (D53)
+
+Provide full webapp functionality on phones, tablets and desktops. Follow the [adaptive layouts](docs/webapp.md#adaptive-layouts-d53) for navigation, input, state preservation and test sizes. Use the same underlying records, permissions and operations on every device.
+
+## Frontend stack (D54–D55)
+
+Use React, TypeScript and Vite with [Mantine](docs/webapp.md#component-library-d55) for the shared UI components. Follow the [frontend architecture](docs/webapp.md#frontend-architecture-d54) for packaging, routing, data access and build verification. Serve the built app under `/signalk-shipkeeper/` with all required assets available aboard.
+
+## Equipment explorer (D56)
+
+Browse by system, location or physical assembly on one [Equipment screen](docs/webapp.md#equipment-explorer-d56). Include descendants, intersect active filters and search by equipment identity. Show maintenance status and open a single canonical detail record per unit. Deduplicate by component ID before counts and pagination in every interface.
+
+## Component detail (D57)
+
+Default [component detail](docs/webapp.md#component-detail-d57) to include all physical descendants. One toggle controls outstanding work, upcoming maintenance, completed history and cost totals together. Identify the actual component on every entry. Direct-only mode filters strictly by the selected component ID.
+
+## Component transfers (D58)
+
+When including subcomponents, resolve the assembly from current parent links at query time. A transferred component’s entire service history and costs count under its new ancestors and leave its former branch, even for earlier reporting periods. Detaching it leaves its history accessible on the component itself. Preserve task targets, service credit and vessel totals. No parent history is required.
+
+## Work list sorting (D59)
+
+Let users choose the [Work list sort](docs/webapp.md#work-list-sorting-d59) and restore their last selection when they return. Start with highest priority first, then due status within each priority. Apply the requested order to all matching tasks before pagination. Sorting never changes task classifications or due points.
+
+## Saved Work filters (D60)
+
+Support [named filter combinations](docs/webapp.md#saved-work-filters-d60) with an optional default for opening Work. Evaluate saved criteria against current tasks. Explicit filters from dashboard links and other direct links take precedence over the default. Keep the selected sort independent under D59.
+
+## Work preferences (D61)
+
+Store the D59 sort and D60 saved filters and default per authenticated Signal K account using [user application data](docs/signal-k-integration.md#user-application-data-d61). An account can represent a person or a device at the owner's discretion. For anonymous use, keep those preferences local to the browser and server origin. These settings affect presentation only. Vessel records and shared access under D03 remain unchanged.
+
+## Multi-step jobs in Work (D62)
+
+Provide [Hierarchy and Flat views](docs/webapp.md#multi-step-jobs-in-work-d62) of the same outstanding tasks. Default to a collapsible hierarchy using D10 parent links. Show completed and total child counts on each parent. Switching views preserves the active filters, sort choice and count of distinct matching tasks. Parent closure remains explicit under D10.
+
+## Filtered task hierarchy (D63)
+
+Apply filters to each task independently. In [Hierarchy](docs/webapp.md#filtered-task-hierarchy-d63), show the path to each match, including nonmatching ancestors for context. Exclude nonmatching siblings unless needed to reach another match. Only matching task IDs contribute to totals and page sizes in both views.
+
+## Completing outstanding tasks (D64)
+
+Open a [compact completion dialog](docs/webapp.md#completion-dialog-d64) with today's vessel-local date and the current usable reading for the task's meter, if applicable. Keep an authoritative Signal K reading read-only. Allow edits to the service date, quality and separately recorded historical evidence. Expand the form for cost, currency, performer, notes and documents. Confirmation completes the existing task once. Dismissing the dialog leaves the task and schedule unchanged.
+
+## Meter update at completion (D65)
+
+Default the service reading to the existing accepted value on the bound meter under D64, regardless of whether its source is manual or Signal K. Never substitute the due threshold or previous service baseline. Offer [Update current meter reading](docs/webapp.md#meter-update-at-completion-d65) only when D19 permits a manual observation on the task’s meter. Default it on only for an actual reading entered for an actual service date of today aboard the vessel. Disable and clear it for historical, estimated or unknown dates or readings. An unchanged prefill is a reference to an existing observation and must not refresh its timestamp.
+
+The provider requires an explicit update request and validates eligibility at submission. When requested, process the manual observation and completion in one retry-safe transaction. Apply D19–D22 observation ordering, offset, review and scheduling rules. Preserve any configured Signal K source. With the option off, record the service reading and recalculate its schedule without changing the current meter.
+
+## Physical meter input (D66)
+
+Use [physical readings](docs/webapp.md#physical-meter-input-d66) for manual meter entry and service forms, including D64–D65 prefills. Show cumulative usage alongside as a calculated value. The provider applies the D20 offset effective at the observation or service time exactly once. Use the resulting cumulative value for scheduling. Never assume the current offset applies to a historical reading when its effective period is unclear.
+
+## Service thresholds (D67)
+
+Display the [physical meter reading due](docs/webapp.md#service-thresholds-d67) first, followed by the cumulative due threshold when the offset is nonzero and the remaining usage. The provider derives the physical due reading by subtracting the current effective offset from the cumulative threshold. Subtract current cumulative usage from that same threshold to obtain remaining usage. Recompute both after an offset change without moving the cumulative threshold. Apply D18 display units and D21 freshness rules.
+
+## Vessel time zone (D68)
+
+Define vessel-local time by the operating system time zone of the Signal K server, including UTC when configured there. Use it for calendar deadlines, lead dates, nightly reconciliation, the completion date default and same-day meter update eligibility. ShipKeeper provides no time zone override. The provider supplies the [vessel date](docs/webapp.md#vessel-dates-d68) and effective zone to clients and checks eligibility again on submission.
+
+Keep calendar dates unchanged across time zones. Preserve exact instants for observations and entry timestamps. Compute each nightly run by local calendar date so daylight saving transitions do not shift the schedule or duplicate work.
+
+## Nightly reconciliation time (D69)
+
+While automatic generation is enabled, schedule one nightly reconciliation at 00:05 each server-local day under D68. The time is fixed. Calendar due dates still begin at midnight. Preserve immediate evaluation on enablement and qualifying meter updates. If the server is offline at 00:05, use the D22 startup catch-up without replaying missed runs.
+
+## Manual reconciliation (D70)
+
+Expose [Preview and Run Now](docs/webapp.md#manual-reconciliation-d70) through the webapp, REST and MCP. Both use the same vessel-wide evaluation as D22 and return the D36 summary with proposed or actual outcomes, including reactivations.
+
+- **Preview** evaluates current data as if the generation switch were on. Keep all other eligibility rules in force. Do not persist changes, update run history, reserve task IDs or publish change events.
+- **Run Now** requires generation to be enabled. Reevaluate current data and recheck the switch before committing. Never apply a saved preview. Overlapping triggers must preserve a single pending instance per occurrence.
+
+Neither action changes the switch or reschedules the nightly run. Preview is optional and never confirms backfill.
+
+## Reconciliation history (D71)
+
+Keep a [history of reconciliation runs](docs/webapp.md#reconciliation-history-d71) for a vessel-wide, configurable number of days. Persist the setting across restarts. Use the same retention policy for the webapp, REST and MCP. Record start and finish times, trigger, outcome, created, reactivated and reused tasks, future forecast counts, skipped definitions with reasons and any failure details. Exclude previews and requests rejected before a run starts.
+
+Expire only [run summaries](docs/storage.md#run-summary-retention-d71). Preserve tasks, service history, meter observations and scheduler state, including the last successful evaluation time. Changing retention does not enable generation or trigger a run.
+
+## Task generation failures (D72)
+
+Record failures of actual generation runs in D71 history, show a [persistent dashboard warning](docs/webapp.md#generation-warning-d72) and publish one [Signal K warning](docs/signal-k-integration.md#generation-notification-d72) for the vessel. A run that fails to evaluate part of its scope still raises the warning. Expected skips such as missing baselines are normal outcomes under D36.
+
+Keep unresolved failure status independent of history retention. Clear both warnings automatically when a subsequent successful reconciliation covers the failed scope, even if it creates no tasks. Preview, an unrelated meter update or the expiry of a run summary cannot establish recovery. Retain the original failure in history under D71.
+
+## Scheduled reconciliation retries (D73)
+
+After a failed nightly run, allow three additional attempts. Wait 15 minutes from each failure before retrying. Reevaluate current data under D22 and record each retry in D71 history. Expected skips, previews and manual runs never start a retry sequence.
+
+Stop pending retries when generation is disabled or a successful reconciliation covers the failed work, including a successful Run Now. A preview cannot cancel a retry. After the third failed retry retain the D72 warning. Keep the next regular run at 00:05. Preserve the [retry state](docs/storage.md#scheduled-retries-d73) across restarts and show [retry progress](docs/webapp.md#retry-progress-d73) on the dashboard.
+
+## Service history exports (D74)
+
+Provide [CSV and PDF exports](docs/webapp.md#service-history-exports-d74) of completed work. Use the same provider query for both formats. Include each selected completed task once, using its latest corrected values. By default, preserve the actual target, work description, service date and date quality, meter reading with units and quality when applicable, assignee, performer, cost and currency, notes and supporting document references. Keep unknown values distinct from zero. Both exports must work without internet access.
+
+## Supporting documents (D75)
+
+Allow either D74 report to be downloaded alone or in a [ZIP archive](docs/webapp.md#supporting-documents-d75) with supporting documents. Limit evidence to documents directly linked to the exported services. Include each selected accessible upload once by document ID and preserve all matching service links. Keep distinct documents with identical filenames separate. Provide an index mapping services to files and identifying external references and any unavailable uploads. Do not fetch external files during export. The ZIP must be usable offline.
+
+## Document selection (D76)
+
+Default to all eligible documents for each new ZIP export. Allow [individual exclusions](docs/webapp.md#document-selection-d76) for uploads and external references. Apply the selection consistently to the files, index and document references in the enclosed report. Excluding a shared document removes it from every exported service without removing any service, changing its cost or modifying stored records or links.
+
+## Export privacy (D77)
+
+Allow [independent exclusions](docs/webapp.md#export-privacy-d77) for costs, notes, assignees and performers. Apply the choices to generated CSV, PDF and ZIP index content for this export only. Omit excluded columns and labels entirely. Excluding costs removes amounts, currencies and cost summaries. Excluding a party role removes its name and identifier while preserving any independently included role. Leave stored records, ordinary API reads and original attachments unchanged.
+
+## Export scope (D78)
+
+Offer three [export scopes](docs/webapp.md#export-scope-d78). Export the entire history regardless of current filters, every match across all filtered pages, or only the completed tasks selected by ID. Include each service once. Preserve selections across sorting and paging. Never interpret an empty selection as all records.
+
+Resolve the scope before computing totals or identifying eligible supporting documents. Use the same distinct service IDs for the report and ZIP index. A shared invoice cannot pull an unselected service into the export. Apply D76 and D77 independently of scope.
+
+## History date filters (D79)
+
+Apply the [service date filter](docs/webapp.md#history-date-filters-d79) to actual and estimated dates using inclusive vessel-local calendar bounds. With either bound active, exclude unknown dates unless **Include undated records** is checked. An undated record must still match all other criteria. Without a date range, include undated work in its own group under D42. Never substitute the entry timestamp for a missing service date.
+
+Resolve this predicate before counting, summing costs, paging and generating filtered exports. D78 entire-history and explicit-ID exports retain their own scope.
+
+## Acceptance scenarios
+
+| Decision | Scenario | Required outcome |
+|---|---|---|
+| D79, D42, D78 | Filter January 2027 to Port Engine. Port has an actual January 1 service, an estimated January 31 service, a February 1 service and one undated service entered in January. Starboard has an undated service. | Expect two port matches by default, three with Include undated records and four after clearing only the date range. Filtered CSV, PDF and ZIP use exactly those services. Entire history includes all five. |
+| D78, D76 | With five services and two rows per page, filter to three matches and select one match on each page. Resort before export. | Entire history exports five, filtered results three and selected records exactly the two chosen IDs. Verify the same IDs and totals in CSV and PDF. The ZIP excludes evidence linked only to omitted services. |
+| D77 | Export the same services with each of the 16 combinations of field choices, as CSV and PDF, standalone and in a ZIP. | Verify excluded fields and derived totals are absent, included fields and service IDs are preserved and the ZIP index respects the choices. An included invoice remains byte-for-byte unchanged. A new export defaults to all fields. |
+| D76 | Deselect a shared invoice and an external reference while retaining a photo. Generate a ZIP, then start another export. | The first ZIP contains both services and the photo. Neither the invoice nor the external reference appears in the files, index or report references. Original links are intact. The new export starts with all three selected. |
+| D75 | Export two services sharing one uploaded invoice. Each also has a different photo named photo.jpg. One service has an external reference. | For either report format the ZIP contains the chosen report, one invoice, both photos and an index linking them to the correct services. The external reference is listed without downloading it. Exclude files linked only to unrelated services. |
+| D74 | Export two services sharing one invoice as CSV and PDF. One service has an estimated reading and zero cost. The other has an unknown date and cost. | Both exports contain two distinct services. Preserve the estimate label, distinguish zero from unknown, retain the undated service and identify the shared invoice on each record. |
+| D73 | Simulate immediate failures starting at 00:05 with generation enabled. | Expect retries at 00:20, 00:35 and 00:50. Record four failures and one active warning. No retry at 01:05. The next nightly run remains scheduled for 00:05. |
+| D73, D22 | After the first retry fails, restart before the second. | Successful startup reconciliation cancels the remaining retries. If startup fails, only two scheduled retries remain. Disabling generation cancels both. |
+| D72, D70 | Fail the nightly run and first retry, then preview successfully and evaluate one unrelated meter. Finally complete a successful vessel-wide Run Now. | Both failures appear in history. One dashboard warning and one Signal K warning persist until Run Now succeeds. Recovery clears both and preserves the failure summaries. |
+| D71 | Set retention to 7 days with completed runs aged 8 days and 6 days. Perform cleanup, restart and preview. | The 8-day-old summary expires. The 6-day-old summary and setting survive. Preview adds no entry. Tasks and service records from both runs remain available. |
+| D70, D36 | With generation off, preview one due definition, one future service and one missing baseline. Try Run Now, then enable and run again. | Preview reports one proposed task, one forecast and one skip with a reason. The disabled run is rejected without changes. Enablement creates one task. Run Now reuses its ID. |
+| D69, D22 | With generation already enabled, a calendar-only task with zero lead becomes due at midnight. No other trigger fires. | At 00:04 the forecast is due. At 00:05 the nightly run creates one pending task. Restarting at 00:06 preserves the same task ID. With generation disabled, no task is created. |
+| D68, D65 | At 00:30 UTC on January 2, open Work from New York against a UTC server with a pending calendar task due January 2. | The task is due today and completion defaults to January 2, even though the browser is still on January 1. A January 1 service cannot update the current meter. |
+| D67, D20 | At 150 h physical with a 2,450 h offset, service is due at 2,700 h cumulative. Change the offset to 2,440 h. | Initially show 250 h physical, 2,700 h cumulative and 100 h remaining. After the change show 260 h physical, 2,700 h cumulative and 110 h remaining. The physical observation stays at 150 h. |
+| D66, D65 | Replace a meter at 2,450 h with one starting at zero. Enter 150 h and complete a 100 h service using the prefill. | The editable field shows 150 h and the calculated total shows 2,600 h. The next cumulative threshold is 2,700 h. Confirming the prefill creates no additional observation. |
+| D19, D20 | Configure three independent read-only Signal K meters for port, starboard and generator plus a manual meter with no path. | Manual entry works only on the manual meter. A stale generator feed remains read-only. Adjusting its offset leaves the raw value, timestamp, other meters and service records unchanged. |
+| D65 | On a manual meter, start at 920 h and enter an actual 935 h for today's 100 h service. Test checked and unchecked separately. | Both record service at 935 h and forecast 1,035 h. Checked records one manual observation at 935 h even after retry. Unchecked leaves the meter at 920 h with its original timestamp. |
+| D64 | Open Complete for a 100 h oil change due at 900 h with an existing meter reading of 920 h. Cancel, then reopen and confirm the defaults. | Both times the field starts at 920 h. Cancel leaves the task pending. Confirmation preserves its ID, records one service at 920 h and forecasts 1,020 h without writing another meter observation. No optional details are required. |
+| D63 | Open Overdue when only one of five children of Annual Engine Service is overdue. | Hierarchy shows the parent for context and the overdue child. Flat shows just the child. Both views and the dashboard count one overdue task. |
+| D62, D10 | Create Annual Engine Service with five pending children. Complete three and switch between Hierarchy and Flat. | Initially both views count six tasks. After three completions, both count three outstanding tasks and the parent shows 3 of 5 completed. Completing the remaining children leaves the parent pending until explicitly closed. |
+| D61 | Save a default filter and sort on a phone. Open Work on a tablet with the same login, then switch to a separate helm account and finally sign out. | The same login retrieves both settings. The helm account and anonymous browser each see their own preferences. All sessions with equal access can still retrieve the same tasks. |
+| D60 | Save Critical Repairs as the default. Add an overdue inspection and a critical repair due tomorrow. | Opening Work shows the repair. Opening Overdue from the dashboard shows the inspection. Reopening Work restores Critical Repairs with the same sort. |
+| D59 | Open Work with an urgent task due now and a normal overdue task. Select due status first, then reopen Work. | Initially the urgent task appears first. After reopening, the overdue task appears first. Both retain their original priority and due status. |
+| D58 | Record a USD 120 alternator repair in January under Port Engine. Move the alternator to Starboard Engine in March. | With subcomponents included, January now shows the repair only under Starboard Engine. Neither engine shows the repair in direct-only mode. The alternator and vessel each still show the same single USD 120 repair. |
+| D57 | Record USD 300 on an engine and USD 40 on its pump’s impeller against one invoice | Show USD 340 and two services by default. Turning off Include subcomponents shows one service and USD 300. Preserve both component histories. |
+| D51 | Correct a serial number aboard and an installation date on the same unit in the sandbox | Merge both changes automatically. If both sides instead changed the serial number to different values, show both values and the original for owner review. |
+| D56 | Browse the six-unit electrical installation in the explorer tests | Count each inverter once under Electrical despite dual membership. Intersect DC and Forward to find both converters. Confirm all three navigation paths open the same unit by ID. |
+| D53 | Begin editing a service on a phone, rotate or resize across layout boundaries and save | Preserve the target and unsaved fields. Submit once. Verify the same completion and forecast from tablet and desktop views. |
+| D52 | Open the dashboard with one critical overdue repair and one critical undated task | Show one overdue task and two critical issues. Opening either count returns the matching tasks. Completing the repair in a second client refreshes both counts. |
+| D50 | Update a sandbox while the vessel receives a new service record | Transfer the sandbox additions without losing the vessel service. Detect conflicting edits against the original baseline and reject stale writes. Preserve the vessel’s generation setting. |
+| D49, D48 | Populate a local sandbox twice, edit a record in the UI, then transfer and verify the reviewed data | Preserve the UI edit, document links and service credit. Resume a failed transfer without duplicate records. Leave generation disabled until explicitly enabled. |
+| D45, D46, D47, D48 | Starting empty, an external agent uses an interview, a manual and a shared invoice to populate two engines through MCP | Verify the complete scenario in docs/mcp.md. The UI and REST API show the same IDs, links, baselines and forecasts. Repeating an interrupted run adds no duplicate equipment or services. |
+| D44, D03 | Assign a pending task using the Resources API, then attempt to complete it with a generic PUT | Persist the assignment and reject the state change. Complete via the plugin route and verify the recorder, unchanged task ID, one schedule advance and a v2 change visible to a second client. |
+| D43, D29 | Enter port oil service, starboard oil service, generator service and a pump replacement individually from one invoice | Expect four task IDs, one indexed invoice and four links. Retry the final save without adding a fifth task. Adding another report to the generator task leaves its service count unchanged. |
+| D42 | Backfill a completed annual service without a date or prior baseline | History and export show one undated completion. No calendar deadline is inferred. Add an estimated date of 2026-05-10 and verify an estimated deadline of 2027-05-10. Correct to 2026-05-12 before generation and verify an actual baseline, revised deadline and unchanged task ID. |
+| D41 | Assign a repair to a management company and record a yard invoice without a technician name | Preserve the company as assignee, the yard as sole performer and the entering user as recorder. Reject a list of performers. Allow a single independent mechanic to fill both roles on another task. |
+| D40 | Capture a one-off vessel task with a title and no classifications | Save it as unclassified, unassessed and normal priority. Find it using the unassessed filter. Reject a custom category without changing the task. |
+| D39 | Record a transmission leak as a repair with major severity and normal priority | Raise its priority to urgent. The category, severity and due point stay unchanged. Filtering for major repairs with urgent priority finds the task. |
+| D38 | Monthly work starts January 1. Evaluate April 10 after downtime or repeated nightly runs. | In both cases show one task due January 1 with three additional missed dates. Complete April 10 and retain one service with that count. Forecast May 1. If entered May 12, May 1 is already due. |
+| D35 | Create two variants of one manufacturer and model number, each with its own manual and service interval | Select one variant per engine. Changing the first variant’s interval affects only its installations. The second variant retains its manual, interval and forecasts. |
+| D37 | Complete an annual May 1 task on April 20 or May 12 of the same year | In either case the next occurrence is May 1 of the following year. A separate elapsed one-year task instead follows the actual service anniversary. |
+| D37 | Start a fixed monthly rule on January 31, 2027 | Due dates include February 28 and March 31. The shortened month does not permanently move the rule to the 28th. |
+| D36 | Enable once for 30 active definitions with 12 usable baselines and 18 unresolved | Evaluate all 12 without individual confirmation. Show 18 missing-history reasons. Supply a baseline for one more and verify eligibility without toggling the global switch. |
+| D34 | Extend a shared 100 h interval to 150 h with an assigned port task due at 1,000 h and no outstanding starboard work | Preview 1,050 h for port and recalculate starboard from its own baseline. Cancel to verify no changes. On confirmation, preserve port ID and assignment whether retaining 1,000 h or applying 1,050 h. Completing port at 1,010 h forecasts 1,160 h either way. |
+| D33 | Two engines last serviced at 920 and 960 h inherit a 250 h procedure | Reject a port-only interval edit and retain forecasts of 1,170 and 1,210 h. Change the model interval to 200 h and verify forecasts of 1,120 and 1,160 h with the same definition IDs, meter bindings and service records. |
+| D32 | Register two engines of a model with 15 recommendations, then retry inheritance | Expect 15 model templates and 30 linked definitions with no pending work. Add a sixteenth template and verify 32 definitions. Establish a baseline and service one engine without changing the other’s history or baseline. |
+| D30, D31 | After clean shutdown, copy the complete plugin data directory to another path and start an isolated instance using the copy | Verify the same IDs, working file links, locator, cumulative reading and generation state. The next evaluation must not duplicate pending work. |
+| D29 | Upload a manual, reference an external invoice and disconnect the vessel from the internet | Both remain searchable. The manual opens from the vessel server. The external invoice still shows its locator. Removing one of two links to a document leaves the other usable. |
+| D28 | Link one USD 600 invoice to two completed tasks with costs of USD 250 and USD 350 | Export each amount once. An additional evidence link changes neither amount. The sum is USD 600. Keep a missing cost distinct from an explicit zero. |
+| D27 | Undo an accidental oil change completion at 1,000 h when the previous service was at 900 h on a 100 h interval | Restore the same pending task due at 1,000 h. Remove the mistaken completion from history. Reevaluate without creating a second pending task. |
+| D27 | A repaired transmission leaks again two weeks later | Create a linked pending follow-up. Keep the first repair completed, with its invoice and original service date. The follow-up is not a child of the closed repair. |
+| D26, D25 | Correct a completed service from 920 h to 925 h and change its performer | History and export show one service under the original ID with the corrected performer and reading. A 100 h rule now forecasts 1,025 h. If work is already pending at 1,020 h, flag it for D25 review. Resolve by rescheduling and confirm the corrected service still appears exactly once. No prior version is exposed or retained as a revision. |
+| D25 | A pending oil change is due at 1,000 h. A late invoice documents service at 975 h on a 100 h interval. | Show the proposed 1,075 h threshold without silently changing the pending task. Run each resolution separately and retry. Expect one service at 975 h and a next due point of 1,075 h. Verify the original task is respectively rescheduled, canceled or completed. |
+| D24 | Return an assigned task to forecast at 985 h with a 20 h lead and 1,000 h due point | Restart and reconcile at 990 h. Keep it off the active list. At 1,000 h reactivate the same ID with notes and assignee intact. Reject another return at 1,000 h. |
+| D23 | Due at 1,000 h with 20 h lead | At 979 h show a forecast only. At 980 h create one pending task due at 1,000 h. Alternatively create it manually at 950 h and assign it. At 980 h and 1,000 h retain its ID, original due point, notes and assignee. |
+| D22 | With generation enabled, observe 999 h then 1,001 h for service due at 1,000 h | Immediately create one pending task due at 1,000 h. Race the crossing with nightly reconciliation, repeat the reading and restart. Verify one unchanged task ID. With generation off, create none until enablement. |
+| D21 | With a 7-day age limit and service due at 1,000 h, evaluate a 21-day-old reading | At 995 h show 5 h remaining as of the observation, stale status and no usage-triggered task. At 1,000 h generate one task despite staleness. A reached calendar deadline independently triggers the same occurrence. |
+| D20 | Replace a physical meter at 2,450 h with one starting at zero. Service was last done at 2,400 h on a 100 h interval. | A decrease alone changes no offset or schedule. After confirmation, 49 h physical reads as 2,499 h cumulative. At 50 h, generate one task due at 2,500 h. Restart and retry confirmation without doubling the offset. |
+| D20 | A replacement counter starts at 10 h when cumulative usage is 2,450 h | Offset is 2,440 h. A physical reading of 60 h means 2,500 h. Historical service readings remain unchanged. |
+| D19 | Enter a mechanical meter manually and use a generator meter configured for Signal K with manual fallback during a sensor outage | Both readings can drive scheduling. The connected meter retains its path. A delayed sensor sample observed before the manual reading cannot supersede it. Backfilling an older service leaves the current reading unchanged. |
+| D18 | Exercise one definition for each meter kind, including a custom cumulative quantity | For each, verify generation at equality and no generation just below threshold. Reject fractional cycles and incompatible source units. Switch distance display from nautical miles to kilometres and verify the same stored threshold and due status. |
+| D17 | Share Port Engine Hours between engine oil and raw water pump definitions | At 1,000 h, oil last changed at 900 h on a 100 h interval is due. Pump service at 850 h on a 200 h interval is due at 1,050 h. Completing the oil change at 1,000 h moves only oil to 1,100 h. |
+| D16 | Estimate the last service at 920 h with a 100 h interval and generation enabled | At 1,019 h show only the estimated forecast. At 1,020 h generate one pending task without confirmation. Reevaluate at 1,025 h and verify the same ID, estimated 1,020 h due point and observed 1,025 h reading. |
+| D15 | Backfill service on 2026-10-15 with a 100 h / 12-month interval and no reading | Preserve one completion and forecast 2027-10-15 with unknown usage deadline. Enter an estimate of 920 h and display an estimated 1,020 h threshold. Correct to an actual 925 h and show 1,025 h without the estimate flag. Keep the same completion ID throughout. |
+| D14 | Configure a 100 h generator service at 1,500 h with no history and generation off | Each choice leaves zero completed and zero generated tasks. On enablement, due now produces one pending task, a 1,500 h baseline forecasts 1,600 h, and unresolved reports missing history without generating work. Restart and verify the decision survives. |
+| D13 | Skip a 100 h / 12-month service due at 1,000 h or 2026-12-01 | At 1,000 h in October, forecast 1,100 h or 2026-12-01. At 950 h on December 1 instead, forecast 1,000 h or 2027-12-01. At 1,210 h on December 1 instead, advance once to 1,100 h or 2027-12-01 and report still due. |
+| D12 | Service at 900 h on 2026-01-10 with 100 h and 12-month intervals | Due at 1,000 h or 2027-01-10, whichever comes first. Test each threshold first and both together. Expect one pending instance. Completion at 1,015 h on 2027-01-12 forecasts 1,115 h or 2028-01-12. |
+| D11 | Cancel a 100-hour service due at 1,000 h at a reading of 1,010 h | Reject a missing reason or choice. Skip forecasts 1,100 h even after retry. Suspend creates no work across restarts until resumed. With no intervening service, resumption restores work due at 1,000 h. Both paths preserve the prior service record. |
+| D10 | Group port and starboard filter tasks under a propulsion job | Complete port and reject early parent closure. Complete or cancel starboard and verify the parent stays pending. Explicitly complete the parent. Only engines with a completed child receive service credit, once each. |
+| D09 | Record a port engine oil change, electrical system inspection, engine room cleaning and vessel registration renewal | Accept each with its respective single target. Reject multiple targets and mismatched target IDs. The electrical inspection advances no individual equipment schedule. |
+| D08 | Register Freshwater pump in Engine Room under Plumbing without a model | Accept the record. Reject a blank name, missing location or removal of the last system membership. Adding the model later preserves the pump ID and existing tasks. |
+| D07 | Retire an engine with a completed inspection, overdue oil change and pending repair. Select only the repair for transfer. | The original definitions are inactive. The inspection stays with the old engine. The canceled oil change remains searchable with its reason and advances no interval. Only the repair transfers as pending. The new engine inherits no service baseline. |
+| D06 | Replace the port engine, transfer its alternator, retire its starter and detach its pump | The new engine has a fresh ID. Alternator ID, schedule and service history survive. The starter is retired and the pump has no parent. Canceling before confirmation changes nothing. |
+| D05 | Register Port Engine → Raw water pump → Impeller | Retrieve three distinct component IDs. Reject making the engine a child of the impeller and leave the hierarchy unchanged. |
+| D03 | Two equally authorized users share a job | Either can complete it regardless of assignment. Preserve the recorder, assignee and actual performer independently. |
+| D02 | Another vessel publishes the same meter path as self | Only self readings affect forecasts and task generation. |
+| D01 | Disconnect internet access while retaining the vessel LAN | Open the app in a fresh browser, enter a service and retrieve it from another client. |
+| D01 | Lose the server connection during a save | Show no unconfirmed success. After reconnecting, verify the outcome without duplicating the service. |
+| D12, D17 | Port and starboard engines last serviced at 920 and 960 hours on a 100-hour interval | Thresholds are 1,020 and 1,060 hours. Completing port service at 1,020 advances only port to 1,120. |
+| D22, D43 | Seven generator oil changes entered out of order, latest at 720 hours, interval 100 hours | At 805 hours show 15 hours remaining. With generation enabled and a usable baseline, evaluating at 820 then 835 leaves one pending job due at 820. Completion at 835 advances the threshold to 935. |
+| D04, D45, D49 | Inspect the v1 package and run the initial setup workflow offline with local fixtures. | The app, provider, local references, MCP adapter and toolkit are present. No trip profiles, inventory, checklist engine or embedded document extraction are required. |
+| D54, D55 | Build the webapp, load it at /signalk-shipkeeper/ and open a filtered deep link in a clean browser with no internet. | Verify a type-checked React and Mantine build, locally served assets and a working editor using both keyboard and touch. |
+| D44, D48, D51 | Lose the acknowledgement of a component creation. Read the preallocated ID, then retry a specialized write after losing its response. | Find one component and one inherited definition per template. An identical retry returns the original committed IDs. A different payload under the same request ID fails. |
+| D19, D65 | Call the completion operation with a manual meter update on a read-only feed, including while it is stale. | Reject the combined write with no partial completion. Complete separately using historical evidence. Verify the live path, observation time and offset stay unchanged. |
+| D12, D15, D36, D42 | Backfill an undated service with a usable reading of 920 h on a 100 h interval and no other baseline. | Retain the undated service. Forecast 1,020 h, leave elapsed calendar timing unknown and never substitute the entry date. |
+| D14, D36, D37 | Configure a fixed annual appointment with a first date but no completion history. Enable generation on that date. | The fixed date supplies the first due point. Create one pending instance without inventing a prior completion. |
+| D25, D26 | Correct a completed service with a pending successor. Choose cancellation of obsolete work and retry. | The original completion keeps its ID, the obsolete successor is canceled and the correction earns no second service credit. |
+
+See the [handoff](docs/design-review.md) for implementation order, additional checks and technical verification still required.
