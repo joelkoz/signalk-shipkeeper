@@ -1,17 +1,40 @@
 import type { Plugin, ServerAPI } from '@signalk/server-api'
-import type { IRouter, Request, Response } from 'express'
-
-const PLUGIN_ID = 'signalk-shipkeeper'
-
-interface AccessRegistrar {
-  get(path: string, ...handlers: Array<(req: Request, res: Response) => void>): AccessRegistrar
-}
-type AccessRouter = IRouter & { access(level: 'readonly' | 'readwrite'): AccessRegistrar }
+import type { IRouter } from 'express'
+import { type HttpHost, type SecurityStrategy, registerRoutes } from './api/http.js'
+import { PLUGIN_ID, buildOpenApi } from './api/openapi.js'
+import { publishChanges, registerResources } from './api/resources.js'
+import { Telemetry, unitsOf } from './api/telemetry.js'
+import { FileStore } from './files/store.js'
+import type { GenerationWarning } from './service/generation.js'
+import { Services } from './service/services.js'
+import { type Database, openDatabase } from './storage/database.js'
 
 const { version } = require('../package.json') as { version: string }
 
+interface Running {
+  db: Database
+  services: Services
+  telemetry: Telemetry
+}
+
 export = (app: ServerAPI): Plugin => {
-  let running = false
+  let running: Running | null = null
+
+  function publishWarning(warning: GenerationWarning | null) {
+    const value = warning
+      ? { state: 'warn', method: ['visual'], message: warning.message }
+      : { state: 'normal', method: [], message: 'ShipKeeper is checking every maintenance schedule again.' }
+    app.handleMessage(PLUGIN_ID, {
+      context: 'vessels.self',
+      updates: [{ values: [{ path: 'notifications.shipkeeper.taskGeneration', value }] }]
+    } as never)
+  }
+
+  const host: HttpHost = {
+    services: () => running?.services ?? null,
+    security: () => (app as unknown as { securityStrategy?: SecurityStrategy }).securityStrategy,
+    logError: (error) => app.error((error instanceof Error ? error.stack : undefined) ?? String(error))
+  }
 
   return {
     id: PLUGIN_ID,
@@ -20,18 +43,46 @@ export = (app: ServerAPI): Plugin => {
     schema: () => ({ type: 'object', properties: {} }),
 
     start() {
-      running = true
-      app.setPluginStatus('Started')
+      const db = openDatabase(app.getDataDirPath())
+      try {
+        db.onCallbackError = host.logError
+        const services = new Services(db, {
+          version,
+          onWarning: publishWarning,
+          unitsOf: (path) => unitsOf(app, path),
+          files: new FileStore(
+            app.getDataDirPath(),
+            (key) => db.get('SELECT 1 AS found FROM documents WHERE file_key = ?', key) !== undefined
+          ),
+          vesselName: () => (app.getSelfPath('name') as string | undefined) ?? null
+        })
+        services.core.onChanges((changes) => publishChanges(app, PLUGIN_ID, changes))
+        const telemetry = new Telemetry(app, services)
+        running = { db, services, telemetry }
+        registerResources(app, () => services, PLUGIN_ID)
+        telemetry.start()
+        services.generation.start()
+        app.setPluginStatus('Running')
+      } catch (error) {
+        running = null
+        db.close()
+        throw error
+      }
     },
 
     stop() {
-      running = false
+      const stopping = running
+      running = null
+      if (!stopping) return
+      stopping.telemetry.stop()
+      stopping.services.generation.stop()
+      stopping.db.close()
     },
 
     registerWithRouter(router: IRouter) {
-      ;(router as AccessRouter).access('readonly').get('/status', (_req, res) => {
-        res.status(running ? 200 : 503).json({ running, version })
-      })
-    }
+      registerRoutes(router, host)
+    },
+
+    getOpenApi: () => buildOpenApi(version)
   }
 }

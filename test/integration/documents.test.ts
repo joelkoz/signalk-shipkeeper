@@ -1,0 +1,66 @@
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { PLUGIN_BASE } from '../../src/api/openapi.js'
+import { type TestServer, type User, startServer } from './server.js'
+
+let server: TestServer
+beforeAll(async () => {
+  server = await startServer()
+})
+afterAll(() => server?.dispose())
+
+const url = (id: string, query: Record<string, string> = {}) =>
+  `${server.origin}${PLUGIN_BASE}/documents/${id}/content?${new URLSearchParams(query)}`
+const send = (id: string, content: Uint8Array<ArrayBuffer>, as: User = 'writer', more: Record<string, string> = {}, type = 'application/octet-stream') =>
+  fetch(url(id, { title: 'Manual', type: 'manual', originalFilename: 'manual é.pdf', mediaType: 'application/pdf', ...more }), {
+    method: 'POST',
+    headers: { authorization: `Bearer ${server.token(as)}`, 'content-type': type },
+    body: content
+  })
+const fetchFile = (id: string, as: User = 'reader') => fetch(url(id), { headers: { authorization: `Bearer ${server.token(as)}` } })
+
+it('stores and returns the exact bytes, before and after a restart', async () => {
+  const id = randomUUID()
+  const content = new Uint8Array(3_000_000).map((_, i) => (i * 31) % 256)
+  const stored = await send(id, content)
+  expect(stored.status).toBe(200)
+  expect(await stored.json()).toMatchObject({ byteLength: content.length, sourceKind: 'upload', revision: 1 })
+  expect((await send(id, content)).status).toBe(200)
+  await server.stop()
+  await server.start()
+  const back = await fetchFile(id)
+  expect(Buffer.from(await back.arrayBuffer()).equals(Buffer.from(content))).toBe(true)
+  expect(back.headers.get('content-disposition')).toBe(`inline; filename="manual _.pdf"; filename*=UTF-8''manual%20%C3%A9.pdf`)
+})
+
+it('serves a file that could carry scripts as a sandboxed download', async () => {
+  const id = randomUUID()
+  await send(id, new TextEncoder().encode('<script>1</script>'), 'writer', { mediaType: 'text/html', originalFilename: 'x.html' })
+  const { headers } = await fetchFile(id)
+  expect(headers.get('content-disposition')).toMatch(/^attachment/)
+  expect(headers.get('content-security-policy')).toContain('sandbox')
+  expect(headers.get('x-content-type-options')).toBe('nosniff')
+})
+
+it('refuses a read-only upload, a wrong content type and an anonymous download', async () => {
+  const id = randomUUID()
+  const content = new TextEncoder().encode('x')
+  expect([401, 403]).toContain((await send(id, content, 'reader')).status)
+  expect((await send(id, content, 'writer', {}, 'text/plain')).status).toBe(400)
+  expect((await fetchFile(id)).status).toBe(404)
+  expect((await fetch(url(id))).status).toBe(401)
+})
+
+it('lets a read-only user export, and reports a bad request as JSON', async () => {
+  const post = (body: unknown) =>
+    fetch(`${server.origin}${PLUGIN_BASE}/history/export`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${server.token('reader')}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ export: body })
+    })
+  const pdf = await post({ format: 'pdf', scope: 'all' })
+  expect(pdf.headers.get('content-type')).toBe('application/pdf')
+  expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-')
+  const refused = await post({ format: 'pdf', scope: 'selected', taskIds: [] })
+  expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([400, 'invalidInput'])
+})

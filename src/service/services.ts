@@ -121,7 +121,9 @@ export class Services {
         this.files.delete(stored.fileKey)
         return existing
       }
-      return this.catalog.createUpload(id, metadata, stored.fileKey, stored.byteLength, stored.digest)
+      const document = this.catalog.createUpload(id, metadata, stored.fileKey, stored.byteLength, stored.digest)
+      this.files.settle(stored.fileKey)
+      return document
     } catch (error) {
       this.files.delete(stored.fileKey)
       throw error

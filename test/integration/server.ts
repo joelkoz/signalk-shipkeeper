@@ -102,7 +102,7 @@ export async function startServer({ secure = true, env: extra = {} as Record<str
       proc.stderr.on('data', (chunk) => (output += chunk))
       const deadline = Date.now() + 45_000
       for (;;) {
-        if (proc.exitCode !== null) throw new Error(`Server exited early:\n${output}`)
+        if (proc.exitCode !== null || proc.signalCode !== null) throw new Error(`Server exited early:\n${output}`)
         if (Date.now() > deadline) throw new Error(`Server did not become ready:\n${output}`)
         try {
           const { status } = await server.request('/plugins/signalk-shipkeeper/status', { as: 'admin' })
@@ -116,7 +116,7 @@ export async function startServer({ secure = true, env: extra = {} as Record<str
     async stop() {
       const proc = child
       child = undefined
-      if (!proc || proc.exitCode !== null) return
+      if (!proc || proc.exitCode !== null || proc.signalCode !== null) return
       const exited = new Promise((done) => proc.once('exit', done))
       proc.kill('SIGTERM')
       const force = setTimeout(() => proc.kill('SIGKILL'), 10_000)

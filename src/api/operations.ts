@@ -1,0 +1,727 @@
+// Every ShipKeeper operation, declared once. REST routes, request validation,
+// the OpenAPI document, client types and MCP tools are all generated from here.
+import { open } from 'node:fs/promises'
+import { CATEGORIES, PRIORITIES, SEVERITIES, type WorkStatus } from '../domain/types.js'
+import { type Caller, RESOURCE_TYPES, type ResourceType } from '../service/core.js'
+import { type Download, exportHistory, previewExport } from '../export/export.js'
+import { fileMissing } from '../files/store.js'
+import type { Services } from '../service/services.js'
+import { type Property, type Schema, bool, date, inputList, instant, int, list, nullable, num, obj, oneOf, opt, ref, str, uuid } from './schema.js'
+
+export type Args = Record<string, any>
+export interface Context {
+  services: Services
+  caller: Caller
+  /** The bytes of an upload. */
+  content?: AsyncIterable<Uint8Array>
+}
+export interface Operation {
+  /** OpenAPI operation ID. The MCP tool name is this in snake case. */
+  id: string
+  method: 'get' | 'post'
+  /** Relative to /plugins/signalk-shipkeeper. */
+  path: string
+  /** What it needs, whatever its HTTP method: a review is a POST that only reads. */
+  access: 'read' | 'write'
+  tag: string
+  summary: string
+  description?: string
+  query?: Record<string, Property>
+  body?: Record<string, Property>
+  response: Schema
+  /** The write carries a request ID, so repeating it is safe. */
+  once?: boolean
+  /** The request body is a file, sent as application/octet-stream. */
+  upload?: boolean
+  /** `run` returns a Download instead of JSON, in one of these media types. */
+  download?: string[]
+  run(context: Context, args: Args): unknown
+}
+
+const requestId = uuid('New for each intent. Send the same one again to retry safely.')
+const expectedRevision = int('The revision you read.', { minimum: 1 })
+const page = {
+  page: opt(int('From 1.', { minimum: 1, default: 1 })),
+  pageSize: opt(int(undefined, { minimum: 1, maximum: 500, default: 50 }))
+}
+/** Query strings have no null, so "none" selects records without a value. */
+const orNone = (values: readonly string[], description: string) => opt(oneOf([...values, 'none'], description))
+const idOrNone = (description: string) => opt(str(`${description} Use none for records without one.`))
+const none = (value: string | undefined) => (value === 'none' ? null : value)
+const version = ref('ResourceVersion')
+const decisions = (actions: string[], description: string) =>
+  opt(inputList(obj({ taskId: uuid(), revision: int(), action: oneOf(actions) }), description))
+const quality = opt(oneOf(['actual', 'estimated'], 'Defaults to actual.'))
+
+const workCriteria = {
+  category: orNone(CATEGORIES, 'Kind of work.'),
+  severity: orNone(SEVERITIES, 'Consequence of leaving it.'),
+  priority: opt(oneOf(PRIORITIES)),
+  assigneeId: idOrNone('Responsible party.'),
+  status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'])),
+  targetKind: opt(oneOf(['component', 'system', 'location', 'vessel'])),
+  targetId: opt(uuid('Required with a target kind other than vessel.')),
+  includeSubcomponents: opt(bool('Include parts of a component target.', { default: true }))
+}
+export const historyCriteria = {
+  componentId: opt(uuid('Scope to one unit.')),
+  includeSubcomponents: opt(bool('Include its current parts.', { default: true })),
+  category: orNone(CATEGORIES, 'Kind of work.'),
+  assigneeId: idOrNone('Responsible party.'),
+  performerId: idOrNone('Party that did the work.'),
+  search: opt(str('Part of a title or target name.')),
+  from: opt(date('First service date, inclusive.')),
+  through: opt(date('Last service date, inclusive.')),
+  includeUndated: opt(bool('With a date range, also include services without a date.', { default: false }))
+}
+export const toHistoryCriteria = (a: Args) => ({
+  componentId: a.componentId,
+  includeSubcomponents: a.includeSubcomponents,
+  category: none(a.category) as never,
+  assigneeId: none(a.assigneeId),
+  performerId: none(a.performerId),
+  search: a.search,
+  from: a.from,
+  through: a.through,
+  includeUndated: a.includeUndated
+})
+const target = (a: Args) =>
+  a.targetKind === undefined ? undefined : a.targetKind === 'vessel' ? { kind: 'vessel' } : { kind: a.targetKind, id: a.targetId }
+
+const REMOVABLE = {
+  systems: 'shipkeeperSystems',
+  locations: 'shipkeeperLocations',
+  parties: 'shipkeeperParties',
+  models: 'shipkeeperModels',
+  components: 'shipkeeperComponents',
+  documents: 'shipkeeperDocuments',
+  meters: 'shipkeeperMeters',
+  schedules: 'shipkeeperDefinitions'
+} as const
+
+const newTask = {
+  id: opt(uuid('Choose it yourself so a retry finds the same record.')),
+  title: opt(str(undefined, { minLength: 1 })),
+  description: opt(nullable(str())),
+  target: opt(ref('TaskTarget')),
+  parentTaskId: opt(nullable(uuid())),
+  category: opt(nullable(oneOf(CATEGORIES))),
+  severity: opt(nullable(oneOf(SEVERITIES))),
+  priority: opt(oneOf(PRIORITIES)),
+  assigneeId: opt(nullable(uuid())),
+  notes: opt(nullable(str()))
+}
+const retirement = {
+  expectedRevision,
+  removedOn: opt(nullable(date('Removal date, if known.'))),
+  children: opt(
+    inputList(
+      obj({ componentId: uuid(), revision: int(), action: oneOf(['transfer', 'retire', 'detach']) }),
+      'One entry for each part attached to a unit being retired. A part that moves keeps its own parts.'
+    )
+  ),
+  tasks: decisions(['cancel', 'transfer'], 'One entry for each outstanding task on the units being retired.'),
+  replacement: opt(ref('ReplacementUnit'))
+}
+
+export const OPERATIONS: Operation[] = [
+  // Overview
+  {
+    id: 'getStatus', method: 'get', path: '/status', access: 'read', tag: 'Overview',
+    summary: 'Check that ShipKeeper is running, and which version.',
+    response: obj({ running: bool(), version: str() }),
+    run: ({ services }) => ({ running: true, version: services.version })
+  },
+  {
+    id: 'getDashboard', method: 'get', path: '/dashboard', access: 'read', tag: 'Overview',
+    summary: 'Summarize what is overdue, due, critical and coming up, with recent work and meter status.',
+    query: { limit: opt(int('Rows in each section.', { minimum: 1, maximum: 50, default: 5 })) },
+    response: ref('Dashboard'),
+    run: ({ services }, a) => services.queries.dashboard(a.limit)
+  },
+  // Equipment
+  {
+    id: 'exploreEquipment', method: 'get', path: '/equipment', access: 'read', tag: 'Equipment',
+    summary: 'Find equipment by system, location, assembly and text. Filters combine, and each unit appears once.',
+    query: {
+      systemId: opt(uuid('Includes systems beneath it.')),
+      locationId: opt(uuid('Includes locations beneath it.')),
+      assemblyId: opt(uuid('A unit and all of its parts.')),
+      search: opt(str('Part of a name, manufacturer, model number, variant or serial number.')),
+      status: opt(oneOf(['installed', 'retired', 'all'], 'Defaults to installed.')),
+      ...page
+    },
+    response: ref('ComponentPage'),
+    run: ({ services }, a) => services.catalog.explore(a)
+  },
+  {
+    id: 'getMaintenanceSummaries', method: 'get', path: '/equipment/summaries', access: 'read', tag: 'Equipment',
+    summary: 'Count overdue, due, critical and uncertain work on each listed unit.',
+    query: { componentIds: inputList(uuid()) },
+    response: list(ref('MaintenanceSummary')),
+    run: ({ services }, a) => services.queries.componentSummaries(a.componentIds)
+  },
+  {
+    id: 'reviewModelChange', method: 'post', path: '/components/{componentId}/model/review', access: 'read', tag: 'Equipment',
+    summary: 'Show which schedules a model change would retire, and which the new model supplies.',
+    body: { modelId: nullable(uuid()) },
+    response: ref('ModelChangeReview'),
+    run: ({ services }, a) => services.lifecycle.reviewModelChange(a.componentId, a.modelId)
+  },
+  {
+    id: 'changeComponentModel', method: 'post', path: '/components/{componentId}/model', access: 'write', tag: 'Equipment', once: true,
+    summary: "Change or clear a unit's model. Its old schedules retire with their history.",
+    description:
+      'Match an old schedule to a recommendation of the new model to carry its last service over as the starting point. Outstanding tasks on retiring schedules are canceled, and each must be listed.',
+    body: {
+      expectedRevision,
+      modelId: nullable(uuid()),
+      matches: opt(inputList(obj({ definitionId: uuid('Retiring schedule.'), templateId: uuid('New recommendation.') }))),
+      tasks: decisions(['cancel'], 'Every outstanding task shown in the review.')
+    },
+    response: version,
+    run: ({ services }, a) => services.lifecycle.changeModel(a.componentId, a as never)
+  },
+  {
+    id: 'reviewRetirement', method: 'get', path: '/components/{componentId}/retirement', access: 'read', tag: 'Equipment',
+    summary: 'List the parts, outstanding tasks and schedules to decide on before retiring or replacing a unit.',
+    response: ref('RetirementReview'),
+    run: ({ services }, a) => services.lifecycle.reviewRetirement(a.componentId)
+  },
+  {
+    id: 'previewRetirement', method: 'post', path: '/components/{componentId}/retirement/preview', access: 'read', tag: 'Equipment',
+    summary: 'Show the resulting assemblies without saving anything.',
+    body: retirement,
+    response: ref('RetirementResult'),
+    run: ({ services }, a) => services.lifecycle.previewRetirement(a.componentId, a as never)
+  },
+  {
+    id: 'retireComponent', method: 'post', path: '/components/{componentId}/retire', access: 'write', tag: 'Equipment', once: true,
+    summary: 'Retire a unit, optionally registering its replacement in the same step.',
+    description:
+      'The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become ordinary work on the replacement and earn no service credit on the old unit.',
+    body: retirement,
+    response: ref('RetirementResult'),
+    run: ({ services }, a) => services.lifecycle.retire(a.componentId, a as never)
+  },
+  {
+    id: 'removeRecord', method: 'post', path: '/records/{type}/{id}/remove', access: 'write', tag: 'Equipment', once: true,
+    summary: 'Delete a record that nothing refers to. Retire equipment that was really aboard.',
+    body: { expectedRevision },
+    response: obj({ removed: bool() }),
+    run: ({ services }, a) => {
+      services.remove(REMOVABLE[a.type as keyof typeof REMOVABLE], a.id, a.expectedRevision)
+      return { removed: true }
+    }
+  },
+  // Recommendations and schedules
+  {
+    id: 'reviewRecommendationChange', method: 'post', path: '/templates/{templateId}/review', access: 'read', tag: 'Schedules',
+    summary: 'Show how new terms for a recommendation would affect every schedule that uses it.',
+    body: { procedure: ref('Procedure') },
+    response: list(ref('ProcedureImpact')),
+    run: ({ services }, a) => services.lifecycle.reviewProcedure({ templateId: a.templateId }, a.procedure)
+  },
+  {
+    id: 'changeRecommendation', method: 'post', path: '/templates/{templateId}/procedure', access: 'write', tag: 'Schedules', once: true,
+    summary: 'Save new terms for a recommendation, deciding for each outstanding task whether they apply to it.',
+    body: {
+      expectedRevision,
+      procedure: ref('Procedure'),
+      tasks: decisions(['apply', 'keep'], 'Every outstanding task shown in the review.')
+    },
+    response: version,
+    run: ({ services }, a) => services.lifecycle.changeProcedure({ templateId: a.templateId }, a as never)
+  },
+  {
+    id: 'reviewRecommendationRemoval', method: 'get', path: '/templates/{templateId}/removal', access: 'read', tag: 'Schedules',
+    summary: 'List the schedules and outstanding tasks that removing a recommendation would affect.',
+    response: ref('TemplateRemovalReview'),
+    run: ({ services }, a) => services.lifecycle.reviewRemoval(a.templateId)
+  },
+  {
+    id: 'removeRecommendation', method: 'post', path: '/templates/{templateId}/remove', access: 'write', tag: 'Schedules', once: true,
+    summary: 'Remove a recommendation and retire its schedules, keeping their history.',
+    body: { expectedRevision, tasks: decisions(['cancel'], 'Every outstanding task shown in the review.') },
+    response: obj({ removed: bool() }),
+    run: ({ services }, a) => {
+      services.lifecycle.removeTemplate(a.templateId, a as never)
+      return { removed: true }
+    }
+  },
+  {
+    id: 'reviewScheduleChange', method: 'post', path: '/schedules/{definitionId}/review', access: 'read', tag: 'Schedules',
+    summary: 'Show how new terms for your own schedule would affect it.',
+    body: { procedure: ref('Procedure') },
+    response: list(ref('ProcedureImpact')),
+    run: ({ services }, a) => services.lifecycle.reviewProcedure({ definitionId: a.definitionId }, a.procedure)
+  },
+  {
+    id: 'changeSchedule', method: 'post', path: '/schedules/{definitionId}/procedure', access: 'write', tag: 'Schedules', once: true,
+    summary: 'Save new terms for your own schedule, deciding whether they apply to its outstanding task.',
+    body: {
+      expectedRevision,
+      procedure: ref('Procedure'),
+      tasks: decisions(['apply', 'keep'], 'The outstanding task, if there is one.')
+    },
+    response: version,
+    run: ({ services }, a) => services.lifecycle.changeProcedure({ definitionId: a.definitionId }, a as never)
+  },
+  {
+    id: 'setScheduleBaseline', method: 'post', path: '/schedules/{definitionId}/baseline', access: 'write', tag: 'Schedules', once: true,
+    summary: 'Choose where a schedule starts when there is no service history: due now, a date or reading, or undecided.',
+    description: "Only record what the owner states. This never creates a service record. A later service replaces it.",
+    body: {
+      expectedRevision,
+      choice: oneOf(['unresolved', 'dueNow', 'baseline']),
+      date: opt(nullable(date('Starting date for an elapsed interval.'))),
+      dateQuality: quality,
+      cumulativeReading: opt(nullable(num('Starting cumulative usage in the meter unit.', { minimum: 0 }))),
+      usageQuality: quality
+    },
+    response: version,
+    run: ({ services }, a) => services.schedules.setBaseline(a.definitionId, a.expectedRevision, a as never)
+  },
+  {
+    id: 'suspendSchedule', method: 'post', path: '/schedules/{definitionId}/suspend', access: 'write', tag: 'Schedules', once: true,
+    summary: 'Pause a schedule that has no outstanding task.',
+    body: { expectedRevision },
+    response: version,
+    run: ({ services }, a) => services.tasks.suspend(a.definitionId, a.expectedRevision)
+  },
+  {
+    id: 'resumeSchedule', method: 'post', path: '/schedules/{definitionId}/resume', access: 'write', tag: 'Schedules', once: true,
+    summary: 'Resume a paused schedule. Work still due comes back unless service has been recorded since.',
+    body: { expectedRevision },
+    response: version,
+    run: ({ services }, a) => services.tasks.resume(a.definitionId, a.expectedRevision)
+  },
+  {
+    id: 'createNextOccurrence', method: 'post', path: '/schedules/{definitionId}/next', access: 'write', tag: 'Schedules', once: true,
+    summary: 'Create the next scheduled task now, or return the one that already exists.',
+    body: {
+      assigneeId: opt(nullable(uuid())),
+      notes: opt(nullable(str())),
+      parentTaskId: opt(nullable(uuid('Add it as a step of this job.')))
+    },
+    response: obj({ created: bool(), task: version }),
+    run: ({ services }, a) => services.tasks.createNext(a.definitionId, a)
+  },
+  {
+    id: 'resolveScheduleConflict', method: 'post', path: '/schedules/{definitionId}/resolve', access: 'write', tag: 'Schedules', once: true,
+    summary: 'Settle outstanding work that newer service evidence contradicts.',
+    description:
+      'reschedule keeps the task with new due points. cancelObsolete cancels it and needs a reason. completeExisting records the evidence as the completion of the task, and applies only to new evidence.',
+    body: {
+      expectedRevision,
+      taskRevision: int('Revision of the outstanding task.'),
+      resolution: oneOf(['reschedule', 'cancelObsolete', 'completeExisting']),
+      reason: opt(str())
+    },
+    response: obj({ task: version, serviceTaskId: nullable(uuid('The service record.')) }),
+    run: ({ services }, a) => services.tasks.resolveConflict(a.definitionId, a.expectedRevision, a as never)
+  },
+  {
+    id: 'getForecast', method: 'get', path: '/schedules/{definitionId}/forecast', access: 'read', tag: 'Schedules',
+    summary: 'Say when one schedule is next due, and what is missing if that is unclear.',
+    response: ref('Forecast'),
+    run: ({ services }, a) => services.schedules.forecast(a.definitionId)
+  },
+  {
+    id: 'listUpcoming', method: 'get', path: '/upcoming', access: 'read', tag: 'Schedules',
+    summary: 'List the next occurrence of every active schedule, except tasks already due.',
+    query: {
+      componentId: opt(uuid()),
+      includeSubcomponents: opt(bool(undefined, { default: true })),
+      status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated']))
+    },
+    response: list(ref('UpcomingItem')),
+    run: ({ services }, a) => services.queries.upcoming(a as { status?: WorkStatus })
+  },
+  // Meters
+  {
+    id: 'recordReading', method: 'post', path: '/meters/{meterId}/readings', access: 'write', tag: 'Meters', once: true,
+    summary: 'Enter a current reading by hand. A lower reading is held for review.',
+    description: 'Refused for a meter that is read only from Signal K. For a past service, give the reading with the service instead.',
+    body: {
+      physicalReading: num('The number on the counter, in the meter unit. Running time is in seconds.', { minimum: 0 }),
+      observedAt: instant('When it was read.')
+    },
+    response: obj({
+      observationId: uuid(),
+      status: oneOf(['accepted', 'held']),
+      current: bool('Whether this is now the current reading.'),
+      meter: version
+    }),
+    run: ({ services, caller }, a) => services.meters.observeManually(caller, a.meterId, a as never)
+  },
+  {
+    id: 'listReadings', method: 'get', path: '/meters/{meterId}/readings', access: 'read', tag: 'Meters',
+    summary: 'List stored readings, newest first, including any held for review.',
+    query: { limit: opt(int(undefined, { minimum: 1, maximum: 1000, default: 100 })) },
+    response: list(ref('MeterObservation')),
+    run: ({ services }, a) => services.meters.observations(a.meterId, a.limit)
+  },
+  {
+    id: 'listMeterOffsets', method: 'get', path: '/meters/{meterId}/offsets', access: 'read', tag: 'Meters',
+    summary: 'List the adjustments, resets and replacements of a meter.',
+    response: list(ref('MeterOffset')),
+    run: ({ services }, a) => services.meters.offsets(a.meterId)
+  },
+  {
+    id: 'adjustMeterOffset', method: 'post', path: '/meters/{meterId}/offset', access: 'write', tag: 'Meters', once: true,
+    summary: 'Correct cumulative usage without changing the reading or any service record.',
+    body: {
+      expectedRevision,
+      offset: num('The whole offset, not the change to it. May be negative.'),
+      reason: str(undefined, { minLength: 1 }),
+      effectiveAt: opt(instant('Defaults to now.'))
+    },
+    response: version,
+    run: ({ services, caller }, a) => services.meters.adjustOffset(caller, a.meterId, a as never)
+  },
+  {
+    id: 'confirmMeterReset', method: 'post', path: '/meters/{meterId}/reset', access: 'write', tag: 'Meters', once: true,
+    summary: 'Confirm that a counter was reset or replaced, so cumulative usage continues.',
+    body: {
+      expectedRevision,
+      kind: oneOf(['reset', 'replacement']),
+      effectiveAt: instant(),
+      reason: str(undefined, { minLength: 1 }),
+      finalCumulative: num('Cumulative usage just before the change.', { minimum: 0 }),
+      initialPhysical: num('What the counter showed just after it.', { minimum: 0 })
+    },
+    response: version,
+    run: ({ services, caller }, a) => services.meters.confirmReset(caller, a.meterId, a as never)
+  },
+  {
+    id: 'dismissHeldReadings', method: 'post', path: '/meters/{meterId}/dismiss', access: 'write', tag: 'Meters', once: true,
+    summary: 'Discard readings that were wrong: the held ones, or the last accepted one if that was the mistake.',
+    description: 'Held readings that fit the remaining ones are accepted. A service completed with a discarded reading loses its usage credit until it is corrected.',
+    body: { expectedRevision, discard: opt(oneOf(['held', 'lastAccepted'], 'Defaults to held.')) },
+    response: version,
+    run: ({ services }, a) => services.meters.dismissReadings(a.meterId, a.expectedRevision, a.discard)
+  },
+  // Work
+  {
+    id: 'listWork', method: 'get', path: '/work', access: 'read', tag: 'Work',
+    summary: 'List outstanding tasks that match every filter given.',
+    query: {
+      ...workCriteria,
+      sort: opt(oneOf(['priority', 'due', 'severity'], 'Defaults to priority, then due status.')),
+      view: opt(oneOf(['hierarchy', 'flat'], 'Defaults to hierarchy, which adds parent jobs for context.')),
+      ...page
+    },
+    response: ref('WorkPage'),
+    run: ({ services }, a) =>
+      services.queries.work(
+        {
+          category: none(a.category) as never,
+          severity: none(a.severity) as never,
+          priority: a.priority,
+          assigneeId: none(a.assigneeId),
+          status: a.status,
+          target: target(a) as never,
+          includeSubcomponents: a.includeSubcomponents
+        },
+        a
+      )
+  },
+  {
+    id: 'getWorkItem', method: 'get', path: '/tasks/{taskId}/evaluation', access: 'read', tag: 'Work',
+    summary: 'Read one task with its current due status.',
+    response: ref('WorkItem'),
+    run: ({ services }, a) => services.queries.workItem(a.taskId)
+  },
+  {
+    id: 'completeTask', method: 'post', path: '/tasks/{taskId}/complete', access: 'write', tag: 'Work', once: true,
+    summary: 'Record that an outstanding task was done. A job with open steps cannot be completed.',
+    body: { expectedRevision, completion: ref('CompletionInput') },
+    response: obj({
+      task: version,
+      observation: nullable(
+        obj({ observationId: uuid(), status: oneOf(['accepted', 'held']), current: bool() }, 'The meter update, if one was asked for.')
+      )
+    }),
+    run: ({ services, caller }, a) => services.tasks.complete(caller, a.taskId, a.expectedRevision, a.completion)
+  },
+  {
+    id: 'cancelTask', method: 'post', path: '/tasks/{taskId}/cancel', access: 'write', tag: 'Work', once: true,
+    summary: 'Cancel a pending task. Scheduled work needs a reason and a choice of skip or suspend.',
+    description: 'skip moves past this occurrence only, and only once it is due. suspend pauses the schedule. Neither counts as service.',
+    body: { expectedRevision, action: opt(oneOf(['skip', 'suspend'])), reason: opt(nullable(str())) },
+    response: version,
+    run: ({ services }, a) => services.tasks.cancel(a.taskId, a.expectedRevision, a)
+  },
+  {
+    id: 'returnTaskToForecast', method: 'post', path: '/tasks/{taskId}/return', access: 'write', tag: 'Work', once: true,
+    summary: 'Take scheduled work created early off the active list until it is due.',
+    body: { expectedRevision },
+    response: version,
+    run: ({ services }, a) => services.tasks.returnToForecast(a.taskId, a.expectedRevision)
+  },
+  {
+    id: 'createFollowUp', method: 'post', path: '/tasks/{taskId}/follow-up', access: 'write', tag: 'Work', once: true,
+    summary: 'Create new work for a problem that a completed task did not solve.',
+    body: { ...newTask, title: str(undefined, { minLength: 1 }), due: opt(nullable(ref('TaskDeadline'))) },
+    response: version,
+    run: ({ services }, a) => services.tasks.followUp(a.taskId, a)
+  },
+  // Service history
+  {
+    id: 'listServiceHistory', method: 'get', path: '/history', access: 'read', tag: 'History',
+    summary: 'List completed services that match every filter, with totals for all of them.',
+    query: { ...historyCriteria, sort: opt(oneOf(['service', 'recorded'], 'By service date, or newest entry first.')), ...page },
+    response: ref('HistoryPage'),
+    run: ({ services }, a) => services.queries.history(toHistoryCriteria(a), a)
+  },
+  {
+    id: 'recordService', method: 'post', path: '/history', access: 'write', tag: 'History', once: true,
+    summary: 'Enter one past service. Search the history first, so it is not entered twice.',
+    description:
+      'Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts outstanding work, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.',
+    body: {
+      ...newTask,
+      definitionId: opt(nullable(uuid('Schedule that gets the service credit.'))),
+      fixedDate: opt(nullable(date('The fixed occurrence it satisfied, if not the next one.'))),
+      completion: ref('CompletionInput')
+    },
+    response: obj({
+      outcome: oneOf(['recorded', 'reviewRequired']),
+      task: opt(version),
+      definitionId: opt(uuid()),
+      taskId: opt(uuid('The outstanding task affected.'))
+    }),
+    run: ({ services, caller }, a) => services.tasks.backfill(caller, a as never)
+  },
+  {
+    id: 'correctService', method: 'post', path: '/tasks/{taskId}/correct', access: 'write', tag: 'History', once: true,
+    summary: 'Correct details of a completed service in place. Fields left out stay as they are.',
+    body: {
+      expectedRevision,
+      serviceDate: opt(nullable(date())),
+      dateQuality: opt(oneOf(['actual', 'estimated', 'unknown'])),
+      observationId: opt(nullable(uuid())),
+      reading: opt(nullable(ref('ReadingInput'))),
+      performerId: opt(nullable(uuid())),
+      notes: opt(nullable(str())),
+      cost: opt(nullable(str())),
+      currency: opt(nullable(str())),
+      documentIds: opt(inputList(uuid(), 'Replaces the linked evidence.')),
+      fixedDate: opt(nullable(date('For past work on a fixed schedule: the date it satisfied, or null for none.')))
+    },
+    response: version,
+    run: ({ services, caller }, a) => services.tasks.correct(caller, a.taskId, a.expectedRevision, a)
+  },
+  {
+    id: 'undoCompletion', method: 'post', path: '/tasks/{taskId}/undo', access: 'write', tag: 'History', once: true,
+    summary: 'Return a task completed by mistake to pending. If the work was done but failed, create a follow-up instead.',
+    body: {
+      expectedRevision,
+      successor: opt(obj({ taskId: uuid(), revision: int() }, 'The next occurrence, if it already exists and should be canceled.'))
+    },
+    response: version,
+    run: ({ services }, a) => services.tasks.undo(a.taskId, a.expectedRevision, a)
+  },
+  {
+    id: 'deleteServiceEntry', method: 'post', path: '/tasks/{taskId}/delete-entry', access: 'write', tag: 'History', once: true,
+    summary: 'Delete past work that was entered by mistake. Linked documents stay.',
+    body: { expectedRevision },
+    response: obj({ removed: bool() }),
+    run: ({ services }, a) => {
+      services.tasks.deleteEntry(a.taskId, a.expectedRevision)
+      return { removed: true }
+    }
+  },
+  // Documents
+  {
+    id: 'listDocumentLinks', method: 'get', path: '/links/{ownerKind}/{ownerId}', access: 'read', tag: 'Documents',
+    summary: 'List the documents linked to a model, recommendation or task.',
+    response: list(ref('DocumentLink')),
+    run: ({ services }, a) => services.catalog.linksFor(a.ownerKind, a.ownerId)
+  },
+  {
+    id: 'linkDocument', method: 'post', path: '/links/{ownerKind}/{ownerId}', access: 'write', tag: 'Documents', once: true,
+    summary: 'Link an indexed document. Link one invoice to every service it covers.',
+    body: { documentId: uuid(), section: opt(nullable(str('Page or section. Recommendations only.'))) },
+    response: obj({ linked: bool() }),
+    run: ({ services }, a) => {
+      services.catalog.link(a.ownerKind, a.ownerId, a.documentId, a.section)
+      return { linked: true }
+    }
+  },
+  {
+    id: 'unlinkDocument', method: 'post', path: '/links/{ownerKind}/{ownerId}/remove', access: 'write', tag: 'Documents', once: true,
+    summary: 'Remove one link. The document and its other links stay.',
+    body: { documentId: uuid(), section: opt(nullable(str())) },
+    response: obj({ linked: bool() }),
+    run: ({ services }, a) => {
+      services.catalog.unlink(a.ownerKind, a.ownerId, a.documentId, a.section)
+      return { linked: false }
+    }
+  },
+  {
+    id: 'uploadDocument', method: 'post', path: '/documents/{documentId}/content', access: 'write', tag: 'Documents', upload: true,
+    summary: 'Store a file and index it as a new document.',
+    description:
+      'Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.',
+    query: {
+      title: str(undefined, { minLength: 1 }),
+      type: str('For example manual, invoice or report.', { minLength: 1 }),
+      originalFilename: str(undefined, { minLength: 1 }),
+      mediaType: str('For example application/pdf.', { pattern: '^[\\w.+-]+/[\\w.+-]+$' }),
+      documentRevision: opt(str('Edition printed on the document.'))
+    },
+    response: ref('Document'),
+    run: ({ services, content }, { documentId, ...metadata }) => services.upload(documentId, metadata, content!)
+  },
+  {
+    id: 'downloadDocument', method: 'get', path: '/documents/{documentId}/content', access: 'read', tag: 'Documents',
+    summary: 'Read the stored file of an uploaded document.',
+    download: ['application/octet-stream'],
+    response: str('The file, with its own media type.', { format: 'binary' }),
+    async run({ services }, a): Promise<Download> {
+      const { document, path } = services.storedFile(a.documentId)
+      // Opened before answering, so a file that can't be read is an error and not a broken download.
+      const file = await open(path).catch(() => {
+        throw fileMissing()
+      })
+      return { filename: document.originalFilename!, mediaType: document.mediaType!, content: file.createReadStream() }
+    }
+  },
+  // Exports
+  {
+    id: 'previewHistoryExport', method: 'post', path: '/history/export/preview', access: 'read', tag: 'History',
+    summary: 'Count the services an export would cover, and list the documents that support them.',
+    body: { export: ref('ExportRequest') },
+    response: ref('ExportPreview'),
+    run: ({ services }, a) => previewExport(services, a.export)
+  },
+  {
+    id: 'exportHistory', method: 'post', path: '/history/export', access: 'read', tag: 'History',
+    summary: 'Export service history as CSV or PDF, alone or in a ZIP with its supporting documents.',
+    description: 'In a CSV, text that a spreadsheet would run as a formula starts with an apostrophe.',
+    body: { export: ref('ExportRequest') },
+    download: ['text/csv', 'application/pdf', 'application/zip'],
+    response: str('The file.', { format: 'binary' }),
+    run: ({ services }, a) => exportHistory(services, a.export)
+  },
+  // Automatic generation
+  {
+    id: 'getGenerationStatus', method: 'get', path: '/generation', access: 'read', tag: 'Generation',
+    summary: 'Read the settings, the last successful run and any unresolved failure.',
+    response: ref('GenerationStatus'),
+    run: ({ services }) => ({ settings: services.generation.settings(), ...services.generation.status() })
+  },
+  {
+    id: 'updateGenerationSettings', method: 'post', path: '/generation/settings', access: 'write', tag: 'Generation',
+    summary: 'Change generation settings. Turning generation on evaluates every schedule at once.',
+    description: "Turn generation on only when the owner asks. It confirms that past work has been entered.",
+    body: {
+      expectedRevision,
+      enabled: opt(bool()),
+      retentionDays: opt(int('Days to keep run summaries.', { minimum: 1 })),
+      mcpEnabled: opt(bool())
+    },
+    response: obj({ settings: ref('GenerationSettings'), run: nullable(ref('GenerationRun')) }),
+    run: ({ services }, a) => services.generation.updateSettings(a as never)
+  },
+  {
+    id: 'previewGeneration', method: 'get', path: '/generation/preview', access: 'read', tag: 'Generation',
+    summary: 'Show what generation would do now, even while it is off. Saves nothing.',
+    response: ref('GenerationPreview'),
+    run: ({ services }) => services.generation.preview()
+  },
+  {
+    id: 'runGeneration', method: 'post', path: '/generation/run', access: 'write', tag: 'Generation',
+    summary: 'Evaluate every schedule now. Refused while generation is off. Safe to repeat.',
+    response: ref('GenerationRun'),
+    run: ({ services }) => services.generation.runNow()
+  },
+  {
+    id: 'listGenerationRuns', method: 'get', path: '/generation/runs', access: 'read', tag: 'Generation',
+    summary: 'List past runs, newest first.',
+    query: { ...page, pageSize: opt(int(undefined, { minimum: 1, maximum: 200, default: 50 })) },
+    response: ref('GenerationRunPage'),
+    run: ({ services }, a) => services.generation.runs(a)
+  },
+  {
+    id: 'getGenerationRun', method: 'get', path: '/generation/runs/{runId}', access: 'read', tag: 'Generation',
+    summary: 'Read one run with its result for every schedule.',
+    response: ref('GenerationRun'),
+    run: ({ services }, a) => services.generation.run(a.runId)
+  }
+]
+
+/** Checks a resource write without saving it. The resources API hides a provider's reasons. */
+export const VALIDATE: Operation = {
+  id: 'validateRecord', method: 'post', path: '/validate/{collection}/{id}', access: 'read', tag: 'Overview',
+  summary: 'Check a record before writing it, or find out why a write was refused. Saves nothing.',
+  body: { record: { type: 'object', additionalProperties: true } },
+  response: obj({ valid: bool(), error: nullable(ref('Error')) }),
+  run: ({ services }, a) => services.validate(a.collection, a.id, a.record)
+}
+OPERATIONS.push(VALIDATE)
+
+/** Path parameters are UUIDs except for these. */
+export const PATH_PARAMETERS: Record<string, Schema> = {
+  type: oneOf(Object.keys(REMOVABLE)),
+  ownerKind: oneOf(['model', 'template', 'task']),
+  collection: oneOf(RESOURCE_TYPES)
+}
+export const pathParameters = (operation: Operation): Record<string, Schema> =>
+  Object.fromEntries([...operation.path.matchAll(/\{(\w+)\}/g)].map(([, name]) => [name!, PATH_PARAMETERS[name!] ?? uuid()]))
+
+export const bodySchema = (operation: Operation): Schema | null =>
+  operation.body ? obj(operation.once ? { requestId, ...operation.body } : operation.body) : null
+
+/** Collections served through the Signal K resources API. */
+export interface Collection {
+  schema: string
+  one: string
+  many: string
+  tag: string
+  /** What an ordinary write may change. */
+  writes: string
+  query?: Record<string, Property>
+}
+export const COLLECTIONS: Record<ResourceType, Collection> = {
+  shipkeeperSystems: { schema: 'System', one: 'System', many: 'Systems', tag: 'Equipment', writes: 'Name and parent.' },
+  shipkeeperLocations: { schema: 'Location', one: 'Location', many: 'Locations', tag: 'Equipment', writes: 'Name and parent.' },
+  shipkeeperParties: { schema: 'Party', one: 'Party', many: 'Parties', tag: 'People', writes: 'People and organizations.' },
+  shipkeeperModels: {
+    schema: 'ComponentModel', one: 'Model', many: 'Models', tag: 'Equipment',
+    writes: 'Manufacturer, model number and variant.'
+  },
+  shipkeeperComponents: {
+    schema: 'ComponentInstance', one: 'Component', many: 'Components', tag: 'Equipment',
+    writes: 'Registering needs a name, a location and at least one system.'
+  },
+  shipkeeperTemplates: {
+    schema: 'ScheduleTemplate', one: 'Recommendation', many: 'Recommendations', tag: 'Schedules',
+    writes: 'New terms that affect outstanding work need changeRecommendation.',
+    query: { modelId: opt(uuid()) }
+  },
+  shipkeeperDocuments: {
+    schema: 'Document', one: 'Document', many: 'Documents', tag: 'Documents',
+    writes: 'Creates external references and edits descriptions.'
+  },
+  shipkeeperMeters: {
+    schema: 'Meter', one: 'Meter', many: 'Meters', tag: 'Meters',
+    writes: 'Configuration only. Readings and offsets have their own operations.'
+  },
+  shipkeeperDefinitions: {
+    schema: 'TaskDefinition', one: 'Schedule', many: 'Schedules', tag: 'Schedules',
+    writes: 'Your own schedules, plus the meter, lead times and defaults of any schedule.',
+    query: { componentId: opt(uuid()), status: opt(oneOf(['active', 'suspended', 'retired'])) }
+  },
+  shipkeeperTasks: {
+    schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Work',
+    writes: 'Creates one-off work and edits ordinary fields. It cannot complete or cancel.',
+    query: {
+      state: opt(oneOf(['pending', 'returned', 'completed', 'canceled'])),
+      definitionId: opt(uuid()),
+      parentTaskId: opt(uuid())
+    }
+  }
+}
