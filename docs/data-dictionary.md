@@ -215,7 +215,6 @@ OBSERVATION in the diagrams. Capture the physical reading even when it awaits re
 | Property | Type | Use | Default | Description and constraints |
 |---|---|---|---|---|
 | `id` | `uuid` | Managed | `generated` | Immutable primary key. |
-| `revision` | `integer` | Managed | `1` | Increase on each committed edit. Check the expected revision on updates. |
 | `meterId` | UUID → [Meter](#meter) | Required | — | Counter sampled. |
 | `physicalReading` | `number` | Required | — | Nonnegative, normalized to the meter unit. Whole values for cycles. |
 | `source` | `enum` | Managed | `context` | manual or signalk. Set by the ingestion route. |
@@ -344,9 +343,11 @@ An owner decision without service credit. Missing information on one dimension n
 |---|---|---|---|---|
 | `choice` | `enum` | Required | `unresolved` | unresolved, dueNow or baseline. |
 | `decidedAt` | `instant` | Managed? | `null` | Set on an explicit decision. For dueNow this establishes the initial due instant. |
-| `date` | `date` | Optional | `null` | Optional starting date only for an explicit elapsed baseline. |
+| `date` | `date` | Optional | `null` | Optional starting date only for an explicit elapsed baseline. Later service replaces it. Older history entered afterwards does not. |
+| `dateQuality` | `Quality` | Conditional | `unknown` | actual or estimated with a date, otherwise unknown. |
 | `meterId` | UUID → [Meter](#meter) | Conditional | `null` | Required with a starting cumulative reading. Must match the binding. |
-| `cumulativeReading` | `number` | Optional | `null` | Explicit starting usage for the baseline choice only, in the bound meter unit. Never infer it from a live reading. |
+| `cumulativeReading` | `number` | Optional | `null` | Explicit starting usage for the baseline choice only, in the bound meter unit. Never infer it from a live reading. Only a higher reading, or service after the decision, replaces it. |
+| `usageQuality` | `Quality` | Conditional | `unknown` | actual or estimated with a reading, otherwise unknown. |
 
 ### ScheduleState
 
@@ -361,8 +362,8 @@ Keyed by definitionId. Persist owner choices, committed schedule advances and re
 | `calendarServiceId` | UUID → [TaskInstance](#taskinstance) | Derived? | `query` | Latest applicable dated completion for elapsed scheduling. Undated entries cannot displace it. |
 | `usageServiceId` | UUID → [TaskInstance](#taskinstance) | Derived? | `query` | Latest applicable service for usage. An undated service can supply a usable reading. Leave usage unresolved if chronology is ambiguous or the latest service lacks a reading. Never substitute an older value. |
 | `nextFixedDate` | `date` | Managed? | `rule` | Earliest unfulfilled fixed date, initialized from firstDate. Early or late completion keeps alignment. |
-| `calendarAfterSkip` | `date` | Managed? | `null` | Next calendar point after a committed skip. Preserve an unreached point. Clear when superseded by service. |
-| `usageAfterSkip` | `number` | Managed? | `null` | Equivalent cumulative usage point after a skip. May still be overdue. |
+| `calendarAfterSkip` | `date` | Managed? | `null` | Next calendar point after a committed skip. Preserve an unreached point. Applies while the date or reading it was measured from stands, so later or corrected service replaces it. After a skipped due-now decision, count from the day of that decision. |
+| `usageAfterSkip` | `number` | Managed? | `null` | Equivalent cumulative usage point after a skip. May still be overdue. A skipped due-now decision recorded no reading, so usage stays unresolved. |
 | `openOccurrenceId` | UUID → [Occurrence](#occurrence) | Managed? | `null` | Current committed cycle, including a returned or suspended cycle. Preview alone never assigns it. |
 | `conflict` | [ScheduleConflict](#scheduleconflict) | Managed? | `null` | Unresolved change affecting outstanding work. Pause automatic changes to this definition only. |
 
@@ -596,7 +597,6 @@ A real evaluation with its own identity. Preview produces equivalent proposed ou
 | Property | Type | Use | Default | Description and constraints |
 |---|---|---|---|---|
 | `id` | `uuid` | Managed | `generated` | Immutable primary key. |
-| `revision` | `integer` | Managed | `1` | Increase on each committed edit. Check the expected revision on updates. |
 | `trigger` | `enum` | Managed | `context` | enable, startup, nightly, meter, manual or retry. Use change for provider-initiated evaluation after a rule or offset change. |
 | `startedAt` | `instant` | Managed | `now` | Start of the actual evaluation. |
 | `finishedAt` | `instant` | Managed? | `null` | Present after finalization. |

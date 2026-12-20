@@ -334,6 +334,8 @@ Settled with the owner on December 20, 2026, at the start of implementation. Whe
 
 The owner may match a retiring definition to a new one. A match copies the latest usable service date and cumulative reading, with their quality, into the new definition's explicit starting baseline (D14). It creates no completion and no second service credit, and the original service stays with the retired definition. A usage value carries over only with a compatible meter binding. Unmatched definitions start unresolved. Outstanding tasks on retiring definitions are canceled with the owner's confirmation. Apply everything in one transaction, and abandoning the review changes nothing.
 
+Returning to an earlier model reactivates the definitions retired when it was changed, with their original IDs, history and settings, instead of adding a second definition for the same component and template.
+
 ## D81 · Deleting mistaken history entries (accepted)
 
 Settled with the owner on December 20, 2026. Offer **Delete entry**, with confirmation, only for a completed task that was created directly as past work (D43) and was never pending. Remove the task, its completion details and its evidence links, keep the indexed documents, and recompute the affected schedule under D25 and D26. Reject the action for work that began as a pending task, which uses Undo completion (D27), and for a task that other tasks reference as parent or original attempt.

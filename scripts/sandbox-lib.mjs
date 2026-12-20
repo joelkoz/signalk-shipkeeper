@@ -45,5 +45,14 @@ export function prepareConfig({ dir, port, secure = false, security } = {}) {
       ([k]) => !/^(SIGNALK_|SECURITYSTRATEGY|PORT|SSLPORT|EXTERNAL)/.test(k)
     )
   )
-  return { configDir, env: { ...env, PORT: String(port), SIGNALK_NODE_CONFIG_DIR: configDir } }
+  return {
+    configDir,
+    env: {
+      ...env,
+      PORT: String(port),
+      SIGNALK_NODE_CONFIG_DIR: configDir,
+      // Signal K listens on every interface and has no setting for it.
+      NODE_OPTIONS: `--require ${JSON.stringify(join(packageRoot, 'scripts', 'loopback.cjs'))}`
+    }
+  }
 }

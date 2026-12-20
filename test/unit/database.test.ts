@@ -1,0 +1,209 @@
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Database, DATABASE_FILE, openDatabase } from '../../src/storage/database.js'
+import { MIGRATIONS } from '../../src/storage/migrations.js'
+
+let dir: string
+let file: string
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sk-db-'))
+  file = join(dir, DATABASE_FILE)
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+const addSystem = (db: Database, id: string) => db.run('INSERT INTO systems (id, name) VALUES (?, ?)', id, id)
+const systems = (db: Database) => db.all<{ id: string }>('SELECT id FROM systems ORDER BY id').map((r) => r.id)
+
+describe('migrations', () => {
+  it('creates one installation with generation off', () => {
+    const db = openDatabase(dir)
+    const row = db.get('SELECT * FROM settings')!
+    expect(row).toMatchObject({ enabled: 0, retention_days: 30, mcp_enabled: 1, revision: 1 })
+    expect(row.installation_id).toMatch(/^[0-9a-f-]{36}$/)
+    db.close()
+    const again = openDatabase(dir)
+    expect(again.get('SELECT installation_id FROM settings')!.installation_id).toBe(row.installation_id)
+    again.close()
+  })
+
+  it('keeps the prior version and its records when a later migration fails midway', () => {
+    const db = new Database(file)
+    db.transaction(() => addSystem(db, 'kept'))
+    db.close()
+    const bad = [...MIGRATIONS, "CREATE TABLE extra (a TEXT); DELETE FROM systems; INSERT INTO nowhere VALUES (1)"]
+    expect(() => new Database(file, bad)).toThrow(`Migration to schema version ${bad.length} failed`)
+    const after = new Database(file)
+    expect(systems(after)).toEqual(['kept'])
+    expect(after.get("SELECT name FROM sqlite_master WHERE name = 'extra'")).toBeUndefined()
+    after.close()
+  })
+
+  it('keeps service history when a later migration rebuilds the tasks table', () => {
+    const db = new Database(file)
+    db.transaction(() => {
+      db.run("INSERT INTO tasks (id, title, target_kind, state, created_at) VALUES ('t', 't', 'vessel', 'completed', 'now')")
+      db.run("INSERT INTO completions (task_id, date_quality, recorded_at) VALUES ('t', 'unknown', 'now')")
+    })
+    const { sql } = db.get<{ sql: string }>("SELECT sql FROM sqlite_master WHERE name = 'tasks'")!
+    db.close()
+    const rebuild = `${sql.replace('CREATE TABLE tasks', 'CREATE TABLE tasks_new')};
+      INSERT INTO tasks_new SELECT * FROM tasks; DROP TABLE tasks; ALTER TABLE tasks_new RENAME TO tasks;`
+    const after = new Database(file, [...MIGRATIONS, rebuild])
+    expect(after.get('SELECT count(*) AS n FROM completions')!.n).toBe(1)
+    expect(() => after.transaction(() => after.run("INSERT INTO memberships VALUES ('x', 'x')"))).toThrow(/FOREIGN KEY/)
+    after.close()
+  })
+
+  it('refuses a newer schema without changing the file', () => {
+    new Database(file, [...MIGRATIONS, 'CREATE TABLE future (a TEXT)']).close()
+    const before = readFileSync(file)
+    expect(() => new Database(file)).toThrow(/Install a newer ShipKeeper/)
+    expect(readFileSync(file).equals(before)).toBe(true)
+  })
+
+  it('refuses a file that is not a database and leaves it alone', () => {
+    writeFileSync(file, 'not a database, but precious to somebody'.repeat(50))
+    const before = readFileSync(file)
+    expect(() => new Database(file)).toThrow()
+    expect(readFileSync(file).equals(before)).toBe(true)
+  })
+
+  it('opens from a copied directory after a clean close', () => {
+    const db = openDatabase(dir)
+    db.transaction(() => addSystem(db, 'moved'))
+    db.close()
+    expect(existsSync(`${file}-wal`)).toBe(false)
+    const copy = join(dir, 'copy')
+    cpSync(file, join(copy, DATABASE_FILE))
+    const other = openDatabase(copy)
+    expect(systems(other)).toEqual(['moved'])
+    other.close()
+  })
+})
+
+describe('transactions', () => {
+  it('rolls back every write and drops its notifications on failure', () => {
+    const db = openDatabase(dir)
+    const sent: string[] = []
+    expect(() =>
+      db.transaction(() => {
+        addSystem(db, 'a')
+        db.onCommit(() => sent.push('a'))
+        db.transaction(() => addSystem(db, 'b'))
+        throw new Error('stop')
+      })
+    ).toThrow('stop')
+    expect(systems(db)).toEqual([])
+    db.transaction(() => {
+      addSystem(db, 'c')
+      db.onCommit(() => sent.push('c'))
+      expect(sent).toEqual([])
+    })
+    expect(sent).toEqual(['c'])
+    db.close()
+  })
+
+  it('leaves nothing behind after a dry run', () => {
+    const db = openDatabase(dir)
+    const sent: string[] = []
+    const seen = db.dryRun(() => {
+      addSystem(db, 'preview')
+      db.onCommit(() => sent.push('preview'))
+      return systems(db)
+    })
+    expect(seen).toEqual(['preview'])
+    expect(systems(db)).toEqual([])
+    db.transaction(() => addSystem(db, 'real'))
+    expect(sent).toEqual([])
+    db.close()
+  })
+
+  it('reports a failed notification without failing the saved write or the other notifications', () => {
+    const db = openDatabase(dir)
+    const errors: unknown[] = []
+    const sent: string[] = []
+    db.onCallbackError = (e) => errors.push(e)
+    db.transaction(() => {
+      addSystem(db, 'a')
+      db.onCommit(() => {
+        throw new Error('listener')
+      })
+      db.onCommit(() => sent.push('a'))
+    })
+    expect([systems(db), sent, errors.length]).toEqual([['a'], ['a'], 1])
+    db.close()
+  })
+
+  it('rejects writes outside a transaction and asynchronous work inside one', () => {
+    const db = openDatabase(dir)
+    expect(() => addSystem(db, 'x')).toThrow(/outside a transaction/)
+    expect(() => db.transaction(async () => addSystem(db, 'x'))).toThrow(/synchronous/)
+    expect(systems(db)).toEqual([])
+    db.close()
+  })
+})
+
+describe('constraints', () => {
+  it('allows one open cycle per definition and one outstanding attempt per cycle', () => {
+    const db = openDatabase(dir)
+    db.transaction(() => {
+      db.run(
+        "INSERT INTO definitions (id, target_kind, own_procedure, initial, skip) VALUES ('d', 'vessel', '{}', '{}', '{}')"
+      )
+      db.run("INSERT INTO occurrences (id, definition_id, due, procedure, state) VALUES ('o', 'd', '{}', '{}', 'open')")
+    })
+    const occurrence = () =>
+      db.run("INSERT INTO occurrences (id, definition_id, due, procedure, state) VALUES ('p', 'd', '{}', '{}', 'suspended')")
+    expect(() => db.transaction(occurrence)).toThrow(/UNIQUE/)
+    const task = (id: string, state: string) =>
+      db.run(
+        `INSERT INTO tasks (id, title, target_kind, definition_id, occurrence_id, state, created_at)
+         VALUES (?, 't', 'vessel', 'd', 'o', ?, 'now')`,
+        id,
+        state
+      )
+    db.transaction(() => task('1', 'pending'))
+    expect(() => db.transaction(() => task('2', 'returned'))).toThrow(/UNIQUE/)
+    db.transaction(() => task('3', 'canceled'))
+    db.close()
+  })
+
+  it('requires a location while installed, and quality flags that match their values', () => {
+    const db = openDatabase(dir)
+    const component = (status: string) =>
+      db.transaction(() => db.run('INSERT INTO components (id, display_name, status) VALUES (?, ?, ?)', status, 'Pump', status))
+    expect(() => component('installed')).toThrow(/CHECK/)
+    component('retired')
+    db.transaction(() =>
+      db.run("INSERT INTO tasks (id, title, target_kind, state, created_at) VALUES ('t', 't', 'vessel', 'completed', 'now')")
+    )
+    const complete = (date: string | null, quality: string, cost: string | null, currency: string | null) =>
+      db.transaction(() =>
+        db.run(
+          `INSERT INTO completions (task_id, service_date, date_quality, recorded_at, cost, currency)
+           VALUES ('t', ?, ?, 'now', ?, ?)`,
+          date,
+          quality,
+          cost,
+          currency
+        )
+      )
+    expect(() => complete(null, 'actual', null, null)).toThrow(/CHECK/)
+    expect(() => complete('2026-01-01', 'unknown', null, null)).toThrow(/CHECK/)
+    expect(() => complete('2026-01-01', 'actual', '5.00', null)).toThrow(/CHECK/)
+    complete('2026-01-01', 'actual', '5.00', 'USD')
+    db.close()
+  })
+
+  it('enforces foreign keys on the connection it opens', () => {
+    const db = openDatabase(dir)
+    expect(() => db.transaction(() => db.run("INSERT INTO memberships VALUES ('none', 'none')"))).toThrow(/FOREIGN KEY/)
+    db.close()
+    const raw = new DatabaseSync(file)
+    expect(raw.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    raw.close()
+  })
+})
