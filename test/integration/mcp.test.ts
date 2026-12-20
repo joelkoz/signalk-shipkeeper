@@ -1,0 +1,223 @@
+// The agent-led setup in docs/mcp.md, driven by a real MCP client.
+import { randomUUID } from 'node:crypto'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { SkillsClient } from '@modelcontextprotocol/client/ext/skills'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { PLUGIN_BASE, RESOURCE_BASE } from '../../src/api/openapi.js'
+import { TOOLS } from '../../src/mcp/tools.js'
+import { type TestServer, type User, startServer } from './server.js'
+
+const HOUR = 3600
+const URL_PATH = `${PLUGIN_BASE}/mcp`
+
+async function connect(server: TestServer, as?: User) {
+  const client = new Client({ name: 'test-agent', version: '1.0.0' })
+  const headers = as ? { authorization: `Bearer ${server.token(as)}` } : undefined
+  await client.connect(new StreamableHTTPClientTransport(new URL(server.origin + URL_PATH), { requestInit: { headers } }))
+  const raw = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args })
+  return {
+    client,
+    raw,
+    async call(name: string, args: Record<string, unknown> = {}): Promise<any> {
+      const result: any = await raw(name, args)
+      expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy()
+      return result.structuredContent
+    },
+    async refusal(name: string, args: Record<string, unknown> = {}): Promise<any> {
+      const result: any = await raw(name, args)
+      expect(result.isError, name).toBe(true)
+      return JSON.parse(result.content[0].text)
+    }
+  }
+}
+type Agent = Awaited<ReturnType<typeof connect>>
+const create = async (agent: Agent, kind: string, record: object, id = randomUUID()) => {
+  await agent.call(`put_${kind}`, { id, record })
+  return id
+}
+
+describe('on a secured server', () => {
+  let server: TestServer
+  let agent: Agent
+  const ids: Record<string, string> = {}
+  beforeAll(async () => {
+    server = await startServer()
+    agent = await connect(server, 'writer')
+  })
+  afterAll(async () => {
+    await agent?.client.close()
+    await server?.dispose()
+  })
+
+  it('is on by default, refuses anonymous callers and leaves generation off', async () => {
+    expect((await fetch(server.origin + URL_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401)
+    expect((await agent.call('get_generation_status')).settings).toMatchObject({ enabled: false, mcpEnabled: true })
+  })
+
+  it('lists every tool to a writer, and only reading tools to a reader', async () => {
+    const names = async (a: Agent) => (await a.client.listTools()).tools.map((t) => t.name).sort()
+    expect(await names(agent)).toEqual(TOOLS.map((t) => t.name).sort())
+    const reader = await connect(server, 'reader')
+    expect(await names(reader)).toEqual(TOOLS.filter((t) => t.access === 'read').map((t) => t.name).sort())
+    await reader.client.close()
+  })
+
+  it('serves the setup skill and its references', async () => {
+    const client = new Client({ name: 'skilled', version: '1.0.0' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(server.origin + URL_PATH), {
+        requestInit: { headers: { authorization: `Bearer ${server.token('reader')}` } }
+      })
+    )
+    const skills = new SkillsClient(client)
+    expect(skills.supported).toBe(true)
+    const [skill, ...others] = (await skills.list()).skills
+    expect(others).toEqual([])
+    const entry = await skills.read(skill!)
+    expect(entry).toMatchObject({ verified: true, frontmatter: { name: 'shipkeeper-setup' } })
+    expect(entry.body).toContain('Search before creating')
+    expect(await skills.read(skill!, 'references/recovery.md')).toMatchObject({ verified: true })
+    expect(JSON.stringify(skill)).not.toContain(server.configDir)
+    await client.close()
+  })
+
+  it('builds the catalog, with one recommendation inherited by both engines', async () => {
+    ids.propulsion = await create(agent, 'system', { name: 'Propulsion' })
+    ids.electrical = await create(agent, 'system', { name: 'Electrical' })
+    ids.room = await create(agent, 'location', { name: 'Engine Room' })
+    ids.forward = await create(agent, 'location', { name: 'Forward', parentLocationId: ids.room })
+    ids.model = await create(agent, 'model', { manufacturer: 'Acme', modelNumber: 'D100' })
+    ids.manual = randomUUID()
+    const manual = {
+      documentId: ids.manual, title: 'D100 manual', type: 'manual', originalFilename: 'd100.txt', mediaType: 'text/plain',
+      contentBase64: Buffer.from('Change oil every 100 hours.').toString('base64')
+    }
+    await agent.call('upload_document', manual)
+    expect((await agent.call('upload_document', manual)).id).toBe(ids.manual)
+    await agent.call('link_document', { requestId: randomUUID(), ownerKind: 'model', ownerId: ids.model, documentId: ids.manual })
+    ids.oil = await create(agent, 'recommendation', {
+      modelId: ids.model, procedure: { title: 'Change oil', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } }
+    })
+    for (const side of ['port', 'starboard']) {
+      ids[side] = await create(agent, 'component', {
+        displayName: side, modelId: ids.model, locationId: ids.room, systemIds: [ids.propulsion]
+      })
+      ids[`${side}Meter`] = await create(agent, 'meter', { displayName: `${side} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+      const { items } = await agent.call('list_schedules', { componentId: ids[side] })
+      expect(items).toHaveLength(1)
+      ids[`${side}Schedule`] = items[0].id
+      await agent.call('put_schedule', { id: items[0].id, record: { revision: 1, meterId: ids[`${side}Meter`] } })
+    }
+    ids.alternator = await create(agent, 'component', {
+      displayName: 'Alternator', parentComponentId: ids.port, locationId: ids.forward, systemIds: [ids.propulsion, ids.electrical]
+    })
+    expect(await agent.call('get_component', { id: ids.alternator })).toMatchObject({
+      systemIds: expect.arrayContaining([ids.propulsion, ids.electrical]), locationId: ids.forward
+    })
+    expect((await agent.call('list_schedules')).items).toHaveLength(2)
+  })
+
+  it('records two services from one invoice, and a repeat after a lost response adds nothing', async () => {
+    ids.invoice = await create(agent, 'document', { title: 'Yard invoice', type: 'invoice', sourceKind: 'external', locator: 'Binder 1' })
+    for (const [side, h] of [['port', 920], ['starboard', 960]] as const) {
+      const request = {
+        requestId: randomUUID(), definitionId: ids[`${side}Schedule`],
+        completion: {
+          serviceDate: '2026-06-01', dateQuality: 'actual', documentIds: [ids.invoice],
+          reading: { meterId: ids[`${side}Meter`], quality: 'actual', physicalReading: h * HOUR }
+        }
+      }
+      expect(await agent.call('record_service', request)).toEqual(await agent.call('record_service', request))
+    }
+    expect((await agent.call('list_service_history')).total).toBe(2)
+    expect((await agent.call('list_documents')).items).toHaveLength(2)
+    expect((await agent.call('list_work')).total).toBe(0)
+  })
+
+  it('renames a unit on a rerun, keeping its ID and links, and surfaces an edit made in between', async () => {
+    const before = await agent.call('get_component', { id: ids.port })
+    await agent.call('put_component', { id: ids.port, record: { revision: before.revision, displayName: 'Port Engine' } })
+    const refused = await agent.refusal('put_component', { id: ids.port, record: { revision: before.revision, displayName: 'Other' } })
+    expect(refused).toMatchObject({ code: 'staleRevision', details: { currentRevision: before.revision + 1 } })
+    expect((await agent.call('explore_equipment', { search: 'Port Engine' })).items.map((c: any) => c.id)).toEqual([ids.port])
+    expect((await agent.call('list_service_history', { componentId: ids.port })).total).toBe(1)
+  })
+
+  it('previews, refuses to run while off, then creates only port work when turned on', async () => {
+    for (const side of ['port', 'starboard']) {
+      await agent.call('record_reading', {
+        requestId: randomUUID(), meterId: ids[`${side}Meter`], physicalReading: 1025 * HOUR, observedAt: new Date().toISOString()
+      })
+    }
+    expect((await agent.call('get_forecast', { definitionId: ids.portSchedule })).due.usage).toBe(1020 * HOUR)
+    expect((await agent.call('get_forecast', { definitionId: ids.starboardSchedule })).due.usage).toBe(1060 * HOUR)
+    expect(await agent.call('preview_generation')).toMatchObject({ createdCount: 1, forecastCount: 1 })
+    expect((await agent.call('list_work')).total).toBe(0)
+    expect((await agent.refusal('run_generation')).code).toBe('generationDisabled')
+    const { settings } = await agent.call('get_generation_status')
+    await agent.call('update_generation_settings', { expectedRevision: settings.revision, enabled: true })
+    const { items } = await agent.call('list_work')
+    expect(items.map((i: any) => i.targetName)).toEqual(['Port Engine'])
+    ids.task = items[0].task.id
+    await agent.call('run_generation')
+    expect((await agent.call('list_work')).items.map((i: any) => i.task.id)).toEqual([ids.task])
+  })
+
+  it('refuses a known write tool from a read-only account, and attributes the same call from a writer', async () => {
+    const task = await agent.call('get_task', { id: ids.task })
+    const request = { requestId: randomUUID(), taskId: ids.task, expectedRevision: task.revision, completion: { dateQuality: 'unknown' } }
+    const reader = await connect(server, 'reader')
+    const refused = await reader.raw('complete_task', request).then((r: any) => Boolean(r.isError), () => true)
+    expect(refused).toBe(true)
+    await reader.client.close()
+    expect(await agent.call('get_task', { id: ids.task })).toEqual(task)
+    const second = await connect(server, 'second')
+    await second.call('complete_task', request)
+    await second.client.close()
+    expect((await agent.call('get_task', { id: ids.task })).completion).toMatchObject({ recorderId: 'second' })
+  })
+
+  it('shows REST the same records, and returns files and field errors', async () => {
+    const rest = await server.request(`${PLUGIN_BASE}/history`, { as: 'reader' })
+    expect(await agent.call('list_service_history')).toEqual(rest.body)
+    const component = await server.request(`${RESOURCE_BASE}/shipkeeperComponents/${ids.port}`, { as: 'reader' })
+    expect(await agent.call('get_component', { id: ids.port })).toEqual(component.body)
+    const file: any = await agent.raw('download_document', { documentId: ids.manual })
+    expect(Buffer.from(file.content[0].resource.blob, 'base64').toString()).toBe('Change oil every 100 hours.')
+    const csv: any = await agent.raw('export_history', { export: { format: 'csv', scope: 'all' } })
+    expect(Buffer.from(csv.content[0].resource.blob, 'base64').toString()).toContain('Yard invoice')
+    expect(await agent.refusal('put_component', { id: randomUUID(), record: { displayName: 5 } })).toMatchObject({
+      code: 'invalidInput', fields: { displayName: expect.any(String) }
+    })
+  })
+
+  it('refuses a page from another site', async () => {
+    const response = await fetch(server.origin + URL_PATH, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${server.token('writer')}`, 'content-type': 'application/json', origin: 'https://elsewhere.example' },
+      body: '{}'
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('can be turned off without touching the rest', async () => {
+    const { settings } = await agent.call('get_generation_status')
+    await agent.call('update_generation_settings', { expectedRevision: settings.revision, mcpEnabled: false })
+    await expect(agent.raw('get_status')).rejects.toThrow()
+    expect((await server.request(`${PLUGIN_BASE}/status`, { as: 'reader' })).status).toBe(200)
+  })
+})
+
+it('gives an open server full access, and names no recorder (D47)', async () => {
+  const server = await startServer({ secure: false })
+  try {
+    const agent = await connect(server)
+    const { task } = await agent.call('record_service', {
+      requestId: randomUUID(), title: 'Wash', target: { kind: 'vessel' }, completion: { dateQuality: 'unknown' }
+    })
+    expect((await agent.call('get_task', { id: task.id })).completion.recorderId).toBeNull()
+    await agent.client.close()
+  } finally {
+    await server.dispose()
+  }
+})

@@ -5,6 +5,7 @@ import { PLUGIN_ID, buildOpenApi } from './api/openapi.js'
 import { publishChanges, registerResources } from './api/resources.js'
 import { Telemetry, unitsOf } from './api/telemetry.js'
 import { FileStore } from './files/store.js'
+import { McpEndpoint } from './mcp/server.js'
 import type { GenerationWarning } from './service/generation.js'
 import { Services } from './service/services.js'
 import { type Database, openDatabase } from './storage/database.js'
@@ -36,6 +37,8 @@ export = (app: ServerAPI): Plugin => {
     logError: (error) => app.error((error instanceof Error ? error.stack : undefined) ?? String(error))
   }
 
+  const mcp = new McpEndpoint(host, version)
+
   return {
     id: PLUGIN_ID,
     name: 'ShipKeeper',
@@ -62,6 +65,7 @@ export = (app: ServerAPI): Plugin => {
         registerResources(app, () => services, PLUGIN_ID)
         telemetry.start()
         services.generation.start()
+        void mcp.loadSkills()
         app.setPluginStatus('Running')
       } catch (error) {
         running = null
@@ -81,6 +85,7 @@ export = (app: ServerAPI): Plugin => {
 
     registerWithRouter(router: IRouter) {
       registerRoutes(router, host)
+      mcp.register(router)
     },
 
     getOpenApi: () => buildOpenApi(version)

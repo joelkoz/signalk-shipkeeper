@@ -14,7 +14,8 @@
     "dev": "vite",
     "sandbox": "node scripts/sandbox.mjs",
     "clean": "node -e \"for (const d of ['dist','public']) require('node:fs').rmSync(d,{recursive:true,force:true})\"",
-    "prepack": "npm run clean && npm run build"
+    "prepack": "npm run clean && npm run build",
+    "docs:api": "npm run build:server && node scripts/write-reference.mjs"
   },
   "keywords": [
     "signalk-node-server-plugin",
@@ -48,6 +49,8 @@
     "public",
     "assets",
     "fonts",
+    "skills",
+    "docs/reference",
     "docs/screenshots",
     "CHANGELOG.md"
   ],
