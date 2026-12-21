@@ -826,6 +826,13 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
       if (change.type === 'shipkeeperTasks' && change.add && target?.to?.kind === 'component' && !lifecycle && at(dest, 'shipkeeperComponents', target.to.id)?.values.lifecycle.status === 'retired') {
         ask(change.record, 'target', { kind: 'unitRetired', vessel: 'retired', sandbox: target.to, reason: 'A retired unit gets no new tasks.', choices: ['vessel'] })
       }
+      // setup.json can leave out that a unit is retired, which still keeps it retired here. It takes no new parts, retired or not.
+      const parent = change.type === 'shipkeeperComponents' && change.values.parent?.to
+      if (parent && at(dest, 'shipkeeperComponents', parent)?.values.lifecycle.status === 'retired') {
+        // A new unit waits. A unit that is there keeps its parent, and the rest of the edit goes ahead.
+        ask(change.record, 'parent', { kind: 'unitRetired', vessel: 'retired', sandbox: parent, soft: !change.add, reason: 'A retired unit takes no new parts.', choices: ['vessel'] })
+        if (!change.add) drop(change, 'parent')
+      }
       const parts = change.type === 'shipkeeperDefinitions' && change.add && inheritedParts(change.id)
       if (!parts || at(dest, 'shipkeeperComponents', parts.componentId)?.values.lifecycle.status !== 'retired') continue
       ask(change.record, 'unit', { kind: 'unitRetired', label: 'retired unit', vessel: 'retired without this schedule', sandbox: 'has it', reason: 'A retired unit gets no new schedules.', choices: ['vessel'] })

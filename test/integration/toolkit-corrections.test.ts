@@ -530,6 +530,28 @@ describe('what the sandbox can no longer take', () => {
     expect((await transfer()).limits).toEqual([expect.stringContaining('an open task on a retired unit')])
     expect(await aboard().list('Tasks')).toEqual({})
   })
+  it('a part of a unit that stays retired when setup.json leaves that out', async () => {
+    const engine = add('components', { key: 'engine', name: 'Engine', location: 'bow', systems: ['deck'], retired: {} })
+    const hose = add('components', { key: 'hose', name: 'Hose', location: 'bow', systems: ['deck'] })
+    await fine()
+    delete engine.retired
+    // A new unit waits, retired or not, and so do its tasks. A unit that is there keeps its parent, and the rest of the edit goes ahead.
+    const pump = add('components', { key: 'pump', name: 'Pump', location: 'bow', systems: ['deck'], parent: 'engine' })
+    const old = add('components', { key: 'old', name: 'Old', location: 'bow', systems: ['deck'], parent: 'engine', retired: {} })
+    add('tasks', { key: 'seal', target: { kind: 'component', key: 'pump' }, title: 'Seal' })
+    Object.assign(hose, { parent: 'engine', name: 'Hose 2' })
+    const { conflicts, held } = await populate()
+    const advice = expect.stringContaining('Its parent is retired in the sandbox')
+    expect(conflicts.map((c: any) => [c.key, c.reason]).sort()).toEqual([['hose', advice], ['old', advice], ['pump', advice]])
+    expect(conflicts.find((c: any) => c.key === 'hose').reason).toContain('Leave parent out to keep the one it has')
+    expect(held.map((x: any) => x.name).sort()).toEqual(['Old', 'Pump', 'Seal (Pump)'])
+    expect(await s.api.get('Components', id('hose'))).toMatchObject({ displayName: 'Hose 2', parentComponentId: null })
+    for (const unit of [pump, old, hose]) delete unit.parent
+    await fine()
+    expect(await s.api.get('Components', id('pump'))).toMatchObject({ status: 'installed', parentComponentId: null })
+    expect(await s.api.get('Components', id('old'))).toMatchObject({ status: 'retired', parentComponentId: null })
+    await transfer()
+  })
   it('a job that is a step of the one it follows', async () => {
     const job = (key: string, more = {}) => add('services', { key, target: vessel, title: key, ...on('2025-05-05'), ...more })
     job('refit')

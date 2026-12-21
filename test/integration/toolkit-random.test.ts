@@ -187,6 +187,8 @@ async function meant(client: any, limits: string[]): Promise<About[]> {
 }
 const covers = (notes: About[], { record, field }: Difference) => notes.some((n) => `${n.type}/${n.id}` === record && n.fields.includes(field ?? ''))
 
+/** What an inherited schedule keeps from setup.json when its entry goes. Pausing it shows in its status. */
+const KEPT = ['meterId', 'calendarLeadDays', 'usageLead', 'category', 'severity', 'priority', 'status', 'schedule.initial', 'due']
 /** Whether the toolkit explained a difference from a fresh start, and nothing in setup.json has settled it since. */
 function isTold(difference: Difference, result: any, touched: Set<string>) {
   const { record, field, b } = difference
@@ -199,10 +201,15 @@ function isTold(difference: Difference, result: any, touched: Set<string>) {
   const fits = (c: any) => !field || belongs(c) || !FIELDS[type]?.[c.group] || FIELDS[type]![c.group]!.some((f) => field === f || field.startsWith(`${f}.`) || f.startsWith(`${field}.`))
   if (result.told.some((c: any) => about(c) && c.reason && fits(c))) return true
   if (result.held.some((x: any) => x.key === `shipkeeper${type}/${canonical}`)) return true
+  // An inherited schedule follows the model of its unit, which waits with the unit.
+  const inherited = type === 'Definitions' && id.includes(':')
+  if (inherited && (!field || ['status', 'due'].includes(field)) && result.held.some((x: any) => x.key === `shipkeeperComponents/${id.split(':')[0]}`)) return true
   // A circle has more than one record, and only one of them is named.
   if (field?.startsWith('parent') && result.told.some((c: any) => c.kind === 'cycle' && c.type === `shipkeeper${type}`)) return true
-  // Records that the final file no longer mentions stay, and are listed.
-  return b === 'missing' && result.leftAlone.has(record)
+  // Records that the final file no longer mentions stay, and are listed. A fresh start has
+  // the inherited schedules of each unit too, with the server's own settings.
+  const kept = inherited && KEPT.includes(field ?? '') && ![difference.a, b].includes('"retired"')
+  return (b === 'missing' || kept) && result.leftAlone.has(record)
 }
 /** The field of setup.json behind a compared value, where the two have other names. */
 const SETUP: Record<string, Record<string, string>> = {
@@ -363,8 +370,10 @@ async function play(steps: Edit[], log: string[] = []) {
   // Listed by name, as left alone. What a job is for can have another name in the webapp.
   const bare = (n: string) => n.replace(/ \(.*$/, '')
   const listedNames = new Set(last.notInInput.map(bare))
+  // Every unit of a model has an inherited schedule of the same title, so only the one whose entry went counts.
+  const isListed = (id: string, name: string) => listedNames.has(bare(name)) && (!id.startsWith('inherited:') || gone.has(id))
   const { records: kept } = await h.toolkit.readDataset(sandbox)
-  last.leftAlone = new Set(Object.entries(kept as Record<string, Record<string, any>>).flatMap(([type, all]) => Object.keys(all).filter((x) => listedNames.has(bare(h.toolkit.nameOf({ records: kept }, type, x)))).map((x) => `${type.slice('shipkeeper'.length)}/${plainId(type.slice('shipkeeper'.length), x)}`)))
+  last.leftAlone = new Set(Object.entries(kept as Record<string, Record<string, any>>).flatMap(([type, all]) => Object.keys(all).filter((x) => isListed(x, h.toolkit.nameOf({ records: kept }, type, x))).map((x) => `${type.slice('shipkeeper'.length)}/${plainId(type.slice('shipkeeper'.length), x)}`)))
   let here = await contents(api)
   const { records } = await api.everything()
   const names = new Map<string, string>()

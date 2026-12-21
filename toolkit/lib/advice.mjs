@@ -62,6 +62,7 @@ export function adviceOn(c, { isAboard, isCopy }) {
   if (c.kind === 'retired') {
     return `This unit is retired in the sandbox, so this can't change. ${isAboard(c.type, c.recordId) ? `Leave ${c.group} out of setup.json to keep it as it is.` : `Leave ${c.group} out of setup.json, or ${rebuild(isCopy)}`}`
   }
+  if (c.kind === 'unitRetired' && c.type === 'shipkeeperComponents') return `Its parent is retired in the sandbox, even if setup.json no longer says so, and a retired unit takes no new parts. ${c.soft ? 'Leave parent out to keep the one it has, or give it' : 'Give it'} another parent, or null for none.`
   if (c.kind === 'unitRetired' && c.type === 'shipkeeperTasks') return 'The unit is retired in the sandbox, so it needs no tasks. Give this task another target, or take it out of setup.json.'
   if (c.kind === 'unitRetired') return `The unit is retired in the sandbox already, and a retired unit gets no new schedules. Take this schedule out of setup.json, and give its services a target and title instead.${isAboard('shipkeeperComponents', c.recordId.split(':')[1]) ? '' : ` Or ${rebuild(isCopy)}`}`
   if (c.kind === 'cycle') return 'Together with the parents that the sandbox has, this would put a record inside itself. Leave this field out to keep the one in the sandbox, or give every record in that circle its parent, or null for none.'
