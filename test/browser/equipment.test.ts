@@ -205,7 +205,7 @@ describe('D57 and D58: one component', () => {
 describe('D05 and D08: adding and editing equipment', () => {
   it('registers a unit on an empty boat, adding its place and system as it goes', async () => {
     const page = await openAt(app, '#/equipment/new', 'phone')
-    await page.getByRole('button', { name: 'Add equipment' }).click()
+    await page.getByRole('button', { name: 'Add component' }).click()
     for (const message of ['Enter a name', 'Choose a location', 'Choose at least one system']) await page.getByText(message).waitFor()
     await page.getByLabel('Name').fill('Freshwater pump')
     await pick(page, 'Location', 'Lazarette', 'Add “Lazarette”')
@@ -213,7 +213,7 @@ describe('D05 and D08: adding and editing equipment', () => {
     await pick(page, 'Systems', 'Plumbing', 'Add “Plumbing”')
     await page.getByText('Plumbing added to your systems.').waitFor()
     await page.getByLabel('Serial number').click()
-    await page.getByRole('button', { name: 'Add equipment' }).click()
+    await page.getByRole('button', { name: 'Add component' }).click()
     await page.getByRole('heading', { name: 'Freshwater pump' }).waitFor()
     await page.getByRole('link', { name: 'Lazarette' }).waitFor()
 

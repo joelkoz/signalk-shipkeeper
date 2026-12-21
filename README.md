@@ -25,31 +25,69 @@ Everything works aboard without internet access. Your records stay on your serve
 
 1. Install ShipKeeper from the Signal K App Store and restart the server.
 2. Open **Webapps**, then **ShipKeeper**.
-3. Add your systems and locations, then your equipment.
-4. Add meters to the equipment they measure, add schedules, and enter the past service you have records of.
-5. In **Settings**, choose **Preview** to see what would be created. When it looks right, turn on automatic tasks.
+3. Set up ShipKeeper. See [Setting up](#setting-up).
+4. In **Settings**, choose **Preview** to see what would be created. When it looks right, turn on automatic tasks.
 
 Until you turn automatic tasks on, ShipKeeper shows what is due but creates nothing.
+
+## Key concepts
+
+These terms build on each other, so read them in order.
+
+**Model** (on the **Equipment types** tab). A make and model of equipment, the way the manufacturer names it. A model is not one particular piece of equipment on your boat (like your port engine). It is the kind of equipment, and it holds what is true of every piece of that kind, such as the operator's manual and the parts list.
+*Example:* Caterpillar 3406E, with its operation and maintenance manual attached.
+
+**Maintenance recommendation.** A job the manufacturer says to do on every unit of a model, and how often. How often can be by time, by use, or whichever comes first.
+*Example:* On the Caterpillar 3406E, "Change engine oil and filter every 250 hours or 12 months."
+
+**System.** A group of equipment that works together for one purpose. Systems can sit inside other systems.
+*Example:* "Propulsion," with "Cooling" inside it.
+
+**Location.** A named place on your boat. It is a second way to find equipment: by where it is, rather than what it does.
+*Example:* "Engine room."
+
+**Component.** One real piece of equipment aboard, the one with a serial number. The **Equipment list** is a list of components. Each one can have a model, a location and systems. A component can also be a part of another component.
+*Example:* The port engine, a Caterpillar 3406E, serial 8TJ01234, in the engine room, in Propulsion. Its raw-water pump is a component that is part of it.
+
+**Meter.** A counter that measures how much a component has been used, such as running hours. Each meter belongs to one component, with at most one meter for each type of measurement. Its readings can come from Signal K, from you, or both. A part without its own meter uses the meter of the component it is part of.
+*Example:* "Port engine hours," read from Signal K. The raw-water pump uses it too.
+
+**Schedule.** Keeps track of when a job is next due on one component. When a component has a model, it gets a schedule for each of the model's recommendations by itself. You can also make your own schedule for one component, a system, a location or the whole boat. A schedule works out the next due date or meter reading from the last time the job was done.
+*Example:* The port engine's oil change was last done at 4,750 hours, so it is next due at 5,000 hours.
+
+**Task.** One piece of work to do: a list item you finish, with the date, the meter reading and who did it. When a schedule comes due, it creates a task. You can also add one-off tasks yourself, such as a repair. A finished task becomes part of the history.
+*Example:* "Change engine oil and filter on the port engine, due at 5,000 hours." When it is done, you record 4,995 hours and the oil you used.
+
+## Setting up
+
+### Creating data manually
+
+Set up in this order, since each step uses what the one before it made:
+
+1. **Models**, on the **Equipment -> Equipment types** tab. Attach each manual, and add the maintenance recommendations it gives.
+2. **Systems and locations**, on the **Equipment -> Equipment list** tab under **Add**.
+3. **Components**, with **Equipment -> Equipment list -> Add -> New component**. Give each its model, location and systems. Add parts from the component's own page.
+4. **Meters**, on each component's page under **Meters -> Add meter**. Schedules that count use find them by themselves.
+5. **Your own schedules**, for anything no manual covers under **Schedules -> Add**
+6. **Past service**, using **History -> Record past service**. It tells each schedule when the job was last done, so the next due point is right. If you have no record, a schedule asks you for a starting point.
+
+### Using an AI agent to configure
+
+An AI agent can do most of the work for you: read your manuals and invoices, connect to your server and enter the records. You answer its questions and check the result.
+
+1. Gather all the maintenance-related information you have in electronic form, such as maintenance manuals and past invoices in PDF, surveys and spreadsheets, and put it in one folder on your computer.
+2. Paste this prompt into Claude Code or ChatGPT Codex:
+
+   ```markdown
+   Read https://raw.githubusercontent.com/joelkoz/signalk-shipkeeper/main/docs/ai-setup.md
+   and follow it to set up ShipKeeper for my boat.
+   ```
+
+The agent asks for your Signal K server's address and your documents folder. It asks you to approve its access in the Signal K admin page, under **Security → Access Requests**; give it **Read/Write**. By default it builds your records on your own computer first, so you can look them over before anything is sent to the boat.
 
 ## Who can use it
 
 ShipKeeper uses your Signal K accounts. Anyone with read/write access can change records, and read-only accounts can look. If security is turned off on your server, anyone who can reach it can do everything.
-
-## Setting up with an AI assistant
-
-Connect an MCP client on your boat's network, or through your own VPN, to:
-
-```
-http://<your-server>:3000/plugins/signalk-shipkeeper/mcp
-```
-
-Send a Signal K access token as a bearer token. The `shipkeeper-setup` skill guides the assistant through the interview, equipment, manuals and invoices. It is served with the tools and is also in this package under `skills/`.
-
-Don't expose this address to the internet. If your server can be reached from outside, block the path there. You can turn MCP off in ShipKeeper's settings.
-
-## Preparing everything ashore
-
-If you have years of invoices, you can build the records in a private copy on your own computer, look them over in the webapp, and send them to the boat only when you approve. The same tool later updates a boat that is in use. See the [setup toolkit](toolkit/README.md).
 
 ## Backups
 

@@ -80,7 +80,7 @@ function Form({ unit, parent, start, search }: { unit: Component | null; parent?
   return (
     <div className={forms.form}>
       <PageHeader
-        title={unit ? `Edit ${unit.displayName}` : parent ? `Add a part of ${parent.displayName}` : 'Add equipment'}
+        title={unit ? `Edit ${unit.displayName}` : parent ? `Add a part of ${parent.displayName}` : 'New component'}
         back={unit ? { label: unit.displayName, href: home } : { label: 'Equipment', href: link('equipment') }}
       />
       <ViewOnly />
@@ -89,7 +89,7 @@ function Form({ unit, parent, start, search }: { unit: Component | null; parent?
           draft={draft}
           save={save}
           sticky
-          action={unit ? 'Save changes' : 'Add equipment'}
+          action={unit ? 'Save changes' : 'Add component'}
           onCancel={leave}
           onSubmit={async (v) => {
             const { modelId, removedOn, ...rest } = v

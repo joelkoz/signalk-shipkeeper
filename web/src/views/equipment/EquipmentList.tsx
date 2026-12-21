@@ -122,7 +122,7 @@ function Add({ view, at, search, onAddPlace }: { view: View; at: Node[]; search:
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Item mih={44} onClick={() => onAddPlace(view)}>{PLACE[view].name}</Menu.Item>
-        <Menu.Item mih={44} component="a" href={link('newComponent', { ...search, [view]: place?.id })}>Equipment</Menu.Item>
+        <Menu.Item mih={44} component="a" href={link('newComponent', { ...search, [view]: place?.id })}>New component</Menu.Item>
       </Menu.Dropdown>
     </Menu>
   )

@@ -144,7 +144,7 @@ function Units({ kind, id }: { kind: View; id: string }) {
   return (
     <Panel
       title="Equipment" count={found.data?.total} flush
-      actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newComponent', { view: kind, [kind]: id })} aria-label="Add equipment here">Add</Button>}
+      actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newComponent', { view: kind, [kind]: id })} aria-label="Add a component here">Add</Button>}
     >
       <QueryState query={found} what="its equipment">
         {(page) =>
