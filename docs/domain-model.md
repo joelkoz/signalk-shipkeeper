@@ -37,7 +37,7 @@ Location and system cardinalities apply to installed units. Locations and system
 
 The containment link represents only the current physical parent (D58). Moving a component changes its `parentComponentId`. The provider uses that same tree for past and present service queries without storing parent snapshots on tasks.
 
-A meter measures exactly one component. A component has at most one meter of each quantity. A definition for a component with a usage interval and no meter is bound to the meter of that quantity on the component, or else on the closest unit it is part of (D84).
+A meter measures exactly one component. A component has at most one meter of each quantity. A definition for a component with a usage interval and no meter is bound to the meter of that quantity on the component, or else on the closest unit it is part of (D84). It follows the closest meter while nothing is counted on its own, unless the owner chose it.
 
 Every installed unit with a known model receives one definition per model template. For an inherited definition, the target is that unit. A definition without a template is owner-authored. Each definition and each task has one target chosen from component, system, location or vessel. A vessel target represents self without a separate equipment record.
 

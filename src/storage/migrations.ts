@@ -330,5 +330,14 @@ INSERT INTO settings (one, installation_id) VALUES (1, new_uuid());
 INSERT INTO scheduler (one) VALUES (1);
 `
 
+/**
+ * Whether the owner chose a schedule's meter. The provider never moves a chosen
+ * meter, and moves one it found itself while nothing is counted on it (D84).
+ */
+const METER_CHOSEN = `
+ALTER TABLE definitions ADD COLUMN meter_chosen INTEGER NOT NULL DEFAULT 0
+  CHECK (meter_chosen IN (0, 1) AND (meter_chosen = 0 OR meter_id IS NOT NULL));
+`
+
 /** Index n holds the migration to schema version n + 1. */
-export const MIGRATIONS: readonly string[] = [INITIAL]
+export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN]

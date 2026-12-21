@@ -325,7 +325,7 @@ DEFINITION in the diagrams. Each installed component receives one definition per
 | `templateId` | UUID → [ScheduleTemplate](#scheduletemplate) | Managed? | `null` | Fixed on inheritance. Null for an owner-authored procedure. |
 | `ownProcedure` | [Procedure](#procedure) | Conditional | `null` | Required only when templateId is null. Reject attempts to override inherited procedure fields. |
 | `procedure` | [Procedure](#procedure) | Derived | `resolved` | Read the linked template or ownProcedure. Resolve the next cycle from current terms. |
-| `meterId` | UUID → [Meter](#meter) | Optional | `null` | Per-definition binding for a usage rule. While null, the provider binds a component's definition to the meter of that quantity on the component, or else on the closest unit it is part of (D84). It never replaces a bound meter. Missing binding leaves usage unresolved and preserves eligible calendar work. |
+| `meterId` | UUID → [Meter](#meter) | Optional | `null` | Per-definition binding for a usage rule. While null, the provider binds a component's definition to the meter of that quantity on the component, or else on the closest unit it is part of (D84). While nothing is counted on it, the provider moves it to the closest such meter, or to none, whenever that changes. A meter the owner chose other than that one stays. Missing binding leaves usage unresolved and preserves eligible calendar work. |
 | `calendarLeadDays` | `integer` | Optional | `0` | Nonnegative whole days before calendar due date. Zero without calendar work. |
 | `usageLead` | `number` | Optional | `0` | Nonnegative lead in meter units. Whole counts for cycles. Zero without usage work. |
 | `category` | `Category` | Optional | `null` | Default for new tasks. |

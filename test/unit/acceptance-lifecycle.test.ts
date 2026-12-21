@@ -572,15 +572,148 @@ describe('meters measure equipment (D17, D84)', () => {
     expect(definition(recurring(pump, terms('Service pump', 200))).meterId).toBe(hoursId)
   })
 
-  it("D84: a part's own meter comes before its parent's, and a bound meter is never replaced", () => {
+  it("D84: a part's own meter comes before its parent's, even when it is added later, while nothing is counted", () => {
     const port = unit('Port Engine')
     const engineHours = measuring('Port Engine Hours', port)
     const maker = unit('Watermaker', { parentComponentId: port })
     const early = recurring(maker, terms('Flush membrane', 50))
-    expect(definition(early).meterId).toBe(engineHours)
+    const counted = recurring(maker, terms('Clean strainer', 25))
+    expect([definition(early).meterId, definition(counted).meterId]).toEqual([engineHours, engineHours])
+    serviced(counted, 400)
     const makerHours = measuring('Watermaker Hours', maker)
-    expect(definition(early).meterId).toBe(engineHours)
+    // The one with a service on the engine's hours keeps counting them.
+    expect([definition(early).meterId, definition(counted).meterId]).toEqual([makerHours, engineHours])
     expect(definition(recurring(maker, terms('Replace filters', 100))).meterId).toBe(makerHours)
+  })
+
+  it('D84: a part moved to another engine, or taken off, leaves the old meter while nothing is counted on it', () => {
+    const port = unit('Port Engine')
+    const starboard = unit('Starboard Engine')
+    const [portHours, starboardHours] = [measuring('Port Engine Hours', port), measuring('Starboard Engine Hours', starboard)]
+    const pump = unit('Raw water pump', { parentComponentId: port })
+    const fresh = recurring(pump, terms('Service pump', 200))
+    const counted = recurring(pump, terms('Replace impeller', 500))
+    serviced(counted, 900)
+    s.catalog.components.put(pump, { revision: component(pump).revision, parentComponentId: starboard })
+    expect([definition(fresh).meterId, definition(counted).meterId]).toEqual([starboardHours, portHours])
+    s.catalog.components.put(pump, { revision: component(pump).revision, parentComponentId: null })
+    expect([definition(fresh).meterId, definition(counted).meterId]).toEqual([null, portHours])
+  })
+
+  it('D84: a meter the owner chose stays, and choosing none goes back to the closest', () => {
+    const port = unit('Port Engine')
+    const engineHours = measuring('Port Engine Hours', port)
+    const maker = unit('Watermaker', { parentComponentId: port })
+    const makerHours = measuring('Watermaker Hours', maker)
+    const flush = recurring(maker, terms('Flush membrane', 50), { meterId: engineHours })
+    expect(definition(flush).meterId).toBe(engineHours)
+    configure(flush, { priority: 'high' })
+    s.catalog.components.put(maker, { revision: component(maker).revision, displayName: 'Watermaker (aft)' })
+    expect(definition(flush).meterId).toBe(engineHours)
+    configure(flush, { meterId: null })
+    expect(definition(flush).meterId).toBe(makerHours)
+  })
+
+  const chosenFlag = (id: string) => s.db.get<{ c: number }>('SELECT meter_chosen AS c FROM definitions WHERE id = ?', id)!.c
+
+  it('D84: a starting reading counts, so the schedule keeps its meter', () => {
+    const port = unit('Port Engine')
+    const engineHours = measuring('Port Engine Hours', port)
+    const maker = unit('Watermaker', { parentComponentId: port })
+    const flush = recurring(maker, terms('Flush membrane', 50))
+    s.schedules.setBaseline(flush, definition(flush).revision, { choice: 'baseline', cumulativeReading: hours(300), usageQuality: 'actual' })
+    measuring('Watermaker Hours', maker)
+    expect(definition(flush).meterId).toBe(engineHours)
+  })
+
+  it('D84: a starting point that counts nothing returns the final revision', () => {
+    const port = unit('Port Engine')
+    measuring('Port Engine Hours', port)
+    const maker = unit('Watermaker', { parentComponentId: port })
+    const flush = recurring(maker, terms('Flush membrane', 50))
+    s.schedules.setBaseline(flush, definition(flush).revision, { choice: 'baseline', cumulativeReading: hours(300), usageQuality: 'actual' })
+    const makerHours = measuring('Watermaker Hours', maker)
+    const result = s.schedules.setBaseline(flush, definition(flush).revision, { choice: 'dueNow' })
+    expect(definition(flush)).toMatchObject({ meterId: makerHours, revision: result.revision })
+  })
+
+  it('D84: choosing the closest meter, or deleting the chosen one, hands the choice back', () => {
+    const port = unit('Port Engine')
+    const engineHours = measuring('Port Engine Hours', port)
+    const maker = unit('Watermaker', { parentComponentId: port })
+    const makerHours = measuring('Watermaker Hours', maker)
+    const flush = recurring(maker, terms('Flush membrane', 50), { meterId: engineHours })
+    expect(chosenFlag(flush)).toBe(1)
+    configure(flush, { meterId: makerHours })
+    expect(chosenFlag(flush)).toBe(0)
+    configure(flush, { meterId: engineHours })
+    s.meters.remove(engineHours, s.meters.get(engineHours).revision)
+    expect(definition(flush).meterId).toBe(makerHours)
+    expect(chosenFlag(flush)).toBe(0)
+  })
+
+  it('D34, D84: terms that count something else clear a chosen meter', () => {
+    const engines = model('3406E')
+    const template = recommend(engines, terms('Service gear', 250))
+    const port = unit('Port Engine', { modelId: engines })
+    const other = measuring('Generator Hours', unit('Generator'))
+    const cyclesId = measuring('Port Engine Starts', port, { kind: 'cycles' })
+    const [schedule] = s.schedules.list({ componentId: port })
+    configure(schedule!.id, { meterId: other })
+    expect(chosenFlag(schedule!.id)).toBe(1)
+    const starts: ProcedureInput = { title: 'Service gear', calendar: null, usage: { quantity: { kind: 'cycles' } as never, interval: 500 } }
+    s.lifecycle.changeProcedure({ templateId: template }, { expectedRevision: s.lifecycle.template(template).revision, procedure: starts, tasks: [] })
+    expect(definition(schedule!.id).meterId).toBe(cyclesId)
+    expect(chosenFlag(schedule!.id)).toBe(0)
+  })
+
+  it('D80, D84: a new model carries over a chosen meter and its starting reading, as the review shows', () => {
+    const [a, b] = [model('WM-1'), model('WM-2')]
+    const [from, to] = [recommend(a, terms('Flush membrane', 50)), recommend(b, terms('Flush membrane', 60))]
+    const port = unit('Port Engine')
+    measuring('Port Engine Hours', port)
+    const generatorHours = measuring('Generator Hours', unit('Generator'))
+    const maker = unit('Watermaker', { modelId: a, parentComponentId: port })
+    const [old] = s.schedules.list({ componentId: maker })
+    configure(old!.id, { meterId: generatorHours })
+    s.schedules.setBaseline(old!.id, definition(old!.id).revision, { choice: 'baseline', cumulativeReading: hours(300), usageQuality: 'actual' })
+    const review = s.lifecycle.reviewModelChange(maker, b)
+    const promised = review.retiring[0]!.matches[0]!
+    expect(promised).toMatchObject({ cumulativeReading: hours(300), due: { meterId: generatorHours } })
+    s.lifecycle.changeModel(maker, { expectedRevision: component(maker).revision, modelId: b, matches: [{ definitionId: old!.id, templateId: to }] })
+    const next = s.schedules.list({ componentId: maker }).find((d) => d.templateId === to)!
+    expect(next.meterId).toBe(generatorHours)
+    expect(chosenFlag(next.id)).toBe(1)
+    expect(s.schedules.forecast(next.id).due).toEqual(promised.due)
+    void from
+  })
+
+  it('D84: open work taken off its engine is left with no meter', () => {
+    const port = unit('Port Engine')
+    const engineHours = measuring('Port Engine Hours', port)
+    const pump = unit('Raw water pump', { parentComponentId: port })
+    const service = recurring(pump, terms('Service pump', 200))
+    s.schedules.setBaseline(service, definition(service).revision, { choice: 'dueNow' })
+    const open = s.tasks.createNext(service).task.id!
+    expect(task(open).due!.meterId).toBe(engineHours)
+    s.catalog.components.put(pump, { revision: component(pump).revision, parentComponentId: null })
+    expect(definition(service).meterId).toBeNull()
+    expect(task(open).due!.meterId).toBeNull()
+  })
+
+  it('D84: open work moves with a meter on which nothing is counted', () => {
+    const port = unit('Port Engine')
+    const engineHours = measuring('Port Engine Hours', port)
+    const maker = unit('Watermaker', { parentComponentId: port })
+    const flush = recurring(maker, terms('Flush membrane', 50))
+    s.schedules.setBaseline(flush, definition(flush).revision, { choice: 'dueNow' })
+    const open = s.tasks.createNext(flush).task.id!
+    expect(task(open).due).toMatchObject({ meterId: engineHours, usage: null })
+    const makerHours = measuring('Watermaker Hours', maker)
+    expect(definition(flush).meterId).toBe(makerHours)
+    expect(task(open).due).toMatchObject({ meterId: makerHours, usage: null })
+    // The engine's meter no longer holds a due point, so it can be deleted.
+    s.meters.remove(engineHours, s.meters.get(engineHours).revision)
   })
 
   it('D84: moving a part under a metered unit binds it', () => {

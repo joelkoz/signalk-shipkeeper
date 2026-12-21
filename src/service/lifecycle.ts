@@ -329,7 +329,7 @@ export class Lifecycle {
       const keeps = this.#keepsMeter(before, procedure)
       this.schedules.rewordOpen(id, before, procedure)
       this.core.db.run(
-        `UPDATE definitions SET meter_id = iif(?1, meter_id, NULL), usage_lead = iif(?1, usage_lead, 0),
+        `UPDATE definitions SET meter_id = iif(?1, meter_id, NULL), meter_chosen = iif(?1, meter_chosen, 0), usage_lead = iif(?1, usage_lead, 0),
          calendar_lead_days = iif(?2, calendar_lead_days, 0) WHERE id = ?3`,
         keeps ? 1 : 0,
         procedure.calendar ? 1 : 0,
@@ -506,15 +506,19 @@ export class Lifecycle {
       const starts = matches.map((m) => ({
         ...m,
         start: this.#startingPoint(m.definitionId),
-        meterId: this.schedules.row(m.definitionId).meter_id as string | null
+        meterId: this.schedules.row(m.definitionId).meter_id as string | null,
+        chosen: this.schedules.row(m.definitionId).meter_chosen === 1,
+        // Taken before inheriting, as the review was, so a schedule inheriting adds
+        // has no meter of its own yet and takes the old one, as the review showed.
+        existed: this.#inherited(componentId, m.templateId)?.id ?? null
       }))
 
       this.#cancelAll(tasks.map((t) => t.taskId), 'Component model changed')
       for (const { definitionId } of review.retiring) this.#retireDefinition(definitionId)
       this.core.db.run('UPDATE components SET model_id = ? WHERE id = ?', input.modelId, componentId)
       this.inherit(componentId)
-      for (const { templateId, start, meterId } of starts) {
-        this.#carryOver(this.#inherited(componentId, templateId)!.id, start, meterId)
+      for (const { templateId, start, meterId, chosen, existed } of starts) {
+        this.#carryOver(this.#inherited(componentId, templateId)!.id, existed, start, meterId, chosen)
       }
       return this.core.bump('shipkeeperComponents', componentId)
     })
@@ -551,11 +555,13 @@ export class Lifecycle {
     }
   }
 
-  #carryOver(definitionId: string, start: StartingPoint, oldMeterId: string | null) {
+  #carryOver(definitionId: string, existed: string | null, start: StartingPoint, oldMeterId: string | null, oldChosen: boolean) {
     const row = this.schedules.row(definitionId)
-    const { meterId, initial } = this.#carried(this.schedules.procedure(row), definitionId, start, oldMeterId)
+    const { meterId, initial } = this.#carried(this.schedules.procedure(row), existed, start, oldMeterId)
     if (meterId !== row.meter_id) {
-      this.core.db.run('UPDATE definitions SET meter_id = ? WHERE id = ?', meterId, definitionId)
+      // A meter the owner chose stays chosen when it carries over (D84).
+      const chosen = meterId !== null && meterId === oldMeterId && oldChosen
+      this.core.db.run('UPDATE definitions SET meter_id = ?, meter_chosen = ? WHERE id = ?', meterId, chosen ? 1 : 0, definitionId)
       this.core.bump('shipkeeperDefinitions', definitionId)
     }
     if (initial) this.schedules.storeInitial(definitionId, initial)
@@ -636,14 +642,13 @@ export class Lifecycle {
       const replacementId = input.replacement ? this.#register(original, input.replacement) : null
       for (const task of transfers) this.tasks.transfer(task.taskId, replacementId!)
       // Its meters go with it to the replacement: the logical meter carries on, and a
-      // new counter is a counter replacement (D17, D20). The new unit's schedules find them.
+      // new counter is a counter replacement (D17, D20). The new unit's schedules, which
+      // count nothing yet, move to them when the write commits (D84).
       if (replacementId !== null) {
         for (const { id } of this.core.db.all<{ id: string }>('SELECT id FROM meters WHERE component_id = ?', componentId)) {
           this.core.db.run('UPDATE meters SET component_id = ? WHERE id = ?', replacementId, id)
           this.core.bump('shipkeeperMeters', id)
         }
-        // Its schedules were bound before its own meters arrived, maybe to a parent's.
-        this.schedules.rebindNew(replacementId)
       }
       this.#cancelAll(
         outstanding.filter((t) => actions.get(t.taskId) === 'cancel').map((t) => t.taskId),

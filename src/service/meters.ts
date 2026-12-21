@@ -311,7 +311,7 @@ export class Meters {
         )
       }
       for (const { id: definitionId } of this.core.db.all<{ id: string }>('SELECT id FROM definitions WHERE meter_id = ?', id)) {
-        this.core.db.run('UPDATE definitions SET meter_id = NULL WHERE id = ?', definitionId)
+        this.core.db.run('UPDATE definitions SET meter_id = NULL, meter_chosen = 0 WHERE id = ?', definitionId)
         this.core.bump('shipkeeperDefinitions', definitionId)
       }
       this.core.db.run('UPDATE meters SET current_observation_id = NULL WHERE id = ?', id)

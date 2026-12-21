@@ -84,6 +84,22 @@ export interface Occurrence {
   state: 'open' | 'suspended' | 'satisfied' | 'skipped' | 'superseded'
 }
 
+/**
+ * A schedule of equipment whose meter the provider may still choose (D84): the
+ * owner did not choose it, and nothing is counted on it yet. Counted means a
+ * service reading or starting reading on it, a skipped usage due point on it, or
+ * open work due at a reading. A schedule waiting for a review stays as the
+ * review shows it.
+ */
+const MOVABLE = `d.status <> 'retired' AND d.target_kind = 'component' AND d.meter_chosen = 0 AND (d.meter_id IS NULL OR NOT (
+  d.initial ->> '$.meterId' IS d.meter_id
+  OR d.conflict ->> '$.proposedService.details.reading.meterId' IS d.meter_id
+  OR d.skip ->> '$.usage.meterId' IS d.meter_id
+  OR EXISTS (SELECT 1 FROM tasks k JOIN completions c ON c.task_id = k.id WHERE k.definition_id = d.id AND c.meter_id = d.meter_id)
+  OR EXISTS (SELECT 1 FROM tasks k WHERE k.definition_id = d.id AND k.state IN ('pending','returned') AND k.due ->> '$.usage' IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM occurrences o WHERE o.definition_id = d.id AND o.state IN ('open','suspended') AND o.due ->> '$.usage' IS NOT NULL)))
+  AND d.conflict IS NULL`
+
 // `schedule` follows history and readings, so what a client sends back is ignored.
 const MANAGED = ['id', 'templateId', 'procedure', 'status'] as const
 
@@ -160,57 +176,65 @@ export class Schedules {
   }
 
   /**
-   * Gives each unbound schedule of a component with a usage interval the meter
-   * its equipment uses (D84). A meter already bound is never replaced. Runs at the
-   * end of every write, so a new meter, link, move, model or recommendation
-   * takes effect in the same commit.
+   * Gives each schedule of a component with a usage interval the closest meter
+   * of its kind (D84), while the owner has not chosen one and nothing is counted
+   * on the one it has. Runs at the end of every write, so a new meter, link, move,
+   * model or recommendation takes effect in the same commit, and the result does
+   * not depend on the order things were added in.
    */
   #bindMeters() {
-    // Only schedules that count usage, so an ordinary write reads next to nothing.
-    const unbound = this.core.db.all(
+    // Only schedules that count usage and could still move, so the closest meter is looked up for few.
+    const movable = this.core.db.all(
       `SELECT d.* FROM definitions d LEFT JOIN templates t ON t.id = d.template_id
-       WHERE d.meter_id IS NULL AND d.status <> 'retired' AND d.target_kind = 'component'
-       AND coalesce(d.own_procedure, t.procedure) ->> '$.usage' IS NOT NULL`
+       WHERE ${MOVABLE} AND coalesce(d.own_procedure, t.procedure) ->> '$.usage' IS NOT NULL`
     )
-    for (const row of unbound) this.#bind(row)
+    for (const row of movable) this.#bind(row)
   }
 
-  /**
-   * Binds one schedule now, under terms that may not be stored yet, if it is
-   * unbound and its equipment has a meter of their kind (D84).
-   */
+  /** Binds one schedule now, under terms that may not be stored yet (D84). */
   bind(id: string, procedure: Procedure) {
-    this.#bind(this.row(id), procedure)
+    const row = this.core.db.get(`SELECT d.* FROM definitions d WHERE d.id = ? AND ${MOVABLE}`, id)
+    if (row) this.#bind(row, procedure)
   }
 
   #bind(row: Row, procedure = this.procedure(row)) {
-    const meterId = this.meterToBind(row, procedure)
-    if (meterId === null) return
-    this.core.db.run('UPDATE definitions SET meter_id = ? WHERE id = ?', meterId, row.id as string)
-    this.core.bump('shipkeeperDefinitions', row.id as string)
-    this.#changed(row.id as string)
+    const id = row.id as string
+    const from = row.meter_id as string | null
+    const to = procedure.usage ? this.meters.meterFor(row.target_component_id as string, procedure.usage.quantity) : null
+    if (to === from) return
+    // With nothing above it any more, as for a part taken off its engine, it has none.
+    this.core.db.run('UPDATE definitions SET meter_id = ? WHERE id = ?', to, id)
+    if (from !== null) this.#moveOpen(id, from, to)
+    this.core.bump('shipkeeperDefinitions', id)
+    this.#changed(id)
+  }
+
+  /** Open work of a schedule whose meter moved is measured by the new one. Nothing was counted on the old. */
+  #moveOpen(definitionId: string, from: string, to: string | null) {
+    const open = this.core.db.all<{ id: string; occurrence_id: string | null; due: string }>(
+      "SELECT id, occurrence_id, due FROM tasks WHERE definition_id = ? AND state IN ('pending','returned') AND due ->> '$.meterId' = ?",
+      definitionId,
+      from
+    )
+    for (const t of open) {
+      const due = { ...(JSON.parse(t.due) as DuePoints), meterId: to }
+      this.core.db.run('UPDATE tasks SET due = ? WHERE id = ?', JSON.stringify(due), t.id)
+      this.core.bump('shipkeeperTasks', t.id)
+      if (t.occurrence_id) this.setOccurrence(t.occurrence_id, { due })
+    }
+    // A suspended cycle has no open task, and resumes on the new meter.
+    const cycles = this.core.db.all<{ id: string; due: string }>(
+      "SELECT id, due FROM occurrences WHERE definition_id = ? AND state IN ('open','suspended') AND due ->> '$.meterId' = ?",
+      definitionId,
+      from
+    )
+    for (const o of cycles) this.setOccurrence(o.id, { due: { ...(JSON.parse(o.due) as DuePoints), meterId: to } })
   }
 
   /** The meter a component's unbound schedule would take under these terms (D84). */
   meterToBind(row: Row, procedure: Procedure): string | null {
     if (row.meter_id !== null || !procedure.usage || row.target_kind !== 'component') return null
     return this.meters.meterFor(row.target_component_id as string, procedure.usage.quantity)
-  }
-
-  /**
-   * Binds a new unit's schedules again, after its own meters arrived in the same
-   * write. They have no history yet, so the closest meter is the right one.
-   */
-  rebindNew(componentId: string) {
-    for (const row of this.core.db.all("SELECT * FROM definitions WHERE target_component_id = ? AND status <> 'retired'", componentId)) {
-      const usage = this.procedure(row).usage
-      if (!usage) continue
-      const meterId = this.meters.meterFor(componentId, usage.quantity)
-      if (meterId === null || meterId === row.meter_id) continue
-      this.core.db.run('UPDATE definitions SET meter_id = ? WHERE id = ?', meterId, row.id as string)
-      this.core.bump('shipkeeperDefinitions', row.id as string)
-      this.#changed(row.id as string)
-    }
   }
 
   /** Asks for an evaluation once the current write commits. */
@@ -492,8 +516,8 @@ export class Schedules {
     const settings = this.#settings(procedure, input, null)
     this.core.db.run(
       `INSERT INTO definitions (id, target_kind, target_component_id, target_system_id, target_location_id, template_id,
-       own_procedure, meter_id, calendar_lead_days, usage_lead, category, severity, priority, initial, skip)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       own_procedure, meter_id, calendar_lead_days, usage_lead, category, severity, priority, meter_chosen, initial, skip)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       ...targetColumns(input.target),
       input.templateId,
@@ -512,9 +536,15 @@ export class Schedules {
     let meterId = pick('meterId', null)
     // Found here too, so the write that adds or edits a schedule returns its final revision.
     const target = input.target ?? current?.target
-    if (meterId === null && procedure.usage && target?.kind === 'component') {
-      meterId = this.meters.meterFor(target.id, procedure.usage.quantity)
+    const found = procedure.usage && target?.kind === 'component' ? this.meters.meterFor(target.id, procedure.usage.quantity) : null
+    // The owner chose a meter other than the one the provider would find, so it stays (D84).
+    // Sending the one it would find, or none, hands the choice back.
+    let chosen = current !== null && this.row(current.id).meter_chosen === 1
+    if (input.meterId !== undefined) {
+      if (meterId === null || meterId === found) chosen = false
+      else if (input.meterId !== current?.meterId) chosen = target?.kind === 'component'
     }
+    if (meterId === null) meterId = found
     if (meterId !== null) {
       if (!procedure.usage) throw invalid('meterId', 'This schedule has no usage interval')
       if (!this.core.exists('shipkeeperMeters', meterId)) throw invalid('meterId', 'No meter with this ID')
@@ -526,7 +556,7 @@ export class Schedules {
     if (leadDays && !procedure.calendar) throw invalid('calendarLeadDays', 'This schedule has no calendar interval')
     const usageLead = requireAmount(pick('usageLead', 0), 'usageLead', { whole: procedure.usage?.quantity.kind === 'cycles' })
     if (usageLead && !procedure.usage) throw invalid('usageLead', 'This schedule has no usage interval')
-    return [meterId, leadDays, usageLead, pick('category', null), pick('severity', null), pick('priority', 'normal')] as const
+    return [meterId, leadDays, usageLead, pick('category', null), pick('severity', null), pick('priority', 'normal'), chosen ? 1 : 0] as const
   }
 
   #edit(current: TaskDefinition, input: DefinitionInput): ResourceVersion {
@@ -559,7 +589,7 @@ export class Schedules {
     }
     this.core.db.run(
       `UPDATE definitions SET meter_id = ?, calendar_lead_days = ?, usage_lead = ?, category = ?, severity = ?,
-       priority = ? WHERE id = ?`,
+       priority = ?, meter_chosen = ? WHERE id = ?`,
       ...settings,
       id
     )
@@ -594,6 +624,9 @@ export class Schedules {
 
   storeInitial(id: string, initial: InitialBaseline): ResourceVersion {
     this.core.db.run('UPDATE definitions SET initial = ? WHERE id = ?', JSON.stringify(initial), id)
+    // A starting point that counts nothing on its meter may let it move (D84). Done
+    // here, so the revision returned is the final one.
+    this.bind(id, this.procedure(this.row(id)))
     const version = this.core.bump('shipkeeperDefinitions', id)
     this.#changed(id)
     return version
