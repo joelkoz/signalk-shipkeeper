@@ -1,20 +1,20 @@
 # ShipKeeper domain model
 
-**[Look up individual entity properties](data-dictionary.md)** for types, required fields, defaults and constraints. The diagram labels below link directly to each record.
+**Fields are defined in the API contract**, `SCHEMAS` in `src/api/schema.ts`, and printed in the [REST reference](reference/rest.md#shapes). The diagram labels below link to each record there. Records that are only stored are described in [storage](storage.md#storage-only-records).
 
 | Diagram label | Field definitions | Represents |
 |---|---|---|
-| MODEL | [ComponentModel](data-dictionary.md#componentmodel) | A manufacturer model or variant |
-| COMPONENT | [ComponentInstance](data-dictionary.md#componentinstance) | An individual installed or retired unit |
-| SYSTEM | [System](data-dictionary.md#system) · [SystemMembership](data-dictionary.md#systemmembership) | Functional groups and direct memberships |
-| LOCATION | [Location](data-dictionary.md#location) | A place in the location tree |
-| TEMPLATE | [ScheduleTemplate](data-dictionary.md#scheduletemplate) · [Procedure](data-dictionary.md#procedure) | A shared recommendation |
-| DEFINITION | [TaskDefinition](data-dictionary.md#taskdefinition) · [ScheduleState](data-dictionary.md#schedulestate) | A recurring rule and its independent progress |
-| METER | [Meter](data-dictionary.md#meter) · [MeterOffset](data-dictionary.md#meteroffset) | A logical counter and its calibration history |
-| OBSERVATION | [MeterObservation](data-dictionary.md#meterobservation) | A physical reading at an instant |
-| TASK | [TaskInstance](data-dictionary.md#taskinstance) · [CompletionDetails](data-dictionary.md#completiondetails) · [CancellationDetails](data-dictionary.md#cancellationdetails) | One attempt at a job |
-| PARTY | [Party](data-dictionary.md#party) | A person or organization |
-| DOCUMENT | [Document](data-dictionary.md#document) · [DocumentLink](data-dictionary.md#documentlink) | A file or reference and its uses |
+| MODEL | [ComponentModel](reference/rest.md#componentmodel) | A manufacturer model or variant |
+| COMPONENT | [ComponentInstance](reference/rest.md#componentinstance) | An individual installed or retired unit |
+| SYSTEM | [System](reference/rest.md#system) · [SystemMembership](storage.md#storage-only-records) | Functional groups and direct memberships |
+| LOCATION | [Location](reference/rest.md#location) | A place in the location tree |
+| TEMPLATE | [ScheduleTemplate](reference/rest.md#scheduletemplate) · [Procedure](reference/rest.md#procedure) | A shared recommendation |
+| DEFINITION | [TaskDefinition](reference/rest.md#taskdefinition) · [ScheduleState](reference/rest.md#schedulestate) | A recurring rule and its independent progress |
+| METER | [Meter](reference/rest.md#meter) · [MeterOffset](reference/rest.md#meteroffset) | A logical counter and its calibration history |
+| OBSERVATION | [MeterObservation](reference/rest.md#meterobservation) | A physical reading at an instant |
+| TASK | [TaskInstance](reference/rest.md#taskinstance) · [CompletionDetails](reference/rest.md#completiondetails) · [CancellationDetails](reference/rest.md#cancellationdetails) | One attempt at a job |
+| PARTY | [Party](reference/rest.md#party) | A person or organization |
+| DOCUMENT | [Document](reference/rest.md#document) · [DocumentLink](reference/rest.md#documentlink) | A file or reference and its uses |
 
 These diagrams describe the logical records in [REQUIREMENTS.md](../REQUIREMENTS.md). All relationships are scoped to one installation. See the [storage model](storage.md#logical-schema) for keys and transactional boundaries. Each diagram shows a different view of the same records.
 
@@ -63,9 +63,9 @@ Completion details belong to the task. History selects by completed state, inclu
 
 ## Scheduling and task identity
 
-A [TaskDefinition](data-dictionary.md#taskdefinition) can generate many [occurrences](data-dictionary.md#occurrence) over time. A suspended cycle can have a canceled attempt followed by a new attempt on resumption. Only one pending or returned attempt may exist at once. A one-off task needs neither a definition nor an occurrence.
+A [TaskDefinition](reference/rest.md#taskdefinition) can generate many [occurrences](storage.md#storage-only-records) over time. A suspended cycle can have a canceled attempt followed by a new attempt on resumption. Only one pending or returned attempt may exist at once. A one-off task needs neither a definition nor an occurrence.
 
-For example, two engines can share an oil service template and still have separate definitions and meters. Each engine's definition finds its own engine's hours meter. Servicing one engine at 920 h with a 100 h interval sets its next threshold to 1,020 h. The [service reading](data-dictionary.md#servicereading) stays at 920 h when the live meter advances. The other engine’s history stays unchanged.
+For example, two engines can share an oil service template and still have separate definitions and meters. Each engine's definition finds its own engine's hours meter. Servicing one engine at 920 h with a 100 h interval sets its next threshold to 1,020 h. The [service reading](reference/rest.md#servicereading) stays at 920 h when the live meter advances. The other engine’s history stays unchanged.
 
 ## Task lifecycle
 

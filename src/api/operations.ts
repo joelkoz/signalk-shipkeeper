@@ -7,7 +7,7 @@ import { type Download, exportHistory, previewExport } from '../export/export.js
 import { fileMissing } from '../files/store.js'
 import { previewMeterReview } from '../service/meter-preview.js'
 import type { Services } from '../service/services.js'
-import { type Property, type Schema, bool, date, inputList, instant, int, list, nullable, num, obj, oneOf, opt, ref, str, uuid } from './schema.js'
+import { type Property, type Schema, bool, date, inputList, instant, int, list, nullable, num, obj, oneOf, opt, ref, refTo, str, uuid } from './schema.js'
 import { resourceInput } from './validate.js'
 
 export type Args = Record<string, any>
@@ -44,7 +44,7 @@ const requestId = uuid('New for each intent. Send the same one again to retry sa
 const expectedRevision = int('The revision you read.', { minimum: 1 })
 const page = {
   page: opt(int('From 1.', { minimum: 1, default: 1 })),
-  pageSize: opt(int(undefined, { minimum: 1, maximum: 500, default: 50 }))
+  pageSize: opt(int('Rows on each page.', { minimum: 1, maximum: 500, default: 50 }))
 }
 /** Query strings have no null, so "none" selects records without a value. */
 const orNone = (values: readonly string[], description: string) => opt(oneOf([...values, 'none'], description))
@@ -54,17 +54,26 @@ const version = ref('ResourceVersion')
 const reviewedIds = opt(
   inputList(uuid(), 'The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count.')
 )
-const decisions = (actions: string[], description: string) =>
-  opt(inputList(obj({ taskId: uuid(), revision: int(), action: oneOf(actions) }), description))
+const decisions = (actions: string[], meaning: string, description: string) =>
+  opt(
+    inputList(
+      obj({ taskId: uuid('The outstanding task.'), revision: int('The revision the review showed.'), action: oneOf(actions, meaning) }),
+      description
+    )
+  )
+const CANCEL = 'cancel closes the task with its reason. It never counts as service.'
+const APPLY_OR_KEEP = 'apply gives the task the new terms. keep leaves it on the terms it has.'
+const STATUSES = 'Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by.'
+const removed = obj({ removed: bool('True once it is gone.') })
 const quality = opt(oneOf(['actual', 'estimated'], 'Defaults to actual.'))
 
 const workCriteria = {
   category: orNone(CATEGORIES, 'Kind of task.'),
   severity: orNone(SEVERITIES, 'Consequence of leaving it.'),
-  priority: opt(oneOf(PRIORITIES)),
+  priority: opt(oneOf(PRIORITIES, 'Order chosen by the owner.')),
   assigneeId: idOrNone('Responsible party.'),
-  status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'])),
-  targetKind: opt(oneOf(['component', 'system', 'location', 'vessel'])),
+  status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], STATUSES)),
+  targetKind: opt(oneOf(['component', 'system', 'location', 'vessel'], 'What the work is for.')),
   targetId: opt(uuid('Required with a target kind other than vessel.')),
   includeSubcomponents: opt(bool('Include parts of a component target.', { default: true }))
 }
@@ -107,27 +116,34 @@ const REMOVABLE = {
 
 const newTask = {
   id: opt(uuid('Choose it yourself so a retry finds the same record.')),
-  title: opt(str(undefined, { minLength: 1 })),
-  description: opt(nullable(str())),
-  target: opt(ref('TaskTarget')),
-  parentTaskId: opt(nullable(uuid())),
-  category: opt(nullable(oneOf(CATEGORIES))),
-  severity: opt(nullable(oneOf(SEVERITIES))),
-  priority: opt(oneOf(PRIORITIES)),
-  assigneeId: opt(nullable(uuid())),
-  notes: opt(nullable(str()))
+  title: opt(str("Name of the work. Defaults to the schedule's, and is required without one.", { minLength: 1 })),
+  description: opt(nullable(str("What was or is to be done. Defaults to the schedule's."))),
+  target: opt(refTo('TaskTarget', "What it is for. Defaults to the schedule's, or for a follow-up to that of the earlier task. Required without either.")),
+  parentTaskId: opt(nullable(uuid('Add it as a step of this job.'))),
+  category: opt(nullable(oneOf(CATEGORIES, "Kind of task. Defaults to the schedule's."))),
+  severity: opt(nullable(oneOf(SEVERITIES, "Consequence of leaving it. Defaults to the schedule's."))),
+  priority: opt(oneOf(PRIORITIES, "Order chosen by the owner. Defaults to the schedule's, else normal.")),
+  assigneeId: opt(nullable(uuid('Who is responsible. Who did the work goes in the completion.'))),
+  notes: opt(nullable(str('General notes on the task.')))
 }
 const retirement = {
   expectedRevision,
   removedOn: opt(nullable(date('Removal date, if known.'))),
   children: opt(
     inputList(
-      obj({ componentId: uuid(), revision: int(), action: oneOf(['transfer', 'retire', 'detach']) }),
+      obj({
+        componentId: uuid('The attached part.'),
+        revision: int('The revision the review showed.'),
+        action: oneOf(
+          ['transfer', 'retire', 'detach'],
+          'transfer moves it to the replacement. retire retires it too. detach keeps it installed, on its own.'
+        )
+      }),
       'One entry for each part attached to a unit being retired. A part that moves keeps its own parts.'
     )
   ),
-  tasks: decisions(['cancel', 'transfer'], 'One entry for each outstanding task on the units being retired.'),
-  replacement: opt(ref('ReplacementUnit'))
+  tasks: decisions(['cancel', 'transfer'], `${CANCEL} transfer makes it a one-off task on the replacement.`, 'One entry for each outstanding task on the units being retired.'),
+  replacement: opt(refTo('ReplacementUnit', 'The new unit, when it is replaced and not only retired.'))
 }
 
 export const OPERATIONS: Operation[] = [
@@ -135,7 +151,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'getStatus', method: 'get', path: '/status', access: 'read', tag: 'Overview',
     summary: 'Check that ShipKeeper is running, and which version.',
-    response: obj({ running: bool(), version: str() }),
+    response: obj({ running: bool('True when it answers.'), version: str('The plugin version.') }),
     run: ({ services }) => ({ running: true, version: services.version })
   },
   {
@@ -163,14 +179,14 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'getMaintenanceSummaries', method: 'get', path: '/equipment/summaries', access: 'read', tag: 'Equipment',
     summary: 'Count overdue, due, critical and uncertain tasks on each unit.',
-    query: { componentIds: opt(inputList(uuid(), 'Every unit when left out.')) },
+    query: { componentIds: opt(inputList(uuid(), 'The units to count. Every unit when left out.')) },
     response: list(ref('MaintenanceSummary')),
     run: ({ services }, a) => services.queries.componentSummaries(a.componentIds)
   },
   {
     id: 'reviewModelChange', method: 'post', path: '/components/{componentId}/model/review', access: 'read', tag: 'Equipment',
     summary: 'Show which schedules a model change would retire, and which the new model supplies.',
-    body: { modelId: nullable(uuid()) },
+    body: { modelId: nullable(uuid('The new model, or null for none.')) },
     response: ref('ModelChangeReview'),
     run: ({ services }, a) => services.lifecycle.reviewModelChange(a.componentId, a.modelId)
   },
@@ -181,9 +197,9 @@ export const OPERATIONS: Operation[] = [
       'Match an old schedule to a recommendation of the new model to carry its last service over as the starting point. Outstanding tasks on retiring schedules are canceled, and each must be listed.',
     body: {
       expectedRevision,
-      modelId: nullable(uuid()),
-      matches: opt(inputList(obj({ definitionId: uuid('Retiring schedule.'), templateId: uuid('New recommendation.') }))),
-      tasks: decisions(['cancel'], 'Every outstanding task shown in the review.')
+      modelId: nullable(uuid('The new model, or null for none.')),
+      matches: opt(inputList(obj({ definitionId: uuid('Retiring schedule.'), templateId: uuid('New recommendation.') }), 'Schedules that carry their last service over.')),
+      tasks: decisions(['cancel'], CANCEL, 'Every outstanding task shown in the review.')
     },
     response: version,
     run: ({ services }, a) => services.lifecycle.changeModel(a.componentId, a as never)
@@ -214,7 +230,7 @@ export const OPERATIONS: Operation[] = [
     id: 'removeRecord', method: 'post', path: '/records/{type}/{id}/remove', access: 'write', tag: 'Equipment', once: true,
     summary: 'Delete a record that nothing refers to. Retire equipment that was really aboard.',
     body: { expectedRevision },
-    response: obj({ removed: bool() }),
+    response: removed,
     run: ({ services }, a) => {
       services.remove(REMOVABLE[a.type as keyof typeof REMOVABLE], a.id, a.expectedRevision)
       return { removed: true }
@@ -224,7 +240,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'reviewRecommendationChange', method: 'post', path: '/templates/{templateId}/review', access: 'read', tag: 'Schedules',
     summary: 'Show how new terms for a recommendation would affect every schedule that uses it.',
-    body: { procedure: ref('Procedure') },
+    body: { procedure: refTo('Procedure', 'The new terms, complete.') },
     response: list(ref('ProcedureImpact')),
     run: ({ services }, a) => services.lifecycle.reviewProcedure({ templateId: a.templateId }, a.procedure)
   },
@@ -233,8 +249,8 @@ export const OPERATIONS: Operation[] = [
     summary: 'Save new terms for a recommendation, deciding for each outstanding task whether they apply to it.',
     body: {
       expectedRevision,
-      procedure: ref('Procedure'),
-      tasks: decisions(['apply', 'keep'], 'Every outstanding task shown in the review.')
+      procedure: refTo('Procedure', 'The new terms, complete.'),
+      tasks: decisions(['apply', 'keep'], APPLY_OR_KEEP, 'Every outstanding task shown in the review.')
     },
     response: version,
     run: ({ services }, a) => services.lifecycle.changeProcedure({ templateId: a.templateId }, a as never)
@@ -248,8 +264,8 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'removeRecommendation', method: 'post', path: '/templates/{templateId}/remove', access: 'write', tag: 'Schedules', once: true,
     summary: 'Remove a recommendation and retire its schedules, keeping their history.',
-    body: { expectedRevision, tasks: decisions(['cancel'], 'Every outstanding task shown in the review.') },
-    response: obj({ removed: bool() }),
+    body: { expectedRevision, tasks: decisions(['cancel'], CANCEL, 'Every outstanding task shown in the review.') },
+    response: removed,
     run: ({ services }, a) => {
       services.lifecycle.removeTemplate(a.templateId, a as never)
       return { removed: true }
@@ -258,7 +274,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'reviewScheduleChange', method: 'post', path: '/schedules/{definitionId}/review', access: 'read', tag: 'Schedules',
     summary: 'Show how new terms for your own schedule would affect it.',
-    body: { procedure: ref('Procedure') },
+    body: { procedure: refTo('Procedure', 'The new terms, complete.') },
     response: list(ref('ProcedureImpact')),
     run: ({ services }, a) => services.lifecycle.reviewProcedure({ definitionId: a.definitionId }, a.procedure)
   },
@@ -267,8 +283,8 @@ export const OPERATIONS: Operation[] = [
     summary: 'Save new terms for your own schedule, deciding whether they apply to its outstanding task.',
     body: {
       expectedRevision,
-      procedure: ref('Procedure'),
-      tasks: decisions(['apply', 'keep'], 'The outstanding task, if there is one.')
+      procedure: refTo('Procedure', 'The new terms, complete.'),
+      tasks: decisions(['apply', 'keep'], APPLY_OR_KEEP, 'The outstanding task, if there is one.')
     },
     response: version,
     run: ({ services }, a) => services.lifecycle.changeProcedure({ definitionId: a.definitionId }, a as never)
@@ -279,10 +295,10 @@ export const OPERATIONS: Operation[] = [
     description: "Only record what the owner states. This never creates a service record. A later service replaces it.",
     body: {
       expectedRevision,
-      choice: oneOf(['unresolved', 'dueNow', 'baseline']),
-      date: opt(nullable(date('Starting date for an elapsed interval.'))),
+      choice: oneOf(['unresolved', 'dueNow', 'baseline'], 'unresolved leaves it undecided. dueNow makes it due at once. baseline needs a date or a reading.'),
+      date: opt(nullable(date('Starting date for an elapsed interval, never in the future. Refused for a fixed rule.'))),
       dateQuality: quality,
-      cumulativeReading: opt(nullable(num('Starting cumulative usage in the meter unit.', { minimum: 0 }))),
+      cumulativeReading: opt(nullable(num("Starting cumulative usage, in the unit of the schedule's meter. Whole numbers for cycles.", { minimum: 0 }))),
       usageQuality: quality
     },
     response: version,
@@ -306,11 +322,11 @@ export const OPERATIONS: Operation[] = [
     id: 'createNextOccurrence', method: 'post', path: '/schedules/{definitionId}/next', access: 'write', tag: 'Schedules', once: true,
     summary: 'Create the next scheduled task now, or return the one that already exists.',
     body: {
-      assigneeId: opt(nullable(uuid())),
-      notes: opt(nullable(str())),
-      parentTaskId: opt(nullable(uuid('Add it as a step of this job.')))
+      assigneeId: opt(nullable(uuid('Who is responsible. Used only for a new task.'))),
+      notes: opt(nullable(str('Notes on the task. Used only for a new task.'))),
+      parentTaskId: opt(nullable(uuid('Add it as a step of this job. Used only for a new task.')))
     },
-    response: obj({ created: bool(), task: version }),
+    response: obj({ created: bool('False when it already existed.'), task: refTo('ResourceVersion', 'The task.') }),
     run: ({ services }, a) => services.tasks.createNext(a.definitionId, a)
   },
   {
@@ -321,10 +337,10 @@ export const OPERATIONS: Operation[] = [
     body: {
       expectedRevision,
       taskRevision: int('Revision of the outstanding task.'),
-      resolution: oneOf(['reschedule', 'cancelObsolete', 'completeExisting']),
-      reason: opt(str())
+      resolution: oneOf(['reschedule', 'cancelObsolete', 'completeExisting'], 'What to do with the outstanding task.'),
+      reason: opt(str('Required for cancelObsolete.'))
     },
-    response: obj({ task: version, serviceTaskId: nullable(uuid('The service record.')) }),
+    response: obj({ task: refTo('ResourceVersion', 'The outstanding task.'), serviceTaskId: nullable(uuid('The service record.')) }),
     run: ({ services }, a) => services.tasks.resolveConflict(a.definitionId, a.expectedRevision, a as never)
   },
   {
@@ -337,9 +353,9 @@ export const OPERATIONS: Operation[] = [
     id: 'listUpcoming', method: 'get', path: '/upcoming', access: 'read', tag: 'Schedules',
     summary: 'List the next occurrence of every active schedule, except tasks already due.',
     query: {
-      componentId: opt(uuid()),
-      includeSubcomponents: opt(bool(undefined, { default: true })),
-      status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated']))
+      componentId: opt(uuid('Scope to one unit.')),
+      includeSubcomponents: opt(bool('Include its current parts.', { default: true })),
+      status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], STATUSES))
     },
     response: list(ref('UpcomingItem')),
     run: ({ services }, a) => services.queries.upcoming(a as { status?: WorkStatus })
@@ -354,18 +370,18 @@ export const OPERATIONS: Operation[] = [
       observedAt: instant('When it was read.')
     },
     response: obj({
-      observationId: uuid(),
-      status: oneOf(['accepted', 'held']),
+      observationId: uuid('The stored reading.'),
+      status: oneOf(['accepted', 'held'], 'held means it is lower than the last one and waits for review.'),
       current: bool('Whether this is now the current reading.'),
       offsetId: nullable(uuid('The counter period it belongs to. Null is the original one, or still unknown while it is held.')),
-      meter: version
+      meter: refTo('ResourceVersion', 'The meter.')
     }),
     run: ({ services, caller }, a) => services.meters.observeManually(caller, a.meterId, a as never)
   },
   {
     id: 'listReadings', method: 'get', path: '/meters/{meterId}/readings', access: 'read', tag: 'Meters',
     summary: 'List stored readings, newest first, including any held for review.',
-    query: { limit: opt(int(undefined, { minimum: 1, maximum: 1000, default: 100 })) },
+    query: { limit: opt(int('How many to list.', { minimum: 1, maximum: 1000, default: 100 })) },
     response: list(ref('MeterObservation')),
     run: ({ services }, a) => services.meters.observations(a.meterId, a.limit)
   },
@@ -381,8 +397,8 @@ export const OPERATIONS: Operation[] = [
     body: {
       expectedRevision,
       offset: num('The whole offset, not the change to it. May be negative.'),
-      reason: str(undefined, { minLength: 1 }),
-      effectiveAt: opt(instant('Defaults to now.'))
+      reason: str('Why it changes. Kept with the offset.', { minLength: 1 }),
+      effectiveAt: opt(instant('When it takes effect. Defaults to now.'))
     },
     response: version,
     run: ({ services, caller }, a) => services.meters.adjustOffset(caller, a.meterId, a as never)
@@ -392,9 +408,9 @@ export const OPERATIONS: Operation[] = [
     summary: 'Confirm that a counter was reset or replaced, so cumulative usage continues.',
     body: {
       expectedRevision,
-      kind: oneOf(['reset', 'replacement']),
-      effectiveAt: instant(),
-      reason: str(undefined, { minLength: 1 }),
+      kind: oneOf(['reset', 'replacement'], 'The counter was reset, or replaced by another.'),
+      effectiveAt: instant('When it happened.'),
+      reason: str('Why it changed. Kept with the offset.', { minLength: 1 }),
       finalCumulative: num('Cumulative usage just before the change.', { minimum: 0 }),
       initialPhysical: num('What the counter showed just after it.', { minimum: 0 }),
       reviewedIds
@@ -408,8 +424,8 @@ export const OPERATIONS: Operation[] = [
     description: 'Give either reset or discard, with the values you would send to confirmMeterReset or dismissHeldReadings.',
     body: {
       expectedRevision,
-      reset: opt(ref('MeterResetInput')),
-      discard: opt(oneOf(['held', 'lastAccepted'])),
+      reset: opt(refTo('MeterResetInput', 'The reset or replacement to try.')),
+      discard: opt(oneOf(['held', 'lastAccepted'], 'The readings to try discarding.')),
       observationId: opt(uuid('Required for lastAccepted: the reading you saw.')),
       reviewedIds
     },
@@ -422,7 +438,7 @@ export const OPERATIONS: Operation[] = [
     description: 'Held readings that fit the remaining ones are accepted. A service completed with a discarded reading loses its usage credit until it is corrected.',
     body: {
       expectedRevision,
-      discard: opt(oneOf(['held', 'lastAccepted'], 'Defaults to held.')),
+      discard: opt(oneOf(['held', 'lastAccepted'], 'The readings that were wrong. Defaults to held.')),
       observationId: opt(uuid('Required for lastAccepted: the reading you saw. Refused if a newer one has arrived.')),
       reviewedIds
     },
@@ -435,7 +451,7 @@ export const OPERATIONS: Operation[] = [
     summary: 'List outstanding tasks that match every filter given.',
     query: {
       ...workCriteria,
-      sort: opt(oneOf(['priority', 'due', 'severity'], 'Defaults to priority, then due status.')),
+      sort: opt(oneOf(['priority', 'due', 'severity'], 'What comes first. Defaults to priority, then due status.')),
       view: opt(oneOf(['hierarchy', 'flat'], 'Defaults to hierarchy, which adds parent jobs for context.')),
       ...page
     },
@@ -482,11 +498,18 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'completeTask', method: 'post', path: '/tasks/{taskId}/complete', access: 'write', tag: 'Tasks', once: true,
     summary: 'Record that an outstanding task was done. A job with open steps cannot be completed.',
-    body: { expectedRevision, completion: ref('CompletionInput') },
+    body: { expectedRevision, completion: refTo('CompletionInput', 'The service.') },
     response: obj({
-      task: version,
+      task: refTo('ResourceVersion', 'The completed task.'),
       observation: nullable(
-        obj({ observationId: uuid(), status: oneOf(['accepted', 'held']), current: bool() }, 'The meter update, if one was asked for.')
+        obj(
+          {
+            observationId: uuid('The stored reading.'),
+            status: oneOf(['accepted', 'held'], 'held means it is lower than the last one and waits for review.'),
+            current: bool('Whether this is now the current reading.')
+          },
+          'The meter update, if one was asked for.'
+        )
       )
     }),
     run: ({ services, caller }, a) => services.tasks.complete(caller, a.taskId, a.expectedRevision, a.completion)
@@ -495,7 +518,7 @@ export const OPERATIONS: Operation[] = [
     id: 'cancelTask', method: 'post', path: '/tasks/{taskId}/cancel', access: 'write', tag: 'Tasks', once: true,
     summary: 'Cancel a pending task. A scheduled task needs a reason and a choice of skip or suspend.',
     description: 'skip moves past this occurrence only, and only once it is due. suspend pauses the schedule. Neither counts as service.',
-    body: { expectedRevision, action: opt(oneOf(['skip', 'suspend'])), reason: opt(nullable(str())) },
+    body: { expectedRevision, action: opt(oneOf(['skip', 'suspend'], 'Required for a scheduled task. Refused for others.')), reason: opt(nullable(str('Required for a scheduled task.'))) },
     response: version,
     run: ({ services }, a) => services.tasks.cancel(a.taskId, a.expectedRevision, a)
   },
@@ -509,7 +532,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'createFollowUp', method: 'post', path: '/tasks/{taskId}/follow-up', access: 'write', tag: 'Tasks', once: true,
     summary: 'Create a new task for a problem that a completed task did not solve.',
-    body: { ...newTask, title: str(undefined, { minLength: 1 }), due: opt(nullable(ref('TaskDeadline'))) },
+    body: { ...newTask, title: str('Name of the work.', { minLength: 1 }), due: opt(nullable(refTo('TaskDeadline', 'When it is due, if anything.'))) },
     response: version,
     run: ({ services }, a) => services.tasks.followUp(a.taskId, a)
   },
@@ -530,12 +553,12 @@ export const OPERATIONS: Operation[] = [
       ...newTask,
       definitionId: opt(nullable(uuid('Schedule that gets the service credit.'))),
       fixedDate: opt(nullable(date('The fixed occurrence it satisfied, if not the next one.'))),
-      completion: ref('CompletionInput')
+      completion: refTo('CompletionInput', 'The service.')
     },
     response: obj({
-      outcome: oneOf(['recorded', 'reviewRequired']),
-      task: opt(version),
-      definitionId: opt(uuid()),
+      outcome: oneOf(['recorded', 'reviewRequired'], 'reviewRequired means nothing was recorded yet.'),
+      task: opt(refTo('ResourceVersion', 'The recorded service.')),
+      definitionId: opt(uuid('The schedule to resolve.')),
       taskId: opt(uuid('The outstanding task affected.'))
     }),
     run: ({ services, caller }, a) => services.tasks.backfill(caller, a as never)
@@ -545,15 +568,15 @@ export const OPERATIONS: Operation[] = [
     summary: 'Correct details of a completed service in place. Fields left out stay as they are.',
     body: {
       expectedRevision,
-      serviceDate: opt(nullable(date())),
-      dateQuality: opt(oneOf(['actual', 'estimated', 'unknown'])),
-      observationId: opt(nullable(uuid())),
-      reading: opt(nullable(ref('ReadingInput'))),
-      performerId: opt(nullable(uuid())),
-      notes: opt(nullable(str())),
-      cost: opt(nullable(str())),
-      currency: opt(nullable(str())),
-      documentIds: opt(inputList(uuid(), 'Replaces the linked evidence.')),
+      serviceDate: opt(nullable(date('When the work was done. Null only with an unknown date.'))),
+      dateQuality: opt(oneOf(['actual', 'estimated', 'unknown'], 'Never guess. unknown clears the date.')),
+      observationId: opt(nullable(uuid('An existing accepted reading, instead of reading.'))),
+      reading: opt(nullable(refTo('ReadingInput', 'A reading entered by hand. It never updates the meter. Null makes the reading unknown.'))),
+      performerId: opt(nullable(uuid('Who did the work. Null if unknown.'))),
+      notes: opt(nullable(str('Notes on the service.'))),
+      cost: opt(nullable(str('Decimal text such as 250.00. Zero means free. Null clears the cost and its currency.'))),
+      currency: opt(nullable(str('ISO 4217 code. Required with a cost.'))),
+      documentIds: opt(inputList(uuid(), 'Replaces the documents linked to the task.')),
       fixedDate: opt(nullable(date('For a past service on a fixed schedule: the date it satisfied, or null for none.')))
     },
     response: version,
@@ -564,7 +587,7 @@ export const OPERATIONS: Operation[] = [
     summary: 'Return a task completed by mistake to pending. If the task was done but failed, create a follow-up instead.',
     body: {
       expectedRevision,
-      successor: opt(obj({ taskId: uuid(), revision: int() }, 'The next occurrence, if it already exists and should be canceled.'))
+      successor: opt(obj({ taskId: uuid('The task.'), revision: int('Its revision, as you showed it.') }, 'The next occurrence, if it already exists and should be canceled.'))
     },
     response: version,
     run: ({ services }, a) => services.tasks.undo(a.taskId, a.expectedRevision, a)
@@ -573,7 +596,7 @@ export const OPERATIONS: Operation[] = [
     id: 'deleteServiceEntry', method: 'post', path: '/tasks/{taskId}/delete-entry', access: 'write', tag: 'History', once: true,
     summary: 'Delete a past service that was entered by mistake. Linked documents stay.',
     body: { expectedRevision },
-    response: obj({ removed: bool() }),
+    response: removed,
     run: ({ services }, a) => {
       services.tasks.deleteEntry(a.taskId, a.expectedRevision)
       return { removed: true }
@@ -589,8 +612,8 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'linkDocument', method: 'post', path: '/links/{ownerKind}/{ownerId}', access: 'write', tag: 'Documents', once: true,
     summary: 'Link an indexed document. Link one invoice to every service it covers.',
-    body: { documentId: uuid(), section: opt(nullable(str('Page or section. Recommendations only.'))) },
-    response: obj({ linked: bool() }),
+    body: { documentId: uuid('The indexed document.'), section: opt(nullable(str('Page or section. Recommendations only.'))) },
+    response: obj({ linked: bool('Whether the link exists now.') }),
     run: ({ services }, a) => {
       services.catalog.link(a.ownerKind, a.ownerId, a.documentId, a.section)
       return { linked: true }
@@ -599,8 +622,8 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'unlinkDocument', method: 'post', path: '/links/{ownerKind}/{ownerId}/remove', access: 'write', tag: 'Documents', once: true,
     summary: 'Remove one link. The document and its other links stay.',
-    body: { documentId: uuid(), section: opt(nullable(str())) },
-    response: obj({ linked: bool() }),
+    body: { documentId: uuid('The linked document.'), section: opt(nullable(str('The page or section of the link, exactly as listed.'))) },
+    response: obj({ linked: bool('Whether the link exists now.') }),
     run: ({ services }, a) => {
       services.catalog.unlink(a.ownerKind, a.ownerId, a.documentId, a.section)
       return { linked: false }
@@ -612,9 +635,9 @@ export const OPERATIONS: Operation[] = [
     description:
       'At most 250 MB. Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.',
     query: {
-      title: str(undefined, { minLength: 1 }),
+      title: str('Name shown in lists.', { minLength: 1 }),
       type: str('For example manual, invoice or report.', { minLength: 1 }),
-      originalFilename: str(undefined, { minLength: 1 }),
+      originalFilename: str('File name, given back on download.', { minLength: 1 }),
       mediaType: str('For example application/pdf.', { pattern: '^[\\w.+-]+/[\\w.+-]+$' }),
       documentRevision: opt(str('Edition printed on the document.'))
     },
@@ -639,7 +662,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'previewHistoryExport', method: 'post', path: '/history/export/preview', access: 'read', tag: 'History',
     summary: 'Count the services an export would cover, and list the documents that support them.',
-    body: { export: ref('ExportRequest') },
+    body: { export: refTo('ExportRequest', 'What to export, and how.') },
     response: ref('ExportPreview'),
     run: ({ services }, a) => previewExport(services, a.export)
   },
@@ -647,7 +670,7 @@ export const OPERATIONS: Operation[] = [
     id: 'exportHistory', method: 'post', path: '/history/export', access: 'read', tag: 'History',
     summary: 'Export service history as CSV or PDF, alone or in a ZIP with its supporting documents.',
     description: 'In a CSV, text that a spreadsheet would run as a formula starts with an apostrophe.',
-    body: { export: ref('ExportRequest') },
+    body: { export: refTo('ExportRequest', 'What to export, and how.') },
     download: ['text/csv', 'application/pdf', 'application/zip'],
     response: str('The file.', { format: 'binary' }),
     run: ({ services }, a) => exportHistory(services, a.export)
@@ -665,11 +688,14 @@ export const OPERATIONS: Operation[] = [
     description: "Turn generation on only when the owner asks. It confirms that past services have been entered.",
     body: {
       expectedRevision,
-      enabled: opt(bool()),
+      enabled: opt(bool('Automatic task generation.')),
       retentionDays: opt(int('Days to keep run summaries.', { minimum: 1 })),
-      mcpEnabled: opt(bool())
+      mcpEnabled: opt(bool('The MCP endpoint.'))
     },
-    response: obj({ settings: ref('GenerationSettings'), run: nullable(ref('GenerationRun')) }),
+    response: obj({
+      settings: refTo('GenerationSettings', 'The settings now.'),
+      run: nullable(refTo('GenerationRun', 'The run that turning generation on started, if any.'))
+    }),
     run: ({ services }, a) => services.generation.updateSettings(a as never)
   },
   {
@@ -687,7 +713,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'listGenerationRuns', method: 'get', path: '/generation/runs', access: 'read', tag: 'Generation',
     summary: 'List past runs, newest first.',
-    query: { ...page, pageSize: opt(int(undefined, { minimum: 1, maximum: 200, default: 50 })) },
+    query: { ...page, pageSize: opt(int('Rows on each page.', { minimum: 1, maximum: 200, default: 50 })) },
     response: ref('GenerationRunPage'),
     run: ({ services }, a) => services.generation.runs(a)
   },
@@ -703,8 +729,8 @@ export const OPERATIONS: Operation[] = [
 export const VALIDATE: Operation = {
   id: 'validateRecord', method: 'post', path: '/validate/{collection}/{id}', access: 'read', tag: 'Overview',
   summary: 'Check a record before writing it, or find out why a write was refused. Saves nothing.',
-  body: { record: { type: 'object', additionalProperties: true } },
-  response: obj({ valid: bool(), error: nullable(ref('Error')) }),
+  body: { record: { type: 'object', additionalProperties: true, description: 'The record, as you would write it.' } },
+  response: obj({ valid: bool('Whether the write would succeed now.'), error: nullable(refTo('Error', 'Why not.')) }),
   run: ({ services }, a) => services.validate(a.collection, a.id, () => resourceInput(a.collection, a.record))
 }
 OPERATIONS.push(VALIDATE)
@@ -746,7 +772,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
   shipkeeperTemplates: {
     schema: 'ScheduleTemplate', one: 'Recommendation', many: 'Recommendations', tag: 'Schedules',
     writes: 'New terms that affect outstanding tasks need changeRecommendation.',
-    query: { modelId: opt(uuid()) }
+    query: { modelId: opt(uuid('Only those of this model.')) }
   },
   shipkeeperDocuments: {
     schema: 'Document', one: 'Document', many: 'Documents', tag: 'Documents',
@@ -759,15 +785,15 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
   shipkeeperDefinitions: {
     schema: 'TaskDefinition', one: 'Schedule', many: 'Schedules', tag: 'Schedules',
     writes: 'Your own schedules, plus the meter, lead times and defaults of any schedule.',
-    query: { componentId: opt(uuid()), status: opt(oneOf(['active', 'suspended', 'retired'])) }
+    query: { componentId: opt(uuid('Only those of this unit.')), status: opt(oneOf(['active', 'suspended', 'retired'], 'Only those with this status.')) }
   },
   shipkeeperTasks: {
     schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Tasks',
     writes: 'Creates one-off tasks and edits ordinary fields. It cannot complete or cancel.',
     query: {
-      state: opt(oneOf(['pending', 'returned', 'completed', 'canceled'])),
-      definitionId: opt(uuid()),
-      parentTaskId: opt(uuid())
+      state: opt(oneOf(['pending', 'returned', 'completed', 'canceled'], 'Only those in this state.')),
+      definitionId: opt(uuid('Only those of this schedule.')),
+      parentTaskId: opt(uuid('Only the steps of this job.'))
     }
   }
 }

@@ -2,7 +2,7 @@
 
 **Product interview complete · Design reviewed · Implementation in progress**
 
-Start with the [design review and implementation handoff](docs/design-review.md). The [data dictionary](docs/data-dictionary.md) lists properties, types, defaults, ownership and validation rules by record. The [decision log](docs/decisions.md) records the 81 product decisions. The [acceptance scenarios](#acceptance-scenarios) specify expected behavior.
+The API contract, `SCHEMAS` in `src/api/schema.ts`, describes every field, and the [REST reference](docs/reference/rest.md#shapes) prints it. [Storage](docs/storage.md#storage-only-records) describes the records that are only stored. The [decision log](docs/decisions.md) records the product decisions. The [acceptance scenarios](#acceptance-scenarios) specify expected behavior.
 
 ShipKeeper helps an owner plan maintenance, track outstanding tasks and reconstruct service history.
 
@@ -587,4 +587,17 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D14, D36, D37 | Configure a fixed annual appointment with a first date but no completion history. Enable generation on that date. | The fixed date supplies the first due point. Create one pending instance without inventing a prior completion. |
 | D25, D26 | Correct a completed service with a pending successor. Choose cancellation of obsolete work and retry. | The original completion keeps its ID, the obsolete successor is canceled and the correction earns no second service credit. |
 
-See the [handoff](docs/design-review.md) for implementation order, additional checks and technical verification still required.
+## Boundary cases
+
+How the rules apply in cases the decisions do not name directly.
+
+| Situation | Interpretation |
+|---|---|
+| Two pieces of historical evidence lack enough information to order them | Keep both. Use only a defensible baseline for each of date and usage. If a choice would change service credit and cannot be established, show the ambiguity for the owner to resolve. Never sort by entry time to invent the order of services. |
+| A historical reading could belong to either side of a meter replacement | Ask which counter was in use, or leave the reading unknown. Never apply today's offset silently. |
+| An inherited usage recommendation has no meter yet | Create its schedule and report the missing meter until one of its kind exists on the unit or a unit above it, which binds it at once (D84). Evaluate any calendar interval on its own. Never make up a zero reading. |
+| A job and one of its steps are for equipment being retired | Apply the replacement plan in one write, and check the resulting task tree before committing. Retiring a unit never closes a job that still has open steps. Show unresolved transfers before confirmation. |
+| A task returned to the forecast belongs to a schedule being retired | Include it in the review of outstanding tasks. The retired schedule never reactivates it. Keep the original service records, and never transfer a retired unit's baseline. |
+| An advance task is below both thresholds of a combined rule | Offer Return to forecast. A skip cannot consume a threshold that has not been reached (D13). |
+| A stale reading is below the due threshold but inside the lead window | Keep the D21 uncertainty visible. A stale reading alone never creates advance work. Evaluate a usable calendar threshold separately. |
+| The signed-in account changes while a history selection is active | Drop the export selection and check authorization again. Take evidence from the final authorized task IDs, and honor exclusions in every output. |

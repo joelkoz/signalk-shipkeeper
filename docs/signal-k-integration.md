@@ -14,7 +14,7 @@ Source baseline is SignalK/signalk-server commit `c8f0dddf76c64c1c6ace083a40a34d
 
 ## Field mapping
 
-Use the [data dictionary](data-dictionary.md) to define operation-specific inputs and projections. Resource identities use UUIDs. Client requests can supply an expected revision, never the resulting revision or recorder identity. A completion command targets the task in the path. Its observation reference resolves to a [service reading](data-dictionary.md#servicereading) and the provider creates [completion details](data-dictionary.md#completiondetails). History rows project the task ID and completed fields. Do not expose storage keys or internal write receipts through generic resource reads.
+The contract, `SCHEMAS` in `src/api/schema.ts`, defines every input and projection, and the [REST reference](reference/rest.md) prints it. Resource identities use UUIDs. Client requests can supply an expected revision, never the resulting revision or recorder identity. A completion command targets the task in the path. Its observation reference resolves to a [service reading](reference/rest.md#servicereading) and the provider creates [completion details](reference/rest.md#completiondetails). History rows project the task ID and completed fields. Do not expose storage keys or internal write receipts through generic resource reads.
 
 ## Design constraints
 

@@ -52,10 +52,10 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `name` | string |  |  |
-| `parentSystemId` | string (uuid) or null |  | Parent system. |
+| `name` | string |  | Name. |
+| `parentSystemId` | string (uuid) or null |  | Parent system. Null at the top. A system cannot be inside itself. |
 
 ### listLocations
 
@@ -101,10 +101,10 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `name` | string |  |  |
-| `parentLocationId` | string (uuid) or null |  | Parent location. |
+| `name` | string |  | Name. |
+| `parentLocationId` | string (uuid) or null |  | Parent location. Null at the top. A location cannot be inside itself. |
 
 ### listParties
 
@@ -150,10 +150,10 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `kind` | `person`, `organization` |  |  |
-| `displayName` | string |  |  |
+| `kind` | `person`, `organization` |  | A person or an organization. |
+| `displayName` | string |  | Name, shown wherever the party is responsible for work or did it. |
 
 ### listModels
 
@@ -199,13 +199,13 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `manufacturer` | string |  |  |
-| `modelNumber` | string |  |  |
+| `manufacturer` | string |  | Manufacturer. |
+| `modelNumber` | string |  | Model number, kept exactly as written. |
 | `variant` | string or null |  | Your label for a variant. Each variant is its own model. |
 | `manualIds` | list of string (uuid) |  | Derived. Linked manuals. |
-| `templateIds` | list of string (uuid) |  | Derived. Its recommendations. |
+| `templateIds` | list of string (uuid) |  | Derived. Its maintenance recommendations. |
 
 ### listComponents
 
@@ -251,17 +251,17 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `displayName` | string |  |  |
-| `modelId` | string (uuid) or null |  | Can be set while empty. Use the model change operation after that. |
-| `parentComponentId` | string (uuid) or null |  | The unit this is physically part of. |
-| `locationId` | string (uuid) or null |  | Required while installed. |
-| `systemIds` | list of string (uuid) |  | Direct memberships. At least one while installed. |
-| `serialNumber` | string or null |  |  |
-| `installedOn` | string (date) or null |  |  |
-| `removedOn` | string (date) or null |  | Set by retirement. Can be corrected on a retired unit. |
-| `status` | `installed`, `retired` |  | Managed by retirement. |
+| `displayName` | string |  | Name that tells this unit apart, such as Port engine. |
+| `modelId` | string (uuid) or null |  | Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that. |
+| `parentComponentId` | string (uuid) or null |  | The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced. |
+| `locationId` | string (uuid) or null |  | Where it is. Required while installed. A retired unit keeps its last location. |
+| `systemIds` | list of string (uuid) |  | Direct memberships. At least one while installed. A retired unit may have none. |
+| `serialNumber` | string or null |  | Serial number, kept as text. |
+| `installedOn` | string (date) or null |  | When it was installed, if known. Never taken as the date of a service. |
+| `removedOn` | string (date) or null |  | Set by retirement. Never before installedOn. Can be corrected on a retired unit. |
+| `status` | `installed`, `retired` |  | Managed by retirement and replacement. |
 | `replacesId` | string (uuid) or null |  | Managed. The unit this one replaced. |
 | `manufacturer` | string or null |  | Derived from the model. |
 | `modelNumber` | string or null |  | Derived from the model. |
@@ -279,7 +279,7 @@ Parameters
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `modelId` | string (uuid) |  |  |
+| `modelId` | string (uuid) |  | Only those of this model. |
 
 Returns `application/json`: object
 
@@ -317,11 +317,11 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `modelId` | string (uuid) |  |  |
-| `procedure` | [Procedure](#procedure) |  |  |
-| `sourceDocumentIds` | list of string (uuid) |  | Derived. |
+| `modelId` | string (uuid) |  | The model, or variant, it applies to. |
+| `procedure` | [Procedure](#procedure) |  | The work and how often. Every schedule that inherits it follows an edit, after any review. |
+| `sourceDocumentIds` | list of string (uuid) |  | Derived. Documents it cites. The page or section is on each link. |
 
 ### listDocuments
 
@@ -367,17 +367,17 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `title` | string |  |  |
+| `title` | string |  | Title. Searched by. |
 | `type` | string |  | For example manual, invoice or report. |
-| `documentRevision` | string or null |  | Edition printed on the document. |
-| `sourceKind` | `upload`, `external` |  |  |
-| `locator` | string or null |  | Where an external document is. ShipKeeper never opens it. |
-| `originalFilename` | string or null |  |  |
-| `mediaType` | string or null |  |  |
-| `byteLength` | integer or null |  |  |
-| `contentDigest` | string or null |  | SHA-256 of an upload. |
+| `documentRevision` | string or null |  | Edition printed on the document. Not the record revision. |
+| `sourceKind` | `upload`, `external` |  | upload for a file ShipKeeper stores, external for one kept elsewhere. |
+| `locator` | string or null |  | Where an external document is. Required for one. ShipKeeper never opens it. |
+| `originalFilename` | string or null |  | Upload only. The name the file had. Never a path on the server. |
+| `mediaType` | string or null |  | Upload only. Media type of the stored file. |
+| `byteLength` | integer or null |  | Upload only. Size in bytes, as ShipKeeper measured it. |
+| `contentDigest` | string or null |  | SHA-256 of an upload. The setup toolkit uses it to check copies. |
 | `available` | boolean or null |  | Derived. False when the stored file is missing. Null for external documents. |
 
 ### listMeters
@@ -424,21 +424,21 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `displayName` | string |  |  |
-| `componentId` | string (uuid) |  | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. |
-| `quantity` | [QuantityInput](#quantityinput) |  |  |
-| `sourceMode` | `manual`, `signalk`, `signalkWithFallback` |  | signalk is read only. |
-| `path` | string or null |  | Signal K path on this vessel, for connected modes. |
+| `displayName` | string |  | Name. |
+| `componentId` | string (uuid) |  | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it. |
+| `quantity` | [QuantityInput](#quantityinput) |  | What it counts, and the unit its readings are stored in. |
+| `sourceMode` | `manual`, `signalk`, `signalkWithFallback` |  | Where readings come from. signalk is read only. The other two take readings entered by hand. |
+| `path` | string or null |  | Signal K path on this vessel, for connected modes. Required for them. |
 | `maxAgeSeconds` | integer or null |  | Readings older than this are stale. Null means no limit. |
-| `currentObservationId` | string (uuid) or null |  | Derived. |
-| `currentOffset` | number |  | Derived. Change it with the offset operations. |
-| `physicalReading` | number or null |  | Derived. |
+| `currentObservationId` | string (uuid) or null |  | Derived. The latest accepted reading. |
+| `currentOffset` | number |  | Derived. The offset in effect now. Zero until changed. Change it with the offset operations. |
+| `physicalReading` | number or null |  | Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either. |
 | `cumulativeReading` | number or null |  | Derived. Physical reading plus offset. |
-| `observedAt` | string (date-time) or null |  | Derived. |
-| `source` | `manual`, `signalk` or null |  | Derived. |
-| `freshness` | `missing`, `stale`, `current` |  | Derived. |
+| `observedAt` | string (date-time) or null |  | Derived. When the latest accepted reading was taken. |
+| `source` | `manual`, `signalk` or null |  | Derived. Where the latest accepted reading came from. |
+| `freshness` | `missing`, `stale`, `current` |  | Derived. missing without a reading, stale past the age limit, otherwise current. |
 | `reviewPending` | boolean |  | Derived. A lower reading is waiting for review. |
 
 ### listSchedules
@@ -453,8 +453,8 @@ Parameters
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `componentId` | string (uuid) |  |  |
-| `status` | `active`, `suspended`, `retired` |  |  |
+| `componentId` | string (uuid) |  | Only those of this unit. |
+| `status` | `active`, `suspended`, `retired` |  | Only those with this status. |
 
 Returns `application/json`: object
 
@@ -492,20 +492,20 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `target` | [TaskTarget](#tasktarget) |  |  |
+| `target` | [TaskTarget](#tasktarget) |  | What it is for. For a schedule from a model, the unit. |
 | `templateId` | string (uuid) or null |  | Managed. Set when the schedule comes from a model. |
-| `ownProcedure` | [Procedure](#procedure) or null |  |  |
-| `procedure` | [Procedure](#procedure) |  |  |
-| `meterId` | string (uuid) or null |  | The meter for a usage interval. |
-| `calendarLeadDays` | integer |  | Create the task this many days early. |
-| `usageLead` | number |  | Create the task this much usage early. |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of task. Null is unclassified. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null |  | Consequence of leaving it unresolved. Null is unassessed. |
-| `priority` | `low`, `normal`, `high`, `urgent` |  | How urgently to act. |
-| `status` | `active`, `suspended`, `retired` |  | Managed. |
-| `schedule` | [ScheduleState](#schedulestate) |  |  |
+| `ownProcedure` | [Procedure](#procedure) or null |  | The owner's own terms. Required without a template. A schedule from a model keeps the model's. |
+| `procedure` | [Procedure](#procedure) |  | Derived. The terms in effect: the template's, or its own. |
+| `meterId` | string (uuid) or null |  | The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies. |
+| `calendarLeadDays` | integer |  | Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. |
+| `usageLead` | number |  | Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of work. Null is unclassified. New tasks get it. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null |  | Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it. |
+| `priority` | `low`, `normal`, `high`, `urgent` |  | How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal. |
+| `status` | `active`, `suspended`, `retired` |  | Managed. Only active schedules create tasks. A suspended one can resume. |
+| `schedule` | [ScheduleState](#schedulestate) |  | Managed. Where the schedule stands. |
 
 ### listTasks
 
@@ -519,9 +519,9 @@ Parameters
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `state` | `pending`, `returned`, `completed`, `canceled` |  |  |
-| `definitionId` | string (uuid) |  |  |
-| `parentTaskId` | string (uuid) |  |  |
+| `state` | `pending`, `returned`, `completed`, `canceled` |  | Only those in this state. |
+| `definitionId` | string (uuid) |  | Only those of this schedule. |
+| `parentTaskId` | string (uuid) |  | Only the steps of this job. |
 
 Returns `application/json`: object
 
@@ -559,30 +559,30 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  | Stable ID. |
+| `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
-| `title` | string |  |  |
-| `description` | string or null |  |  |
-| `target` | [TaskTarget](#tasktarget) |  |  |
-| `definitionId` | string (uuid) or null |  | Managed. The schedule this task belongs to. |
-| `occurrenceId` | string (uuid) or null |  | Managed. |
-| `parentTaskId` | string (uuid) or null |  | The job this is a step of. |
-| `followUpOfTaskId` | string (uuid) or null |  | Managed. The earlier attempt. |
-| `state` | `pending`, `returned`, `completed`, `canceled` |  | Managed. Use the task operations. |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of task. Null is unclassified. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null |  | Consequence of leaving it unresolved. Null is unassessed. |
-| `priority` | `low`, `normal`, `high`, `urgent` |  | How urgently to act. |
-| `assigneeId` | string (uuid) or null |  | Who is responsible. |
-| `notes` | string or null |  |  |
-| `due` | [TaskDeadline](#taskdeadline) or null |  |  |
+| `title` | string |  | Name of the work. Scheduled work copies it from the schedule. |
+| `description` | string or null |  | Instructions. Scheduled work copies them from the schedule. |
+| `target` | [TaskTarget](#tasktarget) |  | What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. |
+| `definitionId` | string (uuid) or null |  | Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work. |
+| `occurrenceId` | string (uuid) or null |  | Managed. The cycle of the schedule. Null for one-off work and some past work. |
+| `parentTaskId` | string (uuid) or null |  | The job this is a step of. A job cannot be closed while a step is still open. |
+| `followUpOfTaskId` | string (uuid) or null |  | Managed. The earlier attempt. It is not a step of it. |
+| `state` | `pending`, `returned`, `completed`, `canceled` |  | Managed. Use the task operations. pending is open work. returned has gone back to the forecast. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of work. Null is unclassified. Defaults to the schedule's. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null |  | Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's. |
+| `priority` | `low`, `normal`, `high`, `urgent` |  | How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal. |
+| `assigneeId` | string (uuid) or null |  | Who is responsible. Kept on completion. |
+| `notes` | string or null |  | General notes. Kept through undo. |
+| `due` | [TaskDeadline](#taskdeadline) or null |  | When it is due. Fixed once the attempt ends. |
 | `backfilled` | boolean |  | Managed. Entered directly as a past service. |
-| `completion` | [CompletionDetails](#completiondetails) or null |  |  |
-| `cancellation` | [CancellationDetails](#cancellationdetails) or null |  |  |
+| `completion` | [CompletionDetails](#completiondetails) or null |  | Present exactly when it is completed. |
+| `cancellation` | [CancellationDetails](#cancellationdetails) or null |  | Present exactly when it is canceled. |
 | `documentIds` | list of string (uuid) |  | Derived. Every linked document. |
 | `evidenceIds` | list of string (uuid) |  | Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. |
-| `childCount` | integer |  | Derived. |
-| `completedChildCount` | integer |  | Derived. |
-| `canceledChildCount` | integer |  | Derived. |
+| `childCount` | integer |  | Derived. Its direct steps, whatever the filters. |
+| `completedChildCount` | integer |  | Derived. Steps completed. |
+| `canceledChildCount` | integer |  | Derived. Steps canceled. They give no credit. |
 
 ### getStatus
 
@@ -628,7 +628,7 @@ Parameters
 | `search` | string |  | Part of a name, manufacturer, model number, variant or serial number. |
 | `status` | `installed`, `retired`, `all` |  | Defaults to installed. |
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  |  |
+| `pageSize` | integer |  | Rows on each page. |
 
 Returns `application/json`: [ComponentPage](#componentpage)
 
@@ -644,7 +644,7 @@ Parameters
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `componentIds` | list of string (uuid) |  | Every unit when left out. |
+| `componentIds` | list of string (uuid) |  | The units to count. Every unit when left out. |
 
 Returns `application/json`: list of [MaintenanceSummary](#maintenancesummary)
 
@@ -666,7 +666,7 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `modelId` | string (uuid) or null | Yes |  |
+| `modelId` | string (uuid) or null | Yes | The new model, or null for none. |
 
 Returns `application/json`: [ModelChangeReview](#modelchangereview)
 
@@ -690,8 +690,8 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `modelId` | string (uuid) or null | Yes |  |
-| `matches` | list of { definitionId: string (uuid); templateId: string (uuid) } |  |  |
+| `modelId` | string (uuid) or null | Yes | The new model, or null for none. |
+| `matches` | list of { definitionId: string (uuid); templateId: string (uuid) } |  | Schedules that carry their last service over. |
 | `tasks` | list of { taskId: string (uuid); revision: integer; action: `cancel` } |  | Every outstanding task shown in the review. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
@@ -734,7 +734,7 @@ Body, `application/json`
 | `removedOn` | string (date) or null |  | Removal date, if known. |
 | `children` | list of { componentId: string (uuid); revision: integer; action: `transfer`, `retire`, `detach` } |  | One entry for each part attached to a unit being retired. A part that moves keeps its own parts. |
 | `tasks` | list of { taskId: string (uuid); revision: integer; action: `cancel`, `transfer` } |  | One entry for each outstanding task on the units being retired. |
-| `replacement` | [ReplacementUnit](#replacementunit) |  |  |
+| `replacement` | [ReplacementUnit](#replacementunit) |  | The new unit, when it is replaced and not only retired. |
 
 Returns `application/json`: [RetirementResult](#retirementresult)
 
@@ -761,7 +761,7 @@ Body, `application/json`
 | `removedOn` | string (date) or null |  | Removal date, if known. |
 | `children` | list of { componentId: string (uuid); revision: integer; action: `transfer`, `retire`, `detach` } |  | One entry for each part attached to a unit being retired. A part that moves keeps its own parts. |
 | `tasks` | list of { taskId: string (uuid); revision: integer; action: `cancel`, `transfer` } |  | One entry for each outstanding task on the units being retired. |
-| `replacement` | [ReplacementUnit](#replacementunit) |  |  |
+| `replacement` | [ReplacementUnit](#replacementunit) |  | The new unit, when it is replaced and not only retired. |
 
 Returns `application/json`: [RetirementResult](#retirementresult)
 
@@ -807,7 +807,7 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `procedure` | [Procedure](#procedure) | Yes |  |
+| `procedure` | [Procedure](#procedure) | Yes | The new terms, complete. |
 
 Returns `application/json`: list of [ProcedureImpact](#procedureimpact)
 
@@ -831,7 +831,7 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `procedure` | [Procedure](#procedure) | Yes |  |
+| `procedure` | [Procedure](#procedure) | Yes | The new terms, complete. |
 | `tasks` | list of { taskId: string (uuid); revision: integer; action: `apply`, `keep` } |  | Every outstanding task shown in the review. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
@@ -894,7 +894,7 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `procedure` | [Procedure](#procedure) | Yes |  |
+| `procedure` | [Procedure](#procedure) | Yes | The new terms, complete. |
 
 Returns `application/json`: list of [ProcedureImpact](#procedureimpact)
 
@@ -918,7 +918,7 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `procedure` | [Procedure](#procedure) | Yes |  |
+| `procedure` | [Procedure](#procedure) | Yes | The new terms, complete. |
 | `tasks` | list of { taskId: string (uuid); revision: integer; action: `apply`, `keep` } |  | The outstanding task, if there is one. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
@@ -943,10 +943,10 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `choice` | `unresolved`, `dueNow`, `baseline` | Yes |  |
-| `date` | string (date) or null |  | Starting date for an elapsed interval. |
+| `choice` | `unresolved`, `dueNow`, `baseline` | Yes | unresolved leaves it undecided. dueNow makes it due at once. baseline needs a date or a reading. |
+| `date` | string (date) or null |  | Starting date for an elapsed interval, never in the future. Refused for a fixed rule. |
 | `dateQuality` | `actual`, `estimated` |  | Defaults to actual. |
-| `cumulativeReading` | number or null |  | Starting cumulative usage in the meter unit. |
+| `cumulativeReading` | number or null |  | Starting cumulative usage, in the unit of the schedule's meter. Whole numbers for cycles. |
 | `usageQuality` | `actual`, `estimated` |  | Defaults to actual. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
@@ -1016,9 +1016,9 @@ Body, `application/json`
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
-| `assigneeId` | string (uuid) or null |  |  |
-| `notes` | string or null |  |  |
-| `parentTaskId` | string (uuid) or null |  | Add it as a step of this job. |
+| `assigneeId` | string (uuid) or null |  | Who is responsible. Used only for a new task. |
+| `notes` | string or null |  | Notes on the task. Used only for a new task. |
+| `parentTaskId` | string (uuid) or null |  | Add it as a step of this job. Used only for a new task. |
 
 Returns `application/json`: { created: boolean; task: [ResourceVersion](#resourceversion) }
 
@@ -1043,8 +1043,8 @@ Body, `application/json`
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
 | `taskRevision` | integer | Yes | Revision of the outstanding task. |
-| `resolution` | `reschedule`, `cancelObsolete`, `completeExisting` | Yes |  |
-| `reason` | string |  |  |
+| `resolution` | `reschedule`, `cancelObsolete`, `completeExisting` | Yes | What to do with the outstanding task. |
+| `reason` | string |  | Required for cancelObsolete. |
 
 Returns `application/json`: { task: [ResourceVersion](#resourceversion); serviceTaskId: string (uuid) or null }
 
@@ -1076,9 +1076,9 @@ Parameters
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `componentId` | string (uuid) |  |  |
-| `includeSubcomponents` | boolean |  |  |
-| `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  |  |
+| `componentId` | string (uuid) |  | Scope to one unit. |
+| `includeSubcomponents` | boolean |  | Include its current parts. |
+| `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. |
 
 Returns `application/json`: list of [UpcomingItem](#upcomingitem)
 
@@ -1119,7 +1119,7 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `meterId` | string (uuid) | Yes |  |
-| `limit` | integer |  |  |
+| `limit` | integer |  | How many to list. |
 
 Returns `application/json`: list of [MeterObservation](#meterobservation)
 
@@ -1160,8 +1160,8 @@ Body, `application/json`
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
 | `offset` | number | Yes | The whole offset, not the change to it. May be negative. |
-| `reason` | string | Yes |  |
-| `effectiveAt` | string (date-time) |  | Defaults to now. |
+| `reason` | string | Yes | Why it changes. Kept with the offset. |
+| `effectiveAt` | string (date-time) |  | When it takes effect. Defaults to now. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
 
@@ -1185,9 +1185,9 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `kind` | `reset`, `replacement` | Yes |  |
-| `effectiveAt` | string (date-time) | Yes |  |
-| `reason` | string | Yes |  |
+| `kind` | `reset`, `replacement` | Yes | The counter was reset, or replaced by another. |
+| `effectiveAt` | string (date-time) | Yes | When it happened. |
+| `reason` | string | Yes | Why it changed. Kept with the offset. |
 | `finalCumulative` | number | Yes | Cumulative usage just before the change. |
 | `initialPhysical` | number | Yes | What the counter showed just after it. |
 | `reviewedIds` | list of string (uuid) |  | The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count. |
@@ -1213,8 +1213,8 @@ Body, `application/json`
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `reset` | [MeterResetInput](#meterresetinput) |  |  |
-| `discard` | `held`, `lastAccepted` |  |  |
+| `reset` | [MeterResetInput](#meterresetinput) |  | The reset or replacement to try. |
+| `discard` | `held`, `lastAccepted` |  | The readings to try discarding. |
 | `observationId` | string (uuid) |  | Required for lastAccepted: the reading you saw. |
 | `reviewedIds` | list of string (uuid) |  | The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count. |
 
@@ -1240,7 +1240,7 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `discard` | `held`, `lastAccepted` |  | Defaults to held. |
+| `discard` | `held`, `lastAccepted` |  | The readings that were wrong. Defaults to held. |
 | `observationId` | string (uuid) |  | Required for lastAccepted: the reading you saw. Refused if a newer one has arrived. |
 | `reviewedIds` | list of string (uuid) |  | The waiting readings you showed the person. Refused if someone has entered another by hand since. New samples from Signal K do not count. |
 
@@ -1260,16 +1260,16 @@ Parameters
 |---|---|---|---|
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
 | `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. |
-| `priority` | `low`, `normal`, `high`, `urgent` |  |  |
+| `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
-| `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  |  |
-| `targetKind` | `component`, `system`, `location`, `vessel` |  |  |
+| `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. |
+| `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work is for. |
 | `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
 | `includeSubcomponents` | boolean |  | Include parts of a component target. |
-| `sort` | `priority`, `due`, `severity` |  | Defaults to priority, then due status. |
+| `sort` | `priority`, `due`, `severity` |  | What comes first. Defaults to priority, then due status. |
 | `view` | `hierarchy`, `flat` |  | Defaults to hierarchy, which adds parent jobs for context. |
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  |  |
+| `pageSize` | integer |  | Rows on each page. |
 
 Returns `application/json`: [TaskPage](#taskpage)
 
@@ -1287,14 +1287,14 @@ Parameters
 |---|---|---|---|
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
 | `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. |
-| `priority` | `low`, `normal`, `high`, `urgent` |  |  |
+| `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
-| `targetKind` | `component`, `system`, `location`, `vessel` |  |  |
+| `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work is for. |
 | `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
 | `includeSubcomponents` | boolean |  | Include parts of a component target. |
 | `search` | string |  | Part of a title, reason or target name. |
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  |  |
+| `pageSize` | integer |  | Rows on each page. |
 
 Returns `application/json`: [CanceledPage](#canceledpage)
 
@@ -1334,7 +1334,7 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `completion` | [CompletionInput](#completioninput) | Yes |  |
+| `completion` | [CompletionInput](#completioninput) | Yes | The service. |
 
 Returns `application/json`: { task: [ResourceVersion](#resourceversion); observation: { observationId: string (uuid); status: `accepted`, `held`; current: boolean } or null }
 
@@ -1358,8 +1358,8 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `action` | `skip`, `suspend` |  |  |
-| `reason` | string or null |  |  |
+| `action` | `skip`, `suspend` |  | Required for a scheduled task. Refused for others. |
+| `reason` | string or null |  | Required for a scheduled task. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
 
@@ -1406,16 +1406,16 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `id` | string (uuid) |  | Choose it yourself so a retry finds the same record. |
-| `title` | string | Yes |  |
-| `description` | string or null |  |  |
-| `target` | [TaskTarget](#tasktarget) |  |  |
-| `parentTaskId` | string (uuid) or null |  |  |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  |  |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null |  |  |
-| `priority` | `low`, `normal`, `high`, `urgent` |  |  |
-| `assigneeId` | string (uuid) or null |  |  |
-| `notes` | string or null |  |  |
-| `due` | [TaskDeadline](#taskdeadline) or null |  |  |
+| `title` | string | Yes | Name of the work. |
+| `description` | string or null |  | What was or is to be done. Defaults to the schedule's. |
+| `target` | [TaskTarget](#tasktarget) |  | What it is for. Defaults to the schedule's, or for a follow-up to that of the earlier task. Required without either. |
+| `parentTaskId` | string (uuid) or null |  | Add it as a step of this job. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of task. Defaults to the schedule's. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null |  | Consequence of leaving it. Defaults to the schedule's. |
+| `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. Defaults to the schedule's, else normal. |
+| `assigneeId` | string (uuid) or null |  | Who is responsible. Who did the work goes in the completion. |
+| `notes` | string or null |  | General notes on the task. |
+| `due` | [TaskDeadline](#taskdeadline) or null |  | When it is due, if anything. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
 
@@ -1442,7 +1442,7 @@ Parameters
 | `includeUndated` | boolean |  | With a date range, also include services without a date. |
 | `sort` | `service`, `recorded` |  | By service date, or newest entry first. |
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  |  |
+| `pageSize` | integer |  | Rows on each page. |
 
 Returns `application/json`: [HistoryPage](#historypage)
 
@@ -1460,18 +1460,18 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `id` | string (uuid) |  | Choose it yourself so a retry finds the same record. |
-| `title` | string |  |  |
-| `description` | string or null |  |  |
-| `target` | [TaskTarget](#tasktarget) |  |  |
-| `parentTaskId` | string (uuid) or null |  |  |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  |  |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null |  |  |
-| `priority` | `low`, `normal`, `high`, `urgent` |  |  |
-| `assigneeId` | string (uuid) or null |  |  |
-| `notes` | string or null |  |  |
+| `title` | string |  | Name of the work. Defaults to the schedule's, and is required without one. |
+| `description` | string or null |  | What was or is to be done. Defaults to the schedule's. |
+| `target` | [TaskTarget](#tasktarget) |  | What it is for. Defaults to the schedule's, or for a follow-up to that of the earlier task. Required without either. |
+| `parentTaskId` | string (uuid) or null |  | Add it as a step of this job. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of task. Defaults to the schedule's. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null |  | Consequence of leaving it. Defaults to the schedule's. |
+| `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. Defaults to the schedule's, else normal. |
+| `assigneeId` | string (uuid) or null |  | Who is responsible. Who did the work goes in the completion. |
+| `notes` | string or null |  | General notes on the task. |
 | `definitionId` | string (uuid) or null |  | Schedule that gets the service credit. |
 | `fixedDate` | string (date) or null |  | The fixed occurrence it satisfied, if not the next one. |
-| `completion` | [CompletionInput](#completioninput) | Yes |  |
+| `completion` | [CompletionInput](#completioninput) | Yes | The service. |
 
 Returns `application/json`: { outcome: `recorded`, `reviewRequired`; task: [ResourceVersion](#resourceversion); definitionId: string (uuid); taskId: string (uuid) }
 
@@ -1495,15 +1495,15 @@ Body, `application/json`
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `serviceDate` | string (date) or null |  |  |
-| `dateQuality` | `actual`, `estimated`, `unknown` |  |  |
-| `observationId` | string (uuid) or null |  |  |
-| `reading` | [ReadingInput](#readinginput) or null |  |  |
-| `performerId` | string (uuid) or null |  |  |
-| `notes` | string or null |  |  |
-| `cost` | string or null |  |  |
-| `currency` | string or null |  |  |
-| `documentIds` | list of string (uuid) |  | Replaces the linked evidence. |
+| `serviceDate` | string (date) or null |  | When the work was done. Null only with an unknown date. |
+| `dateQuality` | `actual`, `estimated`, `unknown` |  | Never guess. unknown clears the date. |
+| `observationId` | string (uuid) or null |  | An existing accepted reading, instead of reading. |
+| `reading` | [ReadingInput](#readinginput) or null |  | A reading entered by hand. It never updates the meter. Null makes the reading unknown. |
+| `performerId` | string (uuid) or null |  | Who did the work. Null if unknown. |
+| `notes` | string or null |  | Notes on the service. |
+| `cost` | string or null |  | Decimal text such as 250.00. Zero means free. Null clears the cost and its currency. |
+| `currency` | string or null |  | ISO 4217 code. Required with a cost. |
+| `documentIds` | list of string (uuid) |  | Replaces the documents linked to the task. |
 | `fixedDate` | string (date) or null |  | For a past service on a fixed schedule: the date it satisfied, or null for none. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
@@ -1592,7 +1592,7 @@ Body, `application/json`
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
-| `documentId` | string (uuid) | Yes |  |
+| `documentId` | string (uuid) | Yes | The indexed document. |
 | `section` | string or null |  | Page or section. Recommendations only. |
 
 Returns `application/json`: { linked: boolean }
@@ -1617,8 +1617,8 @@ Body, `application/json`
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
-| `documentId` | string (uuid) | Yes |  |
-| `section` | string or null |  |  |
+| `documentId` | string (uuid) | Yes | The linked document. |
+| `section` | string or null |  | The page or section of the link, exactly as listed. |
 
 Returns `application/json`: { linked: boolean }
 
@@ -1635,9 +1635,9 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `documentId` | string (uuid) | Yes |  |
-| `title` | string | Yes |  |
+| `title` | string | Yes | Name shown in lists. |
 | `type` | string | Yes | For example manual, invoice or report. |
-| `originalFilename` | string | Yes |  |
+| `originalFilename` | string | Yes | File name, given back on download. |
 | `mediaType` | string | Yes | For example application/pdf. |
 | `documentRevision` | string |  | Edition printed on the document. |
 
@@ -1675,7 +1675,7 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `export` | [ExportRequest](#exportrequest) | Yes |  |
+| `export` | [ExportRequest](#exportrequest) | Yes | What to export, and how. |
 
 Returns `application/json`: [ExportPreview](#exportpreview)
 
@@ -1691,7 +1691,7 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `export` | [ExportRequest](#exportrequest) | Yes |  |
+| `export` | [ExportRequest](#exportrequest) | Yes | What to export, and how. |
 
 Returns `text/csv`: string (binary)
 
@@ -1718,9 +1718,9 @@ Body, `application/json`
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `expectedRevision` | integer | Yes | The revision you read. |
-| `enabled` | boolean |  |  |
+| `enabled` | boolean |  | Automatic task generation. |
 | `retentionDays` | integer |  | Days to keep run summaries. |
-| `mcpEnabled` | boolean |  |  |
+| `mcpEnabled` | boolean |  | The MCP endpoint. |
 
 Returns `application/json`: { settings: [GenerationSettings](#generationsettings); run: [GenerationRun](#generationrun) or null }
 
@@ -1757,7 +1757,7 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  |  |
+| `pageSize` | integer |  | Rows on each page. |
 
 Returns `application/json`: [GenerationRunPage](#generationrunpage)
 
@@ -1796,13 +1796,15 @@ Body, `application/json`
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `record` | object | Yes |  |
+| `record` | object | Yes | The record, as you would write it. |
 
 Returns `application/json`: { valid: boolean; error: [Error](#error) or null }
 
 ## Shapes
 
 ### Error
+
+Why a request was refused.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
@@ -1813,25 +1815,31 @@ Returns `application/json`: { valid: boolean; error: [Error](#error) or null }
 
 ### ResourceVersion
 
+The identity and revision of a record, as committed or as reviewed.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `type` | string | Yes | Collection of the record. |
-| `id` | string (uuid) |  |  |
-| `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
+| `type` | string | Yes | Collection of the record, or the name of a single record such as settings. |
+| `id` | string (uuid) |  | Required except for a single record such as settings. |
+| `revision` | integer | Yes | The revision committed, or the one that was reviewed. |
 
 ### Quantity
 
+What a meter counts, and the unit its values are stored in. A usage interval and its meter must match.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `kind` | `runtime`, `distance`, `cycles`, `volume`, `custom` | Yes |  |
+| `kind` | `runtime`, `distance`, `cycles`, `volume`, `custom` | Yes | What is counted. custom is anything else. |
 | `unit` | string | Yes | Storage unit: s, m, count or m3, or your own for custom. |
-| `name` | string or null | Yes | Custom quantities only. |
+| `name` | string or null | Yes | Name of a custom quantity. Required for custom, null otherwise. A custom quantity is never converted. |
 
 ### QuantityInput
 
+A quantity as it is sent. The standard kinds need no unit.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `kind` | `runtime`, `distance`, `cycles`, `volume`, `custom` | Yes |  |
+| `kind` | `runtime`, `distance`, `cycles`, `volume`, `custom` | Yes | What is counted. custom is anything else. |
 | `unit` | string |  | Required for custom. Otherwise the standard unit. |
 | `name` | string or null |  | Required for custom. |
 
@@ -1841,24 +1849,28 @@ What the task or schedule is for. Exactly one.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `kind` | `component`, `system`, `location`, `vessel` | Yes |  |
-| `id` | string (uuid) |  | Required unless the target is the vessel. |
+| `kind` | `component`, `system`, `location`, `vessel` | Yes | What kind of thing it is for. vessel is the whole boat. |
+| `id` | string (uuid) |  | The component, system or location. Leave it out for the vessel. |
 
 ### CalendarRule
 
+A calendar interval, counted in the vessel's time zone.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `kind` | `elapsed`, `fixedMonthly`, `fixedAnnual` | Yes |  |
-| `interval` | integer or null |  | Elapsed rules only. |
+| `kind` | `elapsed`, `fixedMonthly`, `fixedAnnual` | Yes | elapsed counts from the last service. The fixed kinds fall on set dates, whenever the work is done. |
+| `interval` | integer or null |  | How many units between services. Elapsed rules only. |
 | `unit` | `day`, `week`, `month`, `year` or null |  | Elapsed rules only. |
-| `firstDate` | string (date) or null |  | Fixed rules only. The first occurrence. |
+| `firstDate` | string (date) or null |  | Fixed rules only. The first occurrence. Its day, or its month and day, sets the ones after, even past a shorter month. |
 
 ### UsageInterval
 
+A usage interval, measured on a meter. A model can give one before any unit has a meter for it.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `quantity` | [QuantityInput](#quantityinput) | Yes |  |
-| `interval` | number | Yes | In storage units. 100 hours is 360000 seconds. |
+| `quantity` | [QuantityInput](#quantityinput) | Yes | What is counted. The meter must count the same, in the same unit. |
+| `interval` | number | Yes | In storage units. 100 hours is 360000 seconds. Whole numbers for cycles. |
 
 ### Procedure
 
@@ -1866,98 +1878,114 @@ Task instructions and how often it recurs. Give at least one interval. Whichever
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `title` | string | Yes |  |
-| `description` | string or null |  |  |
-| `calendar` | [CalendarRule](#calendarrule) or null |  |  |
-| `usage` | [UsageInterval](#usageinterval) or null |  |  |
+| `title` | string | Yes | Name of the work. |
+| `description` | string or null |  | Instructions for the work. |
+| `calendar` | [CalendarRule](#calendarrule) or null |  | The calendar interval, if any. |
+| `usage` | [UsageInterval](#usageinterval) or null |  | The usage interval, if any. |
 
 ### DuePoints
 
+When something is due: a date, a usage threshold, or both. A missing one may not apply, or may not be known yet. The forecast reasons say which.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `date` | string (date) or null | Yes |  |
-| `dateQuality` | `actual`, `estimated`, `unknown` | Yes |  |
-| `meterId` | string (uuid) or null | Yes |  |
+| `date` | string (date) or null | Yes | The date it is due. Independent of any service date. |
+| `dateQuality` | `actual`, `estimated`, `unknown` | Yes | actual for a fixed date, or when counted from an actual one. estimated when counted from an estimated service or starting date. unknown without a date. |
+| `meterId` | string (uuid) or null | Yes | The meter the threshold is on. Present whenever usage is. |
 | `usage` | number or null | Yes | Cumulative threshold in the meter unit. |
-| `usageQuality` | `actual`, `estimated`, `unknown` | Yes |  |
-| `dueNowAt` | string (date-time) or null | Yes | When the owner chose due now. |
+| `usageQuality` | `actual`, `estimated`, `unknown` | Yes | estimated when worked out from an estimated reading, whatever the date quality. unknown without a threshold. |
+| `dueNowAt` | string (date-time) or null | Yes | When the owner chose due now. It applies even without a known date or reading. |
 
 ### ServiceReading
 
+The meter reading recorded with a service. Later readings and offset changes never alter it. A correction of the service can.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `meterId` | string (uuid) | Yes |  |
-| `quality` | `actual`, `estimated`, `unknown` | Yes |  |
-| `unit` | string | Yes |  |
-| `physicalReading` | number or null | Yes | The number on the counter. |
+| `meterId` | string (uuid) | Yes | The meter it was read on. It stays even if the schedule later uses another meter. |
+| `quality` | `actual`, `estimated`, `unknown` | Yes | actual, estimated or unknown. An unknown reading has no numbers. |
+| `unit` | string | Yes | The meter unit at the time. |
+| `physicalReading` | number or null | Yes | The number on the counter. Present for actual and estimated readings. |
 | `offset` | number or null | Yes | Offset in effect at the time. Null while the reading awaits review on the meter, or once it is discarded. |
 | `cumulativeReading` | number or null | Yes | Physical reading plus offset. Null whenever the offset is. |
-| `observationId` | string (uuid) or null | Yes |  |
+| `observationId` | string (uuid) or null | Yes | The accepted meter reading it came from, if any. |
 
 ### ReadingInput
 
+A meter reading sent with a service.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `meterId` | string (uuid) | Yes |  |
-| `quality` | `actual`, `estimated`, `unknown` | Yes |  |
-| `physicalReading` | number or null |  | The number on the counter, in the meter unit. |
-| `observedAt` | string (date-time) or null |  | When it was read. Required to update the meter. |
-| `offsetId` | string (uuid) or null |  | Which counter it came from, if the meter was changed. Null is the original counter. |
+| `meterId` | string (uuid) | Yes | The schedule's meter, for scheduled work. Past work and corrections may name an earlier meter of the same kind, whose readings never set due points for the current one. Work without a meter may name any meter, normally one its equipment uses. |
+| `quality` | `actual`, `estimated`, `unknown` | Yes | actual, estimated or unknown. Only an actual reading can also update the meter. |
+| `physicalReading` | number or null |  | The number on the counter, in the meter unit. Required unless the quality is unknown. Whole numbers for cycles. |
+| `observedAt` | string (date-time) or null |  | When it was read, not when it was sent. On the service date, if that is known. Required to update the meter. |
+| `offsetId` | string (uuid) or null |  | Which counter it came from, if the meter was changed. Leave it out unless you know: ShipKeeper then works it out from observedAt or the service date, and answers ambiguousMeterPeriod when that does not settle it. Null means the original counter, not unknown. |
 
 ### System
 
+A functional group, such as Electrical. Systems form a tree of their own, apart from where things are and what they are part of.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `name` | string | Yes |  |
-| `parentSystemId` | string (uuid) or null | Yes | Parent system. |
+| `name` | string | Yes | Name. |
+| `parentSystemId` | string (uuid) or null | Yes | Parent system. Null at the top. A system cannot be inside itself. |
 
 ### Location
 
+A place aboard. Moving a unit changes its location and keeps its ID.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `name` | string | Yes |  |
-| `parentLocationId` | string (uuid) or null | Yes | Parent location. |
+| `name` | string | Yes | Name. |
+| `parentLocationId` | string (uuid) or null | Yes | Parent location. Null at the top. A location cannot be inside itself. |
 
 ### Party
 
+Someone who is responsible for work or does it. Naming a party gives it no access.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `kind` | `person`, `organization` | Yes |  |
-| `displayName` | string | Yes |  |
+| `kind` | `person`, `organization` | Yes | A person or an organization. |
+| `displayName` | string | Yes | Name, shown wherever the party is responsible for work or did it. |
 
 ### ComponentModel
 
+A make and model of equipment, with its manuals and maintenance recommendations. Units count hours. A model never does.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `manufacturer` | string | Yes |  |
-| `modelNumber` | string | Yes |  |
+| `manufacturer` | string | Yes | Manufacturer. |
+| `modelNumber` | string | Yes | Model number, kept exactly as written. |
 | `variant` | string or null | Yes | Your label for a variant. Each variant is its own model. |
 | `manualIds` | list of string (uuid) | Yes | Derived. Linked manuals. |
-| `templateIds` | list of string (uuid) | Yes | Derived. Its recommendations. |
+| `templateIds` | list of string (uuid) | Yes | Derived. Its maintenance recommendations. |
 
 ### ComponentInstance
 
+One physical unit of equipment. It keeps its ID when it moves. A replacement is a new unit with a new ID.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `displayName` | string | Yes |  |
-| `modelId` | string (uuid) or null | Yes | Can be set while empty. Use the model change operation after that. |
-| `parentComponentId` | string (uuid) or null | Yes | The unit this is physically part of. |
-| `locationId` | string (uuid) or null | Yes | Required while installed. |
-| `systemIds` | list of string (uuid) | Yes | Direct memberships. At least one while installed. |
-| `serialNumber` | string or null | Yes |  |
-| `installedOn` | string (date) or null | Yes |  |
-| `removedOn` | string (date) or null | Yes | Set by retirement. Can be corrected on a retired unit. |
-| `status` | `installed`, `retired` | Yes | Managed by retirement. |
+| `displayName` | string | Yes | Name that tells this unit apart, such as Port engine. |
+| `modelId` | string (uuid) or null | Yes | Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that. |
+| `parentComponentId` | string (uuid) or null | Yes | The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced. |
+| `locationId` | string (uuid) or null | Yes | Where it is. Required while installed. A retired unit keeps its last location. |
+| `systemIds` | list of string (uuid) | Yes | Direct memberships. At least one while installed. A retired unit may have none. |
+| `serialNumber` | string or null | Yes | Serial number, kept as text. |
+| `installedOn` | string (date) or null | Yes | When it was installed, if known. Never taken as the date of a service. |
+| `removedOn` | string (date) or null | Yes | Set by retirement. Never before installedOn. Can be corrected on a retired unit. |
+| `status` | `installed`, `retired` | Yes | Managed by retirement and replacement. |
 | `replacesId` | string (uuid) or null | Yes | Managed. The unit this one replaced. |
 | `manufacturer` | string or null | Yes | Derived from the model. |
 | `modelNumber` | string or null | Yes | Derived from the model. |
@@ -1969,120 +1997,136 @@ A maintenance recommendation of one model. Every installed unit of it gets a sch
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `modelId` | string (uuid) | Yes |  |
-| `procedure` | [Procedure](#procedure) | Yes |  |
-| `sourceDocumentIds` | list of string (uuid) | Yes | Derived. |
+| `modelId` | string (uuid) | Yes | The model, or variant, it applies to. |
+| `procedure` | [Procedure](#procedure) | Yes | The work and how often. Every schedule that inherits it follows an edit, after any review. |
+| `sourceDocumentIds` | list of string (uuid) | Yes | Derived. Documents it cites. The page or section is on each link. |
 
 ### Document
 
+An index entry for one document: a file uploaded to ShipKeeper, or a reference to one kept elsewhere.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `title` | string | Yes |  |
+| `title` | string | Yes | Title. Searched by. |
 | `type` | string | Yes | For example manual, invoice or report. |
-| `documentRevision` | string or null | Yes | Edition printed on the document. |
-| `sourceKind` | `upload`, `external` | Yes |  |
-| `locator` | string or null | Yes | Where an external document is. ShipKeeper never opens it. |
-| `originalFilename` | string or null | Yes |  |
-| `mediaType` | string or null | Yes |  |
-| `byteLength` | integer or null | Yes |  |
-| `contentDigest` | string or null | Yes | SHA-256 of an upload. |
+| `documentRevision` | string or null | Yes | Edition printed on the document. Not the record revision. |
+| `sourceKind` | `upload`, `external` | Yes | upload for a file ShipKeeper stores, external for one kept elsewhere. |
+| `locator` | string or null | Yes | Where an external document is. Required for one. ShipKeeper never opens it. |
+| `originalFilename` | string or null | Yes | Upload only. The name the file had. Never a path on the server. |
+| `mediaType` | string or null | Yes | Upload only. Media type of the stored file. |
+| `byteLength` | integer or null | Yes | Upload only. Size in bytes, as ShipKeeper measured it. |
+| `contentDigest` | string or null | Yes | SHA-256 of an upload. The setup toolkit uses it to check copies. |
 | `available` | boolean or null | Yes | Derived. False when the stored file is missing. Null for external documents. |
 
 ### DocumentLink
 
+A link from a document to a model, a recommendation or a task. A document can have many. Removing one leaves the others.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `ownerKind` | `model`, `template`, `task` | Yes |  |
-| `ownerId` | string (uuid) | Yes |  |
-| `documentId` | string (uuid) | Yes |  |
-| `section` | string or null | Yes | Page or section, for a recommendation. |
+| `ownerKind` | `model`, `template`, `task` | Yes | model for a manual, template for the source of a recommendation, task for evidence. |
+| `ownerId` | string (uuid) | Yes | The model, recommendation or task, as ownerKind says. |
+| `documentId` | string (uuid) | Yes | The linked document. |
+| `section` | string or null | Yes | Page or section, for a recommendation. Null otherwise. |
 
 ### Meter
 
+A counter on one piece of equipment, such as engine hours. Cumulative usage is the reading plus the offset, which changes when the counter is reset or replaced.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `displayName` | string | Yes |  |
-| `componentId` | string (uuid) | Yes | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. |
-| `quantity` | [QuantityInput](#quantityinput) | Yes |  |
-| `sourceMode` | `manual`, `signalk`, `signalkWithFallback` | Yes | signalk is read only. |
-| `path` | string or null | Yes | Signal K path on this vessel, for connected modes. |
+| `displayName` | string | Yes | Name. |
+| `componentId` | string (uuid) | Yes | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it. |
+| `quantity` | [QuantityInput](#quantityinput) | Yes | What it counts, and the unit its readings are stored in. |
+| `sourceMode` | `manual`, `signalk`, `signalkWithFallback` | Yes | Where readings come from. signalk is read only. The other two take readings entered by hand. |
+| `path` | string or null | Yes | Signal K path on this vessel, for connected modes. Required for them. |
 | `maxAgeSeconds` | integer or null | Yes | Readings older than this are stale. Null means no limit. |
-| `currentObservationId` | string (uuid) or null | Yes | Derived. |
-| `currentOffset` | number | Yes | Derived. Change it with the offset operations. |
-| `physicalReading` | number or null | Yes | Derived. |
+| `currentObservationId` | string (uuid) or null | Yes | Derived. The latest accepted reading. |
+| `currentOffset` | number | Yes | Derived. The offset in effect now. Zero until changed. Change it with the offset operations. |
+| `physicalReading` | number or null | Yes | Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either. |
 | `cumulativeReading` | number or null | Yes | Derived. Physical reading plus offset. |
-| `observedAt` | string (date-time) or null | Yes | Derived. |
-| `source` | `manual`, `signalk` or null | Yes | Derived. |
-| `freshness` | `missing`, `stale`, `current` | Yes | Derived. |
+| `observedAt` | string (date-time) or null | Yes | Derived. When the latest accepted reading was taken. |
+| `source` | `manual`, `signalk` or null | Yes | Derived. Where the latest accepted reading came from. |
+| `freshness` | `missing`, `stale`, `current` | Yes | Derived. missing without a reading, stale past the age limit, otherwise current. |
 | `reviewPending` | boolean | Yes | Derived. A lower reading is waiting for review. |
 
 ### MeterObservation
 
+One reading of a meter. A reading lower than the one before is held for review, with any after it.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
-| `meterId` | string (uuid) | Yes |  |
-| `physicalReading` | number | Yes |  |
-| `source` | `manual`, `signalk` | Yes |  |
-| `sourcePath` | string or null | Yes |  |
-| `observedAt` | string (date-time) | Yes |  |
-| `recordedAt` | string (date-time) | Yes |  |
-| `recorderId` | string or null | Yes |  |
-| `status` | `accepted`, `held`, `dismissed` | Yes |  |
-| `offsetId` | string (uuid) or null | Yes |  |
-| `cumulativeReading` | number or null | Yes |  |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `meterId` | string (uuid) | Yes | The meter read. |
+| `physicalReading` | number | Yes | The number on the counter, in the meter unit. Whole numbers for cycles. |
+| `source` | `manual`, `signalk` | Yes | Entered by hand, or from Signal K. |
+| `sourcePath` | string or null | Yes | Signal K readings only. The path it came from. |
+| `observedAt` | string (date-time) | Yes | When it was read. |
+| `recordedAt` | string (date-time) | Yes | When the server received it. |
+| `recorderId` | string or null | Yes | Signed-in user who entered it, for a reading entered by hand. |
+| `status` | `accepted`, `held`, `dismissed` | Yes | held is waiting for review. Only accepted readings count. |
+| `offsetId` | string (uuid) or null | Yes | The offset in effect when it was accepted. Null is the original counter. |
+| `cumulativeReading` | number or null | Yes | Accepted readings only. Physical reading plus that offset. A later offset change never alters it. |
 
 ### MeterOffset
 
+A change of offset on a meter. It applies until the next one. Each reading keeps the offset of its own time.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
-| `meterId` | string (uuid) | Yes |  |
-| `kind` | `adjustment`, `reset`, `replacement` | Yes |  |
-| `effectiveAt` | string (date-time) | Yes |  |
-| `reason` | string | Yes |  |
-| `recorderId` | string or null | Yes |  |
-| `recordedAt` | string (date-time) | Yes |  |
-| `previousOffset` | number | Yes |  |
-| `finalCumulative` | number or null | Yes |  |
-| `initialPhysical` | number or null | Yes |  |
-| `offset` | number | Yes |  |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `meterId` | string (uuid) | Yes | The meter. |
+| `kind` | `adjustment`, `reset`, `replacement` | Yes | An adjustment of the offset, or a counter that was reset or replaced. |
+| `effectiveAt` | string (date-time) | Yes | When it took effect. One change per meter at any instant. |
+| `reason` | string | Yes | Why. |
+| `recorderId` | string or null | Yes | Signed-in user who entered it. |
+| `recordedAt` | string (date-time) | Yes | When the server received it. |
+| `previousOffset` | number | Yes | The offset before it. Zero at first. |
+| `finalCumulative` | number or null | Yes | Resets and replacements only. Cumulative usage just before the change. |
+| `initialPhysical` | number or null | Yes | Resets and replacements only. What the counter showed just after it. |
+| `offset` | number | Yes | The offset from then on. For a reset or replacement, finalCumulative minus initialPhysical. |
 
 ### MeterResetInput
 
+A reset or replacement of a counter, so cumulative usage carries on.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `kind` | `reset`, `replacement` | Yes |  |
-| `effectiveAt` | string (date-time) | Yes |  |
+| `kind` | `reset`, `replacement` | Yes | The counter was reset, or replaced by another. |
+| `effectiveAt` | string (date-time) | Yes | When it happened. |
 | `finalCumulative` | number | Yes | Cumulative usage just before the change. |
 | `initialPhysical` | number | Yes | What the counter showed just after it. |
 
 ### MeterReviewPreview
 
+What a review decision would do to the meter and to each reading waiting. Nothing is saved.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `physicalReading` | number or null | Yes | On the counter afterwards. |
 | `cumulativeReading` | number or null | Yes | Physical reading plus offset. |
-| `currentOffset` | number | Yes |  |
+| `currentOffset` | number | Yes | The offset afterwards. |
 | `readings` | list of { observationId: string (uuid); physicalReading: number; observedAt: string (date-time); outcome: `accepted`, `dismissed`, `held`; cumulativeReading: number or null } | Yes | The readings waiting now, oldest first. |
 
 ### InitialBaseline
 
+The starting point the owner gave a schedule without service history. It gives no service credit. Missing information for the date never blocks the reading, or the other way round.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `choice` | `unresolved`, `dueNow`, `baseline` | Yes |  |
-| `decidedAt` | string (date-time) or null | Yes |  |
-| `date` | string (date) or null | Yes |  |
-| `dateQuality` | `actual`, `estimated`, `unknown` | Yes |  |
-| `meterId` | string (uuid) or null | Yes |  |
-| `cumulativeReading` | number or null | Yes |  |
-| `usageQuality` | `actual`, `estimated`, `unknown` | Yes |  |
+| `choice` | `unresolved`, `dueNow`, `baseline` | Yes | unresolved until the owner decides. dueNow makes it due at once. baseline counts from the date or reading given, and needs at least one. |
+| `decidedAt` | string (date-time) or null | Yes | When the owner decided. For dueNow, when it became due. |
+| `date` | string (date) or null | Yes | Starting date for an elapsed calendar interval, never in the future. A fixed rule has none. A later service replaces it. Older history entered afterwards does not. |
+| `dateQuality` | `actual`, `estimated`, `unknown` | Yes | actual or estimated with a date, otherwise unknown. |
+| `meterId` | string (uuid) or null | Yes | The meter of the starting reading. Required with one. |
+| `cumulativeReading` | number or null | Yes | Starting cumulative usage, in the meter unit. Never taken from a live reading. Only a higher reading, or a service after the decision, replaces it. |
+| `usageQuality` | `actual`, `estimated`, `unknown` | Yes | actual or estimated with a reading, otherwise unknown. |
 
 ### ProposedService
 
@@ -2097,119 +2141,133 @@ A past service waiting for a decision. It has no service credit yet.
 
 ### ScheduleConflict
 
+A change to past service that would move when an outstanding task is due, waiting for the owner to decide. Automatic changes to this schedule wait too.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `taskId` | string (uuid) | Yes | The outstanding task affected. |
-| `taskRevision` | integer | Yes |  |
-| `cause` | `backfill`, `correction`, `deletion`, `undo` | Yes |  |
-| `serviceTaskId` | string (uuid) or null | Yes | The corrected service, or after an undo the later one that already covers this task. |
-| `proposedService` | [ProposedService](#proposedservice) or null | Yes |  |
-| `currentDue` | [DuePoints](#duepoints) | Yes |  |
-| `proposedDue` | [DuePoints](#duepoints) | Yes |  |
-| `detectedAt` | string (date-time) | Yes |  |
+| `taskRevision` | integer | Yes | The task revision reviewed. If the task changes, it is reviewed again. |
+| `cause` | `backfill`, `correction`, `deletion`, `undo` | Yes | Past work entered, a service corrected or deleted, or a completion undone. |
+| `serviceTaskId` | string (uuid) or null | Yes | The corrected service, or after an undo the later one that already covers this task. Null after a deletion. |
+| `proposedService` | [ProposedService](#proposedservice) or null | Yes | The past work waiting, after a backfill. |
+| `currentDue` | [DuePoints](#duepoints) | Yes | When the outstanding task is due now. |
+| `proposedDue` | [DuePoints](#duepoints) | Yes | When it would be due after the change. |
+| `detectedAt` | string (date-time) | Yes | When the conflict was found. It stays until the owner decides. |
 
 ### ScheduleState
 
+Where a schedule stands: its starting point, the services it counts from, skips and any conflict.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `initial` | [InitialBaseline](#initialbaseline) | Yes |  |
-| `calendarServiceId` | string (uuid) or null | Yes |  |
-| `usageServiceId` | string (uuid) or null | Yes |  |
-| `nextFixedDate` | string (date) or null | Yes |  |
-| `calendarAfterSkip` | string (date) or null | Yes |  |
-| `usageAfterSkip` | number or null | Yes |  |
-| `openOccurrenceId` | string (uuid) or null | Yes |  |
-| `conflict` | [ScheduleConflict](#scheduleconflict) or null | Yes |  |
+| `initial` | [InitialBaseline](#initialbaseline) | Yes | The starting point the owner gave. |
+| `calendarServiceId` | string (uuid) or null | Yes | The latest dated service the calendar interval counts from. An undated service never replaces it. |
+| `usageServiceId` | string (uuid) or null | Yes | The latest service the usage interval counts from. It can be undated if it has a reading. Usage stays unknown when the order of services is unclear, or the latest has no reading. |
+| `nextFixedDate` | string (date) or null | Yes | The earliest fixed date not yet satisfied. Early or late service keeps the dates in step. |
+| `calendarAfterSkip` | string (date) or null | Yes | The next date after a skip. It applies until a later or corrected service replaces what it was counted from. After skipping a due now decision, it counts from the day of that decision, and usage stays unresolved. |
+| `usageAfterSkip` | number or null | Yes | The next usage threshold after a skip. It may already be passed. |
+| `openOccurrenceId` | string (uuid) or null | Yes | The current cycle, including one returned to the forecast or suspended. |
+| `conflict` | [ScheduleConflict](#scheduleconflict) or null | Yes | A decision waiting on past service. |
 
 ### TaskDefinition
 
-A schedule: a recurring task for one target. Schedules from a model keep its procedure.
+A schedule: a recurring task for one target. Schedules from a model keep its procedure, one for each unit and recommendation.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `target` | [TaskTarget](#tasktarget) | Yes |  |
+| `target` | [TaskTarget](#tasktarget) | Yes | What it is for. For a schedule from a model, the unit. |
 | `templateId` | string (uuid) or null | Yes | Managed. Set when the schedule comes from a model. |
-| `ownProcedure` | [Procedure](#procedure) or null | Yes |  |
-| `procedure` | [Procedure](#procedure) | Yes |  |
-| `meterId` | string (uuid) or null | Yes | The meter for a usage interval. |
-| `calendarLeadDays` | integer | Yes | Create the task this many days early. |
-| `usageLead` | number | Yes | Create the task this much usage early. |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of task. Null is unclassified. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | Consequence of leaving it unresolved. Null is unassessed. |
-| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act. |
-| `status` | `active`, `suspended`, `retired` | Yes | Managed. |
-| `schedule` | [ScheduleState](#schedulestate) | Yes |  |
+| `ownProcedure` | [Procedure](#procedure) or null | Yes | The owner's own terms. Required without a template. A schedule from a model keeps the model's. |
+| `procedure` | [Procedure](#procedure) | Yes | Derived. The terms in effect: the template's, or its own. |
+| `meterId` | string (uuid) or null | Yes | The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies. |
+| `calendarLeadDays` | integer | Yes | Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. |
+| `usageLead` | number | Yes | Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. New tasks get it. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it. |
+| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal. |
+| `status` | `active`, `suspended`, `retired` | Yes | Managed. Only active schedules create tasks. A suspended one can resume. |
+| `schedule` | [ScheduleState](#schedulestate) | Yes | Managed. Where the schedule stands. |
 
 ### CompletionDetails
 
+The service record of a completed task. A correction keeps the original recorder and time. Undo removes it.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `serviceDate` | string (date) or null | Yes |  |
-| `dateQuality` | `actual`, `estimated`, `unknown` | Yes |  |
-| `reading` | [ServiceReading](#servicereading) or null | Yes |  |
-| `performerId` | string (uuid) or null | Yes | Who did the task. |
-| `recordedAt` | string (date-time) | Yes |  |
+| `serviceDate` | string (date) or null | Yes | When the work was done. Null only when the date is unknown. |
+| `dateQuality` | `actual`, `estimated`, `unknown` | Yes | Never guessed from an invoice or from when it was entered. |
+| `reading` | [ServiceReading](#servicereading) or null | Yes | The meter reading. Present for a schedule with a meter, even when unknown. |
+| `performerId` | string (uuid) or null | Yes | Who did the task. Never assumed from the assignee or the recorder. |
+| `recordedAt` | string (date-time) | Yes | When it was first entered. Kept through corrections. |
 | `recorderId` | string or null | Yes | Signed-in user who entered it. |
-| `notes` | string or null | Yes |  |
-| `cost` | string or null | Yes | Exact decimal text. |
-| `currency` | string or null | Yes |  |
-| `missedCount` | integer or null | Yes |  |
+| `notes` | string or null | Yes | Notes on the service, apart from the task notes. |
+| `cost` | string or null | Yes | Exact decimal text. Zero is free. Null is unknown. |
+| `currency` | string or null | Yes | ISO 4217 code. Present exactly when there is a cost. |
+| `missedCount` | integer or null | Yes | Fixed schedules only. Further fixed dates missed by the service date. Null when it cannot be told. |
 | `fixedDate` | string (date) or null | Yes | The fixed occurrence this satisfied. |
 
 ### CancellationDetails
 
+Why a task was canceled. A canceled task stays searchable and never counts as service.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `reason` | string or null | Yes |  |
-| `action` | `skip`, `suspend`, `retirement`, `obsolete`, `oneOff` | Yes |  |
-| `canceledAt` | string (date-time) | Yes |  |
-| `before` | [DuePoints](#duepoints) or null | Yes |  |
-| `after` | [DuePoints](#duepoints) or null | Yes |  |
+| `reason` | string or null | Yes | Required when canceling recurring work or resolving a conflict. ShipKeeper fills it in when a retirement, a model change, a removed recommendation or an undo cancels the task. |
+| `action` | `skip`, `suspend`, `retirement`, `obsolete`, `oneOff` | Yes | skip moves the schedule on to its next due point. suspend pauses it. retirement ends it, because the unit was retired, its model changed or the recommendation was removed. obsolete cancels a task that corrected or undone history has overtaken, and the schedule goes on. oneOff is work without an active schedule. |
+| `canceledAt` | string (date-time) | Yes | When. |
+| `before` | [DuePoints](#duepoints) or null | Yes | When it was due before a skip. |
+| `after` | [DuePoints](#duepoints) or null | Yes | When it is due after a skip. Only the intervals that were reached move. |
 
 ### TaskDeadline
 
+When a task is due. Scheduled work copies its cycle. One-off work may have a deadline of its own.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `date` | string (date) or null |  |  |
-| `meterId` | string (uuid) or null |  |  |
+| `date` | string (date) or null |  | The date it is due. |
+| `meterId` | string (uuid) or null |  | The meter the threshold is on. |
 | `usage` | number or null |  | Cumulative usage in the meter unit. |
 | `physicalUsage` | number or null |  | Input only. The number on the counter in use now, instead of usage. |
-| `dateQuality` | `actual`, `estimated`, `unknown` |  |  |
-| `usageQuality` | `actual`, `estimated`, `unknown` |  |  |
-| `dueNowAt` | string (date-time) or null |  |  |
+| `dateQuality` | `actual`, `estimated`, `unknown` |  | Quality of the date. |
+| `usageQuality` | `actual`, `estimated`, `unknown` |  | Quality of the threshold. |
+| `dueNowAt` | string (date-time) or null |  | When the owner chose due now. |
 
 ### TaskInstance
 
+A piece of work. It keeps one ID from pending to done. Past work can be entered as a completed task directly.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes | Stable ID. |
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
-| `title` | string | Yes |  |
-| `description` | string or null | Yes |  |
-| `target` | [TaskTarget](#tasktarget) | Yes |  |
-| `definitionId` | string (uuid) or null | Yes | Managed. The schedule this task belongs to. |
-| `occurrenceId` | string (uuid) or null | Yes | Managed. |
-| `parentTaskId` | string (uuid) or null | Yes | The job this is a step of. |
-| `followUpOfTaskId` | string (uuid) or null | Yes | Managed. The earlier attempt. |
-| `state` | `pending`, `returned`, `completed`, `canceled` | Yes | Managed. Use the task operations. |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of task. Null is unclassified. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | Consequence of leaving it unresolved. Null is unassessed. |
-| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act. |
-| `assigneeId` | string (uuid) or null | Yes | Who is responsible. |
-| `notes` | string or null | Yes |  |
-| `due` | [TaskDeadline](#taskdeadline) or null | Yes |  |
+| `title` | string | Yes | Name of the work. Scheduled work copies it from the schedule. |
+| `description` | string or null | Yes | Instructions. Scheduled work copies them from the schedule. |
+| `target` | [TaskTarget](#tasktarget) | Yes | What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. |
+| `definitionId` | string (uuid) or null | Yes | Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work. |
+| `occurrenceId` | string (uuid) or null | Yes | Managed. The cycle of the schedule. Null for one-off work and some past work. |
+| `parentTaskId` | string (uuid) or null | Yes | The job this is a step of. A job cannot be closed while a step is still open. |
+| `followUpOfTaskId` | string (uuid) or null | Yes | Managed. The earlier attempt. It is not a step of it. |
+| `state` | `pending`, `returned`, `completed`, `canceled` | Yes | Managed. Use the task operations. pending is open work. returned has gone back to the forecast. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. Defaults to the schedule's. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's. |
+| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal. |
+| `assigneeId` | string (uuid) or null | Yes | Who is responsible. Kept on completion. |
+| `notes` | string or null | Yes | General notes. Kept through undo. |
+| `due` | [TaskDeadline](#taskdeadline) or null | Yes | When it is due. Fixed once the attempt ends. |
 | `backfilled` | boolean | Yes | Managed. Entered directly as a past service. |
-| `completion` | [CompletionDetails](#completiondetails) or null | Yes |  |
-| `cancellation` | [CancellationDetails](#cancellationdetails) or null | Yes |  |
+| `completion` | [CompletionDetails](#completiondetails) or null | Yes | Present exactly when it is completed. |
+| `cancellation` | [CancellationDetails](#cancellationdetails) or null | Yes | Present exactly when it is canceled. |
 | `documentIds` | list of string (uuid) | Yes | Derived. Every linked document. |
 | `evidenceIds` | list of string (uuid) | Yes | Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. |
-| `childCount` | integer | Yes | Derived. |
-| `completedChildCount` | integer | Yes | Derived. |
-| `canceledChildCount` | integer | Yes | Derived. |
+| `childCount` | integer | Yes | Derived. Its direct steps, whatever the filters. |
+| `completedChildCount` | integer | Yes | Derived. Steps completed. |
+| `canceledChildCount` | integer | Yes | Derived. Steps canceled. They give no credit. |
 
 ### CompletionInput
+
+A service as it is entered.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
@@ -2217,234 +2275,274 @@ A schedule: a recurring task for one target. Schedules from a model keep its pro
 | `dateQuality` | `actual`, `estimated`, `unknown` | Yes | Never guess. Use unknown if the evidence gives no date. |
 | `observationId` | string (uuid) or null |  | An existing accepted reading, instead of reading. |
 | `observationTotal` | number |  | The cumulative usage you showed with that reading. Refused if the offset has changed since. |
-| `reading` | [ReadingInput](#readinginput) or null |  |  |
-| `performerId` | string (uuid) or null |  |  |
-| `notes` | string or null |  |  |
+| `reading` | [ReadingInput](#readinginput) or null |  | A reading entered by hand, instead of observationId. With neither, the reading is unknown. |
+| `performerId` | string (uuid) or null |  | Who did the work, if known. |
+| `notes` | string or null |  | Notes on the service. |
 | `cost` | string or null |  | Decimal text such as 250.00. Zero means free. Omit if unknown. |
 | `currency` | string or null |  | ISO 4217 code. Required with a cost. |
-| `documentIds` | list of string (uuid) |  | Evidence to link. |
-| `updateCurrentMeter` | boolean |  | Also record the reading on the meter. Only for today's actual reading. |
+| `documentIds` | list of string (uuid) |  | Evidence to link, in the same write. |
+| `updateCurrentMeter` | boolean |  | Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work. |
 
 ### DueEvaluation
 
+How due points compare with the vessel date and the meter now.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `dateStatus` | `notApplicable`, `unknown`, `upcoming`, `due`, `overdue` | Yes |  |
-| `usageStatus` | `notApplicable`, `unknown`, `stale`, `upcoming`, `due`, `overdue` | Yes |  |
-| `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` | Yes |  |
-| `remainingUsage` | number or null | Yes | Usage left in the meter unit. Negative is overdue. |
-| `physicalDue` | number or null | Yes | Reading on the physical counter when due. Null outside its range. |
-| `observedAt` | string (date-time) or null | Yes | When the meter was last read. |
-| `stale` | boolean | Yes | The reading is older than the meter allows. |
-| `missedCount` | integer | Yes | Further fixed dates that have passed. |
+| `dateStatus` | `notApplicable`, `unknown`, `upcoming`, `due`, `overdue` | Yes | How the due date compares with the vessel date. notApplicable without a calendar interval, unknown without a usable date. |
+| `usageStatus` | `notApplicable`, `unknown`, `stale`, `upcoming`, `due`, `overdue` | Yes | How the usage threshold compares with the meter. notApplicable without a usage interval, unknown without a threshold or reading, stale when the reading is too old to tell. A threshold reached on a stale reading is still due. |
+| `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` | Yes | Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due. |
+| `remainingUsage` | number or null | Yes | Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading. |
+| `physicalDue` | number or null | Yes | The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown. |
+| `observedAt` | string (date-time) or null | Yes | When the meter was last read. It explains a stale result. |
+| `stale` | boolean | Yes | The latest reading is older than the meter's age limit. Whether it was estimated makes no difference. |
+| `missedCount` | integer | Yes | Further fixed dates that have passed since the first one due. The task itself counts once. |
 
 ### Forecast
 
+Where the next cycle of a schedule stands. The dashboard, the scheduler and previews all use the same result.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `dateStatus` | `notApplicable`, `unknown`, `upcoming`, `due`, `overdue` | Yes |  |
-| `usageStatus` | `notApplicable`, `unknown`, `stale`, `upcoming`, `due`, `overdue` | Yes |  |
-| `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` | Yes |  |
-| `remainingUsage` | number or null | Yes | Usage left in the meter unit. Negative is overdue. |
-| `physicalDue` | number or null | Yes | Reading on the physical counter when due. Null outside its range. |
-| `observedAt` | string (date-time) or null | Yes | When the meter was last read. |
-| `stale` | boolean | Yes | The reading is older than the meter allows. |
-| `missedCount` | integer | Yes | Further fixed dates that have passed. |
-| `definitionId` | string (uuid) | Yes |  |
-| `occurrenceId` | string (uuid) or null | Yes |  |
-| `taskId` | string (uuid) or null | Yes |  |
-| `evaluatedAt` | string (date-time) | Yes |  |
-| `due` | [DuePoints](#duepoints) | Yes |  |
+| `dateStatus` | `notApplicable`, `unknown`, `upcoming`, `due`, `overdue` | Yes | How the due date compares with the vessel date. notApplicable without a calendar interval, unknown without a usable date. |
+| `usageStatus` | `notApplicable`, `unknown`, `stale`, `upcoming`, `due`, `overdue` | Yes | How the usage threshold compares with the meter. notApplicable without a usage interval, unknown without a threshold or reading, stale when the reading is too old to tell. A threshold reached on a stale reading is still due. |
+| `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` | Yes | Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due. |
+| `remainingUsage` | number or null | Yes | Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading. |
+| `physicalDue` | number or null | Yes | The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown. |
+| `observedAt` | string (date-time) or null | Yes | When the meter was last read. It explains a stale result. |
+| `stale` | boolean | Yes | The latest reading is older than the meter's age limit. Whether it was estimated makes no difference. |
+| `missedCount` | integer | Yes | Further fixed dates that have passed since the first one due. The task itself counts once. |
+| `definitionId` | string (uuid) | Yes | The schedule. |
+| `occurrenceId` | string (uuid) or null | Yes | The cycle. Null until one has been committed. |
+| `taskId` | string (uuid) or null | Yes | Its pending or returned task, if any. |
+| `evaluatedAt` | string (date-time) | Yes | The instant it was evaluated at. |
+| `due` | [DuePoints](#duepoints) | Yes | When the next cycle is due. |
 | `reasons` | list of `missingCalendarBaseline`, `missingUsageBaseline`, `latestServiceHasNoReading`, `serviceReadingUnderReview`, `serviceReadingDismissed`, `ambiguousServiceOrder`, `missingMeterBinding`, `missingReading`, `staleReading`, `meterUnderReview`, `conflictUnresolved`, `suspended`, `retired`, `generationDisabled` | Yes | Why the forecast is incomplete. |
 
 ### UpcomingItem
 
+A schedule coming due.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `forecast` | [Forecast](#forecast) | Yes |  |
-| `procedure` | [Procedure](#procedure) | Yes |  |
-| `target` | [TaskTarget](#tasktarget) | Yes |  |
-| `targetName` | string | Yes |  |
-| `taskState` | `pending`, `returned` or null | Yes |  |
+| `forecast` | [Forecast](#forecast) | Yes | Where it stands. |
+| `procedure` | [Procedure](#procedure) | Yes | Its terms. |
+| `target` | [TaskTarget](#tasktarget) | Yes | What it is for. |
+| `targetName` | string | Yes | Name of what it is for. |
+| `taskState` | `pending`, `returned` or null | Yes | The state of its task. Null without one. |
 
 ### TaskItem
 
+A task in a list.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `task` | [TaskInstance](#taskinstance) | Yes |  |
-| `targetName` | string | Yes |  |
-| `evaluation` | [DueEvaluation](#dueevaluation) | Yes |  |
+| `task` | [TaskInstance](#taskinstance) | Yes | The task. |
+| `targetName` | string | Yes | Name of what it is for. |
+| `evaluation` | [DueEvaluation](#dueevaluation) | Yes | Where its due points stand now. |
 | `matches` | boolean | Yes | False for a job shown only to give a match its context. |
 
 ### TaskPage
 
+One page of tasks.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `items` | list of [TaskItem](#taskitem) | Yes |  |
+| `items` | list of [TaskItem](#taskitem) | Yes | The tasks on this page. |
 | `total` | integer | Yes | Matching records on all pages. |
-| `page` | integer | Yes |  |
-| `pageSize` | integer | Yes |  |
-| `evaluatedAt` | string (date-time) | Yes |  |
+| `page` | integer | Yes | Page number, from 1. |
+| `pageSize` | integer | Yes | Records per page. |
+| `evaluatedAt` | string (date-time) | Yes | The instant their status was evaluated at. |
 
 ### CanceledItem
 
+A canceled task in a list.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `task` | [TaskInstance](#taskinstance) | Yes |  |
-| `targetName` | string | Yes |  |
+| `task` | [TaskInstance](#taskinstance) | Yes | The task. |
+| `targetName` | string | Yes | Name of what it was for. |
 
 ### CanceledPage
 
+One page of canceled tasks.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `items` | list of [CanceledItem](#canceleditem) | Yes |  |
+| `items` | list of [CanceledItem](#canceleditem) | Yes | The tasks on this page. |
 | `total` | integer | Yes | Matching records on all pages. |
-| `page` | integer | Yes |  |
-| `pageSize` | integer | Yes |  |
+| `page` | integer | Yes | Page number, from 1. |
+| `pageSize` | integer | Yes | Records per page. |
 
 ### HistoryItem
 
+A service in the history.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `task` | [TaskInstance](#taskinstance) | Yes |  |
-| `targetName` | string | Yes |  |
+| `task` | [TaskInstance](#taskinstance) | Yes | The completed task. |
+| `targetName` | string | Yes | Name of what it was for. |
 
 ### HistoryPage
 
+One page of the service history, with totals for every match.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `items` | list of [HistoryItem](#historyitem) | Yes |  |
+| `items` | list of [HistoryItem](#historyitem) | Yes | The services on this page. |
 | `total` | integer | Yes | Matching records on all pages. |
-| `page` | integer | Yes |  |
-| `pageSize` | integer | Yes |  |
+| `page` | integer | Yes | Page number, from 1. |
+| `pageSize` | integer | Yes | Records per page. |
 | `undated` | integer | Yes | Matching services without a date. |
 | `costs` | object | Yes | Totals by currency for all matches. |
 | `missingCosts` | integer | Yes | Matches with no recorded cost. |
 
 ### ComponentPage
 
+One page of equipment.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `items` | list of [ComponentInstance](#componentinstance) | Yes |  |
+| `items` | list of [ComponentInstance](#componentinstance) | Yes | The units on this page. |
 | `total` | integer | Yes | Matching records on all pages. |
-| `page` | integer | Yes |  |
-| `pageSize` | integer | Yes |  |
+| `page` | integer | Yes | Page number, from 1. |
+| `pageSize` | integer | Yes | Records per page. |
 
 ### MaintenanceSummary
 
+Counts of one unit's own outstanding work, not its parts'.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `componentId` | string (uuid) | Yes |  |
-| `overdue` | integer | Yes |  |
-| `due` | integer | Yes |  |
-| `critical` | integer | Yes |  |
-| `uncertain` | integer | Yes |  |
+| `componentId` | string (uuid) | Yes | The unit. |
+| `overdue` | integer | Yes | Overdue tasks, and schedules overdue without a pending task. |
+| `due` | integer | Yes | Tasks due, and schedules due without a pending task. |
+| `critical` | integer | Yes | Outstanding tasks of critical severity. |
+| `uncertain` | integer | Yes | Schedules whose status cannot be told, or that have no date. |
 
 ### Dashboard
 
+The overview of outstanding work, upcoming maintenance, recent service and meters.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `evaluatedAt` | string (date-time) | Yes |  |
-| `vesselDate` | string (date) | Yes |  |
-| `outstanding` | integer | Yes |  |
-| `overdue` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes |  |
-| `due` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes |  |
-| `critical` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes |  |
-| `upcoming` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes |  |
-| `dueWithoutTask` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes |  |
-| `uncertain` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes |  |
+| `evaluatedAt` | string (date-time) | Yes | The instant everything was evaluated at. |
+| `vesselDate` | string (date) | Yes | Today in the vessel's time zone. |
+| `outstanding` | integer | Yes | Outstanding tasks. |
+| `overdue` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes | Overdue tasks. |
+| `due` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes | Tasks due. |
+| `critical` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes | Outstanding tasks of critical severity. |
+| `upcoming` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules coming due. |
+| `dueWithoutTask` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules due or overdue that have no pending task. Usually automatic generation is off. |
+| `uncertain` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules whose status cannot be told, or that have no date. |
 | `conflicts` | list of string (uuid) | Yes | Schedules waiting for review. |
-| `recent` | { total: integer; items: list of [HistoryItem](#historyitem) } | Yes |  |
-| `meters` | list of [Meter](#meter) | Yes |  |
+| `recent` | { total: integer; items: list of [HistoryItem](#historyitem) } | Yes | Services most recently entered. |
+| `meters` | list of [Meter](#meter) | Yes | Every meter. |
 | `empty` | boolean | Yes | Nothing has been set up yet. |
 
 ### OutstandingTask
 
+An open task that a review asks the owner to decide about.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `taskId` | string (uuid) | Yes |  |
-| `revision` | integer | Yes |  |
-| `title` | string | Yes |  |
-| `state` | `pending`, `returned` | Yes |  |
-| `target` | [TaskTarget](#tasktarget) | Yes |  |
-| `definitionId` | string (uuid) or null | Yes |  |
-| `assigneeId` | string (uuid) or null | Yes |  |
-| `notes` | string or null | Yes |  |
-| `due` | [DuePoints](#duepoints) or null | Yes |  |
+| `taskId` | string (uuid) | Yes | The task. |
+| `revision` | integer | Yes | Its revision. A decision about it names this revision. |
+| `title` | string | Yes | Name of the work. |
+| `state` | `pending`, `returned` | Yes | pending, or returned to the forecast. |
+| `target` | [TaskTarget](#tasktarget) | Yes | What it is for. |
+| `definitionId` | string (uuid) or null | Yes | Its schedule, if any. |
+| `assigneeId` | string (uuid) or null | Yes | Who is responsible. |
+| `notes` | string or null | Yes | General notes. |
+| `due` | [DuePoints](#duepoints) or null | Yes | When it is due. |
 
 ### ProcedureImpact
 
+What a change of terms would do to one schedule.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `definitionId` | string (uuid) | Yes |  |
-| `target` | [TaskTarget](#tasktarget) | Yes |  |
-| `currentProcedure` | [Procedure](#procedure) | Yes |  |
-| `currentDue` | [DuePoints](#duepoints) | Yes |  |
-| `proposedDue` | [DuePoints](#duepoints) | Yes |  |
+| `definitionId` | string (uuid) | Yes | The schedule. |
+| `target` | [TaskTarget](#tasktarget) | Yes | What it is for. |
+| `currentProcedure` | [Procedure](#procedure) | Yes | Its terms now. |
+| `currentDue` | [DuePoints](#duepoints) | Yes | When it is due under the current terms. |
+| `proposedDue` | [DuePoints](#duepoints) | Yes | When it would be due under the new terms. |
 | `isDue` | boolean | Yes | Whether it is due now, under the current terms. |
 | `wouldBeDue` | boolean | Yes | Whether it would be due now, under the new terms. |
-| `losesMeter` | boolean | Yes |  |
-| `task` | [OutstandingTask](#outstandingtask) or null | Yes |  |
+| `losesMeter` | boolean | Yes | The new terms count something its meter does not, and the equipment has no meter for it. |
+| `task` | [OutstandingTask](#outstandingtask) or null | Yes | Its outstanding task, if any. |
 
 ### ModelChangeReview
 
+What changing the model of a unit would retire, and what the new model brings.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `componentId` | string (uuid) | Yes |  |
-| `revision` | integer | Yes |  |
-| `retiring` | list of { definitionId: string (uuid); procedure: [Procedure](#procedure); serviceDate: string (date) or null; cumulativeReading: number or null; meterId: string (uuid) or null; task: [OutstandingTask](#outstandingtask) or null; matches: list of { templateId: string (uuid); date: string (date) or null; dateQuality: `actual`, `estimated`, `unknown`; cumulativeReading: number or null; usageQuality: `actual`, `estimated`, `unknown`; due: [DuePoints](#duepoints) } } | Yes |  |
-| `incoming` | list of { templateId: string (uuid); procedure: [Procedure](#procedure); reactivates: string (uuid) or null; status: `active`, `suspended`; due: [DuePoints](#duepoints) } | Yes | due applies without a match. |
+| `componentId` | string (uuid) | Yes | The unit. |
+| `revision` | integer | Yes | The unit revision reviewed. Send it with the change. |
+| `retiring` | list of { definitionId: string (uuid); procedure: [Procedure](#procedure); serviceDate: string (date) or null; cumulativeReading: number or null; meterId: string (uuid) or null; task: [OutstandingTask](#outstandingtask) or null; matches: list of { templateId: string (uuid); date: string (date) or null; dateQuality: `actual`, `estimated`, `unknown`; cumulativeReading: number or null; usageQuality: `actual`, `estimated`, `unknown`; due: [DuePoints](#duepoints) } } | Yes | Schedules of the old model that would be retired. |
+| `incoming` | list of { templateId: string (uuid); procedure: [Procedure](#procedure); reactivates: string (uuid) or null; status: `active`, `suspended`; due: [DuePoints](#duepoints) } | Yes | Recommendations of the new model. due applies without a match. |
 
 ### TemplateRemovalReview
 
+What removing a recommendation would affect.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `revision` | integer | Yes |  |
-| `definitions` | list of string (uuid) | Yes |  |
-| `tasks` | list of [OutstandingTask](#outstandingtask) | Yes |  |
+| `revision` | integer | Yes | The recommendation revision reviewed. Send it with the removal. |
+| `definitions` | list of string (uuid) | Yes | The schedules that would be retired. |
+| `tasks` | list of [OutstandingTask](#outstandingtask) | Yes | Their outstanding tasks. |
 
 ### RetirementReview
 
+What to decide before retiring or replacing a unit.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `component` | [ComponentInstance](#componentinstance) | Yes |  |
-| `descendants` | list of [ComponentInstance](#componentinstance) | Yes |  |
-| `tasks` | list of [OutstandingTask](#outstandingtask) | Yes |  |
-| `schedules` | list of { definitionId: string (uuid); componentId: string (uuid); title: string } | Yes |  |
+| `component` | [ComponentInstance](#componentinstance) | Yes | The unit to retire. |
+| `descendants` | list of [ComponentInstance](#componentinstance) | Yes | Its installed parts, at every level. |
+| `tasks` | list of [OutstandingTask](#outstandingtask) | Yes | Outstanding tasks on the unit and its parts. |
+| `schedules` | list of { definitionId: string (uuid); componentId: string (uuid); title: string } | Yes | Schedules of the unit and its parts that would end. |
 
 ### RetirementResult
 
+The outcome of a retirement, or of its preview.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `retired` | list of string (uuid) | Yes |  |
-| `replacementId` | string (uuid) or null | Yes |  |
-| `units` | list of [ResourceVersion](#resourceversion) | Yes |  |
+| `retired` | list of string (uuid) | Yes | The units retired. |
+| `replacementId` | string (uuid) or null | Yes | The replacement, if one was registered. |
+| `units` | list of [ResourceVersion](#resourceversion) | Yes | Every unit changed, with its new revision. |
 | `components` | list of [ComponentInstance](#componentinstance) |  | The resulting assemblies, in a preview. |
 
 ### ReplacementUnit
 
+A unit registered in place of one being retired. It takes the old unit's place in its assembly, with a new ID and fresh schedules.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) |  |  |
-| `displayName` | string |  |  |
-| `modelId` | string (uuid) or null |  |  |
-| `serialNumber` | string or null |  |  |
-| `installedOn` | string (date) or null |  |  |
-| `locationId` | string (uuid) |  |  |
-| `systemIds` | list of string (uuid) |  |  |
+| `id` | string (uuid) |  | ID for the new unit. Choose one, so a retry cannot register it twice. |
+| `displayName` | string |  | Name. Defaults to the old unit's. |
+| `modelId` | string (uuid) or null |  | Its model. Defaults to the old unit's. |
+| `serialNumber` | string or null |  | Serial number. |
+| `installedOn` | string (date) or null |  | When it was installed. |
+| `locationId` | string (uuid) |  | Where it is. Defaults to the old unit's. |
+| `systemIds` | list of string (uuid) |  | Its systems. Defaults to the old unit's. |
 
 ### ExportRequest
 
+An export of the service history.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `format` | `csv`, `pdf` | Yes |  |
+| `format` | `csv`, `pdf` | Yes | The report format. |
 | `scope` | `all`, `filtered`, `selected` | Yes | All history, everything matching filters, or the listed services. |
-| `filters` | [HistoryFilters](#historyfilters) |  |  |
+| `filters` | [HistoryFilters](#historyfilters) |  | Required for filtered, and only then. |
 | `taskIds` | list of string (uuid) |  | Required for selected, and only then. |
-| `archive` | boolean |  | Package the report with supporting documents in a ZIP. |
+| `archive` | boolean |  | Package the report with supporting documents in a ZIP. Defaults to false. |
 | `documentIds` | list of string (uuid) |  | Documents to name in the report, and to include in an archive. Omit for all, or send an empty list for none. |
 | `servicesVersion` | string |  | From the preview. Refused with servicesOutdated if the services have changed since. |
-| `exclude` | list of `costs`, `notes`, `assignees`, `performers` |  |  |
+| `exclude` | list of `costs`, `notes`, `assignees`, `performers` |  | Fields to leave out of every part of this export. Stored records are unchanged. |
 
 ### HistoryFilters
 
@@ -2452,96 +2550,110 @@ The same filters as the history. Null selects records without a value. Required 
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `componentId` | string (uuid) |  |  |
-| `includeSubcomponents` | boolean |  |  |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of task. Null is unclassified. |
-| `assigneeId` | string (uuid) or null |  |  |
-| `performerId` | string (uuid) or null |  |  |
-| `search` | string |  |  |
-| `from` | string (date) |  |  |
-| `through` | string (date) |  |  |
-| `includeUndated` | boolean |  |  |
+| `componentId` | string (uuid) |  | Services for this unit. |
+| `includeSubcomponents` | boolean |  | Also its parts. Defaults to true. Applies only with componentId. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of work. Null is unclassified. |
+| `assigneeId` | string (uuid) or null |  | Who was responsible. |
+| `performerId` | string (uuid) or null |  | Who did the work. |
+| `search` | string |  | Text in the title or the name of what it was for. |
+| `from` | string (date) |  | Earliest service date, inclusive. |
+| `through` | string (date) |  | Latest service date, inclusive. |
+| `includeUndated` | boolean |  | With a date bound, also services without a date. Defaults to false. Ignored without a bound. |
 
 ### ExportPreview
+
+What an export would contain.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `total` | integer | Yes | Services in the export. |
 | `servicesVersion` | string | Yes | Send it with the export, so the file covers exactly these services. |
-| `costs` | object |  |  |
-| `missingCosts` | integer |  |  |
-| `documents` | list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; serviceIds: list of string (uuid) } | Yes |  |
+| `costs` | object |  | Totals by currency. |
+| `missingCosts` | integer |  | Services with no recorded cost. |
+| `documents` | list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; serviceIds: list of string (uuid) } | Yes | Documents linked to these services. |
 
 ### GenerationSettings
 
+Settings for the whole vessel.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `revision` | integer | Yes |  |
-| `installationId` | string (uuid) | Yes |  |
-| `enabled` | boolean | Yes | Automatic task generation. |
-| `retentionDays` | integer | Yes | Days to keep run summaries. |
-| `serverTimeZone` | string | Yes |  |
-| `vesselDate` | string (date) | Yes |  |
-| `nightlyTime` | string | Yes |  |
-| `mcpEnabled` | boolean | Yes |  |
+| `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
+| `installationId` | string (uuid) | Yes | Stable identity of this installation. A sandbox has its own. |
+| `enabled` | boolean | Yes | Automatic task generation. Off until the owner turns it on. Turning it on evaluates every schedule at once. |
+| `retentionDays` | integer | Yes | Days to keep run summaries. Starts at 30. |
+| `serverTimeZone` | string | Yes | The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server. |
+| `vesselDate` | string (date) | Yes | Today in that time zone. |
+| `nightlyTime` | string | Yes | When the nightly run starts, in that time zone. |
+| `mcpEnabled` | boolean | Yes | The MCP endpoint. On at first. Independent of generation. |
 
 ### RunDetail
 
+What one evaluation did for one schedule.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `definitionId` | string (uuid) | Yes |  |
-| `outcome` | `created`, `reactivated`, `reused`, `forecast`, `skipped`, `failed` | Yes |  |
-| `taskId` | string (uuid) or null | Yes |  |
-| `due` | [DuePoints](#duepoints) or null | Yes |  |
-| `reasons` | list of string | Yes |  |
+| `definitionId` | string (uuid) | Yes | The schedule. |
+| `outcome` | `created`, `reactivated`, `reused`, `forecast`, `skipped`, `failed` | Yes | What happened to it, or would in a preview. |
+| `taskId` | string (uuid) or null | Yes | The task created or kept. Null in a preview of a new task. |
+| `due` | [DuePoints](#duepoints) or null | Yes | When it was due at the time. |
+| `reasons` | list of string | Yes | Why it was skipped or failed, and what could not be evaluated. |
 
 ### GenerationRun
 
+One evaluation of the schedules. Summaries are kept for the configured number of days.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | Yes |  |
-| `trigger` | `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change` | Yes |  |
-| `startedAt` | string (date-time) | Yes |  |
-| `finishedAt` | string (date-time) or null | Yes |  |
-| `outcome` | `running`, `succeeded`, `partial`, `failed` | Yes |  |
-| `originRunId` | string (uuid) or null | Yes |  |
-| `attempt` | integer | Yes |  |
-| `error` | string or null | Yes |  |
-| `createdCount` | integer | Yes |  |
-| `reactivatedCount` | integer | Yes |  |
-| `reusedCount` | integer | Yes |  |
-| `forecastCount` | integer | Yes |  |
-| `skippedCount` | integer | Yes |  |
-| `failedCount` | integer | Yes |  |
-| `details` | list of [RunDetail](#rundetail) |  |  |
+| `id` | string (uuid) | Yes | Stable ID. |
+| `trigger` | `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change` | Yes | What started it. change follows an edit to a schedule, to its service history or to its meter's offset. |
+| `startedAt` | string (date-time) | Yes | When it started. |
+| `finishedAt` | string (date-time) or null | Yes | When it finished. Null while running. |
+| `outcome` | `running`, `succeeded`, `partial`, `failed` | Yes | Schedules skipped for ordinary reasons still succeed. |
+| `originRunId` | string (uuid) or null | Yes | For a retry, the nightly run that failed. It can outlive that run. |
+| `attempt` | integer | Yes | Zero for a first run. 1 to 3 for a retry. |
+| `error` | string or null | Yes | What went wrong, for a partial or failed run. Shown to every reader, so it never holds credentials or private content. |
+| `createdCount` | integer | Yes | Tasks created. |
+| `reactivatedCount` | integer | Yes | Tasks returned to pending from the forecast. |
+| `reusedCount` | integer | Yes | Existing tasks kept as they were. |
+| `forecastCount` | integer | Yes | Schedules not due yet, so no task was needed. |
+| `skippedCount` | integer | Yes | Schedules that could not be evaluated. The details give the reasons. |
+| `failedCount` | integer | Yes | Schedules whose evaluation failed. A run that failed as a whole may count none. |
+| `details` | list of [RunDetail](#rundetail) |  | One entry for each schedule evaluated. |
 
 ### GenerationPreview
 
+What a run would do now. Nothing is saved.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `evaluatedAt` | string (date-time) | Yes |  |
-| `createdCount` | integer | Yes |  |
-| `reactivatedCount` | integer | Yes |  |
-| `reusedCount` | integer | Yes |  |
-| `forecastCount` | integer | Yes |  |
-| `skippedCount` | integer | Yes |  |
-| `failedCount` | integer | Yes |  |
-| `details` | list of [RunDetail](#rundetail) | Yes |  |
+| `evaluatedAt` | string (date-time) | Yes | The instant it was evaluated at. |
+| `createdCount` | integer | Yes | Tasks created. |
+| `reactivatedCount` | integer | Yes | Tasks returned to pending from the forecast. |
+| `reusedCount` | integer | Yes | Existing tasks kept as they were. |
+| `forecastCount` | integer | Yes | Schedules not due yet, so no task was needed. |
+| `skippedCount` | integer | Yes | Schedules that could not be evaluated. The details give the reasons. |
+| `failedCount` | integer | Yes | Schedules whose evaluation failed. A run that failed as a whole may count none. |
+| `details` | list of [RunDetail](#rundetail) | Yes | One entry for each schedule. |
 
 ### GenerationRunPage
 
+One page of run summaries.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `items` | list of [GenerationRun](#generationrun) | Yes |  |
+| `items` | list of [GenerationRun](#generationrun) | Yes | The runs on this page. |
 | `total` | integer | Yes | Matching records on all pages. |
-| `page` | integer | Yes |  |
-| `pageSize` | integer | Yes |  |
+| `page` | integer | Yes | Page number, from 1. |
+| `pageSize` | integer | Yes | Records per page. |
 
 ### GenerationStatus
 
+The state of automatic generation.
+
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `settings` | [GenerationSettings](#generationsettings) | Yes |  |
-| `lastSuccessAt` | string (date-time) or null | Yes |  |
-| `failure` | { failedAt: string (date-time); runId: string (uuid); vesselWide: boolean; definitionIds: list of string (uuid); message: string } or null | Yes |  |
-| `retry` | { originRunId: string (uuid); attemptsUsed: integer; nextRetryAt: string (date-time) or null; nextAttempt: integer or null } or null | Yes |  |
+| `settings` | [GenerationSettings](#generationsettings) | Yes | The settings. |
+| `lastSuccessAt` | string (date-time) or null | Yes | When an evaluation last succeeded. Kept after its summary expires. |
+| `failure` | { failedAt: string (date-time); runId: string (uuid); vesselWide: boolean; definitionIds: list of string (uuid); message: string } or null | Yes | The warning shown until a run covering what failed succeeds. |
+| `retry` | { originRunId: string (uuid); attemptsUsed: integer; nextRetryAt: string (date-time) or null; nextAttempt: integer or null } or null | Yes | Retries after a failed nightly run, 15 minutes apart. |

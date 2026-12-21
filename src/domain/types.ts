@@ -1,9 +1,16 @@
-// Public record shapes. Field meanings and constraints are in
-// docs/data-dictionary.md. Derived fields are computed on read.
+// Public record shapes, as the service layer returns them. Each field is
+// described in the API contract, under the same name in SCHEMAS in
+// src/api/schema.ts. Here each record names the decisions in
+// docs/decisions.md that govern it. Derived fields are computed on read and are
+// never written back as facts of their own.
 
+/** How a date or reading is known. A known or estimated value is present. Unknown has none. A date and a reading each have their own (D15, D42). */
 export const QUALITIES = ['actual', 'estimated', 'unknown'] as const
+/** Kind of work. Null is unclassified (D39, D40). */
 export const CATEGORIES = ['maintenance', 'repair', 'inspection', 'upgrade', 'administrative'] as const
+/** Consequence of leaving it unresolved, in ascending order. Null is unassessed (D39, D40). */
 export const SEVERITIES = ['cosmetic', 'minor', 'major', 'critical'] as const
+/** How urgently to act, in ascending order. Never inferred from severity (D39, D40). */
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const
 
 export type Quality = (typeof QUALITIES)[number]
@@ -17,25 +24,30 @@ export type LocalDate = string
 export type Instant = string
 
 export type QuantityKind = 'runtime' | 'distance' | 'cycles' | 'volume' | 'custom'
+/** What a meter counts and its storage unit. A usage interval and its meter must match (D18). */
 export interface Quantity {
   kind: QuantityKind
   unit: string
   name: string | null
 }
 
+/** Exactly one target per schedule and task. The vessel is always this one (D02, D09). */
 export type TaskTarget =
   | { kind: 'component' | 'system' | 'location'; id: string }
   | { kind: 'vessel' }
 
 export type CalendarUnit = 'day' | 'week' | 'month' | 'year'
+/** Elapsed or fixed calendar recurrence, in server-local dates (D12, D37, D38, D68). */
 export type CalendarRule =
   | { kind: 'elapsed'; interval: number; unit: CalendarUnit }
   | { kind: 'fixedMonthly' | 'fixedAnnual'; firstDate: LocalDate }
 
+/** A usage recurrence. A model can give it before any unit has a meter (D12, D17, D18). */
 export interface UsageInterval {
   quantity: Quantity
   interval: number
 }
+/** The work and how often. With two intervals, the first reached applies (D12, D32, D33, D37). */
 export interface Procedure {
   title: string
   description: string | null
@@ -43,6 +55,7 @@ export interface Procedure {
   usage: UsageInterval | null
 }
 
+/** Committed, previewed or skipped-to due points. A usage threshold is cumulative (D12–D16, D21, D37, D38, D42). */
 export interface DuePoints {
   date: LocalDate | null
   dateQuality: Quality
@@ -53,6 +66,7 @@ export interface DuePoints {
   dueNowAt: Instant | null
 }
 
+/** A starting point without service credit (D14, D36, D37). */
 export interface InitialBaseline {
   choice: 'unresolved' | 'dueNow' | 'baseline'
   decidedAt: Instant | null
@@ -63,6 +77,7 @@ export interface InitialBaseline {
   usageQuality: Quality
 }
 
+/** The reading kept with a service. Later meter changes never alter it (D15–D17, D19, D20, D42, D65, D66). */
 export interface ServiceReading {
   meterId: string
   quality: Quality
@@ -74,24 +89,28 @@ export interface ServiceReading {
   observationId: string | null
 }
 
+/** A functional group. Its own tree, apart from location and containment (D08, D09, D56). */
 export interface System {
   id: string
   revision: number
   name: string
   parentSystemId: string | null
 }
+/** A place aboard (D08, D09, D56). */
 export interface Location {
   id: string
   revision: number
   name: string
   parentLocationId: string | null
 }
+/** A person or organization. Naming one grants no access (D03, D41). */
 export interface Party {
   id: string
   revision: number
   kind: 'person' | 'organization'
   displayName: string
 }
+/** A make and model. Each variant has its own recommendations and manuals (D32, D33, D35). */
 export interface ComponentModel {
   id: string
   revision: number
@@ -101,6 +120,7 @@ export interface ComponentModel {
   manualIds: string[]
   templateIds: string[]
 }
+/** One physical unit. A move keeps its ID. A replacement gets a new one (D05–D08, D32, D56–D58). */
 export interface ComponentInstance {
   id: string
   revision: number
@@ -118,6 +138,7 @@ export interface ComponentInstance {
   modelNumber: string | null
   variant: string | null
 }
+/** An uploaded file or an external reference. Only one source applies (D28, D29, D31, D43, D75, D76). */
 export interface Document {
   id: string
   revision: number
@@ -135,6 +156,7 @@ export interface Document {
   available: boolean | null
 }
 export type LinkOwnerKind = 'model' | 'template' | 'task'
+/** One link from a document to a model, recommendation or task (D29, D33, D43, D75, D76). */
 export interface DocumentLink {
   ownerKind: LinkOwnerKind
   ownerId: string
@@ -143,6 +165,7 @@ export interface DocumentLink {
 }
 
 export type SourceMode = 'manual' | 'signalk' | 'signalkWithFallback'
+/** A counter on one piece of equipment, shared by its schedules (D17–D21, D65–D67, D84). */
 export interface Meter {
   id: string
   revision: number
@@ -162,6 +185,7 @@ export interface Meter {
   freshness: 'missing' | 'stale' | 'current'
   reviewPending: boolean
 }
+/** One reading. A decrease is held for review (D18–D21, D65). */
 export interface MeterObservation {
   id: string
   meterId: string
@@ -175,6 +199,7 @@ export interface MeterObservation {
   offsetId: string | null
   cumulativeReading: number | null
 }
+/** A change of offset, effective until the next. A reset or replacement never applies to earlier readings. An adjustment also recalibrates the reading that was current (D19, D20, D66). */
 export interface MeterOffset {
   id: string
   meterId: string
@@ -189,6 +214,7 @@ export interface MeterOffset {
   offset: number
 }
 
+/** A recommendation of one model, inherited by each installed unit (D32–D35). */
 export interface ScheduleTemplate {
   id: string
   revision: number
@@ -196,6 +222,7 @@ export interface ScheduleTemplate {
   procedure: Procedure
   sourceDocumentIds: string[]
 }
+/** A schedule. One per unit and template when inherited (D09, D14, D17, D23, D32–D36, D39, D40, D84). */
 export interface TaskDefinition {
   id: string
   revision: number
@@ -212,6 +239,7 @@ export interface TaskDefinition {
   status: 'active' | 'suspended' | 'retired'
   schedule: ScheduleState
 }
+/** A change to past service waiting for a decision. Automatic changes to the schedule wait (D25–D27, D81). */
 export interface ScheduleConflict {
   taskId: string
   taskRevision: number
@@ -224,6 +252,7 @@ export interface ScheduleConflict {
   proposedDue: DuePoints
   detectedAt: Instant
 }
+/** Where a schedule stands. Service sources are read from the corrected history (D11, D13–D15, D24, D25, D36, D38, D42). */
 export interface ScheduleState {
   initial: InitialBaseline
   calendarServiceId: string | null
@@ -236,6 +265,7 @@ export interface ScheduleState {
 }
 
 export type TaskState = 'pending' | 'returned' | 'completed' | 'canceled'
+/** The service record of a completed task. Undo removes it (D03, D15, D26–D28, D41–D43, D64, D65). */
 export interface CompletionDetails {
   serviceDate: LocalDate | null
   dateQuality: Quality
@@ -251,6 +281,7 @@ export interface CompletionDetails {
   /** The fixed occurrence this service satisfied. */
   fixedDate: LocalDate | null
 }
+/** Why a task was canceled. Never counts as service (D07, D11, D13, D25). */
 export interface CancellationDetails {
   reason: string | null
   action: 'skip' | 'suspend' | 'retirement' | 'obsolete' | 'oneOff'
@@ -258,6 +289,7 @@ export interface CancellationDetails {
   before: DuePoints | null
   after: DuePoints | null
 }
+/** One piece of work, with one ID from pending to done (D07, D09–D11, D23–D27, D38–D41, D43, D62, D63). */
 export interface TaskInstance {
   id: string
   revision: number
@@ -302,6 +334,7 @@ export interface DueEvaluation {
   stale: boolean
   missedCount: number
 }
+/** The evaluation of a schedule's next cycle, shared by the dashboard, scheduler and previews (D12, D15, D16, D21, D23, D24, D36, D38, D52, D59, D67). */
 export interface Forecast extends DueEvaluation {
   definitionId: string
   occurrenceId: string | null
@@ -311,6 +344,7 @@ export interface Forecast extends DueEvaluation {
   reasons: Reason[]
 }
 
+/** Why a forecast is incomplete (D15, D21, D36, D38). */
 export const REASONS = [
   'missingCalendarBaseline',
   'missingUsageBaseline',

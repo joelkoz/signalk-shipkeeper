@@ -1,4 +1,7 @@
 # ShipKeeper for Signal K
+
+> **Historical.** This is the first brainstorm for ShipKeeper, written before the design interview, and kept as the project's starting point. [REQUIREMENTS.md](../REQUIREMENTS.md) and the [decision log](decisions.md) supersede its proposals wherever they differ.
+
 ## Requirements and design session brief
 
 Draft 0.8 · December 18, 2026 · Based on the March 12 discussion and December 18 clarifications

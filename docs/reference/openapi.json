@@ -144,10 +144,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "A functional group, such as Electrical. Systems form a tree of their own, apart from where things are and what they are part of.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -157,11 +158,12 @@
                   },
                   "name": {
                     "type": "string",
+                    "description": "Name.",
                     "maxLength": 20000
                   },
                   "parentSystemId": {
                     "type": "string",
-                    "description": "Parent system.",
+                    "description": "Parent system. Null at the top. A system cannot be inside itself.",
                     "format": "uuid",
                     "nullable": true
                   }
@@ -295,10 +297,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "A place aboard. Moving a unit changes its location and keeps its ID.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -308,11 +311,12 @@
                   },
                   "name": {
                     "type": "string",
+                    "description": "Name.",
                     "maxLength": 20000
                   },
                   "parentLocationId": {
                     "type": "string",
-                    "description": "Parent location.",
+                    "description": "Parent location. Null at the top. A location cannot be inside itself.",
                     "format": "uuid",
                     "nullable": true
                   }
@@ -446,10 +450,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "Someone who is responsible for work or does it. Naming a party gives it no access.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -459,6 +464,7 @@
                   },
                   "kind": {
                     "type": "string",
+                    "description": "A person or an organization.",
                     "enum": [
                       "person",
                       "organization"
@@ -466,6 +472,7 @@
                   },
                   "displayName": {
                     "type": "string",
+                    "description": "Name, shown wherever the party is responsible for work or did it.",
                     "maxLength": 20000
                   }
                 },
@@ -598,10 +605,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "A make and model of equipment, with its manuals and maintenance recommendations. Units count hours. A model never does.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -611,10 +619,12 @@
                   },
                   "manufacturer": {
                     "type": "string",
+                    "description": "Manufacturer.",
                     "maxLength": 20000
                   },
                   "modelNumber": {
                     "type": "string",
+                    "description": "Model number, kept exactly as written.",
                     "maxLength": 20000
                   },
                   "variant": {
@@ -637,7 +647,7 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "description": "Derived. Its recommendations."
+                    "description": "Derived. Its maintenance recommendations."
                   }
                 },
                 "additionalProperties": false
@@ -769,10 +779,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "One physical unit of equipment. It keeps its ID when it moves. A replacement is a new unit with a new ID.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -782,23 +793,24 @@
                   },
                   "displayName": {
                     "type": "string",
+                    "description": "Name that tells this unit apart, such as Port engine.",
                     "maxLength": 20000
                   },
                   "modelId": {
                     "type": "string",
-                    "description": "Can be set while empty. Use the model change operation after that.",
+                    "description": "Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "parentComponentId": {
                     "type": "string",
-                    "description": "The unit this is physically part of.",
+                    "description": "The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "locationId": {
                     "type": "string",
-                    "description": "Required while installed.",
+                    "description": "Where it is. Required while installed. A retired unit keeps its last location.",
                     "format": "uuid",
                     "nullable": true
                   },
@@ -808,27 +820,29 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "description": "Direct memberships. At least one while installed."
+                    "description": "Direct memberships. At least one while installed. A retired unit may have none."
                   },
                   "serialNumber": {
                     "type": "string",
+                    "description": "Serial number, kept as text.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "installedOn": {
                     "type": "string",
+                    "description": "When it was installed, if known. Never taken as the date of a service.",
                     "format": "date",
                     "nullable": true
                   },
                   "removedOn": {
                     "type": "string",
-                    "description": "Set by retirement. Can be corrected on a retired unit.",
+                    "description": "Set by retirement. Never before installedOn. Can be corrected on a retired unit.",
                     "format": "date",
                     "nullable": true
                   },
                   "status": {
                     "type": "string",
-                    "description": "Managed by retirement.",
+                    "description": "Managed by retirement and replacement.",
                     "enum": [
                       "installed",
                       "retired"
@@ -903,6 +917,7 @@
             "name": "modelId",
             "in": "query",
             "required": false,
+            "description": "Only those of this model.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -1002,7 +1017,7 @@
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -1012,10 +1027,16 @@
                   },
                   "modelId": {
                     "type": "string",
+                    "description": "The model, or variant, it applies to.",
                     "format": "uuid"
                   },
                   "procedure": {
-                    "$ref": "#/components/schemas/Procedure"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Procedure"
+                      }
+                    ],
+                    "description": "The work and how often. Every schedule that inherits it follows an edit, after any review."
                   },
                   "sourceDocumentIds": {
                     "type": "array",
@@ -1023,7 +1044,7 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "description": "Derived."
+                    "description": "Derived. Documents it cites. The page or section is on each link."
                   }
                 },
                 "additionalProperties": false
@@ -1155,10 +1176,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "An index entry for one document: a file uploaded to ShipKeeper, or a reference to one kept elsewhere.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -1168,6 +1190,7 @@
                   },
                   "title": {
                     "type": "string",
+                    "description": "Title. Searched by.",
                     "maxLength": 20000
                   },
                   "type": {
@@ -1177,12 +1200,13 @@
                   },
                   "documentRevision": {
                     "type": "string",
-                    "description": "Edition printed on the document.",
+                    "description": "Edition printed on the document. Not the record revision.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "sourceKind": {
                     "type": "string",
+                    "description": "upload for a file ShipKeeper stores, external for one kept elsewhere.",
                     "enum": [
                       "upload",
                       "external"
@@ -1190,27 +1214,30 @@
                   },
                   "locator": {
                     "type": "string",
-                    "description": "Where an external document is. ShipKeeper never opens it.",
+                    "description": "Where an external document is. Required for one. ShipKeeper never opens it.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "originalFilename": {
                     "type": "string",
+                    "description": "Upload only. The name the file had. Never a path on the server.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "mediaType": {
                     "type": "string",
+                    "description": "Upload only. Media type of the stored file.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "byteLength": {
                     "type": "integer",
+                    "description": "Upload only. Size in bytes, as ShipKeeper measured it.",
                     "nullable": true
                   },
                   "contentDigest": {
                     "type": "string",
-                    "description": "SHA-256 of an upload.",
+                    "description": "SHA-256 of an upload. The setup toolkit uses it to check copies.",
                     "maxLength": 20000,
                     "nullable": true
                   },
@@ -1349,10 +1376,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "A counter on one piece of equipment, such as engine hours. Cumulative usage is the reading plus the offset, which changes when the counter is reset or replaced.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -1362,19 +1390,25 @@
                   },
                   "displayName": {
                     "type": "string",
+                    "description": "Name.",
                     "maxLength": 20000
                   },
                   "componentId": {
                     "type": "string",
-                    "description": "The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.",
+                    "description": "The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it.",
                     "format": "uuid"
                   },
                   "quantity": {
-                    "$ref": "#/components/schemas/QuantityInput"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/QuantityInput"
+                      }
+                    ],
+                    "description": "What it counts, and the unit its readings are stored in."
                   },
                   "sourceMode": {
                     "type": "string",
-                    "description": "signalk is read only.",
+                    "description": "Where readings come from. signalk is read only. The other two take readings entered by hand.",
                     "enum": [
                       "manual",
                       "signalk",
@@ -1383,7 +1417,7 @@
                   },
                   "path": {
                     "type": "string",
-                    "description": "Signal K path on this vessel, for connected modes.",
+                    "description": "Signal K path on this vessel, for connected modes. Required for them.",
                     "maxLength": 20000,
                     "nullable": true
                   },
@@ -1395,17 +1429,17 @@
                   },
                   "currentObservationId": {
                     "type": "string",
-                    "description": "Derived.",
+                    "description": "Derived. The latest accepted reading.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "currentOffset": {
                     "type": "number",
-                    "description": "Derived. Change it with the offset operations."
+                    "description": "Derived. The offset in effect now. Zero until changed. Change it with the offset operations."
                   },
                   "physicalReading": {
                     "type": "number",
-                    "description": "Derived.",
+                    "description": "Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either.",
                     "nullable": true
                   },
                   "cumulativeReading": {
@@ -1415,13 +1449,13 @@
                   },
                   "observedAt": {
                     "type": "string",
-                    "description": "Derived.",
+                    "description": "Derived. When the latest accepted reading was taken.",
                     "format": "date-time",
                     "nullable": true
                   },
                   "source": {
                     "type": "string",
-                    "description": "Derived.",
+                    "description": "Derived. Where the latest accepted reading came from.",
                     "enum": [
                       "manual",
                       "signalk",
@@ -1431,7 +1465,7 @@
                   },
                   "freshness": {
                     "type": "string",
-                    "description": "Derived.",
+                    "description": "Derived. missing without a reading, stale past the age limit, otherwise current.",
                     "enum": [
                       "missing",
                       "stale",
@@ -1487,6 +1521,7 @@
             "name": "componentId",
             "in": "query",
             "required": false,
+            "description": "Only those of this unit.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -1496,6 +1531,7 @@
             "name": "status",
             "in": "query",
             "required": false,
+            "description": "Only those with this status.",
             "schema": {
               "type": "string",
               "enum": [
@@ -1595,11 +1631,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "A schedule: a recurring task for one target. Schedules from a model keep its procedure.",
+                "description": "A schedule: a recurring task for one target. Schedules from a model keep its procedure, one for each unit and recommendation.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -1608,7 +1644,12 @@
                     "description": "Omit or send 0 to create."
                   },
                   "target": {
-                    "$ref": "#/components/schemas/TaskTarget"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TaskTarget"
+                      }
+                    ],
+                    "description": "What it is for. For a schedule from a model, the unit."
                   },
                   "templateId": {
                     "type": "string",
@@ -1623,30 +1664,36 @@
                         "$ref": "#/components/schemas/Procedure"
                       }
                     ],
+                    "description": "The owner's own terms. Required without a template. A schedule from a model keeps the model's.",
                     "nullable": true
                   },
                   "procedure": {
-                    "$ref": "#/components/schemas/Procedure"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Procedure"
+                      }
+                    ],
+                    "description": "Derived. The terms in effect: the template's, or its own."
                   },
                   "meterId": {
                     "type": "string",
-                    "description": "The meter for a usage interval.",
+                    "description": "The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "calendarLeadDays": {
                     "type": "integer",
-                    "description": "Create the task this many days early.",
+                    "description": "Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval.",
                     "minimum": 0
                   },
                   "usageLead": {
                     "type": "number",
-                    "description": "Create the task this much usage early.",
+                    "description": "Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles.",
                     "minimum": 0
                   },
                   "category": {
                     "type": "string",
-                    "description": "Kind of task. Null is unclassified.",
+                    "description": "Kind of work. Null is unclassified. New tasks get it.",
                     "enum": [
                       "maintenance",
                       "repair",
@@ -1659,7 +1706,7 @@
                   },
                   "severity": {
                     "type": "string",
-                    "description": "Consequence of leaving it unresolved. Null is unassessed.",
+                    "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it.",
                     "enum": [
                       "cosmetic",
                       "minor",
@@ -1671,7 +1718,7 @@
                   },
                   "priority": {
                     "type": "string",
-                    "description": "How urgently to act.",
+                    "description": "How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.",
                     "enum": [
                       "low",
                       "normal",
@@ -1681,7 +1728,7 @@
                   },
                   "status": {
                     "type": "string",
-                    "description": "Managed.",
+                    "description": "Managed. Only active schedules create tasks. A suspended one can resume.",
                     "enum": [
                       "active",
                       "suspended",
@@ -1689,7 +1736,12 @@
                     ]
                   },
                   "schedule": {
-                    "$ref": "#/components/schemas/ScheduleState"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/ScheduleState"
+                      }
+                    ],
+                    "description": "Managed. Where the schedule stands."
                   }
                 },
                 "additionalProperties": false
@@ -1736,6 +1788,7 @@
             "name": "state",
             "in": "query",
             "required": false,
+            "description": "Only those in this state.",
             "schema": {
               "type": "string",
               "enum": [
@@ -1750,6 +1803,7 @@
             "name": "definitionId",
             "in": "query",
             "required": false,
+            "description": "Only those of this schedule.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -1759,6 +1813,7 @@
             "name": "parentTaskId",
             "in": "query",
             "required": false,
+            "description": "Only the steps of this job.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -1854,10 +1909,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "A piece of work. It keeps one ID from pending to done. Past work can be entered as a completed task directly.",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Stable ID.",
+                    "description": "Stable ID. It never changes.",
                     "format": "uuid"
                   },
                   "revision": {
@@ -1867,43 +1923,50 @@
                   },
                   "title": {
                     "type": "string",
+                    "description": "Name of the work. Scheduled work copies it from the schedule.",
                     "maxLength": 20000
                   },
                   "description": {
                     "type": "string",
+                    "description": "Instructions. Scheduled work copies them from the schedule.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "target": {
-                    "$ref": "#/components/schemas/TaskTarget"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TaskTarget"
+                      }
+                    ],
+                    "description": "What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows."
                   },
                   "definitionId": {
                     "type": "string",
-                    "description": "Managed. The schedule this task belongs to.",
+                    "description": "Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "occurrenceId": {
                     "type": "string",
-                    "description": "Managed.",
+                    "description": "Managed. The cycle of the schedule. Null for one-off work and some past work.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "parentTaskId": {
                     "type": "string",
-                    "description": "The job this is a step of.",
+                    "description": "The job this is a step of. A job cannot be closed while a step is still open.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "followUpOfTaskId": {
                     "type": "string",
-                    "description": "Managed. The earlier attempt.",
+                    "description": "Managed. The earlier attempt. It is not a step of it.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "state": {
                     "type": "string",
-                    "description": "Managed. Use the task operations.",
+                    "description": "Managed. Use the task operations. pending is open work. returned has gone back to the forecast.",
                     "enum": [
                       "pending",
                       "returned",
@@ -1913,7 +1976,7 @@
                   },
                   "category": {
                     "type": "string",
-                    "description": "Kind of task. Null is unclassified.",
+                    "description": "Kind of work. Null is unclassified. Defaults to the schedule's.",
                     "enum": [
                       "maintenance",
                       "repair",
@@ -1926,7 +1989,7 @@
                   },
                   "severity": {
                     "type": "string",
-                    "description": "Consequence of leaving it unresolved. Null is unassessed.",
+                    "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's.",
                     "enum": [
                       "cosmetic",
                       "minor",
@@ -1938,7 +2001,7 @@
                   },
                   "priority": {
                     "type": "string",
-                    "description": "How urgently to act.",
+                    "description": "How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.",
                     "enum": [
                       "low",
                       "normal",
@@ -1948,12 +2011,13 @@
                   },
                   "assigneeId": {
                     "type": "string",
-                    "description": "Who is responsible.",
+                    "description": "Who is responsible. Kept on completion.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "notes": {
                     "type": "string",
+                    "description": "General notes. Kept through undo.",
                     "maxLength": 20000,
                     "nullable": true
                   },
@@ -1964,6 +2028,7 @@
                         "$ref": "#/components/schemas/TaskDeadline"
                       }
                     ],
+                    "description": "When it is due. Fixed once the attempt ends.",
                     "nullable": true
                   },
                   "backfilled": {
@@ -1977,6 +2042,7 @@
                         "$ref": "#/components/schemas/CompletionDetails"
                       }
                     ],
+                    "description": "Present exactly when it is completed.",
                     "nullable": true
                   },
                   "cancellation": {
@@ -1986,6 +2052,7 @@
                         "$ref": "#/components/schemas/CancellationDetails"
                       }
                     ],
+                    "description": "Present exactly when it is canceled.",
                     "nullable": true
                   },
                   "documentIds": {
@@ -2006,15 +2073,15 @@
                   },
                   "childCount": {
                     "type": "integer",
-                    "description": "Derived."
+                    "description": "Derived. Its direct steps, whatever the filters."
                   },
                   "completedChildCount": {
                     "type": "integer",
-                    "description": "Derived."
+                    "description": "Derived. Steps completed."
                   },
                   "canceledChildCount": {
                     "type": "integer",
-                    "description": "Derived."
+                    "description": "Derived. Steps canceled. They give no credit."
                   }
                 },
                 "additionalProperties": false
@@ -2066,10 +2133,12 @@
                   "type": "object",
                   "properties": {
                     "running": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "True when it answers."
                     },
                     "version": {
                       "type": "string",
+                      "description": "The plugin version.",
                       "maxLength": 20000
                     }
                   },
@@ -2291,6 +2360,7 @@
             "name": "pageSize",
             "in": "query",
             "required": false,
+            "description": "Rows on each page.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -2372,7 +2442,7 @@
             "name": "componentIds",
             "in": "query",
             "required": false,
-            "description": "Every unit when left out.",
+            "description": "The units to count. Every unit when left out.",
             "schema": {
               "type": "array",
               "items": {
@@ -2476,6 +2546,7 @@
                 "properties": {
                   "modelId": {
                     "type": "string",
+                    "description": "The new model, or null for none.",
                     "format": "uuid",
                     "nullable": true
                   }
@@ -2587,6 +2658,7 @@
                   },
                   "modelId": {
                     "type": "string",
+                    "description": "The new model, or null for none.",
                     "format": "uuid",
                     "nullable": true
                   },
@@ -2612,6 +2684,7 @@
                       ],
                       "additionalProperties": false
                     },
+                    "description": "Schedules that carry their last service over.",
                     "maxItems": 10000
                   },
                   "tasks": {
@@ -2621,13 +2694,16 @@
                       "properties": {
                         "taskId": {
                           "type": "string",
+                          "description": "The outstanding task.",
                           "format": "uuid"
                         },
                         "revision": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "The revision the review showed."
                         },
                         "action": {
                           "type": "string",
+                          "description": "cancel closes the task with its reason. It never counts as service.",
                           "enum": [
                             "cancel"
                           ]
@@ -2837,13 +2913,16 @@
                       "properties": {
                         "componentId": {
                           "type": "string",
+                          "description": "The attached part.",
                           "format": "uuid"
                         },
                         "revision": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "The revision the review showed."
                         },
                         "action": {
                           "type": "string",
+                          "description": "transfer moves it to the replacement. retire retires it too. detach keeps it installed, on its own.",
                           "enum": [
                             "transfer",
                             "retire",
@@ -2868,13 +2947,16 @@
                       "properties": {
                         "taskId": {
                           "type": "string",
+                          "description": "The outstanding task.",
                           "format": "uuid"
                         },
                         "revision": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "The revision the review showed."
                         },
                         "action": {
                           "type": "string",
+                          "description": "cancel closes the task with its reason. It never counts as service. transfer makes it a one-off task on the replacement.",
                           "enum": [
                             "cancel",
                             "transfer"
@@ -2892,7 +2974,12 @@
                     "maxItems": 10000
                   },
                   "replacement": {
-                    "$ref": "#/components/schemas/ReplacementUnit"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/ReplacementUnit"
+                      }
+                    ],
+                    "description": "The new unit, when it is replaced and not only retired."
                   }
                 },
                 "required": [
@@ -3013,13 +3100,16 @@
                       "properties": {
                         "componentId": {
                           "type": "string",
+                          "description": "The attached part.",
                           "format": "uuid"
                         },
                         "revision": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "The revision the review showed."
                         },
                         "action": {
                           "type": "string",
+                          "description": "transfer moves it to the replacement. retire retires it too. detach keeps it installed, on its own.",
                           "enum": [
                             "transfer",
                             "retire",
@@ -3044,13 +3134,16 @@
                       "properties": {
                         "taskId": {
                           "type": "string",
+                          "description": "The outstanding task.",
                           "format": "uuid"
                         },
                         "revision": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "The revision the review showed."
                         },
                         "action": {
                           "type": "string",
+                          "description": "cancel closes the task with its reason. It never counts as service. transfer makes it a one-off task on the replacement.",
                           "enum": [
                             "cancel",
                             "transfer"
@@ -3068,7 +3161,12 @@
                     "maxItems": 10000
                   },
                   "replacement": {
-                    "$ref": "#/components/schemas/ReplacementUnit"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/ReplacementUnit"
+                      }
+                    ],
+                    "description": "The new unit, when it is replaced and not only retired."
                   }
                 },
                 "required": [
@@ -3213,7 +3311,8 @@
                   "type": "object",
                   "properties": {
                     "removed": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "True once it is gone."
                     }
                   },
                   "required": [
@@ -3300,7 +3399,12 @@
                 "type": "object",
                 "properties": {
                   "procedure": {
-                    "$ref": "#/components/schemas/Procedure"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Procedure"
+                      }
+                    ],
+                    "description": "The new terms, complete."
                   }
                 },
                 "required": [
@@ -3411,7 +3515,12 @@
                     "minimum": 1
                   },
                   "procedure": {
-                    "$ref": "#/components/schemas/Procedure"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Procedure"
+                      }
+                    ],
+                    "description": "The new terms, complete."
                   },
                   "tasks": {
                     "type": "array",
@@ -3420,13 +3529,16 @@
                       "properties": {
                         "taskId": {
                           "type": "string",
+                          "description": "The outstanding task.",
                           "format": "uuid"
                         },
                         "revision": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "The revision the review showed."
                         },
                         "action": {
                           "type": "string",
+                          "description": "apply gives the task the new terms. keep leaves it on the terms it has.",
                           "enum": [
                             "apply",
                             "keep"
@@ -3636,13 +3748,16 @@
                       "properties": {
                         "taskId": {
                           "type": "string",
+                          "description": "The outstanding task.",
                           "format": "uuid"
                         },
                         "revision": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "The revision the review showed."
                         },
                         "action": {
                           "type": "string",
+                          "description": "cancel closes the task with its reason. It never counts as service.",
                           "enum": [
                             "cancel"
                           ]
@@ -3677,7 +3792,8 @@
                   "type": "object",
                   "properties": {
                     "removed": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "True once it is gone."
                     }
                   },
                   "required": [
@@ -3764,7 +3880,12 @@
                 "type": "object",
                 "properties": {
                   "procedure": {
-                    "$ref": "#/components/schemas/Procedure"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Procedure"
+                      }
+                    ],
+                    "description": "The new terms, complete."
                   }
                 },
                 "required": [
@@ -3875,7 +3996,12 @@
                     "minimum": 1
                   },
                   "procedure": {
-                    "$ref": "#/components/schemas/Procedure"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Procedure"
+                      }
+                    ],
+                    "description": "The new terms, complete."
                   },
                   "tasks": {
                     "type": "array",
@@ -3884,13 +4010,16 @@
                       "properties": {
                         "taskId": {
                           "type": "string",
+                          "description": "The outstanding task.",
                           "format": "uuid"
                         },
                         "revision": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "The revision the review showed."
                         },
                         "action": {
                           "type": "string",
+                          "description": "apply gives the task the new terms. keep leaves it on the terms it has.",
                           "enum": [
                             "apply",
                             "keep"
@@ -4017,6 +4146,7 @@
                   },
                   "choice": {
                     "type": "string",
+                    "description": "unresolved leaves it undecided. dueNow makes it due at once. baseline needs a date or a reading.",
                     "enum": [
                       "unresolved",
                       "dueNow",
@@ -4025,7 +4155,7 @@
                   },
                   "date": {
                     "type": "string",
-                    "description": "Starting date for an elapsed interval.",
+                    "description": "Starting date for an elapsed interval, never in the future. Refused for a fixed rule.",
                     "format": "date",
                     "nullable": true
                   },
@@ -4039,7 +4169,7 @@
                   },
                   "cumulativeReading": {
                     "type": "number",
-                    "description": "Starting cumulative usage in the meter unit.",
+                    "description": "Starting cumulative usage, in the unit of the schedule's meter. Whole numbers for cycles.",
                     "minimum": 0,
                     "nullable": true
                   },
@@ -4367,17 +4497,19 @@
                   },
                   "assigneeId": {
                     "type": "string",
+                    "description": "Who is responsible. Used only for a new task.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "notes": {
                     "type": "string",
+                    "description": "Notes on the task. Used only for a new task.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "parentTaskId": {
                     "type": "string",
-                    "description": "Add it as a step of this job.",
+                    "description": "Add it as a step of this job. Used only for a new task.",
                     "format": "uuid",
                     "nullable": true
                   }
@@ -4399,10 +4531,16 @@
                   "type": "object",
                   "properties": {
                     "created": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "False when it already existed."
                     },
                     "task": {
-                      "$ref": "#/components/schemas/ResourceVersion"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ResourceVersion"
+                        }
+                      ],
+                      "description": "The task."
                     }
                   },
                   "required": [
@@ -4506,6 +4644,7 @@
                   },
                   "resolution": {
                     "type": "string",
+                    "description": "What to do with the outstanding task.",
                     "enum": [
                       "reschedule",
                       "cancelObsolete",
@@ -4514,6 +4653,7 @@
                   },
                   "reason": {
                     "type": "string",
+                    "description": "Required for cancelObsolete.",
                     "maxLength": 20000
                   }
                 },
@@ -4537,7 +4677,12 @@
                   "type": "object",
                   "properties": {
                     "task": {
-                      "$ref": "#/components/schemas/ResourceVersion"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ResourceVersion"
+                        }
+                      ],
+                      "description": "The outstanding task."
                     },
                     "serviceTaskId": {
                       "type": "string",
@@ -4696,6 +4841,7 @@
             "name": "componentId",
             "in": "query",
             "required": false,
+            "description": "Scope to one unit.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4705,6 +4851,7 @@
             "name": "includeSubcomponents",
             "in": "query",
             "required": false,
+            "description": "Include its current parts.",
             "schema": {
               "type": "boolean",
               "default": true
@@ -4714,6 +4861,7 @@
             "name": "status",
             "in": "query",
             "required": false,
+            "description": "Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by.",
             "schema": {
               "type": "string",
               "enum": [
@@ -4852,10 +5000,12 @@
                   "properties": {
                     "observationId": {
                       "type": "string",
+                      "description": "The stored reading.",
                       "format": "uuid"
                     },
                     "status": {
                       "type": "string",
+                      "description": "held means it is lower than the last one and waits for review.",
                       "enum": [
                         "accepted",
                         "held"
@@ -4872,7 +5022,12 @@
                       "nullable": true
                     },
                     "meter": {
-                      "$ref": "#/components/schemas/ResourceVersion"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ResourceVersion"
+                        }
+                      ],
+                      "description": "The meter."
                     }
                   },
                   "required": [
@@ -4956,6 +5111,7 @@
             "name": "limit",
             "in": "query",
             "required": false,
+            "description": "How many to list.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -5151,12 +5307,13 @@
                   },
                   "reason": {
                     "type": "string",
+                    "description": "Why it changes. Kept with the offset.",
                     "maxLength": 20000,
                     "minLength": 1
                   },
                   "effectiveAt": {
                     "type": "string",
-                    "description": "Defaults to now.",
+                    "description": "When it takes effect. Defaults to now.",
                     "format": "date-time"
                   }
                 },
@@ -5269,6 +5426,7 @@
                   },
                   "kind": {
                     "type": "string",
+                    "description": "The counter was reset, or replaced by another.",
                     "enum": [
                       "reset",
                       "replacement"
@@ -5276,10 +5434,12 @@
                   },
                   "effectiveAt": {
                     "type": "string",
+                    "description": "When it happened.",
                     "format": "date-time"
                   },
                   "reason": {
                     "type": "string",
+                    "description": "Why it changed. Kept with the offset.",
                     "maxLength": 20000,
                     "minLength": 1
                   },
@@ -5410,10 +5570,16 @@
                     "minimum": 1
                   },
                   "reset": {
-                    "$ref": "#/components/schemas/MeterResetInput"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/MeterResetInput"
+                      }
+                    ],
+                    "description": "The reset or replacement to try."
                   },
                   "discard": {
                     "type": "string",
+                    "description": "The readings to try discarding.",
                     "enum": [
                       "held",
                       "lastAccepted"
@@ -5541,7 +5707,7 @@
                   },
                   "discard": {
                     "type": "string",
-                    "description": "Defaults to held.",
+                    "description": "The readings that were wrong. Defaults to held.",
                     "enum": [
                       "held",
                       "lastAccepted"
@@ -5677,6 +5843,7 @@
             "name": "priority",
             "in": "query",
             "required": false,
+            "description": "Order chosen by the owner.",
             "schema": {
               "type": "string",
               "enum": [
@@ -5701,6 +5868,7 @@
             "name": "status",
             "in": "query",
             "required": false,
+            "description": "Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by.",
             "schema": {
               "type": "string",
               "enum": [
@@ -5716,6 +5884,7 @@
             "name": "targetKind",
             "in": "query",
             "required": false,
+            "description": "What the work is for.",
             "schema": {
               "type": "string",
               "enum": [
@@ -5750,7 +5919,7 @@
             "name": "sort",
             "in": "query",
             "required": false,
-            "description": "Defaults to priority, then due status.",
+            "description": "What comes first. Defaults to priority, then due status.",
             "schema": {
               "type": "string",
               "enum": [
@@ -5788,6 +5957,7 @@
             "name": "pageSize",
             "in": "query",
             "required": false,
+            "description": "Rows on each page.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -5902,6 +6072,7 @@
             "name": "priority",
             "in": "query",
             "required": false,
+            "description": "Order chosen by the owner.",
             "schema": {
               "type": "string",
               "enum": [
@@ -5926,6 +6097,7 @@
             "name": "targetKind",
             "in": "query",
             "required": false,
+            "description": "What the work is for.",
             "schema": {
               "type": "string",
               "enum": [
@@ -5981,6 +6153,7 @@
             "name": "pageSize",
             "in": "query",
             "required": false,
+            "description": "Rows on each page.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -6165,7 +6338,12 @@
                     "minimum": 1
                   },
                   "completion": {
-                    "$ref": "#/components/schemas/CompletionInput"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/CompletionInput"
+                      }
+                    ],
+                    "description": "The service."
                   }
                 },
                 "required": [
@@ -6187,7 +6365,12 @@
                   "type": "object",
                   "properties": {
                     "task": {
-                      "$ref": "#/components/schemas/ResourceVersion"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ResourceVersion"
+                        }
+                      ],
+                      "description": "The completed task."
                     },
                     "observation": {
                       "type": "object",
@@ -6195,17 +6378,20 @@
                       "properties": {
                         "observationId": {
                           "type": "string",
+                          "description": "The stored reading.",
                           "format": "uuid"
                         },
                         "status": {
                           "type": "string",
+                          "description": "held means it is lower than the last one and waits for review.",
                           "enum": [
                             "accepted",
                             "held"
                           ]
                         },
                         "current": {
-                          "type": "boolean"
+                          "type": "boolean",
+                          "description": "Whether this is now the current reading."
                         }
                       },
                       "required": [
@@ -6314,6 +6500,7 @@
                   },
                   "action": {
                     "type": "string",
+                    "description": "Required for a scheduled task. Refused for others.",
                     "enum": [
                       "skip",
                       "suspend"
@@ -6321,6 +6508,7 @@
                   },
                   "reason": {
                     "type": "string",
+                    "description": "Required for a scheduled task.",
                     "maxLength": 20000,
                     "nullable": true
                   }
@@ -6538,24 +6726,33 @@
                   },
                   "title": {
                     "type": "string",
+                    "description": "Name of the work.",
                     "maxLength": 20000,
                     "minLength": 1
                   },
                   "description": {
                     "type": "string",
+                    "description": "What was or is to be done. Defaults to the schedule's.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "target": {
-                    "$ref": "#/components/schemas/TaskTarget"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TaskTarget"
+                      }
+                    ],
+                    "description": "What it is for. Defaults to the schedule's, or for a follow-up to that of the earlier task. Required without either."
                   },
                   "parentTaskId": {
                     "type": "string",
+                    "description": "Add it as a step of this job.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "category": {
                     "type": "string",
+                    "description": "Kind of task. Defaults to the schedule's.",
                     "enum": [
                       "maintenance",
                       "repair",
@@ -6568,6 +6765,7 @@
                   },
                   "severity": {
                     "type": "string",
+                    "description": "Consequence of leaving it. Defaults to the schedule's.",
                     "enum": [
                       "cosmetic",
                       "minor",
@@ -6579,6 +6777,7 @@
                   },
                   "priority": {
                     "type": "string",
+                    "description": "Order chosen by the owner. Defaults to the schedule's, else normal.",
                     "enum": [
                       "low",
                       "normal",
@@ -6588,11 +6787,13 @@
                   },
                   "assigneeId": {
                     "type": "string",
+                    "description": "Who is responsible. Who did the work goes in the completion.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "notes": {
                     "type": "string",
+                    "description": "General notes on the task.",
                     "maxLength": 20000,
                     "nullable": true
                   },
@@ -6603,6 +6804,7 @@
                         "$ref": "#/components/schemas/TaskDeadline"
                       }
                     ],
+                    "description": "When it is due, if anything.",
                     "nullable": true
                   }
                 },
@@ -6809,6 +7011,7 @@
             "name": "pageSize",
             "in": "query",
             "required": false,
+            "description": "Rows on each page.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -6904,24 +7107,33 @@
                   },
                   "title": {
                     "type": "string",
+                    "description": "Name of the work. Defaults to the schedule's, and is required without one.",
                     "maxLength": 20000,
                     "minLength": 1
                   },
                   "description": {
                     "type": "string",
+                    "description": "What was or is to be done. Defaults to the schedule's.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "target": {
-                    "$ref": "#/components/schemas/TaskTarget"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TaskTarget"
+                      }
+                    ],
+                    "description": "What it is for. Defaults to the schedule's, or for a follow-up to that of the earlier task. Required without either."
                   },
                   "parentTaskId": {
                     "type": "string",
+                    "description": "Add it as a step of this job.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "category": {
                     "type": "string",
+                    "description": "Kind of task. Defaults to the schedule's.",
                     "enum": [
                       "maintenance",
                       "repair",
@@ -6934,6 +7146,7 @@
                   },
                   "severity": {
                     "type": "string",
+                    "description": "Consequence of leaving it. Defaults to the schedule's.",
                     "enum": [
                       "cosmetic",
                       "minor",
@@ -6945,6 +7158,7 @@
                   },
                   "priority": {
                     "type": "string",
+                    "description": "Order chosen by the owner. Defaults to the schedule's, else normal.",
                     "enum": [
                       "low",
                       "normal",
@@ -6954,11 +7168,13 @@
                   },
                   "assigneeId": {
                     "type": "string",
+                    "description": "Who is responsible. Who did the work goes in the completion.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "notes": {
                     "type": "string",
+                    "description": "General notes on the task.",
                     "maxLength": 20000,
                     "nullable": true
                   },
@@ -6975,7 +7191,12 @@
                     "nullable": true
                   },
                   "completion": {
-                    "$ref": "#/components/schemas/CompletionInput"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/CompletionInput"
+                      }
+                    ],
+                    "description": "The service."
                   }
                 },
                 "required": [
@@ -6997,16 +7218,23 @@
                   "properties": {
                     "outcome": {
                       "type": "string",
+                      "description": "reviewRequired means nothing was recorded yet.",
                       "enum": [
                         "recorded",
                         "reviewRequired"
                       ]
                     },
                     "task": {
-                      "$ref": "#/components/schemas/ResourceVersion"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ResourceVersion"
+                        }
+                      ],
+                      "description": "The recorded service."
                     },
                     "definitionId": {
                       "type": "string",
+                      "description": "The schedule to resolve.",
                       "format": "uuid"
                     },
                     "taskId": {
@@ -7110,11 +7338,13 @@
                   },
                   "serviceDate": {
                     "type": "string",
+                    "description": "When the work was done. Null only with an unknown date.",
                     "format": "date",
                     "nullable": true
                   },
                   "dateQuality": {
                     "type": "string",
+                    "description": "Never guess. unknown clears the date.",
                     "enum": [
                       "actual",
                       "estimated",
@@ -7123,6 +7353,7 @@
                   },
                   "observationId": {
                     "type": "string",
+                    "description": "An existing accepted reading, instead of reading.",
                     "format": "uuid",
                     "nullable": true
                   },
@@ -7133,25 +7364,30 @@
                         "$ref": "#/components/schemas/ReadingInput"
                       }
                     ],
+                    "description": "A reading entered by hand. It never updates the meter. Null makes the reading unknown.",
                     "nullable": true
                   },
                   "performerId": {
                     "type": "string",
+                    "description": "Who did the work. Null if unknown.",
                     "format": "uuid",
                     "nullable": true
                   },
                   "notes": {
                     "type": "string",
+                    "description": "Notes on the service.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "cost": {
                     "type": "string",
+                    "description": "Decimal text such as 250.00. Zero means free. Null clears the cost and its currency.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "currency": {
                     "type": "string",
+                    "description": "ISO 4217 code. Required with a cost.",
                     "maxLength": 20000,
                     "nullable": true
                   },
@@ -7161,7 +7397,7 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "description": "Replaces the linked evidence.",
+                    "description": "Replaces the documents linked to the task.",
                     "maxItems": 10000
                   },
                   "fixedDate": {
@@ -7282,10 +7518,12 @@
                     "properties": {
                       "taskId": {
                         "type": "string",
+                        "description": "The task.",
                         "format": "uuid"
                       },
                       "revision": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "Its revision, as you showed it."
                       }
                     },
                     "required": [
@@ -7419,7 +7657,8 @@
                   "type": "object",
                   "properties": {
                     "removed": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "True once it is gone."
                     }
                   },
                   "required": [
@@ -7618,6 +7857,7 @@
                   },
                   "documentId": {
                     "type": "string",
+                    "description": "The indexed document.",
                     "format": "uuid"
                   },
                   "section": {
@@ -7645,7 +7885,8 @@
                   "type": "object",
                   "properties": {
                     "linked": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "Whether the link exists now."
                     }
                   },
                   "required": [
@@ -7751,10 +7992,12 @@
                   },
                   "documentId": {
                     "type": "string",
+                    "description": "The linked document.",
                     "format": "uuid"
                   },
                   "section": {
                     "type": "string",
+                    "description": "The page or section of the link, exactly as listed.",
                     "maxLength": 20000,
                     "nullable": true
                   }
@@ -7777,7 +8020,8 @@
                   "type": "object",
                   "properties": {
                     "linked": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "Whether the link exists now."
                     }
                   },
                   "required": [
@@ -7860,6 +8104,7 @@
             "name": "title",
             "in": "query",
             "required": true,
+            "description": "Name shown in lists.",
             "schema": {
               "type": "string",
               "maxLength": 20000,
@@ -7881,6 +8126,7 @@
             "name": "originalFilename",
             "in": "query",
             "required": true,
+            "description": "File name, given back on download.",
             "schema": {
               "type": "string",
               "maxLength": 20000,
@@ -8075,7 +8321,12 @@
                 "type": "object",
                 "properties": {
                   "export": {
-                    "$ref": "#/components/schemas/ExportRequest"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/ExportRequest"
+                      }
+                    ],
+                    "description": "What to export, and how."
                   }
                 },
                 "required": [
@@ -8164,7 +8415,12 @@
                 "type": "object",
                 "properties": {
                   "export": {
-                    "$ref": "#/components/schemas/ExportRequest"
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/ExportRequest"
+                      }
+                    ],
+                    "description": "What to export, and how."
                   }
                 },
                 "required": [
@@ -8343,7 +8599,8 @@
                     "minimum": 1
                   },
                   "enabled": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "Automatic task generation."
                   },
                   "retentionDays": {
                     "type": "integer",
@@ -8351,7 +8608,8 @@
                     "minimum": 1
                   },
                   "mcpEnabled": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "The MCP endpoint."
                   }
                 },
                 "required": [
@@ -8371,7 +8629,12 @@
                   "type": "object",
                   "properties": {
                     "settings": {
-                      "$ref": "#/components/schemas/GenerationSettings"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/GenerationSettings"
+                        }
+                      ],
+                      "description": "The settings now."
                     },
                     "run": {
                       "type": "object",
@@ -8380,6 +8643,7 @@
                           "$ref": "#/components/schemas/GenerationRun"
                         }
                       ],
+                      "description": "The run that turning generation on started, if any.",
                       "nullable": true
                     }
                   },
@@ -8603,6 +8867,7 @@
             "name": "pageSize",
             "in": "query",
             "required": false,
+            "description": "Rows on each page.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -8798,7 +9063,8 @@
                 "properties": {
                   "record": {
                     "type": "object",
-                    "additionalProperties": true
+                    "additionalProperties": true,
+                    "description": "The record, as you would write it."
                   }
                 },
                 "required": [
@@ -8818,7 +9084,8 @@
                   "type": "object",
                   "properties": {
                     "valid": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "Whether the write would succeed now."
                     },
                     "error": {
                       "type": "object",
@@ -8827,6 +9094,7 @@
                           "$ref": "#/components/schemas/Error"
                         }
                       ],
+                      "description": "Why not.",
                       "nullable": true
                     }
                   },
@@ -8890,6 +9158,7 @@
     "schemas": {
       "Error": {
         "type": "object",
+        "description": "Why a request was refused.",
         "required": [
           "code",
           "message"
@@ -8922,19 +9191,21 @@
       },
       "ResourceVersion": {
         "type": "object",
+        "description": "The identity and revision of a record, as committed or as reviewed.",
         "properties": {
           "type": {
             "type": "string",
-            "description": "Collection of the record.",
+            "description": "Collection of the record, or the name of a single record such as settings.",
             "maxLength": 20000
           },
           "id": {
             "type": "string",
+            "description": "Required except for a single record such as settings.",
             "format": "uuid"
           },
           "revision": {
             "type": "integer",
-            "description": "Increases on each edit. Send the value you read when editing.",
+            "description": "The revision committed, or the one that was reviewed.",
             "minimum": 1
           }
         },
@@ -8946,9 +9217,11 @@
       },
       "Quantity": {
         "type": "object",
+        "description": "What a meter counts, and the unit its values are stored in. A usage interval and its meter must match.",
         "properties": {
           "kind": {
             "type": "string",
+            "description": "What is counted. custom is anything else.",
             "enum": [
               "runtime",
               "distance",
@@ -8964,7 +9237,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Custom quantities only.",
+            "description": "Name of a custom quantity. Required for custom, null otherwise. A custom quantity is never converted.",
             "maxLength": 20000,
             "nullable": true
           }
@@ -8978,9 +9251,11 @@
       },
       "QuantityInput": {
         "type": "object",
+        "description": "A quantity as it is sent. The standard kinds need no unit.",
         "properties": {
           "kind": {
             "type": "string",
+            "description": "What is counted. custom is anything else.",
             "enum": [
               "runtime",
               "distance",
@@ -9012,6 +9287,7 @@
         "properties": {
           "kind": {
             "type": "string",
+            "description": "What kind of thing it is for. vessel is the whole boat.",
             "enum": [
               "component",
               "system",
@@ -9021,7 +9297,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Required unless the target is the vessel.",
+            "description": "The component, system or location. Leave it out for the vessel.",
             "format": "uuid"
           }
         },
@@ -9032,9 +9308,11 @@
       },
       "CalendarRule": {
         "type": "object",
+        "description": "A calendar interval, counted in the vessel's time zone.",
         "properties": {
           "kind": {
             "type": "string",
+            "description": "elapsed counts from the last service. The fixed kinds fall on set dates, whenever the work is done.",
             "enum": [
               "elapsed",
               "fixedMonthly",
@@ -9043,7 +9321,7 @@
           },
           "interval": {
             "type": "integer",
-            "description": "Elapsed rules only.",
+            "description": "How many units between services. Elapsed rules only.",
             "minimum": 1,
             "nullable": true
           },
@@ -9061,7 +9339,7 @@
           },
           "firstDate": {
             "type": "string",
-            "description": "Fixed rules only. The first occurrence.",
+            "description": "Fixed rules only. The first occurrence. Its day, or its month and day, sets the ones after, even past a shorter month.",
             "format": "date",
             "nullable": true
           }
@@ -9073,13 +9351,19 @@
       },
       "UsageInterval": {
         "type": "object",
+        "description": "A usage interval, measured on a meter. A model can give one before any unit has a meter for it.",
         "properties": {
           "quantity": {
-            "$ref": "#/components/schemas/QuantityInput"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuantityInput"
+              }
+            ],
+            "description": "What is counted. The meter must count the same, in the same unit."
           },
           "interval": {
             "type": "number",
-            "description": "In storage units. 100 hours is 360000 seconds.",
+            "description": "In storage units. 100 hours is 360000 seconds. Whole numbers for cycles.",
             "minimum": 0,
             "exclusiveMinimum": true
           }
@@ -9096,11 +9380,13 @@
         "properties": {
           "title": {
             "type": "string",
+            "description": "Name of the work.",
             "maxLength": 20000,
             "minLength": 1
           },
           "description": {
             "type": "string",
+            "description": "Instructions for the work.",
             "maxLength": 20000,
             "nullable": true
           },
@@ -9111,6 +9397,7 @@
                 "$ref": "#/components/schemas/CalendarRule"
               }
             ],
+            "description": "The calendar interval, if any.",
             "nullable": true
           },
           "usage": {
@@ -9120,6 +9407,7 @@
                 "$ref": "#/components/schemas/UsageInterval"
               }
             ],
+            "description": "The usage interval, if any.",
             "nullable": true
           }
         },
@@ -9130,14 +9418,17 @@
       },
       "DuePoints": {
         "type": "object",
+        "description": "When something is due: a date, a usage threshold, or both. A missing one may not apply, or may not be known yet. The forecast reasons say which.",
         "properties": {
           "date": {
             "type": "string",
+            "description": "The date it is due. Independent of any service date.",
             "format": "date",
             "nullable": true
           },
           "dateQuality": {
             "type": "string",
+            "description": "actual for a fixed date, or when counted from an actual one. estimated when counted from an estimated service or starting date. unknown without a date.",
             "enum": [
               "actual",
               "estimated",
@@ -9146,6 +9437,7 @@
           },
           "meterId": {
             "type": "string",
+            "description": "The meter the threshold is on. Present whenever usage is.",
             "format": "uuid",
             "nullable": true
           },
@@ -9156,6 +9448,7 @@
           },
           "usageQuality": {
             "type": "string",
+            "description": "estimated when worked out from an estimated reading, whatever the date quality. unknown without a threshold.",
             "enum": [
               "actual",
               "estimated",
@@ -9164,7 +9457,7 @@
           },
           "dueNowAt": {
             "type": "string",
-            "description": "When the owner chose due now.",
+            "description": "When the owner chose due now. It applies even without a known date or reading.",
             "format": "date-time",
             "nullable": true
           }
@@ -9181,13 +9474,16 @@
       },
       "ServiceReading": {
         "type": "object",
+        "description": "The meter reading recorded with a service. Later readings and offset changes never alter it. A correction of the service can.",
         "properties": {
           "meterId": {
             "type": "string",
+            "description": "The meter it was read on. It stays even if the schedule later uses another meter.",
             "format": "uuid"
           },
           "quality": {
             "type": "string",
+            "description": "actual, estimated or unknown. An unknown reading has no numbers.",
             "enum": [
               "actual",
               "estimated",
@@ -9196,11 +9492,12 @@
           },
           "unit": {
             "type": "string",
+            "description": "The meter unit at the time.",
             "maxLength": 20000
           },
           "physicalReading": {
             "type": "number",
-            "description": "The number on the counter.",
+            "description": "The number on the counter. Present for actual and estimated readings.",
             "nullable": true
           },
           "offset": {
@@ -9215,6 +9512,7 @@
           },
           "observationId": {
             "type": "string",
+            "description": "The accepted meter reading it came from, if any.",
             "format": "uuid",
             "nullable": true
           }
@@ -9232,13 +9530,16 @@
       },
       "ReadingInput": {
         "type": "object",
+        "description": "A meter reading sent with a service.",
         "properties": {
           "meterId": {
             "type": "string",
+            "description": "The schedule's meter, for scheduled work. Past work and corrections may name an earlier meter of the same kind, whose readings never set due points for the current one. Work without a meter may name any meter, normally one its equipment uses.",
             "format": "uuid"
           },
           "quality": {
             "type": "string",
+            "description": "actual, estimated or unknown. Only an actual reading can also update the meter.",
             "enum": [
               "actual",
               "estimated",
@@ -9247,19 +9548,19 @@
           },
           "physicalReading": {
             "type": "number",
-            "description": "The number on the counter, in the meter unit.",
+            "description": "The number on the counter, in the meter unit. Required unless the quality is unknown. Whole numbers for cycles.",
             "minimum": 0,
             "nullable": true
           },
           "observedAt": {
             "type": "string",
-            "description": "When it was read. Required to update the meter.",
+            "description": "When it was read, not when it was sent. On the service date, if that is known. Required to update the meter.",
             "format": "date-time",
             "nullable": true
           },
           "offsetId": {
             "type": "string",
-            "description": "Which counter it came from, if the meter was changed. Null is the original counter.",
+            "description": "Which counter it came from, if the meter was changed. Leave it out unless you know: ShipKeeper then works it out from observedAt or the service date, and answers ambiguousMeterPeriod when that does not settle it. Null means the original counter, not unknown.",
             "format": "uuid",
             "nullable": true
           }
@@ -9272,10 +9573,11 @@
       },
       "System": {
         "type": "object",
+        "description": "A functional group, such as Electrical. Systems form a tree of their own, apart from where things are and what they are part of.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -9285,11 +9587,12 @@
           },
           "name": {
             "type": "string",
+            "description": "Name.",
             "maxLength": 20000
           },
           "parentSystemId": {
             "type": "string",
-            "description": "Parent system.",
+            "description": "Parent system. Null at the top. A system cannot be inside itself.",
             "format": "uuid",
             "nullable": true
           }
@@ -9304,10 +9607,11 @@
       },
       "Location": {
         "type": "object",
+        "description": "A place aboard. Moving a unit changes its location and keeps its ID.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -9317,11 +9621,12 @@
           },
           "name": {
             "type": "string",
+            "description": "Name.",
             "maxLength": 20000
           },
           "parentLocationId": {
             "type": "string",
-            "description": "Parent location.",
+            "description": "Parent location. Null at the top. A location cannot be inside itself.",
             "format": "uuid",
             "nullable": true
           }
@@ -9336,10 +9641,11 @@
       },
       "Party": {
         "type": "object",
+        "description": "Someone who is responsible for work or does it. Naming a party gives it no access.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -9349,6 +9655,7 @@
           },
           "kind": {
             "type": "string",
+            "description": "A person or an organization.",
             "enum": [
               "person",
               "organization"
@@ -9356,6 +9663,7 @@
           },
           "displayName": {
             "type": "string",
+            "description": "Name, shown wherever the party is responsible for work or did it.",
             "maxLength": 20000
           }
         },
@@ -9369,10 +9677,11 @@
       },
       "ComponentModel": {
         "type": "object",
+        "description": "A make and model of equipment, with its manuals and maintenance recommendations. Units count hours. A model never does.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -9382,10 +9691,12 @@
           },
           "manufacturer": {
             "type": "string",
+            "description": "Manufacturer.",
             "maxLength": 20000
           },
           "modelNumber": {
             "type": "string",
+            "description": "Model number, kept exactly as written.",
             "maxLength": 20000
           },
           "variant": {
@@ -9408,7 +9719,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Derived. Its recommendations."
+            "description": "Derived. Its maintenance recommendations."
           }
         },
         "required": [
@@ -9424,10 +9735,11 @@
       },
       "ComponentInstance": {
         "type": "object",
+        "description": "One physical unit of equipment. It keeps its ID when it moves. A replacement is a new unit with a new ID.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -9437,23 +9749,24 @@
           },
           "displayName": {
             "type": "string",
+            "description": "Name that tells this unit apart, such as Port engine.",
             "maxLength": 20000
           },
           "modelId": {
             "type": "string",
-            "description": "Can be set while empty. Use the model change operation after that.",
+            "description": "Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that.",
             "format": "uuid",
             "nullable": true
           },
           "parentComponentId": {
             "type": "string",
-            "description": "The unit this is physically part of.",
+            "description": "The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced.",
             "format": "uuid",
             "nullable": true
           },
           "locationId": {
             "type": "string",
-            "description": "Required while installed.",
+            "description": "Where it is. Required while installed. A retired unit keeps its last location.",
             "format": "uuid",
             "nullable": true
           },
@@ -9463,27 +9776,29 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Direct memberships. At least one while installed."
+            "description": "Direct memberships. At least one while installed. A retired unit may have none."
           },
           "serialNumber": {
             "type": "string",
+            "description": "Serial number, kept as text.",
             "maxLength": 20000,
             "nullable": true
           },
           "installedOn": {
             "type": "string",
+            "description": "When it was installed, if known. Never taken as the date of a service.",
             "format": "date",
             "nullable": true
           },
           "removedOn": {
             "type": "string",
-            "description": "Set by retirement. Can be corrected on a retired unit.",
+            "description": "Set by retirement. Never before installedOn. Can be corrected on a retired unit.",
             "format": "date",
             "nullable": true
           },
           "status": {
             "type": "string",
-            "description": "Managed by retirement.",
+            "description": "Managed by retirement and replacement.",
             "enum": [
               "installed",
               "retired"
@@ -9539,7 +9854,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -9549,10 +9864,16 @@
           },
           "modelId": {
             "type": "string",
+            "description": "The model, or variant, it applies to.",
             "format": "uuid"
           },
           "procedure": {
-            "$ref": "#/components/schemas/Procedure"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Procedure"
+              }
+            ],
+            "description": "The work and how often. Every schedule that inherits it follows an edit, after any review."
           },
           "sourceDocumentIds": {
             "type": "array",
@@ -9560,7 +9881,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Derived."
+            "description": "Derived. Documents it cites. The page or section is on each link."
           }
         },
         "required": [
@@ -9574,10 +9895,11 @@
       },
       "Document": {
         "type": "object",
+        "description": "An index entry for one document: a file uploaded to ShipKeeper, or a reference to one kept elsewhere.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -9587,6 +9909,7 @@
           },
           "title": {
             "type": "string",
+            "description": "Title. Searched by.",
             "maxLength": 20000
           },
           "type": {
@@ -9596,12 +9919,13 @@
           },
           "documentRevision": {
             "type": "string",
-            "description": "Edition printed on the document.",
+            "description": "Edition printed on the document. Not the record revision.",
             "maxLength": 20000,
             "nullable": true
           },
           "sourceKind": {
             "type": "string",
+            "description": "upload for a file ShipKeeper stores, external for one kept elsewhere.",
             "enum": [
               "upload",
               "external"
@@ -9609,27 +9933,30 @@
           },
           "locator": {
             "type": "string",
-            "description": "Where an external document is. ShipKeeper never opens it.",
+            "description": "Where an external document is. Required for one. ShipKeeper never opens it.",
             "maxLength": 20000,
             "nullable": true
           },
           "originalFilename": {
             "type": "string",
+            "description": "Upload only. The name the file had. Never a path on the server.",
             "maxLength": 20000,
             "nullable": true
           },
           "mediaType": {
             "type": "string",
+            "description": "Upload only. Media type of the stored file.",
             "maxLength": 20000,
             "nullable": true
           },
           "byteLength": {
             "type": "integer",
+            "description": "Upload only. Size in bytes, as ShipKeeper measured it.",
             "nullable": true
           },
           "contentDigest": {
             "type": "string",
-            "description": "SHA-256 of an upload.",
+            "description": "SHA-256 of an upload. The setup toolkit uses it to check copies.",
             "maxLength": 20000,
             "nullable": true
           },
@@ -9657,9 +9984,11 @@
       },
       "DocumentLink": {
         "type": "object",
+        "description": "A link from a document to a model, a recommendation or a task. A document can have many. Removing one leaves the others.",
         "properties": {
           "ownerKind": {
             "type": "string",
+            "description": "model for a manual, template for the source of a recommendation, task for evidence.",
             "enum": [
               "model",
               "template",
@@ -9668,15 +9997,17 @@
           },
           "ownerId": {
             "type": "string",
+            "description": "The model, recommendation or task, as ownerKind says.",
             "format": "uuid"
           },
           "documentId": {
             "type": "string",
+            "description": "The linked document.",
             "format": "uuid"
           },
           "section": {
             "type": "string",
-            "description": "Page or section, for a recommendation.",
+            "description": "Page or section, for a recommendation. Null otherwise.",
             "maxLength": 20000,
             "nullable": true
           }
@@ -9691,10 +10022,11 @@
       },
       "Meter": {
         "type": "object",
+        "description": "A counter on one piece of equipment, such as engine hours. Cumulative usage is the reading plus the offset, which changes when the counter is reset or replaced.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -9704,19 +10036,25 @@
           },
           "displayName": {
             "type": "string",
+            "description": "Name.",
             "maxLength": 20000
           },
           "componentId": {
             "type": "string",
-            "description": "The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.",
+            "description": "The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it.",
             "format": "uuid"
           },
           "quantity": {
-            "$ref": "#/components/schemas/QuantityInput"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuantityInput"
+              }
+            ],
+            "description": "What it counts, and the unit its readings are stored in."
           },
           "sourceMode": {
             "type": "string",
-            "description": "signalk is read only.",
+            "description": "Where readings come from. signalk is read only. The other two take readings entered by hand.",
             "enum": [
               "manual",
               "signalk",
@@ -9725,7 +10063,7 @@
           },
           "path": {
             "type": "string",
-            "description": "Signal K path on this vessel, for connected modes.",
+            "description": "Signal K path on this vessel, for connected modes. Required for them.",
             "maxLength": 20000,
             "nullable": true
           },
@@ -9737,17 +10075,17 @@
           },
           "currentObservationId": {
             "type": "string",
-            "description": "Derived.",
+            "description": "Derived. The latest accepted reading.",
             "format": "uuid",
             "nullable": true
           },
           "currentOffset": {
             "type": "number",
-            "description": "Derived. Change it with the offset operations."
+            "description": "Derived. The offset in effect now. Zero until changed. Change it with the offset operations."
           },
           "physicalReading": {
             "type": "number",
-            "description": "Derived.",
+            "description": "Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either.",
             "nullable": true
           },
           "cumulativeReading": {
@@ -9757,13 +10095,13 @@
           },
           "observedAt": {
             "type": "string",
-            "description": "Derived.",
+            "description": "Derived. When the latest accepted reading was taken.",
             "format": "date-time",
             "nullable": true
           },
           "source": {
             "type": "string",
-            "description": "Derived.",
+            "description": "Derived. Where the latest accepted reading came from.",
             "enum": [
               "manual",
               "signalk",
@@ -9773,7 +10111,7 @@
           },
           "freshness": {
             "type": "string",
-            "description": "Derived.",
+            "description": "Derived. missing without a reading, stale past the age limit, otherwise current.",
             "enum": [
               "missing",
               "stale",
@@ -9807,21 +10145,25 @@
       },
       "MeterObservation": {
         "type": "object",
+        "description": "One reading of a meter. A reading lower than the one before is held for review, with any after it.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "meterId": {
             "type": "string",
+            "description": "The meter read.",
             "format": "uuid"
           },
           "physicalReading": {
-            "type": "number"
+            "type": "number",
+            "description": "The number on the counter, in the meter unit. Whole numbers for cycles."
           },
           "source": {
             "type": "string",
+            "description": "Entered by hand, or from Signal K.",
             "enum": [
               "manual",
               "signalk"
@@ -9829,24 +10171,29 @@
           },
           "sourcePath": {
             "type": "string",
+            "description": "Signal K readings only. The path it came from.",
             "maxLength": 20000,
             "nullable": true
           },
           "observedAt": {
             "type": "string",
+            "description": "When it was read.",
             "format": "date-time"
           },
           "recordedAt": {
             "type": "string",
+            "description": "When the server received it.",
             "format": "date-time"
           },
           "recorderId": {
             "type": "string",
+            "description": "Signed-in user who entered it, for a reading entered by hand.",
             "maxLength": 20000,
             "nullable": true
           },
           "status": {
             "type": "string",
+            "description": "held is waiting for review. Only accepted readings count.",
             "enum": [
               "accepted",
               "held",
@@ -9855,11 +10202,13 @@
           },
           "offsetId": {
             "type": "string",
+            "description": "The offset in effect when it was accepted. Null is the original counter.",
             "format": "uuid",
             "nullable": true
           },
           "cumulativeReading": {
             "type": "number",
+            "description": "Accepted readings only. Physical reading plus that offset. A later offset change never alters it.",
             "nullable": true
           }
         },
@@ -9880,18 +10229,21 @@
       },
       "MeterOffset": {
         "type": "object",
+        "description": "A change of offset on a meter. It applies until the next one. Each reading keeps the offset of its own time.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "meterId": {
             "type": "string",
+            "description": "The meter.",
             "format": "uuid"
           },
           "kind": {
             "type": "string",
+            "description": "An adjustment of the offset, or a counter that was reset or replaced.",
             "enum": [
               "adjustment",
               "reset",
@@ -9900,34 +10252,42 @@
           },
           "effectiveAt": {
             "type": "string",
+            "description": "When it took effect. One change per meter at any instant.",
             "format": "date-time"
           },
           "reason": {
             "type": "string",
+            "description": "Why.",
             "maxLength": 20000
           },
           "recorderId": {
             "type": "string",
+            "description": "Signed-in user who entered it.",
             "maxLength": 20000,
             "nullable": true
           },
           "recordedAt": {
             "type": "string",
+            "description": "When the server received it.",
             "format": "date-time"
           },
           "previousOffset": {
-            "type": "number"
+            "type": "number",
+            "description": "The offset before it. Zero at first."
           },
           "finalCumulative": {
             "type": "number",
+            "description": "Resets and replacements only. Cumulative usage just before the change.",
             "nullable": true
           },
           "initialPhysical": {
             "type": "number",
+            "description": "Resets and replacements only. What the counter showed just after it.",
             "nullable": true
           },
           "offset": {
-            "type": "number"
+            "type": "number",
+            "description": "The offset from then on. For a reset or replacement, finalCumulative minus initialPhysical."
           }
         },
         "required": [
@@ -9947,9 +10307,11 @@
       },
       "MeterResetInput": {
         "type": "object",
+        "description": "A reset or replacement of a counter, so cumulative usage carries on.",
         "properties": {
           "kind": {
             "type": "string",
+            "description": "The counter was reset, or replaced by another.",
             "enum": [
               "reset",
               "replacement"
@@ -9957,6 +10319,7 @@
           },
           "effectiveAt": {
             "type": "string",
+            "description": "When it happened.",
             "format": "date-time"
           },
           "finalCumulative": {
@@ -9980,6 +10343,7 @@
       },
       "MeterReviewPreview": {
         "type": "object",
+        "description": "What a review decision would do to the meter and to each reading waiting. Nothing is saved.",
         "properties": {
           "physicalReading": {
             "type": "number",
@@ -9992,7 +10356,8 @@
             "nullable": true
           },
           "currentOffset": {
-            "type": "number"
+            "type": "number",
+            "description": "The offset afterwards."
           },
           "readings": {
             "type": "array",
@@ -10001,13 +10366,16 @@
               "properties": {
                 "observationId": {
                   "type": "string",
+                  "description": "The reading.",
                   "format": "uuid"
                 },
                 "physicalReading": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "The number on the counter."
                 },
                 "observedAt": {
                   "type": "string",
+                  "description": "When it was read.",
                   "format": "date-time"
                 },
                 "outcome": {
@@ -10047,9 +10415,11 @@
       },
       "InitialBaseline": {
         "type": "object",
+        "description": "The starting point the owner gave a schedule without service history. It gives no service credit. Missing information for the date never blocks the reading, or the other way round.",
         "properties": {
           "choice": {
             "type": "string",
+            "description": "unresolved until the owner decides. dueNow makes it due at once. baseline counts from the date or reading given, and needs at least one.",
             "enum": [
               "unresolved",
               "dueNow",
@@ -10058,16 +10428,19 @@
           },
           "decidedAt": {
             "type": "string",
+            "description": "When the owner decided. For dueNow, when it became due.",
             "format": "date-time",
             "nullable": true
           },
           "date": {
             "type": "string",
+            "description": "Starting date for an elapsed calendar interval, never in the future. A fixed rule has none. A later service replaces it. Older history entered afterwards does not.",
             "format": "date",
             "nullable": true
           },
           "dateQuality": {
             "type": "string",
+            "description": "actual or estimated with a date, otherwise unknown.",
             "enum": [
               "actual",
               "estimated",
@@ -10076,15 +10449,18 @@
           },
           "meterId": {
             "type": "string",
+            "description": "The meter of the starting reading. Required with one.",
             "format": "uuid",
             "nullable": true
           },
           "cumulativeReading": {
             "type": "number",
+            "description": "Starting cumulative usage, in the meter unit. Never taken from a live reading. Only a higher reading, or a service after the decision, replaces it.",
             "nullable": true
           },
           "usageQuality": {
             "type": "string",
+            "description": "actual or estimated with a reading, otherwise unknown.",
             "enum": [
               "actual",
               "estimated",
@@ -10118,29 +10494,38 @@
               },
               "definitionId": {
                 "type": "string",
+                "description": "The schedule it would give credit to.",
                 "format": "uuid",
                 "nullable": true
               },
               "title": {
                 "type": "string",
+                "description": "Name of the work.",
                 "maxLength": 20000
               },
               "description": {
                 "type": "string",
+                "description": "Instructions for the work.",
                 "maxLength": 20000,
                 "nullable": true
               },
               "target": {
-                "$ref": "#/components/schemas/TaskTarget"
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TaskTarget"
+                  }
+                ],
+                "description": "What the work was for."
               },
               "parentTaskId": {
                 "type": "string",
+                "description": "The job it was a step of.",
                 "format": "uuid",
                 "nullable": true
               },
               "category": {
                 "type": "string",
-                "description": "Kind of task. Null is unclassified.",
+                "description": "Kind of work. Null is unclassified.",
                 "enum": [
                   "maintenance",
                   "repair",
@@ -10153,7 +10538,7 @@
               },
               "severity": {
                 "type": "string",
-                "description": "Consequence of leaving it unresolved. Null is unassessed.",
+                "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed.",
                 "enum": [
                   "cosmetic",
                   "minor",
@@ -10165,7 +10550,7 @@
               },
               "priority": {
                 "type": "string",
-                "description": "How urgently to act.",
+                "description": "How urgently to act, from low to urgent. Never inferred from severity.",
                 "enum": [
                   "low",
                   "normal",
@@ -10175,21 +10560,29 @@
               },
               "assigneeId": {
                 "type": "string",
+                "description": "Who was responsible.",
                 "format": "uuid",
                 "nullable": true
               },
               "notes": {
                 "type": "string",
+                "description": "General notes.",
                 "maxLength": 20000,
                 "nullable": true
               },
               "fixedDate": {
                 "type": "string",
+                "description": "The fixed occurrence it satisfies.",
                 "format": "date",
                 "nullable": true
               },
               "completion": {
-                "$ref": "#/components/schemas/CompletionInput"
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CompletionInput"
+                  }
+                ],
+                "description": "The service as entered."
               }
             },
             "required": [
@@ -10210,11 +10603,13 @@
             "properties": {
               "serviceDate": {
                 "type": "string",
+                "description": "When the work was done.",
                 "format": "date",
                 "nullable": true
               },
               "dateQuality": {
                 "type": "string",
+                "description": "Quality of the service date.",
                 "enum": [
                   "actual",
                   "estimated",
@@ -10228,25 +10623,30 @@
                     "$ref": "#/components/schemas/ServiceReading"
                   }
                 ],
+                "description": "The meter reading, as it will be recorded.",
                 "nullable": true
               },
               "performerId": {
                 "type": "string",
+                "description": "Who did the work.",
                 "format": "uuid",
                 "nullable": true
               },
               "notes": {
                 "type": "string",
+                "description": "Notes on the service.",
                 "maxLength": 20000,
                 "nullable": true
               },
               "cost": {
                 "type": "string",
+                "description": "Exact decimal text.",
                 "maxLength": 20000,
                 "nullable": true
               },
               "currency": {
                 "type": "string",
+                "description": "ISO 4217 code.",
                 "maxLength": 20000,
                 "nullable": true
               }
@@ -10279,6 +10679,7 @@
       },
       "ScheduleConflict": {
         "type": "object",
+        "description": "A change to past service that would move when an outstanding task is due, waiting for the owner to decide. Automatic changes to this schedule wait too.",
         "properties": {
           "taskId": {
             "type": "string",
@@ -10286,10 +10687,12 @@
             "format": "uuid"
           },
           "taskRevision": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The task revision reviewed. If the task changes, it is reviewed again."
           },
           "cause": {
             "type": "string",
+            "description": "Past work entered, a service corrected or deleted, or a completion undone.",
             "enum": [
               "backfill",
               "correction",
@@ -10299,7 +10702,7 @@
           },
           "serviceTaskId": {
             "type": "string",
-            "description": "The corrected service, or after an undo the later one that already covers this task.",
+            "description": "The corrected service, or after an undo the later one that already covers this task. Null after a deletion.",
             "format": "uuid",
             "nullable": true
           },
@@ -10310,16 +10713,28 @@
                 "$ref": "#/components/schemas/ProposedService"
               }
             ],
+            "description": "The past work waiting, after a backfill.",
             "nullable": true
           },
           "currentDue": {
-            "$ref": "#/components/schemas/DuePoints"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DuePoints"
+              }
+            ],
+            "description": "When the outstanding task is due now."
           },
           "proposedDue": {
-            "$ref": "#/components/schemas/DuePoints"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DuePoints"
+              }
+            ],
+            "description": "When it would be due after the change."
           },
           "detectedAt": {
             "type": "string",
+            "description": "When the conflict was found. It stays until the owner decides.",
             "format": "date-time"
           }
         },
@@ -10337,36 +10752,48 @@
       },
       "ScheduleState": {
         "type": "object",
+        "description": "Where a schedule stands: its starting point, the services it counts from, skips and any conflict.",
         "properties": {
           "initial": {
-            "$ref": "#/components/schemas/InitialBaseline"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InitialBaseline"
+              }
+            ],
+            "description": "The starting point the owner gave."
           },
           "calendarServiceId": {
             "type": "string",
+            "description": "The latest dated service the calendar interval counts from. An undated service never replaces it.",
             "format": "uuid",
             "nullable": true
           },
           "usageServiceId": {
             "type": "string",
+            "description": "The latest service the usage interval counts from. It can be undated if it has a reading. Usage stays unknown when the order of services is unclear, or the latest has no reading.",
             "format": "uuid",
             "nullable": true
           },
           "nextFixedDate": {
             "type": "string",
+            "description": "The earliest fixed date not yet satisfied. Early or late service keeps the dates in step.",
             "format": "date",
             "nullable": true
           },
           "calendarAfterSkip": {
             "type": "string",
+            "description": "The next date after a skip. It applies until a later or corrected service replaces what it was counted from. After skipping a due now decision, it counts from the day of that decision, and usage stays unresolved.",
             "format": "date",
             "nullable": true
           },
           "usageAfterSkip": {
             "type": "number",
+            "description": "The next usage threshold after a skip. It may already be passed.",
             "nullable": true
           },
           "openOccurrenceId": {
             "type": "string",
+            "description": "The current cycle, including one returned to the forecast or suspended.",
             "format": "uuid",
             "nullable": true
           },
@@ -10377,6 +10804,7 @@
                 "$ref": "#/components/schemas/ScheduleConflict"
               }
             ],
+            "description": "A decision waiting on past service.",
             "nullable": true
           }
         },
@@ -10394,11 +10822,11 @@
       },
       "TaskDefinition": {
         "type": "object",
-        "description": "A schedule: a recurring task for one target. Schedules from a model keep its procedure.",
+        "description": "A schedule: a recurring task for one target. Schedules from a model keep its procedure, one for each unit and recommendation.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -10407,7 +10835,12 @@
             "minimum": 1
           },
           "target": {
-            "$ref": "#/components/schemas/TaskTarget"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskTarget"
+              }
+            ],
+            "description": "What it is for. For a schedule from a model, the unit."
           },
           "templateId": {
             "type": "string",
@@ -10422,30 +10855,36 @@
                 "$ref": "#/components/schemas/Procedure"
               }
             ],
+            "description": "The owner's own terms. Required without a template. A schedule from a model keeps the model's.",
             "nullable": true
           },
           "procedure": {
-            "$ref": "#/components/schemas/Procedure"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Procedure"
+              }
+            ],
+            "description": "Derived. The terms in effect: the template's, or its own."
           },
           "meterId": {
             "type": "string",
-            "description": "The meter for a usage interval.",
+            "description": "The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies.",
             "format": "uuid",
             "nullable": true
           },
           "calendarLeadDays": {
             "type": "integer",
-            "description": "Create the task this many days early.",
+            "description": "Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval.",
             "minimum": 0
           },
           "usageLead": {
             "type": "number",
-            "description": "Create the task this much usage early.",
+            "description": "Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles.",
             "minimum": 0
           },
           "category": {
             "type": "string",
-            "description": "Kind of task. Null is unclassified.",
+            "description": "Kind of work. Null is unclassified. New tasks get it.",
             "enum": [
               "maintenance",
               "repair",
@@ -10458,7 +10897,7 @@
           },
           "severity": {
             "type": "string",
-            "description": "Consequence of leaving it unresolved. Null is unassessed.",
+            "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it.",
             "enum": [
               "cosmetic",
               "minor",
@@ -10470,7 +10909,7 @@
           },
           "priority": {
             "type": "string",
-            "description": "How urgently to act.",
+            "description": "How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.",
             "enum": [
               "low",
               "normal",
@@ -10480,7 +10919,7 @@
           },
           "status": {
             "type": "string",
-            "description": "Managed.",
+            "description": "Managed. Only active schedules create tasks. A suspended one can resume.",
             "enum": [
               "active",
               "suspended",
@@ -10488,7 +10927,12 @@
             ]
           },
           "schedule": {
-            "$ref": "#/components/schemas/ScheduleState"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleState"
+              }
+            ],
+            "description": "Managed. Where the schedule stands."
           }
         },
         "required": [
@@ -10511,14 +10955,17 @@
       },
       "CompletionDetails": {
         "type": "object",
+        "description": "The service record of a completed task. A correction keeps the original recorder and time. Undo removes it.",
         "properties": {
           "serviceDate": {
             "type": "string",
+            "description": "When the work was done. Null only when the date is unknown.",
             "format": "date",
             "nullable": true
           },
           "dateQuality": {
             "type": "string",
+            "description": "Never guessed from an invoice or from when it was entered.",
             "enum": [
               "actual",
               "estimated",
@@ -10532,16 +10979,18 @@
                 "$ref": "#/components/schemas/ServiceReading"
               }
             ],
+            "description": "The meter reading. Present for a schedule with a meter, even when unknown.",
             "nullable": true
           },
           "performerId": {
             "type": "string",
-            "description": "Who did the task.",
+            "description": "Who did the task. Never assumed from the assignee or the recorder.",
             "format": "uuid",
             "nullable": true
           },
           "recordedAt": {
             "type": "string",
+            "description": "When it was first entered. Kept through corrections.",
             "format": "date-time"
           },
           "recorderId": {
@@ -10552,22 +11001,25 @@
           },
           "notes": {
             "type": "string",
+            "description": "Notes on the service, apart from the task notes.",
             "maxLength": 20000,
             "nullable": true
           },
           "cost": {
             "type": "string",
-            "description": "Exact decimal text.",
+            "description": "Exact decimal text. Zero is free. Null is unknown.",
             "maxLength": 20000,
             "nullable": true
           },
           "currency": {
             "type": "string",
+            "description": "ISO 4217 code. Present exactly when there is a cost.",
             "maxLength": 20000,
             "nullable": true
           },
           "missedCount": {
             "type": "integer",
+            "description": "Fixed schedules only. Further fixed dates missed by the service date. Null when it cannot be told.",
             "nullable": true
           },
           "fixedDate": {
@@ -10594,14 +11046,17 @@
       },
       "CancellationDetails": {
         "type": "object",
+        "description": "Why a task was canceled. A canceled task stays searchable and never counts as service.",
         "properties": {
           "reason": {
             "type": "string",
+            "description": "Required when canceling recurring work or resolving a conflict. ShipKeeper fills it in when a retirement, a model change, a removed recommendation or an undo cancels the task.",
             "maxLength": 20000,
             "nullable": true
           },
           "action": {
             "type": "string",
+            "description": "skip moves the schedule on to its next due point. suspend pauses it. retirement ends it, because the unit was retired, its model changed or the recommendation was removed. obsolete cancels a task that corrected or undone history has overtaken, and the schedule goes on. oneOff is work without an active schedule.",
             "enum": [
               "skip",
               "suspend",
@@ -10612,6 +11067,7 @@
           },
           "canceledAt": {
             "type": "string",
+            "description": "When.",
             "format": "date-time"
           },
           "before": {
@@ -10621,6 +11077,7 @@
                 "$ref": "#/components/schemas/DuePoints"
               }
             ],
+            "description": "When it was due before a skip.",
             "nullable": true
           },
           "after": {
@@ -10630,6 +11087,7 @@
                 "$ref": "#/components/schemas/DuePoints"
               }
             ],
+            "description": "When it is due after a skip. Only the intervals that were reached move.",
             "nullable": true
           }
         },
@@ -10644,14 +11102,17 @@
       },
       "TaskDeadline": {
         "type": "object",
+        "description": "When a task is due. Scheduled work copies its cycle. One-off work may have a deadline of its own.",
         "properties": {
           "date": {
             "type": "string",
+            "description": "The date it is due.",
             "format": "date",
             "nullable": true
           },
           "meterId": {
             "type": "string",
+            "description": "The meter the threshold is on.",
             "format": "uuid",
             "nullable": true
           },
@@ -10669,6 +11130,7 @@
           },
           "dateQuality": {
             "type": "string",
+            "description": "Quality of the date.",
             "enum": [
               "actual",
               "estimated",
@@ -10677,6 +11139,7 @@
           },
           "usageQuality": {
             "type": "string",
+            "description": "Quality of the threshold.",
             "enum": [
               "actual",
               "estimated",
@@ -10685,6 +11148,7 @@
           },
           "dueNowAt": {
             "type": "string",
+            "description": "When the owner chose due now.",
             "format": "date-time",
             "nullable": true
           }
@@ -10693,10 +11157,11 @@
       },
       "TaskInstance": {
         "type": "object",
+        "description": "A piece of work. It keeps one ID from pending to done. Past work can be entered as a completed task directly.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable ID.",
+            "description": "Stable ID. It never changes.",
             "format": "uuid"
           },
           "revision": {
@@ -10706,43 +11171,50 @@
           },
           "title": {
             "type": "string",
+            "description": "Name of the work. Scheduled work copies it from the schedule.",
             "maxLength": 20000
           },
           "description": {
             "type": "string",
+            "description": "Instructions. Scheduled work copies them from the schedule.",
             "maxLength": 20000,
             "nullable": true
           },
           "target": {
-            "$ref": "#/components/schemas/TaskTarget"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskTarget"
+              }
+            ],
+            "description": "What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows."
           },
           "definitionId": {
             "type": "string",
-            "description": "Managed. The schedule this task belongs to.",
+            "description": "Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work.",
             "format": "uuid",
             "nullable": true
           },
           "occurrenceId": {
             "type": "string",
-            "description": "Managed.",
+            "description": "Managed. The cycle of the schedule. Null for one-off work and some past work.",
             "format": "uuid",
             "nullable": true
           },
           "parentTaskId": {
             "type": "string",
-            "description": "The job this is a step of.",
+            "description": "The job this is a step of. A job cannot be closed while a step is still open.",
             "format": "uuid",
             "nullable": true
           },
           "followUpOfTaskId": {
             "type": "string",
-            "description": "Managed. The earlier attempt.",
+            "description": "Managed. The earlier attempt. It is not a step of it.",
             "format": "uuid",
             "nullable": true
           },
           "state": {
             "type": "string",
-            "description": "Managed. Use the task operations.",
+            "description": "Managed. Use the task operations. pending is open work. returned has gone back to the forecast.",
             "enum": [
               "pending",
               "returned",
@@ -10752,7 +11224,7 @@
           },
           "category": {
             "type": "string",
-            "description": "Kind of task. Null is unclassified.",
+            "description": "Kind of work. Null is unclassified. Defaults to the schedule's.",
             "enum": [
               "maintenance",
               "repair",
@@ -10765,7 +11237,7 @@
           },
           "severity": {
             "type": "string",
-            "description": "Consequence of leaving it unresolved. Null is unassessed.",
+            "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's.",
             "enum": [
               "cosmetic",
               "minor",
@@ -10777,7 +11249,7 @@
           },
           "priority": {
             "type": "string",
-            "description": "How urgently to act.",
+            "description": "How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.",
             "enum": [
               "low",
               "normal",
@@ -10787,12 +11259,13 @@
           },
           "assigneeId": {
             "type": "string",
-            "description": "Who is responsible.",
+            "description": "Who is responsible. Kept on completion.",
             "format": "uuid",
             "nullable": true
           },
           "notes": {
             "type": "string",
+            "description": "General notes. Kept through undo.",
             "maxLength": 20000,
             "nullable": true
           },
@@ -10803,6 +11276,7 @@
                 "$ref": "#/components/schemas/TaskDeadline"
               }
             ],
+            "description": "When it is due. Fixed once the attempt ends.",
             "nullable": true
           },
           "backfilled": {
@@ -10816,6 +11290,7 @@
                 "$ref": "#/components/schemas/CompletionDetails"
               }
             ],
+            "description": "Present exactly when it is completed.",
             "nullable": true
           },
           "cancellation": {
@@ -10825,6 +11300,7 @@
                 "$ref": "#/components/schemas/CancellationDetails"
               }
             ],
+            "description": "Present exactly when it is canceled.",
             "nullable": true
           },
           "documentIds": {
@@ -10845,15 +11321,15 @@
           },
           "childCount": {
             "type": "integer",
-            "description": "Derived."
+            "description": "Derived. Its direct steps, whatever the filters."
           },
           "completedChildCount": {
             "type": "integer",
-            "description": "Derived."
+            "description": "Derived. Steps completed."
           },
           "canceledChildCount": {
             "type": "integer",
-            "description": "Derived."
+            "description": "Derived. Steps canceled. They give no credit."
           }
         },
         "required": [
@@ -10886,6 +11362,7 @@
       },
       "CompletionInput": {
         "type": "object",
+        "description": "A service as it is entered.",
         "properties": {
           "serviceDate": {
             "type": "string",
@@ -10920,15 +11397,18 @@
                 "$ref": "#/components/schemas/ReadingInput"
               }
             ],
+            "description": "A reading entered by hand, instead of observationId. With neither, the reading is unknown.",
             "nullable": true
           },
           "performerId": {
             "type": "string",
+            "description": "Who did the work, if known.",
             "format": "uuid",
             "nullable": true
           },
           "notes": {
             "type": "string",
+            "description": "Notes on the service.",
             "maxLength": 20000,
             "nullable": true
           },
@@ -10950,12 +11430,12 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Evidence to link.",
+            "description": "Evidence to link, in the same write.",
             "maxItems": 10000
           },
           "updateCurrentMeter": {
             "type": "boolean",
-            "description": "Also record the reading on the meter. Only for today's actual reading."
+            "description": "Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work."
           }
         },
         "required": [
@@ -10965,9 +11445,11 @@
       },
       "DueEvaluation": {
         "type": "object",
+        "description": "How due points compare with the vessel date and the meter now.",
         "properties": {
           "dateStatus": {
             "type": "string",
+            "description": "How the due date compares with the vessel date. notApplicable without a calendar interval, unknown without a usable date.",
             "enum": [
               "notApplicable",
               "unknown",
@@ -10978,6 +11460,7 @@
           },
           "usageStatus": {
             "type": "string",
+            "description": "How the usage threshold compares with the meter. notApplicable without a usage interval, unknown without a threshold or reading, stale when the reading is too old to tell. A threshold reached on a stale reading is still due.",
             "enum": [
               "notApplicable",
               "unknown",
@@ -10989,6 +11472,7 @@
           },
           "status": {
             "type": "string",
+            "description": "Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due.",
             "enum": [
               "overdue",
               "due",
@@ -10999,27 +11483,27 @@
           },
           "remainingUsage": {
             "type": "number",
-            "description": "Usage left in the meter unit. Negative is overdue.",
+            "description": "Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading.",
             "nullable": true
           },
           "physicalDue": {
             "type": "number",
-            "description": "Reading on the physical counter when due. Null outside its range.",
+            "description": "The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown.",
             "nullable": true
           },
           "observedAt": {
             "type": "string",
-            "description": "When the meter was last read.",
+            "description": "When the meter was last read. It explains a stale result.",
             "format": "date-time",
             "nullable": true
           },
           "stale": {
             "type": "boolean",
-            "description": "The reading is older than the meter allows."
+            "description": "The latest reading is older than the meter's age limit. Whether it was estimated makes no difference."
           },
           "missedCount": {
             "type": "integer",
-            "description": "Further fixed dates that have passed.",
+            "description": "Further fixed dates that have passed since the first one due. The task itself counts once.",
             "minimum": 0
           }
         },
@@ -11037,9 +11521,11 @@
       },
       "Forecast": {
         "type": "object",
+        "description": "Where the next cycle of a schedule stands. The dashboard, the scheduler and previews all use the same result.",
         "properties": {
           "dateStatus": {
             "type": "string",
+            "description": "How the due date compares with the vessel date. notApplicable without a calendar interval, unknown without a usable date.",
             "enum": [
               "notApplicable",
               "unknown",
@@ -11050,6 +11536,7 @@
           },
           "usageStatus": {
             "type": "string",
+            "description": "How the usage threshold compares with the meter. notApplicable without a usage interval, unknown without a threshold or reading, stale when the reading is too old to tell. A threshold reached on a stale reading is still due.",
             "enum": [
               "notApplicable",
               "unknown",
@@ -11061,6 +11548,7 @@
           },
           "status": {
             "type": "string",
+            "description": "Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due.",
             "enum": [
               "overdue",
               "due",
@@ -11071,49 +11559,58 @@
           },
           "remainingUsage": {
             "type": "number",
-            "description": "Usage left in the meter unit. Negative is overdue.",
+            "description": "Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading.",
             "nullable": true
           },
           "physicalDue": {
             "type": "number",
-            "description": "Reading on the physical counter when due. Null outside its range.",
+            "description": "The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown.",
             "nullable": true
           },
           "observedAt": {
             "type": "string",
-            "description": "When the meter was last read.",
+            "description": "When the meter was last read. It explains a stale result.",
             "format": "date-time",
             "nullable": true
           },
           "stale": {
             "type": "boolean",
-            "description": "The reading is older than the meter allows."
+            "description": "The latest reading is older than the meter's age limit. Whether it was estimated makes no difference."
           },
           "missedCount": {
             "type": "integer",
-            "description": "Further fixed dates that have passed.",
+            "description": "Further fixed dates that have passed since the first one due. The task itself counts once.",
             "minimum": 0
           },
           "definitionId": {
             "type": "string",
+            "description": "The schedule.",
             "format": "uuid"
           },
           "occurrenceId": {
             "type": "string",
+            "description": "The cycle. Null until one has been committed.",
             "format": "uuid",
             "nullable": true
           },
           "taskId": {
             "type": "string",
+            "description": "Its pending or returned task, if any.",
             "format": "uuid",
             "nullable": true
           },
           "evaluatedAt": {
             "type": "string",
+            "description": "The instant it was evaluated at.",
             "format": "date-time"
           },
           "due": {
-            "$ref": "#/components/schemas/DuePoints"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DuePoints"
+              }
+            ],
+            "description": "When the next cycle is due."
           },
           "reasons": {
             "type": "array",
@@ -11159,22 +11656,40 @@
       },
       "UpcomingItem": {
         "type": "object",
+        "description": "A schedule coming due.",
         "properties": {
           "forecast": {
-            "$ref": "#/components/schemas/Forecast"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Forecast"
+              }
+            ],
+            "description": "Where it stands."
           },
           "procedure": {
-            "$ref": "#/components/schemas/Procedure"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Procedure"
+              }
+            ],
+            "description": "Its terms."
           },
           "target": {
-            "$ref": "#/components/schemas/TaskTarget"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskTarget"
+              }
+            ],
+            "description": "What it is for."
           },
           "targetName": {
             "type": "string",
+            "description": "Name of what it is for.",
             "maxLength": 20000
           },
           "taskState": {
             "type": "string",
+            "description": "The state of its task. Null without one.",
             "enum": [
               "pending",
               "returned",
@@ -11194,16 +11709,28 @@
       },
       "TaskItem": {
         "type": "object",
+        "description": "A task in a list.",
         "properties": {
           "task": {
-            "$ref": "#/components/schemas/TaskInstance"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskInstance"
+              }
+            ],
+            "description": "The task."
           },
           "targetName": {
             "type": "string",
+            "description": "Name of what it is for.",
             "maxLength": 20000
           },
           "evaluation": {
-            "$ref": "#/components/schemas/DueEvaluation"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DueEvaluation"
+              }
+            ],
+            "description": "Where its due points stand now."
           },
           "matches": {
             "type": "boolean",
@@ -11220,12 +11747,14 @@
       },
       "TaskPage": {
         "type": "object",
+        "description": "One page of tasks.",
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TaskItem"
-            }
+            },
+            "description": "The tasks on this page."
           },
           "total": {
             "type": "integer",
@@ -11234,14 +11763,17 @@
           },
           "page": {
             "type": "integer",
+            "description": "Page number, from 1.",
             "minimum": 1
           },
           "pageSize": {
             "type": "integer",
+            "description": "Records per page.",
             "minimum": 1
           },
           "evaluatedAt": {
             "type": "string",
+            "description": "The instant their status was evaluated at.",
             "format": "date-time"
           }
         },
@@ -11256,12 +11788,19 @@
       },
       "CanceledItem": {
         "type": "object",
+        "description": "A canceled task in a list.",
         "properties": {
           "task": {
-            "$ref": "#/components/schemas/TaskInstance"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskInstance"
+              }
+            ],
+            "description": "The task."
           },
           "targetName": {
             "type": "string",
+            "description": "Name of what it was for.",
             "maxLength": 20000
           }
         },
@@ -11273,12 +11812,14 @@
       },
       "CanceledPage": {
         "type": "object",
+        "description": "One page of canceled tasks.",
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CanceledItem"
-            }
+            },
+            "description": "The tasks on this page."
           },
           "total": {
             "type": "integer",
@@ -11287,10 +11828,12 @@
           },
           "page": {
             "type": "integer",
+            "description": "Page number, from 1.",
             "minimum": 1
           },
           "pageSize": {
             "type": "integer",
+            "description": "Records per page.",
             "minimum": 1
           }
         },
@@ -11304,12 +11847,19 @@
       },
       "HistoryItem": {
         "type": "object",
+        "description": "A service in the history.",
         "properties": {
           "task": {
-            "$ref": "#/components/schemas/TaskInstance"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskInstance"
+              }
+            ],
+            "description": "The completed task."
           },
           "targetName": {
             "type": "string",
+            "description": "Name of what it was for.",
             "maxLength": 20000
           }
         },
@@ -11321,12 +11871,14 @@
       },
       "HistoryPage": {
         "type": "object",
+        "description": "One page of the service history, with totals for every match.",
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryItem"
-            }
+            },
+            "description": "The services on this page."
           },
           "total": {
             "type": "integer",
@@ -11335,10 +11887,12 @@
           },
           "page": {
             "type": "integer",
+            "description": "Page number, from 1.",
             "minimum": 1
           },
           "pageSize": {
             "type": "integer",
+            "description": "Records per page.",
             "minimum": 1
           },
           "undated": {
@@ -11371,12 +11925,14 @@
       },
       "ComponentPage": {
         "type": "object",
+        "description": "One page of equipment.",
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ComponentInstance"
-            }
+            },
+            "description": "The units on this page."
           },
           "total": {
             "type": "integer",
@@ -11385,10 +11941,12 @@
           },
           "page": {
             "type": "integer",
+            "description": "Page number, from 1.",
             "minimum": 1
           },
           "pageSize": {
             "type": "integer",
+            "description": "Records per page.",
             "minimum": 1
           }
         },
@@ -11402,22 +11960,28 @@
       },
       "MaintenanceSummary": {
         "type": "object",
+        "description": "Counts of one unit's own outstanding work, not its parts'.",
         "properties": {
           "componentId": {
             "type": "string",
+            "description": "The unit.",
             "format": "uuid"
           },
           "overdue": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Overdue tasks, and schedules overdue without a pending task."
           },
           "due": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Tasks due, and schedules due without a pending task."
           },
           "critical": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Outstanding tasks of critical severity."
           },
           "uncertain": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Schedules whose status cannot be told, or that have no date."
           }
         },
         "required": [
@@ -11431,30 +11995,37 @@
       },
       "Dashboard": {
         "type": "object",
+        "description": "The overview of outstanding work, upcoming maintenance, recent service and meters.",
         "properties": {
           "evaluatedAt": {
             "type": "string",
+            "description": "The instant everything was evaluated at.",
             "format": "date-time"
           },
           "vesselDate": {
             "type": "string",
+            "description": "Today in the vessel's time zone.",
             "format": "date"
           },
           "outstanding": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Outstanding tasks."
           },
           "overdue": {
             "type": "object",
+            "description": "Overdue tasks.",
             "properties": {
               "total": {
                 "type": "integer",
+                "description": "How many there are in all.",
                 "minimum": 0
               },
               "items": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/TaskItem"
-                }
+                },
+                "description": "The first of them, in the order shown."
               }
             },
             "required": [
@@ -11465,16 +12036,19 @@
           },
           "due": {
             "type": "object",
+            "description": "Tasks due.",
             "properties": {
               "total": {
                 "type": "integer",
+                "description": "How many there are in all.",
                 "minimum": 0
               },
               "items": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/TaskItem"
-                }
+                },
+                "description": "The first of them, in the order shown."
               }
             },
             "required": [
@@ -11485,16 +12059,19 @@
           },
           "critical": {
             "type": "object",
+            "description": "Outstanding tasks of critical severity.",
             "properties": {
               "total": {
                 "type": "integer",
+                "description": "How many there are in all.",
                 "minimum": 0
               },
               "items": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/TaskItem"
-                }
+                },
+                "description": "The first of them, in the order shown."
               }
             },
             "required": [
@@ -11505,16 +12082,19 @@
           },
           "upcoming": {
             "type": "object",
+            "description": "Schedules coming due.",
             "properties": {
               "total": {
                 "type": "integer",
+                "description": "How many there are in all.",
                 "minimum": 0
               },
               "items": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/UpcomingItem"
-                }
+                },
+                "description": "The first of them, in the order shown."
               }
             },
             "required": [
@@ -11525,16 +12105,19 @@
           },
           "dueWithoutTask": {
             "type": "object",
+            "description": "Schedules due or overdue that have no pending task. Usually automatic generation is off.",
             "properties": {
               "total": {
                 "type": "integer",
+                "description": "How many there are in all.",
                 "minimum": 0
               },
               "items": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/UpcomingItem"
-                }
+                },
+                "description": "The first of them, in the order shown."
               }
             },
             "required": [
@@ -11545,16 +12128,19 @@
           },
           "uncertain": {
             "type": "object",
+            "description": "Schedules whose status cannot be told, or that have no date.",
             "properties": {
               "total": {
                 "type": "integer",
+                "description": "How many there are in all.",
                 "minimum": 0
               },
               "items": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/UpcomingItem"
-                }
+                },
+                "description": "The first of them, in the order shown."
               }
             },
             "required": [
@@ -11573,16 +12159,19 @@
           },
           "recent": {
             "type": "object",
+            "description": "Services most recently entered.",
             "properties": {
               "total": {
                 "type": "integer",
+                "description": "How many there are in all.",
                 "minimum": 0
               },
               "items": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/HistoryItem"
-                }
+                },
+                "description": "The first of them, in the order shown."
               }
             },
             "required": [
@@ -11595,7 +12184,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Meter"
-            }
+            },
+            "description": "Every meter."
           },
           "empty": {
             "type": "boolean",
@@ -11621,40 +12211,53 @@
       },
       "OutstandingTask": {
         "type": "object",
+        "description": "An open task that a review asks the owner to decide about.",
         "properties": {
           "taskId": {
             "type": "string",
+            "description": "The task.",
             "format": "uuid"
           },
           "revision": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Its revision. A decision about it names this revision."
           },
           "title": {
             "type": "string",
+            "description": "Name of the work.",
             "maxLength": 20000
           },
           "state": {
             "type": "string",
+            "description": "pending, or returned to the forecast.",
             "enum": [
               "pending",
               "returned"
             ]
           },
           "target": {
-            "$ref": "#/components/schemas/TaskTarget"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskTarget"
+              }
+            ],
+            "description": "What it is for."
           },
           "definitionId": {
             "type": "string",
+            "description": "Its schedule, if any.",
             "format": "uuid",
             "nullable": true
           },
           "assigneeId": {
             "type": "string",
+            "description": "Who is responsible.",
             "format": "uuid",
             "nullable": true
           },
           "notes": {
             "type": "string",
+            "description": "General notes.",
             "maxLength": 20000,
             "nullable": true
           },
@@ -11665,6 +12268,7 @@
                 "$ref": "#/components/schemas/DuePoints"
               }
             ],
+            "description": "When it is due.",
             "nullable": true
           }
         },
@@ -11683,22 +12287,44 @@
       },
       "ProcedureImpact": {
         "type": "object",
+        "description": "What a change of terms would do to one schedule.",
         "properties": {
           "definitionId": {
             "type": "string",
+            "description": "The schedule.",
             "format": "uuid"
           },
           "target": {
-            "$ref": "#/components/schemas/TaskTarget"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskTarget"
+              }
+            ],
+            "description": "What it is for."
           },
           "currentProcedure": {
-            "$ref": "#/components/schemas/Procedure"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Procedure"
+              }
+            ],
+            "description": "Its terms now."
           },
           "currentDue": {
-            "$ref": "#/components/schemas/DuePoints"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DuePoints"
+              }
+            ],
+            "description": "When it is due under the current terms."
           },
           "proposedDue": {
-            "$ref": "#/components/schemas/DuePoints"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DuePoints"
+              }
+            ],
+            "description": "When it would be due under the new terms."
           },
           "isDue": {
             "type": "boolean",
@@ -11709,7 +12335,8 @@
             "description": "Whether it would be due now, under the new terms."
           },
           "losesMeter": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The new terms count something its meter does not, and the equipment has no meter for it."
           },
           "task": {
             "type": "object",
@@ -11718,6 +12345,7 @@
                 "$ref": "#/components/schemas/OutstandingTask"
               }
             ],
+            "description": "Its outstanding task, if any.",
             "nullable": true
           }
         },
@@ -11736,13 +12364,16 @@
       },
       "ModelChangeReview": {
         "type": "object",
+        "description": "What changing the model of a unit would retire, and what the new model brings.",
         "properties": {
           "componentId": {
             "type": "string",
+            "description": "The unit.",
             "format": "uuid"
           },
           "revision": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The unit revision reviewed. Send it with the change."
           },
           "retiring": {
             "type": "array",
@@ -11751,18 +12382,26 @@
               "properties": {
                 "definitionId": {
                   "type": "string",
+                  "description": "The schedule.",
                   "format": "uuid"
                 },
                 "procedure": {
-                  "$ref": "#/components/schemas/Procedure"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Procedure"
+                    }
+                  ],
+                  "description": "Its terms."
                 },
                 "serviceDate": {
                   "type": "string",
+                  "description": "Its latest service date, if any.",
                   "format": "date",
                   "nullable": true
                 },
                 "cumulativeReading": {
                   "type": "number",
+                  "description": "Its latest service reading, if any.",
                   "nullable": true
                 },
                 "meterId": {
@@ -11778,6 +12417,7 @@
                       "$ref": "#/components/schemas/OutstandingTask"
                     }
                   ],
+                  "description": "Its outstanding task, if any.",
                   "nullable": true
                 },
                 "matches": {
@@ -11787,6 +12427,7 @@
                     "properties": {
                       "templateId": {
                         "type": "string",
+                        "description": "The incoming recommendation.",
                         "format": "uuid"
                       },
                       "date": {
@@ -11797,6 +12438,7 @@
                       },
                       "dateQuality": {
                         "type": "string",
+                        "description": "Quality of that date.",
                         "enum": [
                           "actual",
                           "estimated",
@@ -11810,6 +12452,7 @@
                       },
                       "usageQuality": {
                         "type": "string",
+                        "description": "Quality of that usage.",
                         "enum": [
                           "actual",
                           "estimated",
@@ -11817,7 +12460,12 @@
                         ]
                       },
                       "due": {
-                        "$ref": "#/components/schemas/DuePoints"
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/DuePoints"
+                          }
+                        ],
+                        "description": "When it would next be due."
                       }
                     },
                     "required": [
@@ -11843,7 +12491,8 @@
                 "matches"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "Schedules of the old model that would be retired."
           },
           "incoming": {
             "type": "array",
@@ -11852,10 +12501,16 @@
               "properties": {
                 "templateId": {
                   "type": "string",
+                  "description": "The recommendation.",
                   "format": "uuid"
                 },
                 "procedure": {
-                  "$ref": "#/components/schemas/Procedure"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Procedure"
+                    }
+                  ],
+                  "description": "Its terms."
                 },
                 "reactivates": {
                   "type": "string",
@@ -11872,7 +12527,12 @@
                   ]
                 },
                 "due": {
-                  "$ref": "#/components/schemas/DuePoints"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DuePoints"
+                    }
+                  ],
+                  "description": "When it would be due without a match."
                 }
               },
               "required": [
@@ -11884,7 +12544,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "due applies without a match."
+            "description": "Recommendations of the new model. due applies without a match."
           }
         },
         "required": [
@@ -11897,22 +12557,26 @@
       },
       "TemplateRemovalReview": {
         "type": "object",
+        "description": "What removing a recommendation would affect.",
         "properties": {
           "revision": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The recommendation revision reviewed. Send it with the removal."
           },
           "definitions": {
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "The schedules that would be retired."
           },
           "tasks": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OutstandingTask"
-            }
+            },
+            "description": "Their outstanding tasks."
           }
         },
         "required": [
@@ -11924,21 +12588,29 @@
       },
       "RetirementReview": {
         "type": "object",
+        "description": "What to decide before retiring or replacing a unit.",
         "properties": {
           "component": {
-            "$ref": "#/components/schemas/ComponentInstance"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ComponentInstance"
+              }
+            ],
+            "description": "The unit to retire."
           },
           "descendants": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ComponentInstance"
-            }
+            },
+            "description": "Its installed parts, at every level."
           },
           "tasks": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OutstandingTask"
-            }
+            },
+            "description": "Outstanding tasks on the unit and its parts."
           },
           "schedules": {
             "type": "array",
@@ -11947,14 +12619,17 @@
               "properties": {
                 "definitionId": {
                   "type": "string",
+                  "description": "The schedule.",
                   "format": "uuid"
                 },
                 "componentId": {
                   "type": "string",
+                  "description": "The unit it is for.",
                   "format": "uuid"
                 },
                 "title": {
                   "type": "string",
+                  "description": "Name of the work.",
                   "maxLength": 20000
                 }
               },
@@ -11964,7 +12639,8 @@
                 "title"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "Schedules of the unit and its parts that would end."
           }
         },
         "required": [
@@ -11977,16 +12653,19 @@
       },
       "RetirementResult": {
         "type": "object",
+        "description": "The outcome of a retirement, or of its preview.",
         "properties": {
           "retired": {
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "The units retired."
           },
           "replacementId": {
             "type": "string",
+            "description": "The replacement, if one was registered.",
             "format": "uuid",
             "nullable": true
           },
@@ -11994,7 +12673,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ResourceVersion"
-            }
+            },
+            "description": "Every unit changed, with its new revision."
           },
           "components": {
             "type": "array",
@@ -12013,32 +12693,39 @@
       },
       "ReplacementUnit": {
         "type": "object",
+        "description": "A unit registered in place of one being retired. It takes the old unit's place in its assembly, with a new ID and fresh schedules.",
         "properties": {
           "id": {
             "type": "string",
+            "description": "ID for the new unit. Choose one, so a retry cannot register it twice.",
             "format": "uuid"
           },
           "displayName": {
             "type": "string",
+            "description": "Name. Defaults to the old unit's.",
             "maxLength": 20000
           },
           "modelId": {
             "type": "string",
+            "description": "Its model. Defaults to the old unit's.",
             "format": "uuid",
             "nullable": true
           },
           "serialNumber": {
             "type": "string",
+            "description": "Serial number.",
             "maxLength": 20000,
             "nullable": true
           },
           "installedOn": {
             "type": "string",
+            "description": "When it was installed.",
             "format": "date",
             "nullable": true
           },
           "locationId": {
             "type": "string",
+            "description": "Where it is. Defaults to the old unit's.",
             "format": "uuid"
           },
           "systemIds": {
@@ -12047,6 +12734,7 @@
               "type": "string",
               "format": "uuid"
             },
+            "description": "Its systems. Defaults to the old unit's.",
             "maxItems": 10000
           }
         },
@@ -12054,9 +12742,11 @@
       },
       "ExportRequest": {
         "type": "object",
+        "description": "An export of the service history.",
         "properties": {
           "format": {
             "type": "string",
+            "description": "The report format.",
             "enum": [
               "csv",
               "pdf"
@@ -12072,7 +12762,12 @@
             ]
           },
           "filters": {
-            "$ref": "#/components/schemas/HistoryFilters"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoryFilters"
+              }
+            ],
+            "description": "Required for filtered, and only then."
           },
           "taskIds": {
             "type": "array",
@@ -12085,7 +12780,7 @@
           },
           "archive": {
             "type": "boolean",
-            "description": "Package the report with supporting documents in a ZIP."
+            "description": "Package the report with supporting documents in a ZIP. Defaults to false."
           },
           "documentIds": {
             "type": "array",
@@ -12112,6 +12807,7 @@
                 "performers"
               ]
             },
+            "description": "Fields to leave out of every part of this export. Stored records are unchanged.",
             "uniqueItems": true
           }
         },
@@ -12127,14 +12823,16 @@
         "properties": {
           "componentId": {
             "type": "string",
+            "description": "Services for this unit.",
             "format": "uuid"
           },
           "includeSubcomponents": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Also its parts. Defaults to true. Applies only with componentId."
           },
           "category": {
             "type": "string",
-            "description": "Kind of task. Null is unclassified.",
+            "description": "Kind of work. Null is unclassified.",
             "enum": [
               "maintenance",
               "repair",
@@ -12147,34 +12845,41 @@
           },
           "assigneeId": {
             "type": "string",
+            "description": "Who was responsible.",
             "format": "uuid",
             "nullable": true
           },
           "performerId": {
             "type": "string",
+            "description": "Who did the work.",
             "format": "uuid",
             "nullable": true
           },
           "search": {
             "type": "string",
+            "description": "Text in the title or the name of what it was for.",
             "maxLength": 20000
           },
           "from": {
             "type": "string",
+            "description": "Earliest service date, inclusive.",
             "format": "date"
           },
           "through": {
             "type": "string",
+            "description": "Latest service date, inclusive.",
             "format": "date"
           },
           "includeUndated": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "With a date bound, also services without a date. Defaults to false. Ignored without a bound."
           }
         },
         "additionalProperties": false
       },
       "ExportPreview": {
         "type": "object",
+        "description": "What an export would contain.",
         "properties": {
           "total": {
             "type": "integer",
@@ -12190,10 +12895,12 @@
             "additionalProperties": {
               "type": "string",
               "maxLength": 20000
-            }
+            },
+            "description": "Totals by currency."
           },
           "missingCosts": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Services with no recorded cost."
           },
           "documents": {
             "type": "array",
@@ -12202,18 +12909,22 @@
               "properties": {
                 "documentId": {
                   "type": "string",
+                  "description": "The document.",
                   "format": "uuid"
                 },
                 "title": {
                   "type": "string",
+                  "description": "Title.",
                   "maxLength": 20000
                 },
                 "type": {
                   "type": "string",
+                  "description": "For example manual, invoice or report.",
                   "maxLength": 20000
                 },
                 "sourceKind": {
                   "type": "string",
+                  "description": "An uploaded file, or a reference to one kept elsewhere.",
                   "enum": [
                     "upload",
                     "external"
@@ -12221,16 +12932,19 @@
                 },
                 "locator": {
                   "type": "string",
+                  "description": "Where an external document is.",
                   "maxLength": 20000,
                   "nullable": true
                 },
                 "originalFilename": {
                   "type": "string",
+                  "description": "The name an uploaded file had.",
                   "maxLength": 20000,
                   "nullable": true
                 },
                 "byteLength": {
                   "type": "integer",
+                  "description": "Size of an upload in bytes.",
                   "nullable": true
                 },
                 "available": {
@@ -12242,7 +12956,8 @@
                   "items": {
                     "type": "string",
                     "format": "uuid"
-                  }
+                  },
+                  "description": "The services it is evidence for."
                 }
               },
               "required": [
@@ -12257,7 +12972,8 @@
                 "serviceIds"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "Documents linked to these services."
           }
         },
         "required": [
@@ -12269,37 +12985,44 @@
       },
       "GenerationSettings": {
         "type": "object",
+        "description": "Settings for the whole vessel.",
         "properties": {
           "revision": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Increases on each edit. Send the value you read when editing."
           },
           "installationId": {
             "type": "string",
+            "description": "Stable identity of this installation. A sandbox has its own.",
             "format": "uuid"
           },
           "enabled": {
             "type": "boolean",
-            "description": "Automatic task generation."
+            "description": "Automatic task generation. Off until the owner turns it on. Turning it on evaluates every schedule at once."
           },
           "retentionDays": {
             "type": "integer",
-            "description": "Days to keep run summaries.",
+            "description": "Days to keep run summaries. Starts at 30.",
             "minimum": 1
           },
           "serverTimeZone": {
             "type": "string",
+            "description": "The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server.",
             "maxLength": 20000
           },
           "vesselDate": {
             "type": "string",
+            "description": "Today in that time zone.",
             "format": "date"
           },
           "nightlyTime": {
             "type": "string",
+            "description": "When the nightly run starts, in that time zone.",
             "maxLength": 20000
           },
           "mcpEnabled": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The MCP endpoint. On at first. Independent of generation."
           }
         },
         "required": [
@@ -12316,13 +13039,16 @@
       },
       "RunDetail": {
         "type": "object",
+        "description": "What one evaluation did for one schedule.",
         "properties": {
           "definitionId": {
             "type": "string",
+            "description": "The schedule.",
             "format": "uuid"
           },
           "outcome": {
             "type": "string",
+            "description": "What happened to it, or would in a preview.",
             "enum": [
               "created",
               "reactivated",
@@ -12334,6 +13060,7 @@
           },
           "taskId": {
             "type": "string",
+            "description": "The task created or kept. Null in a preview of a new task.",
             "format": "uuid",
             "nullable": true
           },
@@ -12344,6 +13071,7 @@
                 "$ref": "#/components/schemas/DuePoints"
               }
             ],
+            "description": "When it was due at the time.",
             "nullable": true
           },
           "reasons": {
@@ -12351,7 +13079,8 @@
             "items": {
               "type": "string",
               "maxLength": 20000
-            }
+            },
+            "description": "Why it was skipped or failed, and what could not be evaluated."
           }
         },
         "required": [
@@ -12365,13 +13094,16 @@
       },
       "GenerationRun": {
         "type": "object",
+        "description": "One evaluation of the schedules. Summaries are kept for the configured number of days.",
         "properties": {
           "id": {
             "type": "string",
+            "description": "Stable ID.",
             "format": "uuid"
           },
           "trigger": {
             "type": "string",
+            "description": "What started it. change follows an edit to a schedule, to its service history or to its meter's offset.",
             "enum": [
               "enable",
               "startup",
@@ -12384,15 +13116,18 @@
           },
           "startedAt": {
             "type": "string",
+            "description": "When it started.",
             "format": "date-time"
           },
           "finishedAt": {
             "type": "string",
+            "description": "When it finished. Null while running.",
             "format": "date-time",
             "nullable": true
           },
           "outcome": {
             "type": "string",
+            "description": "Schedules skipped for ordinary reasons still succeed.",
             "enum": [
               "running",
               "succeeded",
@@ -12402,40 +13137,50 @@
           },
           "originRunId": {
             "type": "string",
+            "description": "For a retry, the nightly run that failed. It can outlive that run.",
             "format": "uuid",
             "nullable": true
           },
           "attempt": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Zero for a first run. 1 to 3 for a retry."
           },
           "error": {
             "type": "string",
+            "description": "What went wrong, for a partial or failed run. Shown to every reader, so it never holds credentials or private content.",
             "maxLength": 20000,
             "nullable": true
           },
           "createdCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Tasks created."
           },
           "reactivatedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Tasks returned to pending from the forecast."
           },
           "reusedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Existing tasks kept as they were."
           },
           "forecastCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Schedules not due yet, so no task was needed."
           },
           "skippedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Schedules that could not be evaluated. The details give the reasons."
           },
           "failedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Schedules whose evaluation failed. A run that failed as a whole may count none."
           },
           "details": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RunDetail"
-            }
+            },
+            "description": "One entry for each schedule evaluated."
           }
         },
         "required": [
@@ -12458,34 +13203,43 @@
       },
       "GenerationPreview": {
         "type": "object",
+        "description": "What a run would do now. Nothing is saved.",
         "properties": {
           "evaluatedAt": {
             "type": "string",
+            "description": "The instant it was evaluated at.",
             "format": "date-time"
           },
           "createdCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Tasks created."
           },
           "reactivatedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Tasks returned to pending from the forecast."
           },
           "reusedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Existing tasks kept as they were."
           },
           "forecastCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Schedules not due yet, so no task was needed."
           },
           "skippedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Schedules that could not be evaluated. The details give the reasons."
           },
           "failedCount": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Schedules whose evaluation failed. A run that failed as a whole may count none."
           },
           "details": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RunDetail"
-            }
+            },
+            "description": "One entry for each schedule."
           }
         },
         "required": [
@@ -12502,12 +13256,14 @@
       },
       "GenerationRunPage": {
         "type": "object",
+        "description": "One page of run summaries.",
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GenerationRun"
-            }
+            },
+            "description": "The runs on this page."
           },
           "total": {
             "type": "integer",
@@ -12516,10 +13272,12 @@
           },
           "page": {
             "type": "integer",
+            "description": "Page number, from 1.",
             "minimum": 1
           },
           "pageSize": {
             "type": "integer",
+            "description": "Records per page.",
             "minimum": 1
           }
         },
@@ -12533,38 +13291,51 @@
       },
       "GenerationStatus": {
         "type": "object",
+        "description": "The state of automatic generation.",
         "properties": {
           "settings": {
-            "$ref": "#/components/schemas/GenerationSettings"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationSettings"
+              }
+            ],
+            "description": "The settings."
           },
           "lastSuccessAt": {
             "type": "string",
+            "description": "When an evaluation last succeeded. Kept after its summary expires.",
             "format": "date-time",
             "nullable": true
           },
           "failure": {
             "type": "object",
+            "description": "The warning shown until a run covering what failed succeeds.",
             "properties": {
               "failedAt": {
                 "type": "string",
+                "description": "When it last failed.",
                 "format": "date-time"
               },
               "runId": {
                 "type": "string",
+                "description": "The last run that failed. Its summary can expire first.",
                 "format": "uuid"
               },
               "vesselWide": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Evaluating every schedule failed."
               },
               "definitionIds": {
                 "type": "array",
                 "items": {
                   "type": "string",
                   "format": "uuid"
-                }
+                },
+                "description": "Schedules that failed in narrower runs and have not succeeded since."
               },
               "message": {
                 "type": "string",
+                "description": "Short explanation, as shown on the dashboard and in the Signal K warning.",
                 "maxLength": 20000
               }
             },
@@ -12580,13 +13351,16 @@
           },
           "retry": {
             "type": "object",
+            "description": "Retries after a failed nightly run, 15 minutes apart.",
             "properties": {
               "originRunId": {
                 "type": "string",
+                "description": "The nightly run that failed.",
                 "format": "uuid"
               },
               "attemptsUsed": {
-                "type": "integer"
+                "type": "integer",
+                "description": "Retries made, from 0 to 3. A restart never resets it."
               },
               "nextRetryAt": {
                 "type": "string",

@@ -1,6 +1,8 @@
 # ShipKeeper storage design
 
-D30 and D31 define persistence and backup ownership. This logical schema defines the first migration’s responsibilities. Physical SQL and migration tests belong to implementation.
+D30 and D31 define persistence and backup ownership. This document describes what each group of tables is responsible for. The SQL is in `src/storage/migrations.ts`.
+
+**Where fields are defined.** Each field the API shows is described in the contract, `SCHEMAS` in `src/api/schema.ts`. The generated [REST reference](reference/rest.md#shapes) prints the same descriptions. `src/domain/types.ts` names the decisions that govern each record. This document covers only what is stored and never shown: [storage-only records](#storage-only-records) below.
 
 ## Data layout
 
@@ -14,7 +16,7 @@ Resolve all paths relative to the plugin data directory returned by `app.getData
 
 ## Logical schema
 
-See the [data dictionary](data-dictionary.md) for field definitions. The table below groups records by persistence responsibility. Store owned records with their parent or in a keyed child table, with one source of truth. Keep derived values, operation inputs, browser preferences and setup workspace data out of the provider’s business tables.
+The table below groups records by persistence responsibility. Store owned records with their parent or in a keyed child table, with one source of truth. Keep derived values, operation inputs, browser preferences and setup workspace data out of the provider’s business tables.
 
 Use stable UUIDs for independent resources, a positive revision for each editable record and foreign keys for references. Use date-only values for service and due dates, UTC instants for recorded events and observations, and exact decimal representations for money. Keep dates and readings nullable under D15 and D42. A missing value must agree with its quality flag.
 
@@ -28,7 +30,30 @@ Use stable UUIDs for independent resources, a positive revision for each editabl
 | Tasks, completion details, parties | Tasks may reference a definition, occurrence, parent, prior attempt and assignee. Completion details use the task ID as their unique key. Store performer, recorder, recording time, date, reading, quality flags, notes and cost together. History is a query over completed tasks. |
 | Documents and evidence links | Keep one document per indexed item and distinct links per task, model or template. Constrain the source to one managed file reference or one external locator. |
 | Settings, runs, run details | Keep generation state, last successful evaluation, unresolved failure and retry state independent of expiring run summaries. Account preferences follow D61. |
-| Write receipts | Unique request ID scoped to the installation, caller and operation. Persist request identity and resulting resource IDs and revisions, without retaining past service field values as an edit history. |
+| Write receipts | Unique request ID scoped to the caller and operation. Persist request identity and the operation's answer, without retaining past service field values as an edit history. |
+
+### Storage-only records
+
+These are stored but never shown as records of their own. The table they live in is in brackets.
+
+| Record | Fields and rules |
+|---|---|
+| System membership (`memberships`) | Keyed by component and system. Direct memberships only. A component's `systemIds` reads them. An installed unit keeps at least one, so removing the last needs another in the same write (D08, D56). |
+| Upload reference (`documents.file_key`) | A private name under `uploads/`, chosen by the provider. Present exactly for uploads. Never a host path, and never shown (D31). |
+| Occurrence (`occurrences`) | One committed cycle of a schedule, apart from its attempts. `definition_id` owns it and stays fixed when its due points change. `due` holds the accepted due points, keeping the earliest missed fixed date. `procedure` keeps the terms of this cycle, which D34 can preserve for existing work. `state` is `open`, `suspended`, `satisfied`, `skipped` or `superseded`. Returning a task to the forecast keeps the cycle open. At most one pending or returned task per cycle. A suspended cycle can keep canceled attempts. A forecast has no stored cycle until one is committed. It has a revision of its own, and a unique index allows one open or suspended cycle per schedule (D11, D12, D23–D25, D34, D38). |
+| Schedule state (`definitions`) | Only `initial`, `skip` and `conflict` are stored, with the schedule. The other fields of the contract's `ScheduleState` are worked out on read. `skip` is `SkipState` in `src/domain/schedule.ts`: `calendar` with a date and its basis, `usage` with a value, its basis and the meter, `fixed` with the last fixed date skipped, and `dueNow` with the instant of the skipped decision. A basis names the service date, reading or decision the point was counted from. The point holds only while that basis still stands, so a newer or corrected service replaces it. `fixed` and `dueNow` are never shown (D11, D13, D14). |
+| Schedule bookkeeping (`definitions`) | `meter_chosen` marks a meter the owner chose, which the provider never moves (D84). `status_before_retirement` is what a retired schedule returns to if its model comes back (D80). |
+| Removed recommendation (`templates.removed`) | Set instead of deleting the row, so retired schedules keep their reference (D80). |
+| Adjusted reading (`meter_offsets.observation_id`) | For an adjustment, the reading that was current and that it recalibrated. A service that takes that reading later gets the adjusted offset (D19, D66). |
+| Evidence mark (`document_links.evidence`) | 1 for a link made by completing the task, which an undo removes. Links made before stay. Each link names its owner in one of `model_id`, `template_id` and `task_id` (D27, D29). |
+| Entry time (`tasks.created_at`) | When the task was entered. Used only to order tasks. |
+| Scheduler (`scheduler`) | One row. `last_success_at` is the latest successful evaluation, kept after its run summary expires. `last_nightly_date` is the server-local day already claimed by the nightly run. Startup evaluation is separate. `failure` and `retry` hold what `GenerationStatus` shows. Expiring a run never clears the warning or resets the retry count (D22, D69–D73). |
+| Failure warning (`scheduler.failure`) | At most one for the vessel. A later failure updates it. Only a successful run covering what failed clears it. `definitionIds` keeps narrower failures across unrelated successes (D71, D72). |
+| Retry state (`scheduler.retry`) | Belongs to the nightly run that failed. A retry never starts retries of its own. `attemptsUsed` goes from zero to three and survives a restart. The next retry is 15 minutes after a failure, and none once they are used up. One that came due while the server was off waits 15 minutes after startup. It stays until superseded, cleared or disabled (D69, D72, D73). |
+| Run details (`run_details`) | Keyed by run and schedule. Recorded at run time, so later changes to tasks leave them as they were. They expire with their run. A preview builds the same details without storing them (D36, D70, D71). |
+| Write receipt (`receipts`) | For specialized writes that take a `requestId`. Keyed by caller, operation and request ID. `fingerprint` is a SHA-256 of the canonical input, so the same key with a different intent is refused. `results` holds the operation's whole answer, which a repeat gets back: mostly committed IDs and revisions, without old service values, so receipts never become an edit history. Written in the same transaction as the result. Authorization is checked again before a replay (D01, D30, D44, D48–D51). |
+
+A specialized write that can be retried takes a `requestId`, which is reused only to retry the same intent. An edit takes the `expectedRevision` it read. A decision after a review names each task with the revision it showed. A generic resource write uses the record's own ID and revision, where zero means create only and is never stored (D44, D50, D51).
 
 ### Occurrence identity
 

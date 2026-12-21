@@ -10,7 +10,11 @@ const KEYS = ['status', 'category', 'severity', 'priority', 'assignee', 'target'
 /** The filters themselves, without paging, view or the saved filter they came from. */
 export type Filters = Pick<WorkSearch, (typeof KEYS)[number]>
 
-/** A saved filter, in the shape of the data dictionary: null matches records without a value. */
+/**
+ * The criteria of a saved filter (D60, D63). Each one given narrows the list,
+ * and one left out matches everything. For the nullable ones, null matches
+ * work that is unclassified, unassessed or unassigned.
+ */
 export interface Criteria {
   status?: Filters['status']
   category?: Exclude<Filters['category'], 'none' | undefined> | null
@@ -18,6 +22,7 @@ export interface Criteria {
   priority?: Filters['priority']
   assigneeId?: string | null
   target?: TaskTarget
+  /** Component targets only. Context rows shown for a match never count. */
   includeSubcomponents?: boolean
 }
 

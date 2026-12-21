@@ -2,75 +2,215 @@
 
 ## Starting point
 
-The owner selected the name ShipKeeper and package directory signalk-shipkeeper for a community Signal K plugin. The source brief is draft 0.8 dated December 18, 2026. Preserve it as design input.
+The owner selected the name ShipKeeper and package directory signalk-shipkeeper for a community Signal K plugin. The source brief is draft 0.8 dated December 18, 2026 ([SignalK-Maintenance-Design-Brief.md](SignalK-Maintenance-Design-Brief.md)), kept as the project's first brainstorm.
+
+D01 to D79 come from the design interview, held in ChatGPT. Each shows the question as asked, the options offered with the owner's choice marked, and anything else the interview recorded. The questions and options were reconstructed from that interview afterwards and are paraphrased. **Decision** is the rule that was adopted. D80 onward were settled while ShipKeeper was being built, and record their reasons directly.
+
+Two answers changed later in the interview. D45 brought MCP into the first release, which changed D04. The discussion after D66 added the read-only Signal K mode to D19.
+
+| Decisions | Topic |
+|---|---|
+| D01–D04 | Access and release scope |
+| D05–D10 | Equipment and task structure |
+| D11–D16 | Intervals and service baselines |
+| D17–D21 | Meter sources and readings |
+| D22–D27 | Generation and corrections |
+| D28–D31 | Costs, documents and storage |
+| D32–D38 | Model recommendations and recurrence |
+| D39–D43 | Classification and service history |
+| D44–D51 | Signal K, MCP and setup |
+| D52–D58 | Web app and equipment views |
+| D59–D67 | Work lists and completion |
+| D68–D73 | Nightly processing and failures |
+| D74–D79 | Exports and privacy |
+| D80–D85 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
-The owner selected A for v1. Internet access is optional. Clients require connectivity to the vessel’s Signal K server. No disconnected data replica or synchronization engine is required.
+**Question.** When the boat has no internet connection, must the client still be able to reach the vessel's Signal K server?
+
+- **A. Use ShipKeeper over the boat's network without internet. Require a connection to Signal K.** (chosen)
+- B. Allow disconnected viewing of previously synchronized data.
+- C. Allow disconnected viewing and editing, then synchronize changes on reconnection.
+
+**Decision.** The owner selected A for v1. Internet access is optional. Clients require connectivity to the vessel’s Signal K server. No disconnected data replica or synchronization engine is required.
 
 ## D02 · One vessel per installation (accepted)
 
-The owner selected A. Each installation manages only `vessels.self`. Fleet management is outside v1.
+**Question.** Should one ShipKeeper installation manage one vessel or a fleet?
+
+- **A. Manage one vessel per installation.** (chosen)
+- B. Manage several vessels in one installation.
+
+**Decision.** The owner selected A. Each installation manages only `vessels.self`. Fleet management is outside v1.
 
 ## D03 · Shared access (accepted)
 
-The owner selected A. ShipKeeper adds no role or permission tiers. Signal K access controls still apply. Assignment and performance describe the work and confer no privileges.
+**Question.** Should everyone authorized to use ShipKeeper have the same access, or should ShipKeeper distinguish roles and individual permissions?
+
+- **A. Give authorized users shared access.** (chosen)
+- B. Define roles with different permissions.
+- C. Control permissions in finer detail.
+
+**From the interview.** Access and service attribution are separate. The person entering a service record may be different from the person who did the work.
+
+**Decision.** The owner selected A. ShipKeeper adds no role or permission tiers. Signal K access controls still apply. Assignment and performance describe the work and confer no privileges.
 
 ## D04 · Maintenance core (accepted)
 
-The owner selected A. See REQUIREMENTS.md for the release boundary. D45 supersedes the original deferral of a running MCP server. Defer the departure and inventory workflows in brief scenarios 2, 4 and 8.
+**Question.** How much of the maintenance system should ship in v1?
+
+- **A. Start with core maintenance management.** (chosen)
+- B. Add departure profiles and checklists.
+- C. Also include inventory, replenishment and an operational Model Context Protocol (MCP) server.
+
+**From the interview.** Core maintenance covered the equipment catalog, systems, locations, recurring definitions, individual tasks, scheduling, service history and backfill, people, providers and documents. It also included the web app, Signal K resources, REST, WebSockets and OpenAPI documentation.
+
+**Later change.** D45 added a working MCP server as the last phase of v1. Departure profiles, checklists, inventory and replenishment remained deferred.
+
+**Decision.** The owner selected A. See REQUIREMENTS.md for the release boundary. D45 supersedes the original deferral of a running MCP server. Defer the departure and inventory workflows in brief scenarios 2, 4 and 8.
 
 ## D05 · Physical assemblies (accepted)
 
-The owner selected B. A physical component may have zero or one parent and any number of children. There is no fixed depth limit. This hierarchy is independent of the location and system trees.
+**Question.** How should ShipKeeper represent an engine, the parts installed on it and the parts inside those assemblies?
+
+- A. Keep a flat list of components.
+- **B. Allow any depth of nesting, with at most one physical parent per component.** (chosen)
+- C. Allow a component to have several physical parents.
+
+**From the interview.** A component's place in an assembly is independent of its location and the systems it belongs to.
+
+**Decision.** The owner selected B. A physical component may have zero or one parent and any number of children. There is no fixed depth limit. This hierarchy is independent of the location and system trees.
 
 ## D06 · Guided replacement (accepted)
 
-The owner selected B. Review child components and choose transfer, retirement or detachment during replacement. Preserve transferred component identities, schedules and history.
+**Question.** When replacing an engine, what happens to its alternator, starter and other installed parts?
+
+- A. Have the owner reassign each part manually.
+- **B. Guide the owner through choosing which parts to transfer, retire or detach.** (chosen)
+- C. Transfer the children automatically.
+
+**From the interview.** A transferred part keeps its identity, service history and schedule. The next question covers work still open on retired equipment.
+
+**Decision.** The owner selected B. Review child components and choose transfer, retirement or detachment during replacement. Preserve transferred component identities, schedules and history.
 
 ## D07 · Retirement and outstanding tasks (accepted)
 
-Deactivate retired equipment’s recurring definitions. Cancel pending tasks by default with reason `Component retired` and allow selected pending tasks to transfer. Retain canceled tasks without service credit. Preserve completed work on the original unit. Give the replacement independent schedules based on its model.
+**Question.** When a component is retired, should ShipKeeper stop its recurring work and cancel pending tasks unless the owner chooses to transfer them?
+
+**From the interview.** Yes. Deactivate the recurring definitions and default pending work to canceled with the reason “Component retired.” The owner can transfer selected pending tasks. Completed work stays with the original component. The replacement starts with its own baselines and model recommendations. A cancellation never counts as service.
+
+**Decision.** Deactivate retired equipment’s recurring definitions. Cancel pending tasks by default with reason `Component retired` and allow selected pending tasks to transfer. Retain canceled tasks without service credit. Preserve completed work on the original unit. Give the replacement independent schedules based on its model.
 
 ## D08 · Minimum component information (accepted)
 
-The owner selected C. Require a name, one location and at least one system for each installed component. Allow manufacturer and model identification later.
+**Question.** What must the owner supply to add an installed component, including a subassembly?
+
+- A. A name.
+- B. A name and a location.
+- **C. A name, a location and at least one system.** (chosen)
+
+**Decision.** The owner selected C. Require a name, one location and at least one system for each installed component. Allow manufacturer and model identification later.
 
 ## D09 · One target per task (accepted)
 
-The owner selected B. Target one component, system, location or the vessel itself. A task cannot directly target both engines.
+**Question.** Can a task apply to a whole system, a location or the vessel, and can it have several targets?
+
+- A. Allow components only.
+- **B. Choose exactly one component, system, location or vessel.** (chosen)
+- C. Allow multiple targets on one task.
+
+**Decision.** The owner selected B. Target one component, system, location or the vessel itself. A task cannot directly target both engines.
 
 ## D10 · Explicit parent closure (accepted)
 
-The owner selected B. All children must be completed or canceled before the user can close the parent. The last child never closes it automatically.
+**Question.** When a job has child tasks, who decides that the parent is complete?
+
+- A. Close it automatically when all children are complete or canceled.
+- **B. Require manual closure once all children are complete or canceled.** (chosen)
+- C. Allow manual closure at any time.
+
+**Decision.** The owner selected B. All children must be completed or canceled before the user can close the parent. The last child never closes it automatically.
 
 ## D11 · Recurring cancellation (accepted)
 
-The owner selected D. Require a reason and a choice between skipping one scheduled occurrence and suspending generation for that definition. Neither counts as completed service.
+**Question.** A generator oil change was due at 1,000 hours. At 1,010 hours the owner cancels it without changing the oil. What should the scheduler do?
+
+- A. Generate the overdue task again.
+- B. Skip this occurrence and advance to 1,100 hours.
+- C. Suspend the recurring definition.
+- **D. Let the owner choose between skipping the occurrence and suspending the definition.** (chosen)
+
+**From the interview.** Record the cancellation reason. Neither choice creates a service record.
+
+**Decision.** The owner selected D. Require a reason and a choice between skipping one scheduled occurrence and suspending generation for that definition. Neither counts as completed service.
 
 ## D12 · Combined service intervals (accepted)
 
-The owner selected B. Calendar and meter intervals may stand alone or be combined with OR. One actual service resets elapsed and usage intervals. Fixed calendar rules retain alignment under D37.
+**Question.** How should ShipKeeper represent “change generator oil every 100 hours or 12 months, whichever comes first”?
+
+- A. Support a single criterion per schedule.
+- **B. Allow both criteria. Either one triggers the task, and completing it resets both intervals.** (chosen)
+- C. Support both “whichever comes first” and “both conditions must be met.”
+
+**Decision.** The owner selected B. Calendar and meter intervals may stand alone or be combined with OR. One actual service resets elapsed and usage intervals. Fixed calendar rules retain alignment under D37.
 
 ## D13 · Skipping combined intervals (accepted)
 
-The owner selected B. Advance only reached thresholds by one interval each. Preserve the other due point.
+**Question.** An oil change is due at 1,000 hours or December 1. The generator reaches 1,000 hours in October and the owner skips that occurrence. What comes next?
+
+- A. Advance both thresholds to 1,100 hours and December 1 of the following year.
+- **B. Advance the reached threshold to 1,100 hours and keep the upcoming December 1 deadline.** (chosen)
+- C. Have the owner enter the next thresholds.
+
+**From the interview.** Skipping the hours-based occurrence leaves the calendar obligation intact. A single skip must not silently waive several missed intervals.
+
+**Decision.** The owner selected B. Advance only reached thresholds by one interval each. Preserve the other due point.
 
 ## D14 · Initial baseline without reliable history (accepted)
 
-The owner selected D. Allow immediate service, an explicit starting baseline or an unresolved definition. Keep owner-supplied baselines distinct from completed service records.
+**Question.** A used boat's generator shows 1,500 hours. Oil changes are due every 100 hours, but the last service is unknown. Where should the schedule start?
+
+- A. Make the task due immediately.
+- B. Use the current reading and make the next change due at 1,600 hours.
+- C. Leave the schedule unresolved until the owner finds service history.
+- **D. Let the owner choose immediate service, an explicit baseline or an unresolved schedule.** (chosen)
+
+**From the interview.** Setting a starting point does not create evidence that service occurred.
+
+**Decision.** The owner selected D. Allow immediate service, an explicit starting baseline or an unresolved definition. Keep owner-supplied baselines distinct from completed service records.
 
 ## D15 · Missing service readings (accepted)
 
-The owner selected C. Accept dated completions without a reading. Preserve the calendar deadline and allow an explicitly identified owner estimate to support an estimated usage forecast.
+**Question.** An invoice confirms an October 15 oil change but omits generator hours. Can the owner record it against a 100-hour or 12-month schedule?
+
+- A. Require a meter reading.
+- B. Accept the date and calculate the calendar deadline. Leave the hours deadline unknown.
+- **C. Also let the owner supply a reading explicitly marked as an estimate.** (chosen)
+
+**Decision.** The owner selected C. Accept dated completions without a reading. Preserve the calendar deadline and allow an explicitly identified owner estimate to support an estimated usage forecast.
 
 ## D16 · Automatic generation from estimated thresholds (accepted)
 
-The owner selected A. An owner-estimated service reading can trigger automatic generation without additional confirmation. Preserve the estimate label on the generated task’s usage threshold.
+**Question.** The last oil change was estimated at 920 hours. When the generator reaches 1,020 hours, should a 100-hour service task appear automatically?
+
+- **A. Generate the task and keep the estimate visible.** (chosen)
+- B. Require confirmation before generation.
+- C. Show a forecast only.
+
+**Decision.** The owner selected A. An owner-estimated service reading can trigger automatic generation without additional confirmation. Preserve the estimate label on the generated task’s usage threshold.
 
 ## D17 · Meters measure equipment (accepted, amended)
 
-The first interview recorded only that the owner chose option C: named meters defined on their own, which each schedule then referenced. The question and the other options were not written down. On December 20, 2026, after trying the webapp, the owner amended the decision. A meter with no link to equipment left nothing on the equipment to show that it had a meter. Every schedule had to be pointed at its meter by hand, and work that was not due by usage had nowhere to record a reading.
+**Question.** If several maintenance schedules depend on one engine hour meter, how should they refer to it?
+
+- A. Give each component its own meter.
+- B. Inherit a parent's meter unless overridden.
+- **C. Define a named meter independently and let multiple maintenance definitions reference it.** (chosen)
+
+**From the interview.** The schedules share usage. Servicing one component changes only its own service baseline.
+
+**Decision.** The first interview chose option C: named meters defined on their own, which each schedule then referenced. On December 20, 2026, after trying the webapp, the owner amended the decision. A meter with no link to equipment left nothing on the equipment to show that it had a meter. Every schedule had to be pointed at its meter by hand, and work that was not due by usage had nowhere to record a reading.
 
 Each meter measures exactly one piece of equipment. A piece of equipment has at most one meter of each kind (D18), so a watermaker can have both an hours meter and a volume meter. The owner considered meters of the vessel as a whole and decided against them: a meter exists to make usage-based work due, and that usage always belongs to some piece of equipment. Distance run, for example, goes on the hull or on the log that measures it. A meter is still shared: every schedule of that equipment and of its parts reads it (D84). Sharing a reading still shares no service history and no interval decision.
 
@@ -80,117 +220,319 @@ When a unit is replaced (D06), its meters move to the replacement. The logical m
 
 ## D18 · Cumulative meter types (accepted)
 
-The owner selected C. Support running time, distance, cycle count, volume and custom cumulative measurements using the same scheduling model.
+**Question.** Which kinds of cumulative usage should ShipKeeper track?
+
+- A. Running time only.
+- B. Running time, distance and cycle counts.
+- **C. Also support volume and custom cumulative measurements.** (chosen)
+
+**Decision.** The owner selected C. Support running time, distance, cycle count, volume and custom cumulative measurements using the same scheduling model.
 
 ## D19 · Per-meter source selection (accepted, amended)
 
-Choose the [source mode](webapp.md#meter-source-selection-d19) independently for each meter. Support manual entry, read-only Signal K and Signal K with manual fallback. For read-only meters the configured path supplies the physical reading, even when the last observation is stale. Only the ShipKeeper offset is adjustable. Preserve the source and observation time of accepted readings. Historical service evidence remains separate from live readings.
+**Question.** Must every meter read a Signal K path, or can an owner maintain readings manually?
+
+- A. Require a Signal K path for every meter.
+- B. Choose a single source for each meter, either Signal K or manual entry.
+- **C. Support manual meters and Signal K meters with manual fallback.** (chosen)
+
+**From the interview.** **Clarified after D66.** The owner's engines and generator each supply their own hours over Signal K. Other boats may have no engine data. Choose the source policy for each meter.
+
+| Mode | Can the owner enter a reading? |
+| --- | --- |
+| Manual | Yes. The owner supplies readings. |
+| Signal K read-only | No. The path is authoritative. The owner can adjust only the offset, even if the feed goes offline. |
+| Signal K with manual fallback | Yes, when the feed is unavailable and the owner has explicitly selected this mode. |
+
+ShipKeeper never writes a correction back to the engine. Keep the reading's source and observation time distinct from the time ShipKeeper received it.
+
+**Decision.** Choose the [source mode](webapp.md#meter-source-selection-d19) independently for each meter. Support manual entry, read-only Signal K and Signal K with manual fallback. For read-only meters the configured path supplies the physical reading, even when the last observation is stale. Only the ShipKeeper offset is adjustable. Preserve the source and observation time of accepted readings. Historical service evidence remains separate from live readings.
 
 ## D20 · Meter continuity (accepted)
 
-The owner selected B. Maintain cumulative usage across confirmed physical resets and replacements using an offset. A decreasing reading triggers review without automatically adjusting the offset.
+**Question.** A generator's meter is replaced at 2,450 hours. The new meter starts at zero. How should existing schedules continue?
+
+- A. Have the owner adjust all affected baselines manually.
+- **B. Keep an offset. When the new meter reads 50, the generator has 2,500 cumulative hours.** (chosen)
+- C. Detect and handle resets automatically.
+
+**From the interview.** The owner confirms the reset. Earlier readings and service history remain intact. D66 and D67 show the numbers.
+
+**Decision.** The owner selected B. Maintain cumulative usage across confirmed physical resets and replacements using an offset. A decreasing reading triggers review without automatically adjusting the offset.
 
 ## D21 · Reading freshness (accepted)
 
-The owner selected B. An optional age limit per meter flags stale observations. Retain forecasts and generate work when a stale reading already demonstrates that service is due.
+**Question.** If the latest meter observation is old, should ShipKeeper still evaluate the schedule?
+
+- A. Always trust the last reading.
+- **B. Flag it after a configurable interval, retain forecasts and generate work already known to be due.** (chosen)
+- C. Suspend evaluation until a fresh reading arrives.
+
+**Decision.** The owner selected B. An optional age limit per meter flags stale observations. Retain forecasts and generate work when a stale reading already demonstrates that service is due.
 
 ## D22 · Automatic evaluation triggers (accepted)
 
-The owner selected B. Evaluate affected definitions on meter crossings and reconcile nightly. Also evaluate on enablement and recover at startup.
+**Question.** If a meter crosses a threshold this afternoon, should ShipKeeper wait until tonight to generate work?
+
+- A. Run only at night.
+- **B. Evaluate threshold crossings immediately and reconcile schedules nightly.** (chosen)
+- C. Let the owner configure the trigger strategy.
+
+**Decision.** The owner selected B. Evaluate affected definitions on meter crossings and reconcile nightly. Also evaluate on enablement and recover at startup.
 
 ## D23 · Advance planning (accepted)
 
-The owner selected C. Allow per-definition lead times, defaulting to zero, and manual creation of the next occurrence. Neither changes the actual due thresholds.
+**Question.** When should a forecast become an open task that the owner can plan and assign?
+
+- A. Only when the task is due.
+- B. Allow a configurable lead time.
+- **C. Allow a lead time and let the owner create the task early on demand.** (chosen)
+
+**From the interview.** The default lead time is zero.
+
+**Decision.** The owner selected C. Allow per-definition lead times, defaulting to zero, and manual creation of the next occurrence. Neither changes the actual due thresholds.
 
 ## D24 · Return to forecast (accepted)
 
-Before a recurring task is due, allow the user to return it to forecast. Preserve the occurrence and suppress lead-time reactivation until an actual due threshold is reached.
+**Question.** If the owner brings a task forward and then changes plans, can it leave the active list without skipping the service?
+
+**From the interview.** Yes. Offer **Return to forecast** before the task is due. Keep the task ID, original thresholds, notes and assignment. Suppress early regeneration and reactivate the task when it actually falls due.
+
+**Decision.** Before a recurring task is due, allow the user to return it to forecast. Preserve the occurrence and suppress lead-time reactivation until an actual due threshold is reached.
 
 ## D25 · Late evidence conflicts (accepted)
 
-The owner selected C. When new service evidence changes the baseline of outstanding tasks, require review. Offer rescheduling, cancellation of obsolete work or completion of the existing task with that evidence.
+**Question.** An invoice entered after the fact shows that service occurred while a related task is still open. How should ShipKeeper resolve the conflict?
+
+- A. Automatically reschedule the open task.
+- B. Cancel it and regenerate work from the new history.
+- **C. Ask the owner to reschedule, cancel or apply the invoice as completion of the open task.** (chosen)
+
+**From the interview.** The same service must count only once.
+
+**Decision.** The owner selected C. When new service evidence changes the baseline of outstanding tasks, require review. Offer rescheduling, cancellation of obsolete work or completion of the existing task with that evidence.
 
 ## D26 · Direct corrections (accepted)
 
-The owner selected A. Overwrite incorrect service details in place without revision history. Recalculate schedules and apply D25 if outstanding tasks conflicts with the corrected baseline.
+**Question.** How should the owner fix an error in a service record?
+
+- **A. Edit it directly without retaining revisions.** (chosen)
+- B. Keep a revision history.
+- C. Make records immutable.
+
+**From the interview.** A correction that changes the scheduling baseline can still trigger the conflict review in D25.
+
+**Decision.** The owner selected A. Overwrite incorrect service details in place without revision history. Recalculate schedules and apply D25 if outstanding tasks conflicts with the corrected baseline.
 
 ## D27 · Mistaken completions and unsuccessful repairs (accepted)
 
-Undo a mistaken completion in place and recalculate affected schedules. When work was performed but did not resolve the issue, preserve the completed attempt and create a separate linked follow-up.
+**Question.** Should the owner handle an accidental completion differently from a repair that was performed but failed?
+
+**From the interview.** Yes. For an accidental completion, reopen the original task, remove the completion details and recalculate its schedule. If the repair was performed, preserve that work and create a linked follow-up task.
+
+**Decision.** Undo a mistaken completion in place and recalculate affected schedules. When work was performed but did not resolve the issue, preserve the completed attempt and create a separate linked follow-up.
 
 ## D28 · Simple maintenance costs (accepted)
 
-The owner selected B. Allow one total cost and currency per completed task. Keep invoice itemization and payment management outside v1.
+**Question.** How much cost detail should ShipKeeper capture for completed work?
+
+- A. Keep cost information in supporting documents only.
+- **B. Allow an optional total amount and currency per completed task.** (chosen)
+- C. Record itemized parts, labor, taxes and other charges.
+- D. Provide full invoice management.
+
+**Decision.** The owner selected B. Allow one total cost and currency per completed task. Keep invoice itemization and payment management outside v1.
 
 ## D29 · Document sources (accepted)
 
-The owner selected C. Support both local uploads and external references. Include locally managed files in the data protection design. External references preserve the locator without guaranteeing availability of the external content.
+**Question.** Should manuals, invoices and service records live outside ShipKeeper or be uploaded to it?
+
+- A. Store external references only.
+- B. Accept local uploads only.
+- **C. Support both uploads and external references.** (chosen)
+
+**Decision.** The owner selected C. Support both local uploads and external references. Include locally managed files in the data protection design. External references preserve the locator without guaranteeing availability of the external content.
 
 ## D30 · Persistence architecture (accepted)
 
-Use SQLite with foreign keys, transactions and versioned migrations for structured data. Keep uploaded documents in the plugin data directory alongside the database. See [storage design](storage.md) for implementation requirements.
+**Question.** Should ShipKeeper store structured data in SQLite and uploaded files on the filesystem under its Signal K plugin data directory?
+
+**From the interview.** Yes. Keep records, metadata and settings in SQLite and the uploaded files alongside the database in the plugin data directory.
+
+**Decision.** Use SQLite with foreign keys, transactions and versioned migrations for structured data. Keep uploaded documents in the plugin data directory alongside the database. See [storage design](storage.md) for implementation requirements.
 
 ## D31 · External backup responsibility (accepted)
 
-An external system backs up plugin data directories. This supersedes the portable backup proposal in D30. ShipKeeper owns no backup or restore workflow. Keep all durable provider state under the plugin data directory and use relative references for managed files.
+**Question.** Should ShipKeeper provide its own backup facilities?
+
+- A. Manual backups only.
+- B. Manual backups plus scheduled backups and retention.
+- C. Also support a configurable external filesystem destination.
+
+**From the interview.** **The owner chose external backups.** The existing backup system already covers plugin data directories. ShipKeeper needs no built-in backup workflow.
+
+**Decision.** An external system backs up plugin data directories. This supersedes the portable backup proposal in D30. ShipKeeper owns no backup or restore workflow. Keep all durable provider state under the plugin data directory and use relative references for managed files.
 
 ## D32 · Automatic template inheritance (accepted)
 
-The owner selected A. All model recommendations automatically create permanently linked definitions for each installed unit. Retain independent unit histories and baselines. No selection step is required.
+**Question.** When the owner installs two engines of the same model, how should they acquire the manufacturer's maintenance procedures?
+
+- **A. Automatically inherit all model procedures and keep them linked.** (chosen)
+- B. Copy the procedures once when creating an installed unit.
+- C. Let the owner choose which procedures to adopt and keep those linked.
+
+**From the interview.** Each engine keeps its own history and baselines. A newly inherited procedure starts with an unresolved baseline.
+
+**Decision.** The owner selected A. All model recommendations automatically create permanently linked definitions for each installed unit. Retain independent unit histories and baselines. No selection step is required.
 
 ## D33 · Strict inheritance (accepted)
 
-The owner selected A. Edit inherited recommendations only at the model. All installed instances follow the shared recommendation while retaining their individual operating data.
+**Question.** Can an owner change an inherited maintenance recommendation for just one installed unit?
+
+- **A. Edit the recommendation at the model level for all units of that model.** (chosen)
+- B. Allow individual units to override it.
+- C. Allow supplemental definitions for the individual unit.
+
+**Decision.** The owner selected A. Edit inherited recommendations only at the model. All installed instances follow the shared recommendation while retaining their individual operating data.
 
 ## D34 · Model change impact review (accepted)
 
-The owner selected C. Review affected outstanding tasks when saving model changes. Automatically recalculate definitions without outstanding tasks. An occurrence-level disposition cannot override the model for future cycles.
+**Question.** When a model recommendation changes, what happens to tasks already open under the previous recommendation?
+
+- A. Automatically recalculate all affected tasks.
+- B. Leave every existing task as it was.
+- **C. Show the impact when saving the model and let the owner decide how to handle affected open tasks.** (chosen)
+
+**From the interview.** Those choices apply only to existing occurrences. Future occurrences follow the updated model.
+
+**Decision.** The owner selected C. Review affected outstanding tasks when saving model changes. Automatically recalculate definitions without outstanding tasks. An occurrence-level disposition cannot override the model for future cycles.
 
 Amended by the owner on December 20, 2026: a change to the wording alone, with the same intervals, is saved without a review. Open tasks take the new wording and keep their due points.
 
 ## D35 · Model variants (accepted)
 
-The owner selected A. Use separate model records with optional variant labels and independent recommendations and manual links. No conditional template rules or base-model inheritance.
+**Question.** How should ShipKeeper represent variants of a manufacturer's model that need different manuals or service procedures?
+
+- **A. Create separate model records, each with its own recommendations and manuals.** (chosen)
+- B. Use conditional rules within one model's templates.
+- C. Let variants inherit from a base model.
+
+**From the interview.** A variant identifier can distinguish the separate records.
+
+**Decision.** The owner selected A. Use separate model records with optional variant labels and independent recommendations and manual links. No conditional template rules or base-model inheritance.
 
 ## D36 · Global backfill confirmation (accepted)
 
-The owner selected A. Enabling the vessel-wide generation switch confirms backfill globally. Determine eligibility from available baselines without per-definition sign-off.
+**Question.** After entering historical service records, must the owner confirm every recurring definition before enabling generation?
+
+- **A. Use one global confirmation. Evaluate every definition with sufficient baseline information.** (chosen)
+- B. Require confirmation of each definition.
+- C. Require individual confirmation but provide bulk operations.
+
+**From the interview.** Enabling generation leaves definitions with missing baselines unresolved.
+
+**Decision.** The owner selected A. Enabling the vessel-wide generation switch confirms backfill globally. Determine eligibility from available baselines without per-definition sign-off.
 
 ## D37 · Calendar recurrence (accepted)
 
-The owner selected B. Support elapsed intervals and fixed monthly and annual dates. Early and late completion preserve fixed calendar alignment. Exclude weekday patterns from v1.
+**Question.** Should a recurring task support both “every 12 months from service” and “on this date every year”?
+
+- A. Count elapsed intervals only.
+- **B. Support elapsed intervals and fixed monthly or annual calendar dates.** (chosen)
+- C. Also support more complex calendar rules such as weekday patterns.
+
+**From the interview.** Early or late completion leaves a fixed calendar schedule aligned with its intended dates.
+
+**Decision.** The owner selected B. Support elapsed intervals and fixed monthly and annual dates. Early and late completion preserve fixed calendar alignment. Exclude weekday patterns from v1.
 
 ## D38 · Missed fixed-date occurrences (accepted)
 
-The owner selected B. Retain a single outstanding task with its earliest due date and count additional missed dates. One completion advances the schedule to the next aligned date without fabricating intervening work.
+**Question.** Exercising the seacocks was due on January 1 and every month thereafter. The owner returns on April 10 with none of the work recorded. What should appear?
+
+- A. Four open tasks for January through April.
+- **B. One overdue task dated January 1, showing three additional missed occurrences.** (chosen)
+- C. One task dated April 1, with the earlier occurrences skipped.
+
+**Decision.** The owner selected B. Retain a single outstanding task with its earliest due date and count additional missed dates. One completion advances the schedule to the next aligned date without fabricating intervening work.
 
 ## D39 · Task classification (accepted)
 
-Keep category, severity and priority as independent task fields.
+**Question.** A transmission leak can be a major problem while the boat is in winter storage, yet have normal priority. Should the task keep all three classifications?
+
+**From the interview.** Keep all three independent. Category describes the kind of work, severity describes the consequences of the problem and priority describes how urgently the owner wants it addressed.
+
+**Decision.** Keep category, severity and priority as independent task fields.
 
 ## D40 · Fixed classification values (accepted)
 
-The owner selected A. ShipKeeper defines all three lists. The design uses the values proposed in D39, allows unclassified and unassessed work and defaults priority to normal.
+**Question.** Should owners be able to customize the lists of categories, severities and priorities?
+
+- **A. Use fixed lists for all three.** (chosen)
+- B. Allow custom categories while keeping severity and priority fixed.
+- C. Allow customization of all three lists.
+
+**From the interview.** | Field | Choices | Initial value |
+| --- | --- | --- |
+| Category | Maintenance, Repair, Inspection, Upgrade, Administrative | Unspecified |
+| Severity | Cosmetic, Minor, Major, Critical | Unspecified |
+| Priority | Low, Normal, High, Urgent | Normal |
+
+**Decision.** The owner selected A. ShipKeeper defines all three lists. The design uses the values proposed in D39, allows unclassified and unassessed work and defaults priority to normal.
 
 ## D41 · Assignment and performance (accepted)
 
-The owner selected A. A task supports one assignee and one performer. Either role can reference a person or organization. The recording user is a separate identity.
+**Question.** A yacht management company receives a repair assignment and hires a service company that sends two technicians. How many parties should the task record?
+
+- **A. One assignee and one performer. Each may be a person or an organization.** (chosen)
+- B. One assignee and multiple performers.
+- C. Multiple assignees and performers with optional roles.
+
+**Decision.** The owner selected A. A task supports one assignee and one performer. Either role can reference a person or organization. The recording user is a separate identity.
 
 ## D42 · Historical service dates (accepted)
 
-The owner selected C. Estimated dates participate in scheduling and retain their quality label. Unknown dates are allowed on completed work but do not establish calendar baselines.
+**Question.** The owner knows that the previous owner replaced the generator impeller but cannot establish exactly when. How should that work be recorded?
+
+- A. Require an estimated date.
+- B. Allow an unknown date and keep the entry in history only.
+- **C. Support both an explicitly estimated date and a genuinely unknown date.** (chosen)
+
+**From the interview.** An estimated date can drive scheduling. An unknown date remains history only. D79 covers exports.
+
+**Decision.** The owner selected C. Estimated dates participate in scheduling and retain their quality label. Unknown dates are allowed on completed work but do not establish calendar baselines.
 
 ## D43 · Task-by-task backfill (accepted)
 
-The owner selected A. Enter completed tasks individually and reuse the indexed invoice across as many tasks as it supports. Exclude invoice-led batch entry from v1.
+**Question.** One invoice covers several maintenance jobs. Where should the owner start when entering that history?
+
+- **A. Enter each task separately and reuse the same invoice reference.** (chosen)
+- B. Start with the invoice and enter all its jobs from there.
+- C. Provide both workflows.
+
+**Decision.** The owner selected A. Enter completed tasks individually and reuse the indexed invoice across as many tasks as it supports. Exclude invoice-led batch entry from v1.
 
 ## D44 · Hybrid Signal K API (accepted)
 
-Use Signal K v2 resources for ordinary reads and edits, and ShipKeeper routes for specialized operations, including attributed service entry. Both share the provider, SQLite store and OpenAPI contract. The bundled webapp uses the server session. See [Signal K integration](signal-k-integration.md).
+**Question.** Which API should clients use for ordinary equipment and task edits?
+
+- A. Use Signal K resources for standard reads, creates and updates, with dedicated ShipKeeper REST operations for specialized actions.
+- B. Read through Signal K resources and route all writes through ShipKeeper REST.
+
+**From the interview.** After reviewing the `signalk-wiring` example, **the owner accepted the hybrid approach in A.** Use dedicated operations for uploads and task completion. Completion captures the authenticated recorder and updates the schedule in one transaction. The recorder can differ from the performer.
+
+**Decision.** Use Signal K v2 resources for ordinary reads and edits, and ShipKeeper routes for specialized operations, including attributed service entry. Both share the provider, SQLite store and OpenAPI contract. The bundled webapp uses the server session. See [Signal K integration](signal-k-integration.md).
 
 ## D45 · Operational MCP adapter with full coverage (accepted)
 
-The owner selected C and moved the working adapter into v1. It is the last implementation phase. An external agent must be able to build the full vessel catalog from interviews, operator manuals and invoices, then populate maintenance history. This extends D04 while retaining the one-task-at-a-time backfill semantics of D43.
+**Question.** If an AI assistant helps populate the boat's systems, locations and equipment hierarchy, how much of ShipKeeper should the Model Context Protocol (MCP) server expose?
+
+- A. Read-only access.
+- B. Reads and routine writes.
+- **C. Full coverage, including setup, administrative operations and deletions.** (chosen)
+
+**From the interview.** **Scope change to D04.** Include a working MCP adapter in v1. Implement it last, once the data model, API and user interface have been tested.
+
+**Decision.** The owner selected C and moved the working adapter into v1. It is the last implementation phase. An external agent must be able to build the full vessel catalog from interviews, operator manuals and invoices, then populate maintenance history. This extends D04 while retaining the one-task-at-a-time backfill semantics of D43.
 
 ### SDK and skill delivery
 
@@ -198,23 +540,61 @@ Target the TypeScript SDK v2 Skills extension. Package the setup workflow as a p
 
 ## D46 · Embedded MCP on the vessel network (accepted)
 
-The owner selected A. Serve MCP inside the Signal K plugin over the existing server listener. Support agents reaching the vessel locally or through the owner's existing VPN. No standalone adapter, additional port, public relay or cloud connection service in v1.
+**Question.** Where should the MCP server run?
+
+- **A. Embed it in the Signal K plugin.** (chosen)
+- B. Run a standalone server.
+- C. Support both deployments.
+
+**From the interview.** Access over the boat's LAN or a VPN was sufficient for the intended use.
+
+**Decision.** The owner selected A. Serve MCP inside the Signal K plugin over the existing server listener. Support agents reaching the vessel locally or through the owner's existing VPN. No standalone adapter, additional port, public relay or cloud connection service in v1.
 
 ## D47 · MCP enabled by default (accepted)
 
-The owner selected A. Enable the embedded endpoint with the plugin and enforce the existing Signal K permissions for each operation. No separate ShipKeeper read/write tiers. This does not enable automatic maintenance generation.
+**Question.** Should the owner need to enable MCP before using it?
+
+- **A. Enable it by default under existing Signal K permissions.** (chosen)
+- B. Start disabled and provide one enable switch.
+- C. Start disabled and provide separate read and write switches.
+
+**Decision.** The owner selected A. Enable the embedded endpoint with the plugin and enforce the existing Signal K permissions for each operation. No separate ShipKeeper read/write tiers. This does not enable automatic maintenance generation.
 
 ## D48 · Direct entry during setup (accepted)
 
-The owner selected A. Agents write ordinary records through supported interfaces, resolve ambiguity with the owner and report progress. There is no draft database, approval queue or separate record lifecycle. The owner described iterating on a vessel-specific population program before operational use. D48 does not authorize clearing an existing installation.
+**Question.** When an assistant is building the initial equipment list, should it enter records as it works, prepare a preview or use a staging area?
+
+- **A. Enter records directly and ask about ambiguities as they arise.** (chosen)
+- B. Prepare a preview and require approval before entry.
+- C. Hold proposed records in a staging area.
+
+**From the interview.** The owner described revising and rerunning a population script until the initial data looked right. The next question addresses how to make that process repeatable.
+
+**Decision.** The owner selected A. Agents write ordinary records through supported interfaces, resolve ambiguity with the owner and report progress. There is no draft database, approval queue or separate record lifecycle. The owner described iterating on a vessel-specific population program before operational use. D48 does not authorize clearing an existing installation.
 
 ## D49 · Official initial setup toolkit (accepted)
 
-Ship the sandbox, repeatable population, gap analysis, owner review and API transfer workflow in v1. Local utilities operate separately from the production plugin. Direct writes under D48 apply within the selected installation. The owner reviews the sandbox before transfer. See [setup toolkit](setup-toolkit.md).
+**Question.** What should ShipKeeper provide so that another owner can repeat this setup process?
+
+- A. Written instructions only.
+- B. A reusable data format, validator and population script.
+- C. A complete toolkit that also creates a sandbox and transfers the result.
+
+**From the interview.** **The owner accepted a revised version of C.** Adopt the workflow from the discussion of `signalk-wiring` PR #46 as an official ShipKeeper toolkit. Create a sandbox, populate it repeatably, identify gaps, let the owner review the result and transfer the data.
+
+**Decision.** Ship the sandbox, repeatable population, gap analysis, owner review and API transfer workflow in v1. Local utilities operate separately from the production plugin. Direct writes under D48 apply within the selected installation. The owner reviews the sandbox before transfer. See [setup toolkit](setup-toolkit.md).
 
 ## D50 · Existing installations (accepted)
 
-The owner selected C. Pull existing vessel data into a sandbox, enhance it there and transfer reviewed changes back with conflict detection. Preserve intervening vessel edits. See [update workflow](setup-toolkit.md).
+**Question.** What if the owner wants to use the setup tools after entering equipment and history in the live installation?
+
+- A. Allow transfer only into an empty installation.
+- B. Allow an additive merge into an existing installation.
+- **C. Copy the live installation into a sandbox, revise it there and transfer changes back.** (chosen)
+
+**From the interview.** The round trip needs conflict detection and resumable transfers.
+
+**Decision.** The owner selected C. Pull existing vessel data into a sandbox, enhance it there and transfer reviewed changes back with conflict detection. Preserve intervening vessel edits. See [update workflow](setup-toolkit.md).
 
 ### Setup input · Purchase survey
 
@@ -222,119 +602,336 @@ The owner identified the original purchase survey as an initial equipment source
 
 ## D51 · Field-level conflict resolution (accepted)
 
-The owner selected B. Merge independent field changes automatically using the original pull as a baseline. Review divergent edits to the same field or coupled values. Validate dependencies and guard against concurrent edits at commit. See [field-level comparison](setup-toolkit.md#field-level-comparison-d51).
+**Question.** While the sandbox is being revised, someone changes the same equipment record on the boat. Which changes can be merged automatically?
+
+- A. Review each changed record as a whole.
+- **B. Merge independent field edits and flag incompatible changes to the same field for review.** (chosen)
+- C. Also let the owner configure which side takes precedence.
+
+**From the interview.** The boat's pre-purchase survey came up here as a useful starting point for an equipment list. It was a source of setup data, separate from the choice of merge behavior.
+
+**Decision.** The owner selected B. Merge independent field changes automatically using the original pull as a baseline. Review divergent edits to the same field or coupled values. Validate dependencies and guard against concurrent edits at commit. See [field-level comparison](setup-toolkit.md#field-level-comparison-d51).
 
 ## D52 · Dashboard landing page (accepted)
 
-The owner selected A. Open the dashboard by default. Link its summaries to matching filtered lists and individual records. See [webapp design](webapp.md).
+**Question.** What should the owner see first on opening ShipKeeper?
+
+- **A. A dashboard.** (chosen)
+- B. The task list.
+- C. The equipment explorer.
+- D. A configurable landing page.
+
+**From the interview.** Selecting a dashboard count opens the corresponding filtered list.
+
+**Decision.** The owner selected A. Open the dashboard by default. Link its summaries to matching filtered lists and individual records. See [webapp design](webapp.md).
 
 ## D53 · Adaptive layouts (accepted)
 
-The owner selected C. Provide full webapp functionality on phone, tablet and desktop. Adapt navigation, lists, comparisons and editors to available width. Preserve work when moving between layouts.
+**Question.** Should the interface prioritize one device size or support the same work across all three?
+
+- A. Design for desktop first.
+- B. Design for mobile first.
+- **C. Adapt the layout to desktop, tablet and phone while preserving full functionality.** (chosen)
+
+**Decision.** The owner selected C. Provide full webapp functionality on phone, tablet and desktop. Adapt navigation, lists, comparisons and editors to available width. Preserve work when moving between layouts.
 
 ## D54 · Frontend stack (accepted)
 
-The owner selected A. Use React, TypeScript and Vite for the bundled webapp. See [frontend architecture](webapp.md#frontend-architecture-d54).
+**Question.** Which frontend stack should the web app use?
+
+- **A. React with TypeScript and Vite.** (chosen)
+- B. Angular.
+- C. Preact.
+- D. Vue.
+
+**Decision.** The owner selected A. Use React, TypeScript and Vite for the bundled webapp. See [frontend architecture](webapp.md#frontend-architecture-d54).
 
 ## D55 · Component library (accepted)
 
-The owner selected B. Use Mantine throughout the React application. See [component mapping](webapp.md#component-library-d55).
+**Question.** Which UI component library should the React app use?
+
+- A. MUI.
+- **B. Mantine.** (chosen)
+- C. Ant Design.
+- D. shadcn/ui.
+
+**Decision.** The owner selected B. Use Mantine throughout the React application. See [component mapping](webapp.md#component-library-d55).
 
 ## D56 · Equipment explorer (accepted)
 
-Provide system, location and assembly views with descendant inclusion, intersecting filters, equipment search, maintenance indicators and a shared component detail view. Deduplicate by physical instance ID before counting and paging. D83 changes how the webapp presents this. See [explorer behavior](webapp.md#equipment-explorer-d56-d83).
+**Question.** Should one Equipment screen let the owner browse by system, location or physical assembly and open the same component detail from any view?
+
+**From the interview.** Yes. Offer **By System**, **By Location** and **By Assembly**. Search names, manufacturer, model and serial number. Allow combined filters and inclusion of descendants, show maintenance indicators and count each component ID once even when it matches several branches.
+
+**Decision.** Provide system, location and assembly views with descendant inclusion, intersecting filters, equipment search, maintenance indicators and a shared component detail view. Deduplicate by physical instance ID before counting and paging. D83 changes how the webapp presents this. See [explorer behavior](webapp.md#equipment-explorer-d56-d83).
 
 ## D57 · Component detail scope (accepted)
 
-The owner selected C. Default to including physical descendants. A single toggle switches outstanding tasks, upcoming maintenance, history and cost totals to direct-only mode. Always identify the actual target.
+**Question.** The port engine contains an alternator, starter and raw-water pump. Should the engine's detail screen include maintenance on those parts?
+
+- A. Show only work recorded directly against the engine.
+- B. Always include work on the engine and its subcomponents.
+- **C. Include the subcomponents by default and let the owner turn them off.** (chosen)
+
+**From the interview.** One **Include subcomponents** toggle controls outstanding work, upcoming work, history and costs.
+
+**Decision.** The owner selected C. Default to including physical descendants. A single toggle switches outstanding tasks, upcoming maintenance, history and cost totals to direct-only mode. Always identify the actual target.
 
 ## D58 · History and costs after component transfers (accepted)
 
-The owner selected A. Use the current assembly for history and cost totals, even for service performed before a transfer. The service stays with the physical component. This keeps the model simple and avoids tracking past parent relationships.
+**Question.** An alternator moves from the port engine to the starboard engine. Under which engine should its earlier maintenance and costs appear?
+
+- **A. Under the current parent, now the starboard engine.** (chosen)
+- B. Under the engine it belonged to when serviced.
+- C. Offer both views, defaulting to the parent at the time of service.
+
+**From the interview.** The alternator keeps its own history. The owner chose to total costs under the current assembly so the data model could stay simple. ShipKeeper need not track which engine held each part on each service date.
+
+**Decision.** The owner selected A. Use the current assembly for history and cost totals, even for service performed before a transfer. The service stays with the physical component. This keeps the model simple and avoids tracking past parent relationships.
 
 ## D59 · Task list ordering (accepted)
 
-The owner selected D. Let users change the Task list sort and remember their last selection. Use priority first, then due status, as the initial order. See [Task list sorting](webapp.md#task-list-sorting-d59).
+**Question.** How should the Work screen order outstanding tasks when it opens?
+
+- A. Priority first, then due status.
+- B. Due status first, then priority.
+- C. Severity first, then priority, then due status.
+- **D. Let the user choose and remember the last sort order.** (chosen)
+
+**From the interview.** Start with priority followed by due status until the user chooses another order.
+
+**Decision.** The owner selected D. Let users change the Task list sort and remember their last selection. Use priority first, then due status, as the initial order. See [Task list sorting](webapp.md#task-list-sorting-d59).
 
 ## D60 · Saved task filters (accepted)
 
-The owner selected C. Save named combinations of task filters and allow one optional default. Keep the remembered sort independent under D59. See [saved task filters](webapp.md#saved-task-filters-d60).
+**Question.** What should happen to filters when the user returns to Work?
+
+- A. Reset them every time.
+- B. Restore the most recent filters.
+- **C. Allow named filter combinations and an optional default.** (chosen)
+
+**From the interview.** Remember the sort order independently of the selected filters.
+
+**Decision.** The owner selected C. Save named combinations of task filters and allow one optional default. Keep the remembered sort independent under D59. See [saved task filters](webapp.md#saved-task-filters-d60).
 
 ## D61 · Task list preferences by Signal K account (accepted)
 
-The owner selected C. Follow Freeboard’s use of Signal K user application data. The owner decides whether an account represents a person or a device. Saved filters, the optional default and the remembered sort follow that account. Anonymous sessions use browser-local preferences. See [Task list preferences](webapp.md#task-list-preferences-d61).
+**Question.** Where should ShipKeeper keep saved filters, default views and sort preferences?
+
+- A. Locally in each browser.
+- B. On the server, shared by all users.
+- **C. On the server per authenticated Signal K user, with browser-local storage for anonymous use.** (chosen)
+
+**From the interview.** Follow Freeboard's approach and use Signal K's per-user `applicationData`. The owner can decide whether a login represents a person or a device.
+
+**Decision.** The owner selected C. Follow Freeboard’s use of Signal K user application data. The owner decides whether an account represents a person or a device. Saved filters, the optional default and the remembered sort follow that account. Anonymous sessions use browser-local preferences. See [Task list preferences](webapp.md#task-list-preferences-d61).
 
 ## D62 · Multi-step jobs in Tasks (accepted)
 
-The owner selected C. Offer both a collapsible hierarchy and a flat list. Start with the hierarchy and show progress on each parent job. See [multi-step jobs in Tasks](webapp.md#multi-step-jobs-in-tasks-d62).
+**Question.** Annual Engine Service has five child tasks. How should the six entries appear in Work?
+
+- A. Show six separate rows in a flat list.
+- B. Show a collapsible hierarchy.
+- **C. Support both views, starting with the hierarchy.** (chosen)
+
+**From the interview.** Show progress on the parent, for example “3 of 5 completed.”
+
+**Decision.** The owner selected C. Offer both a collapsible hierarchy and a flat list. Start with the hierarchy and show progress on each parent job. See [multi-step jobs in Tasks](webapp.md#multi-step-jobs-in-tasks-d62).
 
 ## D63 · Filtered task hierarchy (accepted)
 
-The owner selected B. In Hierarchy, show matching tasks beneath their parents. Include nonmatching ancestors only for context, visually distinguish them and exclude them from the match count. Omit unrelated branches. See [filtered task hierarchy](webapp.md#filtered-task-hierarchy-d63).
+**Question.** Only one child of Annual Engine Service is overdue. The parent itself is on time. What should the overdue filter show?
+
+- A. Only the matching child.
+- **B. The parent for context, with only the matching child beneath it.** (chosen)
+- C. The entire job, highlighting the matches.
+
+**From the interview.** Visually subdue the parent and exclude it from the match count. The overdue count in this example is one.
+
+**Decision.** The owner selected B. In Hierarchy, show matching tasks beneath their parents. Include nonmatching ancestors only for context, visually distinguish them and exclude them from the match count. Omit unrelated branches. See [filtered task hierarchy](webapp.md#filtered-task-hierarchy-d63).
 
 ## D64 · Completing outstanding tasks (accepted)
 
-The owner selected C. Open a [compact confirmation dialog](webapp.md#completion-dialog-d64) with editable defaults for the service date and applicable meter reading. Expand it for cost, performer, notes and documents. Require explicit confirmation.
+**Question.** After changing the oil, how much information should the owner have to enter to close the job?
+
+- A. Complete in one click using today's date and the current meter reading.
+- B. Always open a full completion form.
+- **C. Open a compact confirmation with the date and reading filled in.** (chosen)
+
+**From the interview.** Expand the form when needed to add cost, performer, notes or supporting documents.
+
+**Decision.** The owner selected C. Open a [compact confirmation dialog](webapp.md#completion-dialog-d64) with editable defaults for the service date and applicable meter reading. Expand it for cost, performer, notes and documents. Require explicit confirmation.
 
 ## D65 · Updating the current meter at completion (accepted)
 
-The owner selected C. Prefill the service field with the existing reading on the bound meter under D64. Only for meters that allow manual updates, default [Update current meter reading](webapp.md#meter-update-at-completion-d65) to checked for a newly observed actual reading entered manually for service performed today. Disable it for historical, estimated or unknown values. Accepting a prefilled value creates no new observation.
+**Question.** The stored reading is 920 hours. While recording today's oil change the owner enters 935 hours. Should that also update the current meter?
+
+- A. Use 935 only on the service record.
+- B. Automatically update the current meter as well.
+- **C. Offer *Update current meter reading*, checked by default for eligible work performed today.** (chosen)
+
+**From the interview.** **Default clarified by the owner.** Start with the pre-existing reading of 920. Leaving it unchanged preserves both the meter value and its observation time. Disable the update for historical or estimated entries. A read-only Signal K meter stays read-only under D19.
+
+**Decision.** The owner selected C. Prefill the service field with the existing reading on the bound meter under D64. Only for meters that allow manual updates, default [Update current meter reading](webapp.md#meter-update-at-completion-d65) to checked for a newly observed actual reading entered manually for service performed today. Disable it for historical, estimated or unknown values. Accepting a prefilled value creates no new observation.
 
 ## D66 · Physical meter input (accepted)
 
-The owner selected A. Where manual entry is allowed, enter the number shown on the physical meter. Apply the effective offset automatically and show the calculated cumulative value beside the [physical reading](webapp.md#physical-meter-input-d66). This also applies to the D64 completion prefill.
+**Question.** The old meter was replaced at 2,450 hours. The new meter shows 150, so cumulative usage is 2,600 hours. Which value should the owner enter?
+
+- **A. Enter the physical reading of 150 and show the calculated total of 2,600 alongside it.** (chosen)
+- B. Enter the cumulative value of 2,600.
+- C. Let the owner switch between entry modes.
+
+**From the interview.** This question concerns meters that permit entry. The owner's engines and generator supply their own readings. That example prompted the per-meter source clarification in D19.
+
+**Decision.** The owner selected A. Where manual entry is allowed, enter the number shown on the physical meter. Apply the effective offset automatically and show the calculated cumulative value beside the [physical reading](webapp.md#physical-meter-input-d66). This also applies to the D64 completion prefill.
 
 ## D67 · Displaying service thresholds (accepted)
 
-The owner selected C. Show the [physical reading due](webapp.md#service-thresholds-d67), the cumulative threshold when the offset is nonzero and the usage remaining. Keep cumulative usage as the scheduling basis.
+**Question.** With the same replacement meter and 100 hours of use left before service, what should the owner see?
+
+- A. Due at 250 hours on the physical meter.
+- B. Due at 2,700 cumulative hours.
+- **C. Due at 250 hours (2,700 cumulative), with 100 hours remaining.** (chosen)
+
+**From the interview.** When the offset is zero, show the threshold once.
+
+**Decision.** The owner selected C. Show the [physical reading due](webapp.md#service-thresholds-d67), the cumulative threshold when the offset is nonzero and the usage remaining. Keep cumulative usage as the scheduling basis.
 
 ## D68 · Vessel time zone (accepted)
 
-The owner selected A. Use the Signal K server’s operating system time zone for all vessel-local dates and nightly reconciliation. ShipKeeper has no time zone override. See [vessel dates](webapp.md#vessel-dates-d68).
+**Question.** Which time zone should govern calendar maintenance and nightly generation?
+
+- **A. Use the Signal K server's operating system time zone.** (chosen)
+- B. Require a vessel time zone setting.
+- C. Default to the server time zone and allow an override.
+
+**Decision.** The owner selected A. Use the Signal K server’s operating system time zone for all vessel-local dates and nightly reconciliation. ShipKeeper has no time zone override. See [vessel dates](webapp.md#vessel-dates-d68).
 
 ## D69 · Nightly reconciliation time (accepted)
 
-The owner selected B. With generation enabled, reconcile daily at 00:05 in the Signal K server’s operating system time zone (D68). The time is fixed. Keep the other D22 triggers independent.
+**Question.** When should the nightly reconciliation run in that time zone?
+
+- A. At midnight.
+- **B. At 12:05 a.m. every day.** (chosen)
+- C. At a configurable time, initially 12:05 a.m.
+
+**Decision.** The owner selected B. With generation enabled, reconcile daily at 00:05 in the Signal K server’s operating system time zone (D68). The time is fixed. Keep the other D22 triggers independent.
 
 ## D70 · Manual reconciliation and preview (accepted)
 
-The owner selected C. Offer [Run Now and Preview](webapp.md#manual-reconciliation-d70). Run Now requires generation to be enabled. Preview shows the outcome of evaluating current data with generation enabled, even during backfill. Neither operation changes the generation switch.
+**Question.** Can the owner run generation on demand or see what it would do while generation is disabled?
+
+- A. Rely on automatic triggers alone.
+- B. Offer **Run Now** only when generation is enabled.
+- **C. Also offer a read-only *Preview*, even when generation is disabled.** (chosen)
+
+**From the interview.** Preview makes no changes. Run Now still requires generation to be enabled.
+
+**Decision.** The owner selected C. Offer [Run Now and Preview](webapp.md#manual-reconciliation-d70). Run Now requires generation to be enabled. Preview shows the outcome of evaluating current data with generation enabled, even during backfill. Neither operation changes the generation switch.
 
 ## D71 · Configurable reconciliation history (accepted)
 
-The owner selected C. Make the retention period for [run summaries](webapp.md#reconciliation-history-d71) configurable for the vessel. Expiration applies only to these summaries. The proposed default is 30 days.
+**Question.** How long should ShipKeeper retain task generation summaries?
+
+- A. Keep only the most recent summary.
+- B. Keep a rolling 30 days.
+- **C. Let the owner configure retention.** (chosen)
+- D. Keep all summaries indefinitely.
+
+**From the interview.** Thirty days was suggested as a default. The decision was to make retention configurable. It applies to run summaries only.
+
+**Decision.** The owner selected C. Make the retention period for [run summaries](webapp.md#reconciliation-history-d71) configurable for the vessel. Expiration applies only to these summaries. The proposed default is 30 days.
 
 ## D72 · Task generation failures (accepted)
 
-The owner selected C. Record failures in run history, show a persistent dashboard warning and publish a Signal K notification. Clear the warning and notification automatically after a successful reconciliation covering the failed work.
+**Question.** If automatic generation fails, how should the owner find out?
+
+- A. Record the failure in run history only.
+- B. Also show a persistent dashboard warning.
+- **C. Also issue a Signal K notification.** (chosen)
+
+**From the interview.** Clear the warning and notification after a successful reconciliation covers the failed work.
+
+**Decision.** The owner selected C. Record failures in run history, show a persistent dashboard warning and publish a Signal K notification. Clear the warning and notification automatically after a successful reconciliation covering the failed work.
 
 ## D73 · Automatic retries for scheduled reconciliation (accepted)
 
-The owner selected B. Retry a failed nightly reconciliation up to three times at 15-minute intervals. Stop on recovery or when generation is disabled. Exhausting retries leaves the D72 warning active and the next nightly run unchanged.
+**Question.** If a scheduled run fails, should ShipKeeper try again before the next scheduled run?
+
+- A. Wait for the next run or manual intervention.
+- **B. Retry every 15 minutes, up to three retries.** (chosen)
+- C. Use increasing delays until generation succeeds or is disabled.
+
+**Decision.** The owner selected B. Retry a failed nightly reconciliation up to three times at 15-minute intervals. Stop on recovery or when generation is disabled. Exhausting retries leaves the D72 warning active and the next nightly run unchanged.
 
 ## D74 · Service history export formats (accepted)
 
-The owner selected B. Offer [CSV and PDF](webapp.md#service-history-exports-d74) in v1. Both formats represent the same service history. JSON remains available through the REST API.
+**Question.** Which maintenance history exports should the v1 web app offer?
+
+- A. CSV only.
+- **B. CSV and PDF.** (chosen)
+- C. CSV, PDF and JSON.
+
+**From the interview.** JSON remains available through the REST API.
+
+**Decision.** The owner selected B. Offer [CSV and PDF](webapp.md#service-history-exports-d74) in v1. Both formats represent the same service history. JSON remains available through the REST API.
 
 ## D75 · Optional archive of supporting documents (accepted)
 
-The owner selected B. Offer an [optional ZIP](webapp.md#supporting-documents-d75) with the selected CSV or PDF report and its supporting files. Include each selected upload once. Keep external documents as references under D29.
+**Question.** When sharing maintenance history, how should the owner include invoices, photographs and other supporting documents?
+
+- A. Include references only.
+- **B. Offer a ZIP containing the report and associated documents.** (chosen)
+- C. Also allow embedded PDF appendices.
+
+**From the interview.** Include each shared upload once and index its associations. External documents remain references.
+
+**Decision.** The owner selected B. Offer an [optional ZIP](webapp.md#supporting-documents-d75) with the selected CSV or PDF report and its supporting files. Include each selected upload once. Keep external documents as references under D29.
 
 ## D76 · Selecting supporting documents (accepted)
 
-The owner selected B. Start each ZIP export with all eligible documents selected. Allow [individual exclusions](webapp.md#document-selection-d76) by document ID across the entire archive. The choice affects only this export.
+**Question.** Can the owner leave individual documents out of the ZIP?
+
+- A. Always include all associated documents.
+- **B. Select all by default and allow individual exclusions.** (chosen)
+- C. Require explicit selection of each document.
+
+**Decision.** The owner selected B. Start each ZIP export with all eligible documents selected. Allow [individual exclusions](webapp.md#document-selection-d76) by document ID across the entire archive. The choice affects only this export.
 
 ## D77 · Export privacy (accepted)
 
-The owner selected B. Allow independent [field exclusions](webapp.md#export-privacy-d77) for costs, notes, assignees and performers on each export. Supporting document selection remains separate under D76.
+**Question.** How much control should the owner have over sensitive fields when sharing maintenance records?
+
+- A. Always include every field.
+- **B. Provide independent switches for costs, notes, assignees and performers.** (chosen)
+- C. Offer Full, Prospective Buyer and Service Provider presets with individual overrides.
+
+**From the interview.** Omit excluded fields from the CSV, PDF and ZIP index. The original attached files remain unchanged. To withhold an invoice that shows costs, exclude the invoice itself under D76.
+
+**Decision.** The owner selected B. Allow independent [field exclusions](webapp.md#export-privacy-d77) for costs, notes, assignees and performers on each export. Supporting document selection remains separate under D76.
 
 ## D78 · Export scope (accepted)
 
-The owner selected C. Offer [all history, current filter results or individually selected records](webapp.md#export-scope-d78) for CSV and PDF, including ZIP exports. Use the chosen services to determine which documents are eligible.
+**Question.** Which service records can the owner include in an export?
+
+- A. The entire history only.
+- B. The records matching the current History filters only.
+- **C. The entire history, the current filtered results or individually selected records.** (chosen)
+
+**Decision.** The owner selected C. Offer [all history, current filter results or individually selected records](webapp.md#export-scope-d78) for CSV and PDF, including ZIP exports. Use the chosen services to determine which documents are eligible.
 
 ## D79 · Undated services in date ranges (accepted)
 
-The owner selected C. When filtering by service date, leave [Include undated records](webapp.md#history-date-filters-d79) unchecked by default. Without a date filter, keep undated services visible in their own group. Filtered exports use the same criteria.
+**Question.** When the owner filters history by a date range, what happens to service records with no known date?
+
+- A. Always exclude them.
+- B. Always include them in a separate Undated section.
+- **C. Offer *Include undated records*, unchecked by default.** (chosen)
+
+**From the interview.** Without a date filter, include undated records. Use the estimated date for records that have one, as distinguished in D42.
+
+**Decision.** The owner selected C. When filtering by service date, leave [Include undated records](webapp.md#history-date-filters-d79) unchecked by default. Without a date filter, keep undated services visible in their own group. Filtered exports use the same criteria.
 
 ## D80 · Model changes and removed recommendations (accepted)
 
@@ -370,4 +967,4 @@ Settled with the owner on December 20, 2026. The Schedules tab lists [each model
 
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. See the [design review](design-review.md) for the technical choices, remaining verification work and implementation sequence. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

@@ -1308,6 +1308,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Why a request was refused. */
         Error: {
             /** @description Stable identifier for the problem. */
             code: string;
@@ -1322,24 +1323,36 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @description The identity and revision of a record, as committed or as reviewed. */
         ResourceVersion: {
-            /** @description Collection of the record. */
+            /** @description Collection of the record, or the name of a single record such as settings. */
             type: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Required except for a single record such as settings.
+             */
             id?: string;
-            /** @description Increases on each edit. Send the value you read when editing. */
+            /** @description The revision committed, or the one that was reviewed. */
             revision: number;
         };
+        /** @description What a meter counts, and the unit its values are stored in. A usage interval and its meter must match. */
         Quantity: {
-            /** @enum {string} */
+            /**
+             * @description What is counted. custom is anything else.
+             * @enum {string}
+             */
             kind: "runtime" | "distance" | "cycles" | "volume" | "custom";
             /** @description Storage unit: s, m, count or m3, or your own for custom. */
             unit: string;
-            /** @description Custom quantities only. */
+            /** @description Name of a custom quantity. Required for custom, null otherwise. A custom quantity is never converted. */
             name: string | null;
         };
+        /** @description A quantity as it is sent. The standard kinds need no unit. */
         QuantityInput: {
-            /** @enum {string} */
+            /**
+             * @description What is counted. custom is anything else.
+             * @enum {string}
+             */
             kind: "runtime" | "distance" | "cycles" | "volume" | "custom";
             /** @description Required for custom. Otherwise the standard unit. */
             unit?: string;
@@ -1348,18 +1361,25 @@ export interface components {
         };
         /** @description What the task or schedule is for. Exactly one. */
         TaskTarget: {
-            /** @enum {string} */
+            /**
+             * @description What kind of thing it is for. vessel is the whole boat.
+             * @enum {string}
+             */
             kind: "component" | "system" | "location" | "vessel";
             /**
              * Format: uuid
-             * @description Required unless the target is the vessel.
+             * @description The component, system or location. Leave it out for the vessel.
              */
             id?: string;
         };
+        /** @description A calendar interval, counted in the vessel's time zone. */
         CalendarRule: {
-            /** @enum {string} */
+            /**
+             * @description elapsed counts from the last service. The fixed kinds fall on set dates, whenever the work is done.
+             * @enum {string}
+             */
             kind: "elapsed" | "fixedMonthly" | "fixedAnnual";
-            /** @description Elapsed rules only. */
+            /** @description How many units between services. Elapsed rules only. */
             interval?: number | null;
             /**
              * @description Elapsed rules only.
@@ -1368,167 +1388,222 @@ export interface components {
             unit?: "day" | "week" | "month" | "year" | null;
             /**
              * Format: date
-             * @description Fixed rules only. The first occurrence.
+             * @description Fixed rules only. The first occurrence. Its day, or its month and day, sets the ones after, even past a shorter month.
              */
             firstDate?: string | null;
         };
+        /** @description A usage interval, measured on a meter. A model can give one before any unit has a meter for it. */
         UsageInterval: {
+            /** @description What is counted. The meter must count the same, in the same unit. */
             quantity: components["schemas"]["QuantityInput"];
-            /** @description In storage units. 100 hours is 360000 seconds. */
+            /** @description In storage units. 100 hours is 360000 seconds. Whole numbers for cycles. */
             interval: number;
         };
         /** @description Task instructions and how often it recurs. Give at least one interval. Whichever is reached first applies. */
         Procedure: {
+            /** @description Name of the work. */
             title: string;
+            /** @description Instructions for the work. */
             description?: string | null;
+            /** @description The calendar interval, if any. */
             calendar?: components["schemas"]["CalendarRule"] | null;
+            /** @description The usage interval, if any. */
             usage?: components["schemas"]["UsageInterval"] | null;
         };
+        /** @description When something is due: a date, a usage threshold, or both. A missing one may not apply, or may not be known yet. The forecast reasons say which. */
         DuePoints: {
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The date it is due. Independent of any service date.
+             */
             date: string | null;
-            /** @enum {string} */
+            /**
+             * @description actual for a fixed date, or when counted from an actual one. estimated when counted from an estimated service or starting date. unknown without a date.
+             * @enum {string}
+             */
             dateQuality: "actual" | "estimated" | "unknown";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The meter the threshold is on. Present whenever usage is.
+             */
             meterId: string | null;
             /** @description Cumulative threshold in the meter unit. */
             usage: number | null;
-            /** @enum {string} */
+            /**
+             * @description estimated when worked out from an estimated reading, whatever the date quality. unknown without a threshold.
+             * @enum {string}
+             */
             usageQuality: "actual" | "estimated" | "unknown";
             /**
              * Format: date-time
-             * @description When the owner chose due now.
+             * @description When the owner chose due now. It applies even without a known date or reading.
              */
             dueNowAt: string | null;
         };
+        /** @description The meter reading recorded with a service. Later readings and offset changes never alter it. A correction of the service can. */
         ServiceReading: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The meter it was read on. It stays even if the schedule later uses another meter.
+             */
             meterId: string;
-            /** @enum {string} */
+            /**
+             * @description actual, estimated or unknown. An unknown reading has no numbers.
+             * @enum {string}
+             */
             quality: "actual" | "estimated" | "unknown";
+            /** @description The meter unit at the time. */
             unit: string;
-            /** @description The number on the counter. */
+            /** @description The number on the counter. Present for actual and estimated readings. */
             physicalReading: number | null;
             /** @description Offset in effect at the time. Null while the reading awaits review on the meter, or once it is discarded. */
             offset: number | null;
             /** @description Physical reading plus offset. Null whenever the offset is. */
             cumulativeReading: number | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The accepted meter reading it came from, if any.
+             */
             observationId: string | null;
         };
+        /** @description A meter reading sent with a service. */
         ReadingInput: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The schedule's meter, for scheduled work. Past work and corrections may name an earlier meter of the same kind, whose readings never set due points for the current one. Work without a meter may name any meter, normally one its equipment uses.
+             */
             meterId: string;
-            /** @enum {string} */
+            /**
+             * @description actual, estimated or unknown. Only an actual reading can also update the meter.
+             * @enum {string}
+             */
             quality: "actual" | "estimated" | "unknown";
-            /** @description The number on the counter, in the meter unit. */
+            /** @description The number on the counter, in the meter unit. Required unless the quality is unknown. Whole numbers for cycles. */
             physicalReading?: number | null;
             /**
              * Format: date-time
-             * @description When it was read. Required to update the meter.
+             * @description When it was read, not when it was sent. On the service date, if that is known. Required to update the meter.
              */
             observedAt?: string | null;
             /**
              * Format: uuid
-             * @description Which counter it came from, if the meter was changed. Null is the original counter.
+             * @description Which counter it came from, if the meter was changed. Leave it out unless you know: ShipKeeper then works it out from observedAt or the service date, and answers ambiguousMeterPeriod when that does not settle it. Null means the original counter, not unknown.
              */
             offsetId?: string | null;
         };
+        /** @description A functional group, such as Electrical. Systems form a tree of their own, apart from where things are and what they are part of. */
         System: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
+            /** @description Name. */
             name: string;
             /**
              * Format: uuid
-             * @description Parent system.
+             * @description Parent system. Null at the top. A system cannot be inside itself.
              */
             parentSystemId: string | null;
         };
+        /** @description A place aboard. Moving a unit changes its location and keeps its ID. */
         Location: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
+            /** @description Name. */
             name: string;
             /**
              * Format: uuid
-             * @description Parent location.
+             * @description Parent location. Null at the top. A location cannot be inside itself.
              */
             parentLocationId: string | null;
         };
+        /** @description Someone who is responsible for work or does it. Naming a party gives it no access. */
         Party: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
-            /** @enum {string} */
+            /**
+             * @description A person or an organization.
+             * @enum {string}
+             */
             kind: "person" | "organization";
+            /** @description Name, shown wherever the party is responsible for work or did it. */
             displayName: string;
         };
+        /** @description A make and model of equipment, with its manuals and maintenance recommendations. Units count hours. A model never does. */
         ComponentModel: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
+            /** @description Manufacturer. */
             manufacturer: string;
+            /** @description Model number, kept exactly as written. */
             modelNumber: string;
             /** @description Your label for a variant. Each variant is its own model. */
             variant: string | null;
             /** @description Derived. Linked manuals. */
             manualIds: string[];
-            /** @description Derived. Its recommendations. */
+            /** @description Derived. Its maintenance recommendations. */
             templateIds: string[];
         };
+        /** @description One physical unit of equipment. It keeps its ID when it moves. A replacement is a new unit with a new ID. */
         ComponentInstance: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
+            /** @description Name that tells this unit apart, such as Port engine. */
             displayName: string;
             /**
              * Format: uuid
-             * @description Can be set while empty. Use the model change operation after that.
+             * @description Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that.
              */
             modelId: string | null;
             /**
              * Format: uuid
-             * @description The unit this is physically part of.
+             * @description The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced.
              */
             parentComponentId: string | null;
             /**
              * Format: uuid
-             * @description Required while installed.
+             * @description Where it is. Required while installed. A retired unit keeps its last location.
              */
             locationId: string | null;
-            /** @description Direct memberships. At least one while installed. */
+            /** @description Direct memberships. At least one while installed. A retired unit may have none. */
             systemIds: string[];
+            /** @description Serial number, kept as text. */
             serialNumber: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description When it was installed, if known. Never taken as the date of a service.
+             */
             installedOn: string | null;
             /**
              * Format: date
-             * @description Set by retirement. Can be corrected on a retired unit.
+             * @description Set by retirement. Never before installedOn. Can be corrected on a retired unit.
              */
             removedOn: string | null;
             /**
-             * @description Managed by retirement.
+             * @description Managed by retirement and replacement.
              * @enum {string}
              */
             status: "installed" | "retired";
@@ -1548,171 +1623,254 @@ export interface components {
         ScheduleTemplate: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The model, or variant, it applies to.
+             */
             modelId: string;
+            /** @description The work and how often. Every schedule that inherits it follows an edit, after any review. */
             procedure: components["schemas"]["Procedure"];
-            /** @description Derived. */
+            /** @description Derived. Documents it cites. The page or section is on each link. */
             sourceDocumentIds: string[];
         };
+        /** @description An index entry for one document: a file uploaded to ShipKeeper, or a reference to one kept elsewhere. */
         Document: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
+            /** @description Title. Searched by. */
             title: string;
             /** @description For example manual, invoice or report. */
             type: string;
-            /** @description Edition printed on the document. */
+            /** @description Edition printed on the document. Not the record revision. */
             documentRevision: string | null;
-            /** @enum {string} */
+            /**
+             * @description upload for a file ShipKeeper stores, external for one kept elsewhere.
+             * @enum {string}
+             */
             sourceKind: "upload" | "external";
-            /** @description Where an external document is. ShipKeeper never opens it. */
+            /** @description Where an external document is. Required for one. ShipKeeper never opens it. */
             locator: string | null;
+            /** @description Upload only. The name the file had. Never a path on the server. */
             originalFilename: string | null;
+            /** @description Upload only. Media type of the stored file. */
             mediaType: string | null;
+            /** @description Upload only. Size in bytes, as ShipKeeper measured it. */
             byteLength: number | null;
-            /** @description SHA-256 of an upload. */
+            /** @description SHA-256 of an upload. The setup toolkit uses it to check copies. */
             contentDigest: string | null;
             /** @description Derived. False when the stored file is missing. Null for external documents. */
             available: boolean | null;
         };
+        /** @description A link from a document to a model, a recommendation or a task. A document can have many. Removing one leaves the others. */
         DocumentLink: {
-            /** @enum {string} */
+            /**
+             * @description model for a manual, template for the source of a recommendation, task for evidence.
+             * @enum {string}
+             */
             ownerKind: "model" | "template" | "task";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The model, recommendation or task, as ownerKind says.
+             */
             ownerId: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The linked document.
+             */
             documentId: string;
-            /** @description Page or section, for a recommendation. */
+            /** @description Page or section, for a recommendation. Null otherwise. */
             section: string | null;
         };
+        /** @description A counter on one piece of equipment, such as engine hours. Cumulative usage is the reading plus the offset, which changes when the counter is reset or replaced. */
         Meter: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
+            /** @description Name. */
             displayName: string;
             /**
              * Format: uuid
-             * @description The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.
+             * @description The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it.
              */
             componentId: string;
+            /** @description What it counts, and the unit its readings are stored in. */
             quantity: components["schemas"]["QuantityInput"];
             /**
-             * @description signalk is read only.
+             * @description Where readings come from. signalk is read only. The other two take readings entered by hand.
              * @enum {string}
              */
             sourceMode: "manual" | "signalk" | "signalkWithFallback";
-            /** @description Signal K path on this vessel, for connected modes. */
+            /** @description Signal K path on this vessel, for connected modes. Required for them. */
             path: string | null;
             /** @description Readings older than this are stale. Null means no limit. */
             maxAgeSeconds: number | null;
             /**
              * Format: uuid
-             * @description Derived.
+             * @description Derived. The latest accepted reading.
              */
             currentObservationId: string | null;
-            /** @description Derived. Change it with the offset operations. */
+            /** @description Derived. The offset in effect now. Zero until changed. Change it with the offset operations. */
             currentOffset: number;
-            /** @description Derived. */
+            /** @description Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either. */
             physicalReading: number | null;
             /** @description Derived. Physical reading plus offset. */
             cumulativeReading: number | null;
             /**
              * Format: date-time
-             * @description Derived.
+             * @description Derived. When the latest accepted reading was taken.
              */
             observedAt: string | null;
             /**
-             * @description Derived.
+             * @description Derived. Where the latest accepted reading came from.
              * @enum {string|null}
              */
             source: "manual" | "signalk" | null;
             /**
-             * @description Derived.
+             * @description Derived. missing without a reading, stale past the age limit, otherwise current.
              * @enum {string}
              */
             freshness: "missing" | "stale" | "current";
             /** @description Derived. A lower reading is waiting for review. */
             reviewPending: boolean;
         };
+        /** @description One reading of a meter. A reading lower than the one before is held for review, with any after it. */
         MeterObservation: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The meter read.
+             */
             meterId: string;
+            /** @description The number on the counter, in the meter unit. Whole numbers for cycles. */
             physicalReading: number;
-            /** @enum {string} */
+            /**
+             * @description Entered by hand, or from Signal K.
+             * @enum {string}
+             */
             source: "manual" | "signalk";
+            /** @description Signal K readings only. The path it came from. */
             sourcePath: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it was read.
+             */
             observedAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the server received it.
+             */
             recordedAt: string;
+            /** @description Signed-in user who entered it, for a reading entered by hand. */
             recorderId: string | null;
-            /** @enum {string} */
+            /**
+             * @description held is waiting for review. Only accepted readings count.
+             * @enum {string}
+             */
             status: "accepted" | "held" | "dismissed";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The offset in effect when it was accepted. Null is the original counter.
+             */
             offsetId: string | null;
+            /** @description Accepted readings only. Physical reading plus that offset. A later offset change never alters it. */
             cumulativeReading: number | null;
         };
+        /** @description A change of offset on a meter. It applies until the next one. Each reading keeps the offset of its own time. */
         MeterOffset: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The meter.
+             */
             meterId: string;
-            /** @enum {string} */
+            /**
+             * @description An adjustment of the offset, or a counter that was reset or replaced.
+             * @enum {string}
+             */
             kind: "adjustment" | "reset" | "replacement";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it took effect. One change per meter at any instant.
+             */
             effectiveAt: string;
+            /** @description Why. */
             reason: string;
+            /** @description Signed-in user who entered it. */
             recorderId: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the server received it.
+             */
             recordedAt: string;
+            /** @description The offset before it. Zero at first. */
             previousOffset: number;
+            /** @description Resets and replacements only. Cumulative usage just before the change. */
             finalCumulative: number | null;
+            /** @description Resets and replacements only. What the counter showed just after it. */
             initialPhysical: number | null;
+            /** @description The offset from then on. For a reset or replacement, finalCumulative minus initialPhysical. */
             offset: number;
         };
+        /** @description A reset or replacement of a counter, so cumulative usage carries on. */
         MeterResetInput: {
-            /** @enum {string} */
+            /**
+             * @description The counter was reset, or replaced by another.
+             * @enum {string}
+             */
             kind: "reset" | "replacement";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it happened.
+             */
             effectiveAt: string;
             /** @description Cumulative usage just before the change. */
             finalCumulative: number;
             /** @description What the counter showed just after it. */
             initialPhysical: number;
         };
+        /** @description What a review decision would do to the meter and to each reading waiting. Nothing is saved. */
         MeterReviewPreview: {
             /** @description On the counter afterwards. */
             physicalReading: number | null;
             /** @description Physical reading plus offset. */
             cumulativeReading: number | null;
+            /** @description The offset afterwards. */
             currentOffset: number;
             /** @description The readings waiting now, oldest first. */
             readings: {
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The reading.
+                 */
                 observationId: string;
+                /** @description The number on the counter. */
                 physicalReading: number;
-                /** Format: date-time */
+                /**
+                 * Format: date-time
+                 * @description When it was read.
+                 */
                 observedAt: string;
                 /**
                  * @description held means it still needs review.
@@ -1723,19 +1881,39 @@ export interface components {
                 cumulativeReading: number | null;
             }[];
         };
+        /** @description The starting point the owner gave a schedule without service history. It gives no service credit. Missing information for the date never blocks the reading, or the other way round. */
         InitialBaseline: {
-            /** @enum {string} */
+            /**
+             * @description unresolved until the owner decides. dueNow makes it due at once. baseline counts from the date or reading given, and needs at least one.
+             * @enum {string}
+             */
             choice: "unresolved" | "dueNow" | "baseline";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the owner decided. For dueNow, when it became due.
+             */
             decidedAt: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Starting date for an elapsed calendar interval, never in the future. A fixed rule has none. A later service replaces it. Older history entered afterwards does not.
+             */
             date: string | null;
-            /** @enum {string} */
+            /**
+             * @description actual or estimated with a date, otherwise unknown.
+             * @enum {string}
+             */
             dateQuality: "actual" | "estimated" | "unknown";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The meter of the starting reading. Required with one.
+             */
             meterId: string | null;
+            /** @description Starting cumulative usage, in the meter unit. Never taken from a live reading. Only a higher reading, or a service after the decision, replaces it. */
             cumulativeReading: number | null;
-            /** @enum {string} */
+            /**
+             * @description actual or estimated with a reading, otherwise unknown.
+             * @enum {string}
+             */
             usageQuality: "actual" | "estimated" | "unknown";
         };
         /** @description A past service waiting for a decision. It has no service credit yet. */
@@ -1747,48 +1925,78 @@ export interface components {
                  * @description The ID it will have in the history.
                  */
                 id: string;
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The schedule it would give credit to.
+                 */
                 definitionId?: string | null;
+                /** @description Name of the work. */
                 title?: string;
+                /** @description Instructions for the work. */
                 description?: string | null;
+                /** @description What the work was for. */
                 target?: components["schemas"]["TaskTarget"];
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The job it was a step of.
+                 */
                 parentTaskId?: string | null;
                 /**
-                 * @description Kind of task. Null is unclassified.
+                 * @description Kind of work. Null is unclassified.
                  * @enum {string|null}
                  */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                 /**
-                 * @description Consequence of leaving it unresolved. Null is unassessed.
+                 * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed.
                  * @enum {string|null}
                  */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                 /**
-                 * @description How urgently to act.
+                 * @description How urgently to act, from low to urgent. Never inferred from severity.
                  * @enum {string}
                  */
                 priority?: "low" | "normal" | "high" | "urgent";
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description Who was responsible.
+                 */
                 assigneeId?: string | null;
+                /** @description General notes. */
                 notes?: string | null;
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @description The fixed occurrence it satisfies.
+                 */
                 fixedDate?: string | null;
+                /** @description The service as entered. */
                 completion: components["schemas"]["CompletionInput"];
             };
             /** @description Who entered it. */
             recorderId: string | null;
             /** @description What will be recorded. */
             details: {
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @description When the work was done.
+                 */
                 serviceDate: string | null;
-                /** @enum {string} */
+                /**
+                 * @description Quality of the service date.
+                 * @enum {string}
+                 */
                 dateQuality: "actual" | "estimated" | "unknown";
+                /** @description The meter reading, as it will be recorded. */
                 reading: components["schemas"]["ServiceReading"] | null;
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description Who did the work.
+                 */
                 performerId: string | null;
+                /** @description Notes on the service. */
                 notes: string | null;
+                /** @description Exact decimal text. */
                 cost: string | null;
+                /** @description ISO 4217 code. */
                 currency: string | null;
             };
             /**
@@ -1797,108 +2005,156 @@ export interface components {
              */
             fixedDate: string | null;
         };
+        /** @description A change to past service that would move when an outstanding task is due, waiting for the owner to decide. Automatic changes to this schedule wait too. */
         ScheduleConflict: {
             /**
              * Format: uuid
              * @description The outstanding task affected.
              */
             taskId: string;
+            /** @description The task revision reviewed. If the task changes, it is reviewed again. */
             taskRevision: number;
-            /** @enum {string} */
+            /**
+             * @description Past work entered, a service corrected or deleted, or a completion undone.
+             * @enum {string}
+             */
             cause: "backfill" | "correction" | "deletion" | "undo";
             /**
              * Format: uuid
-             * @description The corrected service, or after an undo the later one that already covers this task.
+             * @description The corrected service, or after an undo the later one that already covers this task. Null after a deletion.
              */
             serviceTaskId: string | null;
+            /** @description The past work waiting, after a backfill. */
             proposedService: components["schemas"]["ProposedService"] | null;
+            /** @description When the outstanding task is due now. */
             currentDue: components["schemas"]["DuePoints"];
+            /** @description When it would be due after the change. */
             proposedDue: components["schemas"]["DuePoints"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the conflict was found. It stays until the owner decides.
+             */
             detectedAt: string;
         };
+        /** @description Where a schedule stands: its starting point, the services it counts from, skips and any conflict. */
         ScheduleState: {
+            /** @description The starting point the owner gave. */
             initial: components["schemas"]["InitialBaseline"];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The latest dated service the calendar interval counts from. An undated service never replaces it.
+             */
             calendarServiceId: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The latest service the usage interval counts from. It can be undated if it has a reading. Usage stays unknown when the order of services is unclear, or the latest has no reading.
+             */
             usageServiceId: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The earliest fixed date not yet satisfied. Early or late service keeps the dates in step.
+             */
             nextFixedDate: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The next date after a skip. It applies until a later or corrected service replaces what it was counted from. After skipping a due now decision, it counts from the day of that decision, and usage stays unresolved.
+             */
             calendarAfterSkip: string | null;
+            /** @description The next usage threshold after a skip. It may already be passed. */
             usageAfterSkip: number | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The current cycle, including one returned to the forecast or suspended.
+             */
             openOccurrenceId: string | null;
+            /** @description A decision waiting on past service. */
             conflict: components["schemas"]["ScheduleConflict"] | null;
         };
-        /** @description A schedule: a recurring task for one target. Schedules from a model keep its procedure. */
+        /** @description A schedule: a recurring task for one target. Schedules from a model keep its procedure, one for each unit and recommendation. */
         TaskDefinition: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
+            /** @description What it is for. For a schedule from a model, the unit. */
             target: components["schemas"]["TaskTarget"];
             /**
              * Format: uuid
              * @description Managed. Set when the schedule comes from a model.
              */
             templateId: string | null;
+            /** @description The owner's own terms. Required without a template. A schedule from a model keeps the model's. */
             ownProcedure: components["schemas"]["Procedure"] | null;
+            /** @description Derived. The terms in effect: the template's, or its own. */
             procedure: components["schemas"]["Procedure"];
             /**
              * Format: uuid
-             * @description The meter for a usage interval.
+             * @description The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies.
              */
             meterId: string | null;
-            /** @description Create the task this many days early. */
+            /** @description Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. */
             calendarLeadDays: number;
-            /** @description Create the task this much usage early. */
+            /** @description Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. */
             usageLead: number;
             /**
-             * @description Kind of task. Null is unclassified.
+             * @description Kind of work. Null is unclassified. New tasks get it.
              * @enum {string|null}
              */
             category: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
             /**
-             * @description Consequence of leaving it unresolved. Null is unassessed.
+             * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it.
              * @enum {string|null}
              */
             severity: "cosmetic" | "minor" | "major" | "critical" | null;
             /**
-             * @description How urgently to act.
+             * @description How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.
              * @enum {string}
              */
             priority: "low" | "normal" | "high" | "urgent";
             /**
-             * @description Managed.
+             * @description Managed. Only active schedules create tasks. A suspended one can resume.
              * @enum {string}
              */
             status: "active" | "suspended" | "retired";
+            /** @description Managed. Where the schedule stands. */
             schedule: components["schemas"]["ScheduleState"];
         };
+        /** @description The service record of a completed task. A correction keeps the original recorder and time. Undo removes it. */
         CompletionDetails: {
-            /** Format: date */
+            /**
+             * Format: date
+             * @description When the work was done. Null only when the date is unknown.
+             */
             serviceDate: string | null;
-            /** @enum {string} */
+            /**
+             * @description Never guessed from an invoice or from when it was entered.
+             * @enum {string}
+             */
             dateQuality: "actual" | "estimated" | "unknown";
+            /** @description The meter reading. Present for a schedule with a meter, even when unknown. */
             reading: components["schemas"]["ServiceReading"] | null;
             /**
              * Format: uuid
-             * @description Who did the task.
+             * @description Who did the task. Never assumed from the assignee or the recorder.
              */
             performerId: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it was first entered. Kept through corrections.
+             */
             recordedAt: string;
             /** @description Signed-in user who entered it. */
             recorderId: string | null;
+            /** @description Notes on the service, apart from the task notes. */
             notes: string | null;
-            /** @description Exact decimal text. */
+            /** @description Exact decimal text. Zero is free. Null is unknown. */
             cost: string | null;
+            /** @description ISO 4217 code. Present exactly when there is a cost. */
             currency: string | null;
+            /** @description Fixed schedules only. Further fixed dates missed by the service date. Null when it cannot be told. */
             missedCount: number | null;
             /**
              * Format: date
@@ -1906,104 +2162,139 @@ export interface components {
              */
             fixedDate: string | null;
         };
+        /** @description Why a task was canceled. A canceled task stays searchable and never counts as service. */
         CancellationDetails: {
+            /** @description Required when canceling recurring work or resolving a conflict. ShipKeeper fills it in when a retirement, a model change, a removed recommendation or an undo cancels the task. */
             reason: string | null;
-            /** @enum {string} */
+            /**
+             * @description skip moves the schedule on to its next due point. suspend pauses it. retirement ends it, because the unit was retired, its model changed or the recommendation was removed. obsolete cancels a task that corrected or undone history has overtaken, and the schedule goes on. oneOff is work without an active schedule.
+             * @enum {string}
+             */
             action: "skip" | "suspend" | "retirement" | "obsolete" | "oneOff";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When.
+             */
             canceledAt: string;
+            /** @description When it was due before a skip. */
             before: components["schemas"]["DuePoints"] | null;
+            /** @description When it is due after a skip. Only the intervals that were reached move. */
             after: components["schemas"]["DuePoints"] | null;
         };
+        /** @description When a task is due. Scheduled work copies its cycle. One-off work may have a deadline of its own. */
         TaskDeadline: {
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The date it is due.
+             */
             date?: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The meter the threshold is on.
+             */
             meterId?: string | null;
             /** @description Cumulative usage in the meter unit. */
             usage?: number | null;
             /** @description Input only. The number on the counter in use now, instead of usage. */
             physicalUsage?: number | null;
-            /** @enum {string} */
+            /**
+             * @description Quality of the date.
+             * @enum {string}
+             */
             dateQuality?: "actual" | "estimated" | "unknown";
-            /** @enum {string} */
+            /**
+             * @description Quality of the threshold.
+             * @enum {string}
+             */
             usageQuality?: "actual" | "estimated" | "unknown";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the owner chose due now.
+             */
             dueNowAt?: string | null;
         };
+        /** @description A piece of work. It keeps one ID from pending to done. Past work can be entered as a completed task directly. */
         TaskInstance: {
             /**
              * Format: uuid
-             * @description Stable ID.
+             * @description Stable ID. It never changes.
              */
             id: string;
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
+            /** @description Name of the work. Scheduled work copies it from the schedule. */
             title: string;
+            /** @description Instructions. Scheduled work copies them from the schedule. */
             description: string | null;
+            /** @description What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. */
             target: components["schemas"]["TaskTarget"];
             /**
              * Format: uuid
-             * @description Managed. The schedule this task belongs to.
+             * @description Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work.
              */
             definitionId: string | null;
             /**
              * Format: uuid
-             * @description Managed.
+             * @description Managed. The cycle of the schedule. Null for one-off work and some past work.
              */
             occurrenceId: string | null;
             /**
              * Format: uuid
-             * @description The job this is a step of.
+             * @description The job this is a step of. A job cannot be closed while a step is still open.
              */
             parentTaskId: string | null;
             /**
              * Format: uuid
-             * @description Managed. The earlier attempt.
+             * @description Managed. The earlier attempt. It is not a step of it.
              */
             followUpOfTaskId: string | null;
             /**
-             * @description Managed. Use the task operations.
+             * @description Managed. Use the task operations. pending is open work. returned has gone back to the forecast.
              * @enum {string}
              */
             state: "pending" | "returned" | "completed" | "canceled";
             /**
-             * @description Kind of task. Null is unclassified.
+             * @description Kind of work. Null is unclassified. Defaults to the schedule's.
              * @enum {string|null}
              */
             category: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
             /**
-             * @description Consequence of leaving it unresolved. Null is unassessed.
+             * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's.
              * @enum {string|null}
              */
             severity: "cosmetic" | "minor" | "major" | "critical" | null;
             /**
-             * @description How urgently to act.
+             * @description How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.
              * @enum {string}
              */
             priority: "low" | "normal" | "high" | "urgent";
             /**
              * Format: uuid
-             * @description Who is responsible.
+             * @description Who is responsible. Kept on completion.
              */
             assigneeId: string | null;
+            /** @description General notes. Kept through undo. */
             notes: string | null;
+            /** @description When it is due. Fixed once the attempt ends. */
             due: components["schemas"]["TaskDeadline"] | null;
             /** @description Managed. Entered directly as a past service. */
             backfilled: boolean;
+            /** @description Present exactly when it is completed. */
             completion: components["schemas"]["CompletionDetails"] | null;
+            /** @description Present exactly when it is canceled. */
             cancellation: components["schemas"]["CancellationDetails"] | null;
             /** @description Derived. Every linked document. */
             documentIds: string[];
             /** @description Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. */
             evidenceIds: string[];
-            /** @description Derived. */
+            /** @description Derived. Its direct steps, whatever the filters. */
             childCount: number;
-            /** @description Derived. */
+            /** @description Derived. Steps completed. */
             completedChildCount: number;
-            /** @description Derived. */
+            /** @description Derived. Steps canceled. They give no credit. */
             canceledChildCount: number;
         };
+        /** @description A service as it is entered. */
         CompletionInput: {
             /**
              * Format: date
@@ -2022,116 +2313,187 @@ export interface components {
             observationId?: string | null;
             /** @description The cumulative usage you showed with that reading. Refused if the offset has changed since. */
             observationTotal?: number;
+            /** @description A reading entered by hand, instead of observationId. With neither, the reading is unknown. */
             reading?: components["schemas"]["ReadingInput"] | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Who did the work, if known.
+             */
             performerId?: string | null;
+            /** @description Notes on the service. */
             notes?: string | null;
             /** @description Decimal text such as 250.00. Zero means free. Omit if unknown. */
             cost?: string | null;
             /** @description ISO 4217 code. Required with a cost. */
             currency?: string | null;
-            /** @description Evidence to link. */
+            /** @description Evidence to link, in the same write. */
             documentIds?: string[];
-            /** @description Also record the reading on the meter. Only for today's actual reading. */
+            /** @description Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work. */
             updateCurrentMeter?: boolean;
         };
+        /** @description How due points compare with the vessel date and the meter now. */
         DueEvaluation: {
-            /** @enum {string} */
+            /**
+             * @description How the due date compares with the vessel date. notApplicable without a calendar interval, unknown without a usable date.
+             * @enum {string}
+             */
             dateStatus: "notApplicable" | "unknown" | "upcoming" | "due" | "overdue";
-            /** @enum {string} */
+            /**
+             * @description How the usage threshold compares with the meter. notApplicable without a usage interval, unknown without a threshold or reading, stale when the reading is too old to tell. A threshold reached on a stale reading is still due.
+             * @enum {string}
+             */
             usageStatus: "notApplicable" | "unknown" | "stale" | "upcoming" | "due" | "overdue";
-            /** @enum {string} */
+            /**
+             * @description Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due.
+             * @enum {string}
+             */
             status: "overdue" | "due" | "uncertain" | "upcoming" | "undated";
-            /** @description Usage left in the meter unit. Negative is overdue. */
+            /** @description Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading. */
             remainingUsage: number | null;
-            /** @description Reading on the physical counter when due. Null outside its range. */
+            /** @description The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown. */
             physicalDue: number | null;
             /**
              * Format: date-time
-             * @description When the meter was last read.
+             * @description When the meter was last read. It explains a stale result.
              */
             observedAt: string | null;
-            /** @description The reading is older than the meter allows. */
+            /** @description The latest reading is older than the meter's age limit. Whether it was estimated makes no difference. */
             stale: boolean;
-            /** @description Further fixed dates that have passed. */
+            /** @description Further fixed dates that have passed since the first one due. The task itself counts once. */
             missedCount: number;
         };
+        /** @description Where the next cycle of a schedule stands. The dashboard, the scheduler and previews all use the same result. */
         Forecast: {
-            /** @enum {string} */
+            /**
+             * @description How the due date compares with the vessel date. notApplicable without a calendar interval, unknown without a usable date.
+             * @enum {string}
+             */
             dateStatus: "notApplicable" | "unknown" | "upcoming" | "due" | "overdue";
-            /** @enum {string} */
+            /**
+             * @description How the usage threshold compares with the meter. notApplicable without a usage interval, unknown without a threshold or reading, stale when the reading is too old to tell. A threshold reached on a stale reading is still due.
+             * @enum {string}
+             */
             usageStatus: "notApplicable" | "unknown" | "stale" | "upcoming" | "due" | "overdue";
-            /** @enum {string} */
+            /**
+             * @description Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due.
+             * @enum {string}
+             */
             status: "overdue" | "due" | "uncertain" | "upcoming" | "undated";
-            /** @description Usage left in the meter unit. Negative is overdue. */
+            /** @description Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading. */
             remainingUsage: number | null;
-            /** @description Reading on the physical counter when due. Null outside its range. */
+            /** @description The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown. */
             physicalDue: number | null;
             /**
              * Format: date-time
-             * @description When the meter was last read.
+             * @description When the meter was last read. It explains a stale result.
              */
             observedAt: string | null;
-            /** @description The reading is older than the meter allows. */
+            /** @description The latest reading is older than the meter's age limit. Whether it was estimated makes no difference. */
             stale: boolean;
-            /** @description Further fixed dates that have passed. */
+            /** @description Further fixed dates that have passed since the first one due. The task itself counts once. */
             missedCount: number;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The schedule.
+             */
             definitionId: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The cycle. Null until one has been committed.
+             */
             occurrenceId: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Its pending or returned task, if any.
+             */
             taskId: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The instant it was evaluated at.
+             */
             evaluatedAt: string;
+            /** @description When the next cycle is due. */
             due: components["schemas"]["DuePoints"];
             /** @description Why the forecast is incomplete. */
             reasons: ("missingCalendarBaseline" | "missingUsageBaseline" | "latestServiceHasNoReading" | "serviceReadingUnderReview" | "serviceReadingDismissed" | "ambiguousServiceOrder" | "missingMeterBinding" | "missingReading" | "staleReading" | "meterUnderReview" | "conflictUnresolved" | "suspended" | "retired" | "generationDisabled")[];
         };
+        /** @description A schedule coming due. */
         UpcomingItem: {
+            /** @description Where it stands. */
             forecast: components["schemas"]["Forecast"];
+            /** @description Its terms. */
             procedure: components["schemas"]["Procedure"];
+            /** @description What it is for. */
             target: components["schemas"]["TaskTarget"];
+            /** @description Name of what it is for. */
             targetName: string;
-            /** @enum {string|null} */
+            /**
+             * @description The state of its task. Null without one.
+             * @enum {string|null}
+             */
             taskState: "pending" | "returned" | null;
         };
+        /** @description A task in a list. */
         TaskItem: {
+            /** @description The task. */
             task: components["schemas"]["TaskInstance"];
+            /** @description Name of what it is for. */
             targetName: string;
+            /** @description Where its due points stand now. */
             evaluation: components["schemas"]["DueEvaluation"];
             /** @description False for a job shown only to give a match its context. */
             matches: boolean;
         };
+        /** @description One page of tasks. */
         TaskPage: {
+            /** @description The tasks on this page. */
             items: components["schemas"]["TaskItem"][];
             /** @description Matching records on all pages. */
             total: number;
+            /** @description Page number, from 1. */
             page: number;
+            /** @description Records per page. */
             pageSize: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The instant their status was evaluated at.
+             */
             evaluatedAt: string;
         };
+        /** @description A canceled task in a list. */
         CanceledItem: {
+            /** @description The task. */
             task: components["schemas"]["TaskInstance"];
+            /** @description Name of what it was for. */
             targetName: string;
         };
+        /** @description One page of canceled tasks. */
         CanceledPage: {
+            /** @description The tasks on this page. */
             items: components["schemas"]["CanceledItem"][];
             /** @description Matching records on all pages. */
             total: number;
+            /** @description Page number, from 1. */
             page: number;
+            /** @description Records per page. */
             pageSize: number;
         };
+        /** @description A service in the history. */
         HistoryItem: {
+            /** @description The completed task. */
             task: components["schemas"]["TaskInstance"];
+            /** @description Name of what it was for. */
             targetName: string;
         };
+        /** @description One page of the service history, with totals for every match. */
         HistoryPage: {
+            /** @description The services on this page. */
             items: components["schemas"]["HistoryItem"][];
             /** @description Matching records on all pages. */
             total: number;
+            /** @description Page number, from 1. */
             page: number;
+            /** @description Records per page. */
             pageSize: number;
             /** @description Matching services without a date. */
             undated: number;
@@ -2142,129 +2504,228 @@ export interface components {
             /** @description Matches with no recorded cost. */
             missingCosts: number;
         };
+        /** @description One page of equipment. */
         ComponentPage: {
+            /** @description The units on this page. */
             items: components["schemas"]["ComponentInstance"][];
             /** @description Matching records on all pages. */
             total: number;
+            /** @description Page number, from 1. */
             page: number;
+            /** @description Records per page. */
             pageSize: number;
         };
+        /** @description Counts of one unit's own outstanding work, not its parts'. */
         MaintenanceSummary: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The unit.
+             */
             componentId: string;
+            /** @description Overdue tasks, and schedules overdue without a pending task. */
             overdue: number;
+            /** @description Tasks due, and schedules due without a pending task. */
             due: number;
+            /** @description Outstanding tasks of critical severity. */
             critical: number;
+            /** @description Schedules whose status cannot be told, or that have no date. */
             uncertain: number;
         };
+        /** @description The overview of outstanding work, upcoming maintenance, recent service and meters. */
         Dashboard: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The instant everything was evaluated at.
+             */
             evaluatedAt: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Today in the vessel's time zone.
+             */
             vesselDate: string;
+            /** @description Outstanding tasks. */
             outstanding: number;
+            /** @description Overdue tasks. */
             overdue: {
+                /** @description How many there are in all. */
                 total: number;
+                /** @description The first of them, in the order shown. */
                 items: components["schemas"]["TaskItem"][];
             };
+            /** @description Tasks due. */
             due: {
+                /** @description How many there are in all. */
                 total: number;
+                /** @description The first of them, in the order shown. */
                 items: components["schemas"]["TaskItem"][];
             };
+            /** @description Outstanding tasks of critical severity. */
             critical: {
+                /** @description How many there are in all. */
                 total: number;
+                /** @description The first of them, in the order shown. */
                 items: components["schemas"]["TaskItem"][];
             };
+            /** @description Schedules coming due. */
             upcoming: {
+                /** @description How many there are in all. */
                 total: number;
+                /** @description The first of them, in the order shown. */
                 items: components["schemas"]["UpcomingItem"][];
             };
+            /** @description Schedules due or overdue that have no pending task. Usually automatic generation is off. */
             dueWithoutTask: {
+                /** @description How many there are in all. */
                 total: number;
+                /** @description The first of them, in the order shown. */
                 items: components["schemas"]["UpcomingItem"][];
             };
+            /** @description Schedules whose status cannot be told, or that have no date. */
             uncertain: {
+                /** @description How many there are in all. */
                 total: number;
+                /** @description The first of them, in the order shown. */
                 items: components["schemas"]["UpcomingItem"][];
             };
             /** @description Schedules waiting for review. */
             conflicts: string[];
+            /** @description Services most recently entered. */
             recent: {
+                /** @description How many there are in all. */
                 total: number;
+                /** @description The first of them, in the order shown. */
                 items: components["schemas"]["HistoryItem"][];
             };
+            /** @description Every meter. */
             meters: components["schemas"]["Meter"][];
             /** @description Nothing has been set up yet. */
             empty: boolean;
         };
+        /** @description An open task that a review asks the owner to decide about. */
         OutstandingTask: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The task.
+             */
             taskId: string;
+            /** @description Its revision. A decision about it names this revision. */
             revision: number;
+            /** @description Name of the work. */
             title: string;
-            /** @enum {string} */
+            /**
+             * @description pending, or returned to the forecast.
+             * @enum {string}
+             */
             state: "pending" | "returned";
+            /** @description What it is for. */
             target: components["schemas"]["TaskTarget"];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Its schedule, if any.
+             */
             definitionId: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Who is responsible.
+             */
             assigneeId: string | null;
+            /** @description General notes. */
             notes: string | null;
+            /** @description When it is due. */
             due: components["schemas"]["DuePoints"] | null;
         };
+        /** @description What a change of terms would do to one schedule. */
         ProcedureImpact: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The schedule.
+             */
             definitionId: string;
+            /** @description What it is for. */
             target: components["schemas"]["TaskTarget"];
+            /** @description Its terms now. */
             currentProcedure: components["schemas"]["Procedure"];
+            /** @description When it is due under the current terms. */
             currentDue: components["schemas"]["DuePoints"];
+            /** @description When it would be due under the new terms. */
             proposedDue: components["schemas"]["DuePoints"];
             /** @description Whether it is due now, under the current terms. */
             isDue: boolean;
             /** @description Whether it would be due now, under the new terms. */
             wouldBeDue: boolean;
+            /** @description The new terms count something its meter does not, and the equipment has no meter for it. */
             losesMeter: boolean;
+            /** @description Its outstanding task, if any. */
             task: components["schemas"]["OutstandingTask"] | null;
         };
+        /** @description What changing the model of a unit would retire, and what the new model brings. */
         ModelChangeReview: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The unit.
+             */
             componentId: string;
+            /** @description The unit revision reviewed. Send it with the change. */
             revision: number;
+            /** @description Schedules of the old model that would be retired. */
             retiring: {
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The schedule.
+                 */
                 definitionId: string;
+                /** @description Its terms. */
                 procedure: components["schemas"]["Procedure"];
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @description Its latest service date, if any.
+                 */
                 serviceDate: string | null;
+                /** @description Its latest service reading, if any. */
                 cumulativeReading: number | null;
                 /**
                  * Format: uuid
                  * @description The meter that reading is from.
                  */
                 meterId: string | null;
+                /** @description Its outstanding task, if any. */
                 task: components["schemas"]["OutstandingTask"] | null;
                 /** @description What a match with each incoming recommendation would carry over, and when that would next be due. */
                 matches: {
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description The incoming recommendation.
+                     */
                     templateId: string;
                     /**
                      * Format: date
                      * @description Starting date it would carry over.
                      */
                     date: string | null;
-                    /** @enum {string} */
+                    /**
+                     * @description Quality of that date.
+                     * @enum {string}
+                     */
                     dateQuality: "actual" | "estimated" | "unknown";
                     /** @description Starting usage it would carry over. */
                     cumulativeReading: number | null;
-                    /** @enum {string} */
+                    /**
+                     * @description Quality of that usage.
+                     * @enum {string}
+                     */
                     usageQuality: "actual" | "estimated" | "unknown";
+                    /** @description When it would next be due. */
                     due: components["schemas"]["DuePoints"];
                 }[];
             }[];
-            /** @description due applies without a match. */
+            /** @description Recommendations of the new model. due applies without a match. */
             incoming: {
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The recommendation.
+                 */
                 templateId: string;
+                /** @description Its terms. */
                 procedure: components["schemas"]["Procedure"];
                 /**
                  * Format: uuid
@@ -2276,192 +2737,357 @@ export interface components {
                  * @enum {string}
                  */
                 status: "active" | "suspended";
+                /** @description When it would be due without a match. */
                 due: components["schemas"]["DuePoints"];
             }[];
         };
+        /** @description What removing a recommendation would affect. */
         TemplateRemovalReview: {
+            /** @description The recommendation revision reviewed. Send it with the removal. */
             revision: number;
+            /** @description The schedules that would be retired. */
             definitions: string[];
+            /** @description Their outstanding tasks. */
             tasks: components["schemas"]["OutstandingTask"][];
         };
+        /** @description What to decide before retiring or replacing a unit. */
         RetirementReview: {
+            /** @description The unit to retire. */
             component: components["schemas"]["ComponentInstance"];
+            /** @description Its installed parts, at every level. */
             descendants: components["schemas"]["ComponentInstance"][];
+            /** @description Outstanding tasks on the unit and its parts. */
             tasks: components["schemas"]["OutstandingTask"][];
+            /** @description Schedules of the unit and its parts that would end. */
             schedules: {
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The schedule.
+                 */
                 definitionId: string;
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The unit it is for.
+                 */
                 componentId: string;
+                /** @description Name of the work. */
                 title: string;
             }[];
         };
+        /** @description The outcome of a retirement, or of its preview. */
         RetirementResult: {
+            /** @description The units retired. */
             retired: string[];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The replacement, if one was registered.
+             */
             replacementId: string | null;
+            /** @description Every unit changed, with its new revision. */
             units: components["schemas"]["ResourceVersion"][];
             /** @description The resulting assemblies, in a preview. */
             components?: components["schemas"]["ComponentInstance"][];
         };
+        /** @description A unit registered in place of one being retired. It takes the old unit's place in its assembly, with a new ID and fresh schedules. */
         ReplacementUnit: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description ID for the new unit. Choose one, so a retry cannot register it twice.
+             */
             id?: string;
+            /** @description Name. Defaults to the old unit's. */
             displayName?: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Its model. Defaults to the old unit's.
+             */
             modelId?: string | null;
+            /** @description Serial number. */
             serialNumber?: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description When it was installed.
+             */
             installedOn?: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Where it is. Defaults to the old unit's.
+             */
             locationId?: string;
+            /** @description Its systems. Defaults to the old unit's. */
             systemIds?: string[];
         };
+        /** @description An export of the service history. */
         ExportRequest: {
-            /** @enum {string} */
+            /**
+             * @description The report format.
+             * @enum {string}
+             */
             format: "csv" | "pdf";
             /**
              * @description All history, everything matching filters, or the listed services.
              * @enum {string}
              */
             scope: "all" | "filtered" | "selected";
+            /** @description Required for filtered, and only then. */
             filters?: components["schemas"]["HistoryFilters"];
             /** @description Required for selected, and only then. */
             taskIds?: string[];
-            /** @description Package the report with supporting documents in a ZIP. */
+            /** @description Package the report with supporting documents in a ZIP. Defaults to false. */
             archive?: boolean;
             /** @description Documents to name in the report, and to include in an archive. Omit for all, or send an empty list for none. */
             documentIds?: string[];
             /** @description From the preview. Refused with servicesOutdated if the services have changed since. */
             servicesVersion?: string;
+            /** @description Fields to leave out of every part of this export. Stored records are unchanged. */
             exclude?: ("costs" | "notes" | "assignees" | "performers")[];
         };
         /** @description The same filters as the history. Null selects records without a value. Required for filtered, and only then. */
         HistoryFilters: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Services for this unit.
+             */
             componentId?: string;
+            /** @description Also its parts. Defaults to true. Applies only with componentId. */
             includeSubcomponents?: boolean;
             /**
-             * @description Kind of task. Null is unclassified.
+             * @description Kind of work. Null is unclassified.
              * @enum {string|null}
              */
             category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Who was responsible.
+             */
             assigneeId?: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Who did the work.
+             */
             performerId?: string | null;
+            /** @description Text in the title or the name of what it was for. */
             search?: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Earliest service date, inclusive.
+             */
             from?: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Latest service date, inclusive.
+             */
             through?: string;
+            /** @description With a date bound, also services without a date. Defaults to false. Ignored without a bound. */
             includeUndated?: boolean;
         };
+        /** @description What an export would contain. */
         ExportPreview: {
             /** @description Services in the export. */
             total: number;
             /** @description Send it with the export, so the file covers exactly these services. */
             servicesVersion: string;
+            /** @description Totals by currency. */
             costs?: {
                 [key: string]: string;
             };
+            /** @description Services with no recorded cost. */
             missingCosts?: number;
+            /** @description Documents linked to these services. */
             documents: {
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The document.
+                 */
                 documentId: string;
+                /** @description Title. */
                 title: string;
+                /** @description For example manual, invoice or report. */
                 type: string;
-                /** @enum {string} */
+                /**
+                 * @description An uploaded file, or a reference to one kept elsewhere.
+                 * @enum {string}
+                 */
                 sourceKind: "upload" | "external";
+                /** @description Where an external document is. */
                 locator: string | null;
+                /** @description The name an uploaded file had. */
                 originalFilename: string | null;
+                /** @description Size of an upload in bytes. */
                 byteLength: number | null;
                 /** @description The file can be included. */
                 available: boolean;
+                /** @description The services it is evidence for. */
                 serviceIds: string[];
             }[];
         };
+        /** @description Settings for the whole vessel. */
         GenerationSettings: {
+            /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Stable identity of this installation. A sandbox has its own.
+             */
             installationId: string;
-            /** @description Automatic task generation. */
+            /** @description Automatic task generation. Off until the owner turns it on. Turning it on evaluates every schedule at once. */
             enabled: boolean;
-            /** @description Days to keep run summaries. */
+            /** @description Days to keep run summaries. Starts at 30. */
             retentionDays: number;
+            /** @description The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server. */
             serverTimeZone: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Today in that time zone.
+             */
             vesselDate: string;
+            /** @description When the nightly run starts, in that time zone. */
             nightlyTime: string;
+            /** @description The MCP endpoint. On at first. Independent of generation. */
             mcpEnabled: boolean;
         };
+        /** @description What one evaluation did for one schedule. */
         RunDetail: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The schedule.
+             */
             definitionId: string;
-            /** @enum {string} */
+            /**
+             * @description What happened to it, or would in a preview.
+             * @enum {string}
+             */
             outcome: "created" | "reactivated" | "reused" | "forecast" | "skipped" | "failed";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The task created or kept. Null in a preview of a new task.
+             */
             taskId: string | null;
+            /** @description When it was due at the time. */
             due: components["schemas"]["DuePoints"] | null;
+            /** @description Why it was skipped or failed, and what could not be evaluated. */
             reasons: string[];
         };
+        /** @description One evaluation of the schedules. Summaries are kept for the configured number of days. */
         GenerationRun: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Stable ID.
+             */
             id: string;
-            /** @enum {string} */
+            /**
+             * @description What started it. change follows an edit to a schedule, to its service history or to its meter's offset.
+             * @enum {string}
+             */
             trigger: "enable" | "startup" | "nightly" | "meter" | "manual" | "retry" | "change";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it started.
+             */
             startedAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it finished. Null while running.
+             */
             finishedAt: string | null;
-            /** @enum {string} */
+            /**
+             * @description Schedules skipped for ordinary reasons still succeed.
+             * @enum {string}
+             */
             outcome: "running" | "succeeded" | "partial" | "failed";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description For a retry, the nightly run that failed. It can outlive that run.
+             */
             originRunId: string | null;
+            /** @description Zero for a first run. 1 to 3 for a retry. */
             attempt: number;
+            /** @description What went wrong, for a partial or failed run. Shown to every reader, so it never holds credentials or private content. */
             error: string | null;
+            /** @description Tasks created. */
             createdCount: number;
+            /** @description Tasks returned to pending from the forecast. */
             reactivatedCount: number;
+            /** @description Existing tasks kept as they were. */
             reusedCount: number;
+            /** @description Schedules not due yet, so no task was needed. */
             forecastCount: number;
+            /** @description Schedules that could not be evaluated. The details give the reasons. */
             skippedCount: number;
+            /** @description Schedules whose evaluation failed. A run that failed as a whole may count none. */
             failedCount: number;
+            /** @description One entry for each schedule evaluated. */
             details?: components["schemas"]["RunDetail"][];
         };
+        /** @description What a run would do now. Nothing is saved. */
         GenerationPreview: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The instant it was evaluated at.
+             */
             evaluatedAt: string;
+            /** @description Tasks created. */
             createdCount: number;
+            /** @description Tasks returned to pending from the forecast. */
             reactivatedCount: number;
+            /** @description Existing tasks kept as they were. */
             reusedCount: number;
+            /** @description Schedules not due yet, so no task was needed. */
             forecastCount: number;
+            /** @description Schedules that could not be evaluated. The details give the reasons. */
             skippedCount: number;
+            /** @description Schedules whose evaluation failed. A run that failed as a whole may count none. */
             failedCount: number;
+            /** @description One entry for each schedule. */
             details: components["schemas"]["RunDetail"][];
         };
+        /** @description One page of run summaries. */
         GenerationRunPage: {
+            /** @description The runs on this page. */
             items: components["schemas"]["GenerationRun"][];
             /** @description Matching records on all pages. */
             total: number;
+            /** @description Page number, from 1. */
             page: number;
+            /** @description Records per page. */
             pageSize: number;
         };
+        /** @description The state of automatic generation. */
         GenerationStatus: {
+            /** @description The settings. */
             settings: components["schemas"]["GenerationSettings"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When an evaluation last succeeded. Kept after its summary expires.
+             */
             lastSuccessAt: string | null;
+            /** @description The warning shown until a run covering what failed succeeds. */
             failure: {
-                /** Format: date-time */
+                /**
+                 * Format: date-time
+                 * @description When it last failed.
+                 */
                 failedAt: string;
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The last run that failed. Its summary can expire first.
+                 */
                 runId: string;
+                /** @description Evaluating every schedule failed. */
                 vesselWide: boolean;
+                /** @description Schedules that failed in narrower runs and have not succeeded since. */
                 definitionIds: string[];
+                /** @description Short explanation, as shown on the dashboard and in the Signal K warning. */
                 message: string;
             } | null;
+            /** @description Retries after a failed nightly run, 15 minutes apart. */
             retry: {
-                /** Format: uuid */
+                /**
+                 * Format: uuid
+                 * @description The nightly run that failed.
+                 */
                 originRunId: string;
+                /** @description Retries made, from 0 to 3. A restart never resets it. */
                 attemptsUsed: number;
                 /**
                  * Format: date-time
@@ -2560,15 +3186,16 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
+                    /** @description Name. */
                     name?: string;
                     /**
                      * Format: uuid
-                     * @description Parent system.
+                     * @description Parent system. Null at the top. A system cannot be inside itself.
                      */
                     parentSystemId?: string | null;
                 };
@@ -2686,15 +3313,16 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
+                    /** @description Name. */
                     name?: string;
                     /**
                      * Format: uuid
-                     * @description Parent location.
+                     * @description Parent location. Null at the top. A location cannot be inside itself.
                      */
                     parentLocationId?: string | null;
                 };
@@ -2812,13 +3440,17 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
-                    /** @enum {string} */
+                    /**
+                     * @description A person or an organization.
+                     * @enum {string}
+                     */
                     kind?: "person" | "organization";
+                    /** @description Name, shown wherever the party is responsible for work or did it. */
                     displayName?: string;
                 };
             };
@@ -2935,18 +3567,20 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
+                    /** @description Manufacturer. */
                     manufacturer?: string;
+                    /** @description Model number, kept exactly as written. */
                     modelNumber?: string;
                     /** @description Your label for a variant. Each variant is its own model. */
                     variant?: string | null;
                     /** @description Derived. Linked manuals. */
                     manualIds?: string[];
-                    /** @description Derived. Its recommendations. */
+                    /** @description Derived. Its maintenance recommendations. */
                     templateIds?: string[];
                 };
             };
@@ -3063,39 +3697,44 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
+                    /** @description Name that tells this unit apart, such as Port engine. */
                     displayName?: string;
                     /**
                      * Format: uuid
-                     * @description Can be set while empty. Use the model change operation after that.
+                     * @description Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that.
                      */
                     modelId?: string | null;
                     /**
                      * Format: uuid
-                     * @description The unit this is physically part of.
+                     * @description The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced.
                      */
                     parentComponentId?: string | null;
                     /**
                      * Format: uuid
-                     * @description Required while installed.
+                     * @description Where it is. Required while installed. A retired unit keeps its last location.
                      */
                     locationId?: string | null;
-                    /** @description Direct memberships. At least one while installed. */
+                    /** @description Direct memberships. At least one while installed. A retired unit may have none. */
                     systemIds?: string[];
+                    /** @description Serial number, kept as text. */
                     serialNumber?: string | null;
-                    /** Format: date */
+                    /**
+                     * Format: date
+                     * @description When it was installed, if known. Never taken as the date of a service.
+                     */
                     installedOn?: string | null;
                     /**
                      * Format: date
-                     * @description Set by retirement. Can be corrected on a retired unit.
+                     * @description Set by retirement. Never before installedOn. Can be corrected on a retired unit.
                      */
                     removedOn?: string | null;
                     /**
-                     * @description Managed by retirement.
+                     * @description Managed by retirement and replacement.
                      * @enum {string}
                      */
                     status?: "installed" | "retired";
@@ -3149,6 +3788,7 @@ export interface operations {
     listRecommendations: {
         parameters: {
             query?: {
+                /** @description Only those of this model. */
                 modelId?: string;
             };
             header?: never;
@@ -3227,15 +3867,19 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description The model, or variant, it applies to.
+                     */
                     modelId?: string;
+                    /** @description The work and how often. Every schedule that inherits it follows an edit, after any review. */
                     procedure?: components["schemas"]["Procedure"];
-                    /** @description Derived. */
+                    /** @description Derived. Documents it cites. The page or section is on each link. */
                     sourceDocumentIds?: string[];
                 };
             };
@@ -3352,24 +3996,31 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
+                    /** @description Title. Searched by. */
                     title?: string;
                     /** @description For example manual, invoice or report. */
                     type?: string;
-                    /** @description Edition printed on the document. */
+                    /** @description Edition printed on the document. Not the record revision. */
                     documentRevision?: string | null;
-                    /** @enum {string} */
+                    /**
+                     * @description upload for a file ShipKeeper stores, external for one kept elsewhere.
+                     * @enum {string}
+                     */
                     sourceKind?: "upload" | "external";
-                    /** @description Where an external document is. ShipKeeper never opens it. */
+                    /** @description Where an external document is. Required for one. ShipKeeper never opens it. */
                     locator?: string | null;
+                    /** @description Upload only. The name the file had. Never a path on the server. */
                     originalFilename?: string | null;
+                    /** @description Upload only. Media type of the stored file. */
                     mediaType?: string | null;
+                    /** @description Upload only. Size in bytes, as ShipKeeper measured it. */
                     byteLength?: number | null;
-                    /** @description SHA-256 of an upload. */
+                    /** @description SHA-256 of an upload. The setup toolkit uses it to check copies. */
                     contentDigest?: string | null;
                     /** @description Derived. False when the stored file is missing. Null for external documents. */
                     available?: boolean | null;
@@ -3488,50 +4139,52 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
+                    /** @description Name. */
                     displayName?: string;
                     /**
                      * Format: uuid
-                     * @description The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.
+                     * @description The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it.
                      */
                     componentId?: string;
+                    /** @description What it counts, and the unit its readings are stored in. */
                     quantity?: components["schemas"]["QuantityInput"];
                     /**
-                     * @description signalk is read only.
+                     * @description Where readings come from. signalk is read only. The other two take readings entered by hand.
                      * @enum {string}
                      */
                     sourceMode?: "manual" | "signalk" | "signalkWithFallback";
-                    /** @description Signal K path on this vessel, for connected modes. */
+                    /** @description Signal K path on this vessel, for connected modes. Required for them. */
                     path?: string | null;
                     /** @description Readings older than this are stale. Null means no limit. */
                     maxAgeSeconds?: number | null;
                     /**
                      * Format: uuid
-                     * @description Derived.
+                     * @description Derived. The latest accepted reading.
                      */
                     currentObservationId?: string | null;
-                    /** @description Derived. Change it with the offset operations. */
+                    /** @description Derived. The offset in effect now. Zero until changed. Change it with the offset operations. */
                     currentOffset?: number;
-                    /** @description Derived. */
+                    /** @description Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either. */
                     physicalReading?: number | null;
                     /** @description Derived. Physical reading plus offset. */
                     cumulativeReading?: number | null;
                     /**
                      * Format: date-time
-                     * @description Derived.
+                     * @description Derived. When the latest accepted reading was taken.
                      */
                     observedAt?: string | null;
                     /**
-                     * @description Derived.
+                     * @description Derived. Where the latest accepted reading came from.
                      * @enum {string|null}
                      */
                     source?: "manual" | "signalk" | null;
                     /**
-                     * @description Derived.
+                     * @description Derived. missing without a reading, stale past the age limit, otherwise current.
                      * @enum {string}
                      */
                     freshness?: "missing" | "stale" | "current";
@@ -3576,7 +4229,9 @@ export interface operations {
     listSchedules: {
         parameters: {
             query?: {
+                /** @description Only those of this unit. */
                 componentId?: string;
+                /** @description Only those with this status. */
                 status?: "active" | "suspended" | "retired";
             };
             header?: never;
@@ -3655,48 +4310,52 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
+                    /** @description What it is for. For a schedule from a model, the unit. */
                     target?: components["schemas"]["TaskTarget"];
                     /**
                      * Format: uuid
                      * @description Managed. Set when the schedule comes from a model.
                      */
                     templateId?: string | null;
+                    /** @description The owner's own terms. Required without a template. A schedule from a model keeps the model's. */
                     ownProcedure?: components["schemas"]["Procedure"] | null;
+                    /** @description Derived. The terms in effect: the template's, or its own. */
                     procedure?: components["schemas"]["Procedure"];
                     /**
                      * Format: uuid
-                     * @description The meter for a usage interval.
+                     * @description The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies.
                      */
                     meterId?: string | null;
-                    /** @description Create the task this many days early. */
+                    /** @description Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. */
                     calendarLeadDays?: number;
-                    /** @description Create the task this much usage early. */
+                    /** @description Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. */
                     usageLead?: number;
                     /**
-                     * @description Kind of task. Null is unclassified.
+                     * @description Kind of work. Null is unclassified. New tasks get it.
                      * @enum {string|null}
                      */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                     /**
-                     * @description Consequence of leaving it unresolved. Null is unassessed.
+                     * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it.
                      * @enum {string|null}
                      */
                     severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                     /**
-                     * @description How urgently to act.
+                     * @description How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.
                      * @enum {string}
                      */
                     priority?: "low" | "normal" | "high" | "urgent";
                     /**
-                     * @description Managed.
+                     * @description Managed. Only active schedules create tasks. A suspended one can resume.
                      * @enum {string}
                      */
                     status?: "active" | "suspended" | "retired";
+                    /** @description Managed. Where the schedule stands. */
                     schedule?: components["schemas"]["ScheduleState"];
                 };
             };
@@ -3737,8 +4396,11 @@ export interface operations {
     listTasks: {
         parameters: {
             query?: {
+                /** @description Only those in this state. */
                 state?: "pending" | "returned" | "completed" | "canceled";
+                /** @description Only those of this schedule. */
                 definitionId?: string;
+                /** @description Only the steps of this job. */
                 parentTaskId?: string;
             };
             header?: never;
@@ -3817,74 +4479,81 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Stable ID.
+                     * @description Stable ID. It never changes.
                      */
                     id?: string;
                     /** @description Omit or send 0 to create. */
                     revision?: number;
+                    /** @description Name of the work. Scheduled work copies it from the schedule. */
                     title?: string;
+                    /** @description Instructions. Scheduled work copies them from the schedule. */
                     description?: string | null;
+                    /** @description What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. */
                     target?: components["schemas"]["TaskTarget"];
                     /**
                      * Format: uuid
-                     * @description Managed. The schedule this task belongs to.
+                     * @description Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work.
                      */
                     definitionId?: string | null;
                     /**
                      * Format: uuid
-                     * @description Managed.
+                     * @description Managed. The cycle of the schedule. Null for one-off work and some past work.
                      */
                     occurrenceId?: string | null;
                     /**
                      * Format: uuid
-                     * @description The job this is a step of.
+                     * @description The job this is a step of. A job cannot be closed while a step is still open.
                      */
                     parentTaskId?: string | null;
                     /**
                      * Format: uuid
-                     * @description Managed. The earlier attempt.
+                     * @description Managed. The earlier attempt. It is not a step of it.
                      */
                     followUpOfTaskId?: string | null;
                     /**
-                     * @description Managed. Use the task operations.
+                     * @description Managed. Use the task operations. pending is open work. returned has gone back to the forecast.
                      * @enum {string}
                      */
                     state?: "pending" | "returned" | "completed" | "canceled";
                     /**
-                     * @description Kind of task. Null is unclassified.
+                     * @description Kind of work. Null is unclassified. Defaults to the schedule's.
                      * @enum {string|null}
                      */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                     /**
-                     * @description Consequence of leaving it unresolved. Null is unassessed.
+                     * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's.
                      * @enum {string|null}
                      */
                     severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                     /**
-                     * @description How urgently to act.
+                     * @description How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.
                      * @enum {string}
                      */
                     priority?: "low" | "normal" | "high" | "urgent";
                     /**
                      * Format: uuid
-                     * @description Who is responsible.
+                     * @description Who is responsible. Kept on completion.
                      */
                     assigneeId?: string | null;
+                    /** @description General notes. Kept through undo. */
                     notes?: string | null;
+                    /** @description When it is due. Fixed once the attempt ends. */
                     due?: components["schemas"]["TaskDeadline"] | null;
                     /** @description Managed. Entered directly as a past service. */
                     backfilled?: boolean;
+                    /** @description Present exactly when it is completed. */
                     completion?: components["schemas"]["CompletionDetails"] | null;
+                    /** @description Present exactly when it is canceled. */
                     cancellation?: components["schemas"]["CancellationDetails"] | null;
                     /** @description Derived. Every linked document. */
                     documentIds?: string[];
                     /** @description Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. */
                     evidenceIds?: string[];
-                    /** @description Derived. */
+                    /** @description Derived. Its direct steps, whatever the filters. */
                     childCount?: number;
-                    /** @description Derived. */
+                    /** @description Derived. Steps completed. */
                     completedChildCount?: number;
-                    /** @description Derived. */
+                    /** @description Derived. Steps canceled. They give no credit. */
                     canceledChildCount?: number;
                 };
             };
@@ -3938,7 +4607,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description True when it answers. */
                         running: boolean;
+                        /** @description The plugin version. */
                         version: string;
                     };
                 };
@@ -4069,6 +4740,7 @@ export interface operations {
                 status?: "installed" | "retired" | "all";
                 /** @description From 1. */
                 page?: number;
+                /** @description Rows on each page. */
                 pageSize?: number;
             };
             header?: never;
@@ -4134,7 +4806,7 @@ export interface operations {
     getMaintenanceSummaries: {
         parameters: {
             query?: {
-                /** @description Every unit when left out. */
+                /** @description The units to count. Every unit when left out. */
                 componentIds?: string[];
             };
             header?: never;
@@ -4209,7 +4881,10 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description The new model, or null for none.
+                     */
                     modelId: string | null;
                 };
             };
@@ -4288,8 +4963,12 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description The new model, or null for none.
+                     */
                     modelId: string | null;
+                    /** @description Schedules that carry their last service over. */
                     matches?: {
                         /**
                          * Format: uuid
@@ -4304,10 +4983,17 @@ export interface operations {
                     }[];
                     /** @description Every outstanding task shown in the review. */
                     tasks?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The outstanding task.
+                         */
                         taskId: string;
+                        /** @description The revision the review showed. */
                         revision: number;
-                        /** @enum {string} */
+                        /**
+                         * @description cancel closes the task with its reason. It never counts as service.
+                         * @enum {string}
+                         */
                         action: "cancel";
                     }[];
                 };
@@ -4454,20 +5140,35 @@ export interface operations {
                     removedOn?: string | null;
                     /** @description One entry for each part attached to a unit being retired. A part that moves keeps its own parts. */
                     children?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The attached part.
+                         */
                         componentId: string;
+                        /** @description The revision the review showed. */
                         revision: number;
-                        /** @enum {string} */
+                        /**
+                         * @description transfer moves it to the replacement. retire retires it too. detach keeps it installed, on its own.
+                         * @enum {string}
+                         */
                         action: "transfer" | "retire" | "detach";
                     }[];
                     /** @description One entry for each outstanding task on the units being retired. */
                     tasks?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The outstanding task.
+                         */
                         taskId: string;
+                        /** @description The revision the review showed. */
                         revision: number;
-                        /** @enum {string} */
+                        /**
+                         * @description cancel closes the task with its reason. It never counts as service. transfer makes it a one-off task on the replacement.
+                         * @enum {string}
+                         */
                         action: "cancel" | "transfer";
                     }[];
+                    /** @description The new unit, when it is replaced and not only retired. */
                     replacement?: components["schemas"]["ReplacementUnit"];
                 };
             };
@@ -4553,20 +5254,35 @@ export interface operations {
                     removedOn?: string | null;
                     /** @description One entry for each part attached to a unit being retired. A part that moves keeps its own parts. */
                     children?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The attached part.
+                         */
                         componentId: string;
+                        /** @description The revision the review showed. */
                         revision: number;
-                        /** @enum {string} */
+                        /**
+                         * @description transfer moves it to the replacement. retire retires it too. detach keeps it installed, on its own.
+                         * @enum {string}
+                         */
                         action: "transfer" | "retire" | "detach";
                     }[];
                     /** @description One entry for each outstanding task on the units being retired. */
                     tasks?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The outstanding task.
+                         */
                         taskId: string;
+                        /** @description The revision the review showed. */
                         revision: number;
-                        /** @enum {string} */
+                        /**
+                         * @description cancel closes the task with its reason. It never counts as service. transfer makes it a one-off task on the replacement.
+                         * @enum {string}
+                         */
                         action: "cancel" | "transfer";
                     }[];
+                    /** @description The new unit, when it is replaced and not only retired. */
                     replacement?: components["schemas"]["ReplacementUnit"];
                 };
             };
@@ -4657,6 +5373,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description True once it is gone. */
                         removed: boolean;
                     };
                 };
@@ -4718,6 +5435,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The new terms, complete. */
                     procedure: components["schemas"]["Procedure"];
                 };
             };
@@ -4796,13 +5514,21 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
+                    /** @description The new terms, complete. */
                     procedure: components["schemas"]["Procedure"];
                     /** @description Every outstanding task shown in the review. */
                     tasks?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The outstanding task.
+                         */
                         taskId: string;
+                        /** @description The revision the review showed. */
                         revision: number;
-                        /** @enum {string} */
+                        /**
+                         * @description apply gives the task the new terms. keep leaves it on the terms it has.
+                         * @enum {string}
+                         */
                         action: "apply" | "keep";
                     }[];
                 };
@@ -4949,10 +5675,17 @@ export interface operations {
                     expectedRevision: number;
                     /** @description Every outstanding task shown in the review. */
                     tasks?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The outstanding task.
+                         */
                         taskId: string;
+                        /** @description The revision the review showed. */
                         revision: number;
-                        /** @enum {string} */
+                        /**
+                         * @description cancel closes the task with its reason. It never counts as service.
+                         * @enum {string}
+                         */
                         action: "cancel";
                     }[];
                 };
@@ -4966,6 +5699,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description True once it is gone. */
                         removed: boolean;
                     };
                 };
@@ -5027,6 +5761,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The new terms, complete. */
                     procedure: components["schemas"]["Procedure"];
                 };
             };
@@ -5105,13 +5840,21 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
+                    /** @description The new terms, complete. */
                     procedure: components["schemas"]["Procedure"];
                     /** @description The outstanding task, if there is one. */
                     tasks?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The outstanding task.
+                         */
                         taskId: string;
+                        /** @description The revision the review showed. */
                         revision: number;
-                        /** @enum {string} */
+                        /**
+                         * @description apply gives the task the new terms. keep leaves it on the terms it has.
+                         * @enum {string}
+                         */
                         action: "apply" | "keep";
                     }[];
                 };
@@ -5191,11 +5934,14 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
-                    /** @enum {string} */
+                    /**
+                     * @description unresolved leaves it undecided. dueNow makes it due at once. baseline needs a date or a reading.
+                     * @enum {string}
+                     */
                     choice: "unresolved" | "dueNow" | "baseline";
                     /**
                      * Format: date
-                     * @description Starting date for an elapsed interval.
+                     * @description Starting date for an elapsed interval, never in the future. Refused for a fixed rule.
                      */
                     date?: string | null;
                     /**
@@ -5203,7 +5949,7 @@ export interface operations {
                      * @enum {string}
                      */
                     dateQuality?: "actual" | "estimated";
-                    /** @description Starting cumulative usage in the meter unit. */
+                    /** @description Starting cumulative usage, in the unit of the schedule's meter. Whole numbers for cycles. */
                     cumulativeReading?: number | null;
                     /**
                      * @description Defaults to actual.
@@ -5439,12 +6185,16 @@ export interface operations {
                      * @description New for each intent. Send the same one again to retry safely.
                      */
                     requestId: string;
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description Who is responsible. Used only for a new task.
+                     */
                     assigneeId?: string | null;
+                    /** @description Notes on the task. Used only for a new task. */
                     notes?: string | null;
                     /**
                      * Format: uuid
-                     * @description Add it as a step of this job.
+                     * @description Add it as a step of this job. Used only for a new task.
                      */
                     parentTaskId?: string | null;
                 };
@@ -5458,7 +6208,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description False when it already existed. */
                         created: boolean;
+                        /** @description The task. */
                         task: components["schemas"]["ResourceVersion"];
                     };
                 };
@@ -5529,8 +6281,12 @@ export interface operations {
                     expectedRevision: number;
                     /** @description Revision of the outstanding task. */
                     taskRevision: number;
-                    /** @enum {string} */
+                    /**
+                     * @description What to do with the outstanding task.
+                     * @enum {string}
+                     */
                     resolution: "reschedule" | "cancelObsolete" | "completeExisting";
+                    /** @description Required for cancelObsolete. */
                     reason?: string;
                 };
             };
@@ -5543,6 +6299,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description The outstanding task. */
                         task: components["schemas"]["ResourceVersion"];
                         /**
                          * Format: uuid
@@ -5665,8 +6422,11 @@ export interface operations {
     listUpcoming: {
         parameters: {
             query?: {
+                /** @description Scope to one unit. */
                 componentId?: string;
+                /** @description Include its current parts. */
                 includeSubcomponents?: boolean;
+                /** @description Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. */
                 status?: "overdue" | "due" | "uncertain" | "upcoming" | "undated";
             };
             header?: never;
@@ -5732,6 +6492,7 @@ export interface operations {
     listReadings: {
         parameters: {
             query?: {
+                /** @description How many to list. */
                 limit?: number;
             };
             header?: never;
@@ -5831,9 +6592,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The stored reading.
+                         */
                         observationId: string;
-                        /** @enum {string} */
+                        /**
+                         * @description held means it is lower than the last one and waits for review.
+                         * @enum {string}
+                         */
                         status: "accepted" | "held";
                         /** @description Whether this is now the current reading. */
                         current: boolean;
@@ -5842,6 +6609,7 @@ export interface operations {
                          * @description The counter period it belongs to. Null is the original one, or still unknown while it is held.
                          */
                         offsetId: string | null;
+                        /** @description The meter. */
                         meter: components["schemas"]["ResourceVersion"];
                     };
                 };
@@ -5977,10 +6745,11 @@ export interface operations {
                     expectedRevision: number;
                     /** @description The whole offset, not the change to it. May be negative. */
                     offset: number;
+                    /** @description Why it changes. Kept with the offset. */
                     reason: string;
                     /**
                      * Format: date-time
-                     * @description Defaults to now.
+                     * @description When it takes effect. Defaults to now.
                      */
                     effectiveAt?: string;
                 };
@@ -6060,10 +6829,17 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
-                    /** @enum {string} */
+                    /**
+                     * @description The counter was reset, or replaced by another.
+                     * @enum {string}
+                     */
                     kind: "reset" | "replacement";
-                    /** Format: date-time */
+                    /**
+                     * Format: date-time
+                     * @description When it happened.
+                     */
                     effectiveAt: string;
+                    /** @description Why it changed. Kept with the offset. */
                     reason: string;
                     /** @description Cumulative usage just before the change. */
                     finalCumulative: number;
@@ -6143,8 +6919,12 @@ export interface operations {
                 "application/json": {
                     /** @description The revision you read. */
                     expectedRevision: number;
+                    /** @description The reset or replacement to try. */
                     reset?: components["schemas"]["MeterResetInput"];
-                    /** @enum {string} */
+                    /**
+                     * @description The readings to try discarding.
+                     * @enum {string}
+                     */
                     discard?: "held" | "lastAccepted";
                     /**
                      * Format: uuid
@@ -6231,7 +7011,7 @@ export interface operations {
                     /** @description The revision you read. */
                     expectedRevision: number;
                     /**
-                     * @description Defaults to held.
+                     * @description The readings that were wrong. Defaults to held.
                      * @enum {string}
                      */
                     discard?: "held" | "lastAccepted";
@@ -6307,21 +7087,25 @@ export interface operations {
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | "none";
                 /** @description Consequence of leaving it. */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | "none";
+                /** @description Order chosen by the owner. */
                 priority?: "low" | "normal" | "high" | "urgent";
                 /** @description Responsible party. Use none for records without one. */
                 assigneeId?: string;
+                /** @description Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. */
                 status?: "overdue" | "due" | "uncertain" | "upcoming" | "undated";
+                /** @description What the work is for. */
                 targetKind?: "component" | "system" | "location" | "vessel";
                 /** @description Required with a target kind other than vessel. */
                 targetId?: string;
                 /** @description Include parts of a component target. */
                 includeSubcomponents?: boolean;
-                /** @description Defaults to priority, then due status. */
+                /** @description What comes first. Defaults to priority, then due status. */
                 sort?: "priority" | "due" | "severity";
                 /** @description Defaults to hierarchy, which adds parent jobs for context. */
                 view?: "hierarchy" | "flat";
                 /** @description From 1. */
                 page?: number;
+                /** @description Rows on each page. */
                 pageSize?: number;
             };
             header?: never;
@@ -6391,9 +7175,11 @@ export interface operations {
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | "none";
                 /** @description Consequence of leaving it. */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | "none";
+                /** @description Order chosen by the owner. */
                 priority?: "low" | "normal" | "high" | "urgent";
                 /** @description Responsible party. Use none for records without one. */
                 assigneeId?: string;
+                /** @description What the work is for. */
                 targetKind?: "component" | "system" | "location" | "vessel";
                 /** @description Required with a target kind other than vessel. */
                 targetId?: string;
@@ -6403,6 +7189,7 @@ export interface operations {
                 search?: string;
                 /** @description From 1. */
                 page?: number;
+                /** @description Rows on each page. */
                 pageSize?: number;
             };
             header?: never;
@@ -6549,6 +7336,7 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
+                    /** @description The service. */
                     completion: components["schemas"]["CompletionInput"];
                 };
             };
@@ -6561,13 +7349,21 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description The completed task. */
                         task: components["schemas"]["ResourceVersion"];
                         /** @description The meter update, if one was asked for. */
                         observation: {
-                            /** Format: uuid */
+                            /**
+                             * Format: uuid
+                             * @description The stored reading.
+                             */
                             observationId: string;
-                            /** @enum {string} */
+                            /**
+                             * @description held means it is lower than the last one and waits for review.
+                             * @enum {string}
+                             */
                             status: "accepted" | "held";
+                            /** @description Whether this is now the current reading. */
                             current: boolean;
                         } | null;
                     };
@@ -6637,8 +7433,12 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
-                    /** @enum {string} */
+                    /**
+                     * @description Required for a scheduled task. Refused for others.
+                     * @enum {string}
+                     */
                     action?: "skip" | "suspend";
+                    /** @description Required for a scheduled task. */
                     reason?: string | null;
                 };
             };
@@ -6797,20 +7597,40 @@ export interface operations {
                      * @description Choose it yourself so a retry finds the same record.
                      */
                     id?: string;
+                    /** @description Name of the work. */
                     title: string;
+                    /** @description What was or is to be done. Defaults to the schedule's. */
                     description?: string | null;
+                    /** @description What it is for. Defaults to the schedule's, or for a follow-up to that of the earlier task. Required without either. */
                     target?: components["schemas"]["TaskTarget"];
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description Add it as a step of this job.
+                     */
                     parentTaskId?: string | null;
-                    /** @enum {string|null} */
+                    /**
+                     * @description Kind of task. Defaults to the schedule's.
+                     * @enum {string|null}
+                     */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
-                    /** @enum {string|null} */
+                    /**
+                     * @description Consequence of leaving it. Defaults to the schedule's.
+                     * @enum {string|null}
+                     */
                     severity?: "cosmetic" | "minor" | "major" | "critical" | null;
-                    /** @enum {string} */
+                    /**
+                     * @description Order chosen by the owner. Defaults to the schedule's, else normal.
+                     * @enum {string}
+                     */
                     priority?: "low" | "normal" | "high" | "urgent";
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description Who is responsible. Who did the work goes in the completion.
+                     */
                     assigneeId?: string | null;
+                    /** @description General notes on the task. */
                     notes?: string | null;
+                    /** @description When it is due, if anything. */
                     due?: components["schemas"]["TaskDeadline"] | null;
                 };
             };
@@ -6895,6 +7715,7 @@ export interface operations {
                 sort?: "service" | "recorded";
                 /** @description From 1. */
                 page?: number;
+                /** @description Rows on each page. */
                 pageSize?: number;
             };
             header?: never;
@@ -6977,19 +7798,38 @@ export interface operations {
                      * @description Choose it yourself so a retry finds the same record.
                      */
                     id?: string;
+                    /** @description Name of the work. Defaults to the schedule's, and is required without one. */
                     title?: string;
+                    /** @description What was or is to be done. Defaults to the schedule's. */
                     description?: string | null;
+                    /** @description What it is for. Defaults to the schedule's, or for a follow-up to that of the earlier task. Required without either. */
                     target?: components["schemas"]["TaskTarget"];
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description Add it as a step of this job.
+                     */
                     parentTaskId?: string | null;
-                    /** @enum {string|null} */
+                    /**
+                     * @description Kind of task. Defaults to the schedule's.
+                     * @enum {string|null}
+                     */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
-                    /** @enum {string|null} */
+                    /**
+                     * @description Consequence of leaving it. Defaults to the schedule's.
+                     * @enum {string|null}
+                     */
                     severity?: "cosmetic" | "minor" | "major" | "critical" | null;
-                    /** @enum {string} */
+                    /**
+                     * @description Order chosen by the owner. Defaults to the schedule's, else normal.
+                     * @enum {string}
+                     */
                     priority?: "low" | "normal" | "high" | "urgent";
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description Who is responsible. Who did the work goes in the completion.
+                     */
                     assigneeId?: string | null;
+                    /** @description General notes on the task. */
                     notes?: string | null;
                     /**
                      * Format: uuid
@@ -7001,6 +7841,7 @@ export interface operations {
                      * @description The fixed occurrence it satisfied, if not the next one.
                      */
                     fixedDate?: string | null;
+                    /** @description The service. */
                     completion: components["schemas"]["CompletionInput"];
                 };
             };
@@ -7013,10 +7854,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @enum {string} */
+                        /**
+                         * @description reviewRequired means nothing was recorded yet.
+                         * @enum {string}
+                         */
                         outcome: "recorded" | "reviewRequired";
+                        /** @description The recorded service. */
                         task?: components["schemas"]["ResourceVersion"];
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The schedule to resolve.
+                         */
                         definitionId?: string;
                         /**
                          * Format: uuid
@@ -7090,19 +7938,35 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
-                    /** Format: date */
+                    /**
+                     * Format: date
+                     * @description When the work was done. Null only with an unknown date.
+                     */
                     serviceDate?: string | null;
-                    /** @enum {string} */
+                    /**
+                     * @description Never guess. unknown clears the date.
+                     * @enum {string}
+                     */
                     dateQuality?: "actual" | "estimated" | "unknown";
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description An existing accepted reading, instead of reading.
+                     */
                     observationId?: string | null;
+                    /** @description A reading entered by hand. It never updates the meter. Null makes the reading unknown. */
                     reading?: components["schemas"]["ReadingInput"] | null;
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description Who did the work. Null if unknown.
+                     */
                     performerId?: string | null;
+                    /** @description Notes on the service. */
                     notes?: string | null;
+                    /** @description Decimal text such as 250.00. Zero means free. Null clears the cost and its currency. */
                     cost?: string | null;
+                    /** @description ISO 4217 code. Required with a cost. */
                     currency?: string | null;
-                    /** @description Replaces the linked evidence. */
+                    /** @description Replaces the documents linked to the task. */
                     documentIds?: string[];
                     /**
                      * Format: date
@@ -7188,8 +8052,12 @@ export interface operations {
                     expectedRevision: number;
                     /** @description The next occurrence, if it already exists and should be canceled. */
                     successor?: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description The task.
+                         */
                         taskId: string;
+                        /** @description Its revision, as you showed it. */
                         revision: number;
                     };
                 };
@@ -7280,6 +8148,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description True once it is gone. */
                         removed: boolean;
                     };
                 };
@@ -7413,7 +8282,10 @@ export interface operations {
                      * @description New for each intent. Send the same one again to retry safely.
                      */
                     requestId: string;
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description The indexed document.
+                     */
                     documentId: string;
                     /** @description Page or section. Recommendations only. */
                     section?: string | null;
@@ -7428,6 +8300,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Whether the link exists now. */
                         linked: boolean;
                     };
                 };
@@ -7495,8 +8368,12 @@ export interface operations {
                      * @description New for each intent. Send the same one again to retry safely.
                      */
                     requestId: string;
-                    /** Format: uuid */
+                    /**
+                     * Format: uuid
+                     * @description The linked document.
+                     */
                     documentId: string;
+                    /** @description The page or section of the link, exactly as listed. */
                     section?: string | null;
                 };
             };
@@ -7509,6 +8386,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Whether the link exists now. */
                         linked: boolean;
                     };
                 };
@@ -7626,9 +8504,11 @@ export interface operations {
     uploadDocument: {
         parameters: {
             query: {
+                /** @description Name shown in lists. */
                 title: string;
                 /** @description For example manual, invoice or report. */
                 type: string;
+                /** @description File name, given back on download. */
                 originalFilename: string;
                 /** @description For example application/pdf. */
                 mediaType: string;
@@ -7711,6 +8591,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description What to export, and how. */
                     export: components["schemas"]["ExportRequest"];
                 };
             };
@@ -7780,6 +8661,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description What to export, and how. */
                     export: components["schemas"]["ExportRequest"];
                 };
             };
@@ -7916,9 +8798,11 @@ export interface operations {
                 "application/json": {
                     /** @description The revision you read. */
                     expectedRevision: number;
+                    /** @description Automatic task generation. */
                     enabled?: boolean;
                     /** @description Days to keep run summaries. */
                     retentionDays?: number;
+                    /** @description The MCP endpoint. */
                     mcpEnabled?: boolean;
                 };
             };
@@ -7931,7 +8815,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description The settings now. */
                         settings: components["schemas"]["GenerationSettings"];
+                        /** @description The run that turning generation on started, if any. */
                         run: components["schemas"]["GenerationRun"] | null;
                     };
                 };
@@ -8112,6 +8998,7 @@ export interface operations {
             query?: {
                 /** @description From 1. */
                 page?: number;
+                /** @description Rows on each page. */
                 pageSize?: number;
             };
             header?: never;
@@ -8252,6 +9139,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The record, as you would write it. */
                     record: {
                         [key: string]: unknown;
                     };
@@ -8266,7 +9154,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Whether the write would succeed now. */
                         valid: boolean;
+                        /** @description Why not. */
                         error: components["schemas"]["Error"] | null;
                     };
                 };

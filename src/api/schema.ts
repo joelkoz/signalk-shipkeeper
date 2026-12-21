@@ -1,5 +1,11 @@
 // JSON schemas for every public shape, in the OpenAPI 3.0.3 dialect. Request
 // validation, client types and the references are all derived from these.
+//
+// This is where each field is defined. Every shape and every field in it says
+// what it means, and test/unit/contract-descriptions.test.ts fails without
+// that. The descriptions reach REST clients, MCP agents, the webapp's types and
+// docs/reference, so they are written for whoever calls the API. Decisions
+// are named in src/domain/types.ts, and storage-only records in docs/storage.md.
 import { CATEGORIES, PRIORITIES, QUALITIES, REASONS, SEVERITIES } from '../domain/types.js'
 
 export interface Schema {
@@ -48,6 +54,8 @@ export const instant = (description?: string): Schema => str(description, { form
 export const oneOf = (values: readonly string[], description?: string): Schema => str(description, { enum: values })
 export const list = (items: Schema, description?: string): Schema => ({ type: 'array', items, ...described(description) })
 export const ref = (name: string): Schema => ({ $ref: `#/components/schemas/${name}` })
+/** A shape used as a field, with what it holds there. OpenAPI 3.0 ignores siblings of $ref, so it is wrapped. */
+export const refTo = (name: string, description: string): Schema => ({ allOf: [ref(name)], description })
 /** A list in a request. */
 export const inputList = (items: Schema, description?: string): Schema => ({ ...list(items, description), maxItems: MAX_ITEMS })
 /** A property marked optional may be left out. */
@@ -56,6 +64,7 @@ export const opt = (schema: Schema): Property => ({ ...schema, optional: true })
 export function nullable(schema: Schema): Schema {
   // OpenAPI 3.0 ignores siblings of $ref, so wrap it.
   if (schema.$ref) return { type: 'object', allOf: [schema], nullable: true }
+  if (schema.allOf && !schema.type) return { type: 'object', ...schema, nullable: true }
   return schema.enum ? { ...schema, enum: [...schema.enum, null], nullable: true } : { ...schema, nullable: true }
 }
 export function obj(properties: Record<string, Property>, description?: string): Schema {
@@ -79,12 +88,12 @@ export const partial = (schema: Schema): Schema => {
   return rest
 }
 
-const id = uuid('Stable ID.')
+const id = uuid('Stable ID. It never changes.')
 const revision = int('Increases on each edit. Send the value you read when editing.', { minimum: 1 })
-const quality = oneOf(QUALITIES)
-const category = nullable(oneOf(CATEGORIES, 'Kind of task. Null is unclassified.'))
-const severity = nullable(oneOf(SEVERITIES, 'Consequence of leaving it unresolved. Null is unassessed.'))
-const priority = oneOf(PRIORITIES, 'How urgently to act.')
+const quality = (description: string) => oneOf(QUALITIES, description)
+const category = (more = '') => nullable(oneOf(CATEGORIES, `Kind of work. Null is unclassified.${more}`))
+const severity = (more = '') => nullable(oneOf(SEVERITIES, `Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed.${more}`))
+const priority = (more = '') => oneOf(PRIORITIES, `How urgently to act, from low to urgent. Never inferred from severity.${more}`)
 const nUuid = (description?: string) => nullable(uuid(description))
 const nStr = (description?: string) => nullable(str(description))
 const nDate = (description?: string) => nullable(date(description))
@@ -92,33 +101,44 @@ const nNum = (description?: string) => nullable(num(description))
 const nInstant = (description?: string) => nullable(instant(description))
 
 const evaluation = {
-  dateStatus: oneOf(['notApplicable', 'unknown', 'upcoming', 'due', 'overdue']),
-  usageStatus: oneOf(['notApplicable', 'unknown', 'stale', 'upcoming', 'due', 'overdue']),
-  status: oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated']),
-  remainingUsage: nNum('Usage left in the meter unit. Negative is overdue.'),
-  physicalDue: nNum('Reading on the physical counter when due. Null outside its range.'),
-  observedAt: nInstant('When the meter was last read.'),
-  stale: bool('The reading is older than the meter allows.'),
-  missedCount: int('Further fixed dates that have passed.', { minimum: 0 })
+  dateStatus: oneOf(
+    ['notApplicable', 'unknown', 'upcoming', 'due', 'overdue'],
+    'How the due date compares with the vessel date. notApplicable without a calendar interval, unknown without a usable date.'
+  ),
+  usageStatus: oneOf(
+    ['notApplicable', 'unknown', 'stale', 'upcoming', 'due', 'overdue'],
+    'How the usage threshold compares with the meter. notApplicable without a usage interval, unknown without a threshold or reading, stale when the reading is too old to tell. A threshold reached on a stale reading is still due.'
+  ),
+  status: oneOf(
+    ['overdue', 'due', 'uncertain', 'upcoming', 'undated'],
+    'Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due.'
+  ),
+  remainingUsage: nNum('Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading.'),
+  physicalDue: nNum("The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown."),
+  observedAt: nInstant('When the meter was last read. It explains a stale result.'),
+  stale: bool("The latest reading is older than the meter's age limit. Whether it was estimated makes no difference."),
+  missedCount: int('Further fixed dates that have passed since the first one due. The task itself counts once.', { minimum: 0 })
 }
 const pageFields = {
   total: int('Matching records on all pages.', { minimum: 0 }),
-  page: int(undefined, { minimum: 1 }),
-  pageSize: int(undefined, { minimum: 1 })
+  page: int('Page number, from 1.', { minimum: 1 }),
+  pageSize: int('Records per page.', { minimum: 1 })
 }
-const section = (item: string) => obj({ total: int(undefined, { minimum: 0 }), items: list(ref(item)) })
+const section = (item: string, description: string) =>
+  obj({ total: int('How many there are in all.', { minimum: 0 }), items: list(ref(item), 'The first of them, in the order shown.') }, description)
 const outcomeCounts = {
-  createdCount: int(),
-  reactivatedCount: int(),
-  reusedCount: int(),
-  forecastCount: int(),
-  skippedCount: int(),
-  failedCount: int()
+  createdCount: int('Tasks created.'),
+  reactivatedCount: int('Tasks returned to pending from the forecast.'),
+  reusedCount: int('Existing tasks kept as they were.'),
+  forecastCount: int('Schedules not due yet, so no task was needed.'),
+  skippedCount: int('Schedules that could not be evaluated. The details give the reasons.'),
+  failedCount: int('Schedules whose evaluation failed. A run that failed as a whole may count none.')
 }
 
 export const SCHEMAS: Record<string, Schema> = {
   Error: {
     type: 'object',
+    description: 'Why a request was refused.',
     required: ['code', 'message'],
     properties: {
       code: str('Stable identifier for the problem.'),
@@ -127,552 +147,766 @@ export const SCHEMAS: Record<string, Schema> = {
       details: { type: 'object', additionalProperties: true, description: 'Values needed to recover, by code.' }
     }
   },
-  ResourceVersion: obj({ type: str('Collection of the record.'), id: opt(uuid()), revision }),
-  Quantity: obj({
-    kind: oneOf(['runtime', 'distance', 'cycles', 'volume', 'custom']),
-    unit: str('Storage unit: s, m, count or m3, or your own for custom.'),
-    name: nStr('Custom quantities only.')
-  }),
-  QuantityInput: obj({
-    kind: oneOf(['runtime', 'distance', 'cycles', 'volume', 'custom']),
-    unit: opt(str('Required for custom. Otherwise the standard unit.')),
-    name: opt(nStr('Required for custom.'))
-  }),
+  ResourceVersion: obj(
+    {
+      type: str('Collection of the record, or the name of a single record such as settings.'),
+      id: opt(uuid('Required except for a single record such as settings.')),
+      revision: int('The revision committed, or the one that was reviewed.', { minimum: 1 })
+    },
+    'The identity and revision of a record, as committed or as reviewed.'
+  ),
+  Quantity: obj(
+    {
+      kind: oneOf(['runtime', 'distance', 'cycles', 'volume', 'custom'], 'What is counted. custom is anything else.'),
+      unit: str('Storage unit: s, m, count or m3, or your own for custom.'),
+      name: nStr('Name of a custom quantity. Required for custom, null otherwise. A custom quantity is never converted.')
+    },
+    'What a meter counts, and the unit its values are stored in. A usage interval and its meter must match.'
+  ),
+  QuantityInput: obj(
+    {
+      kind: oneOf(['runtime', 'distance', 'cycles', 'volume', 'custom'], 'What is counted. custom is anything else.'),
+      unit: opt(str('Required for custom. Otherwise the standard unit.')),
+      name: opt(nStr('Required for custom.'))
+    },
+    'A quantity as it is sent. The standard kinds need no unit.'
+  ),
   TaskTarget: obj(
     {
-      kind: oneOf(['component', 'system', 'location', 'vessel']),
-      id: opt(uuid('Required unless the target is the vessel.'))
+      kind: oneOf(['component', 'system', 'location', 'vessel'], 'What kind of thing it is for. vessel is the whole boat.'),
+      id: opt(uuid('The component, system or location. Leave it out for the vessel.'))
     },
     'What the task or schedule is for. Exactly one.'
   ),
-  CalendarRule: obj({
-    kind: oneOf(['elapsed', 'fixedMonthly', 'fixedAnnual']),
-    interval: opt(nullable(int('Elapsed rules only.', { minimum: 1 }))),
-    unit: opt(nullable(oneOf(['day', 'week', 'month', 'year'], 'Elapsed rules only.'))),
-    firstDate: opt(nDate('Fixed rules only. The first occurrence.'))
-  }),
-  UsageInterval: obj({
-    quantity: ref('QuantityInput'),
-    interval: num('In storage units. 100 hours is 360000 seconds.', { minimum: 0, exclusiveMinimum: true })
-  }),
+  CalendarRule: obj(
+    {
+      kind: oneOf(['elapsed', 'fixedMonthly', 'fixedAnnual'], 'elapsed counts from the last service. The fixed kinds fall on set dates, whenever the work is done.'),
+      interval: opt(nullable(int('How many units between services. Elapsed rules only.', { minimum: 1 }))),
+      unit: opt(nullable(oneOf(['day', 'week', 'month', 'year'], 'Elapsed rules only.'))),
+      firstDate: opt(nDate('Fixed rules only. The first occurrence. Its day, or its month and day, sets the ones after, even past a shorter month.'))
+    },
+    "A calendar interval, counted in the vessel's time zone."
+  ),
+  UsageInterval: obj(
+    {
+      quantity: refTo('QuantityInput', 'What is counted. The meter must count the same, in the same unit.'),
+      interval: num('In storage units. 100 hours is 360000 seconds. Whole numbers for cycles.', { minimum: 0, exclusiveMinimum: true })
+    },
+    'A usage interval, measured on a meter. A model can give one before any unit has a meter for it.'
+  ),
   Procedure: obj(
     {
-      title: str(undefined, { minLength: 1 }),
-      description: opt(nStr()),
-      calendar: opt(nullable(ref('CalendarRule'))),
-      usage: opt(nullable(ref('UsageInterval')))
+      title: str('Name of the work.', { minLength: 1 }),
+      description: opt(nStr('Instructions for the work.')),
+      calendar: opt(nullable(refTo('CalendarRule', 'The calendar interval, if any.'))),
+      usage: opt(nullable(refTo('UsageInterval', 'The usage interval, if any.')))
     },
     'Task instructions and how often it recurs. Give at least one interval. Whichever is reached first applies.'
   ),
-  DuePoints: obj({
-    date: nDate(),
-    dateQuality: quality,
-    meterId: nUuid(),
-    usage: nNum('Cumulative threshold in the meter unit.'),
-    usageQuality: quality,
-    dueNowAt: nInstant('When the owner chose due now.')
-  }),
-  ServiceReading: obj({
-    meterId: uuid(),
-    quality,
-    unit: str(),
-    physicalReading: nNum('The number on the counter.'),
-    offset: nNum('Offset in effect at the time. Null while the reading awaits review on the meter, or once it is discarded.'),
-    cumulativeReading: nNum('Physical reading plus offset. Null whenever the offset is.'),
-    observationId: nUuid()
-  }),
-  ReadingInput: obj({
-    meterId: uuid(),
-    quality,
-    physicalReading: opt(nullable(num('The number on the counter, in the meter unit.', { minimum: 0 }))),
-    observedAt: opt(nInstant('When it was read. Required to update the meter.')),
-    offsetId: opt(nUuid('Which counter it came from, if the meter was changed. Null is the original counter.'))
-  }),
-  System: obj({ id, revision, name: str(), parentSystemId: nUuid('Parent system.') }),
-  Location: obj({ id, revision, name: str(), parentLocationId: nUuid('Parent location.') }),
-  Party: obj({ id, revision, kind: oneOf(['person', 'organization']), displayName: str() }),
-  ComponentModel: obj({
-    id,
-    revision,
-    manufacturer: str(),
-    modelNumber: str(),
-    variant: nStr('Your label for a variant. Each variant is its own model.'),
-    manualIds: list(uuid(), 'Derived. Linked manuals.'),
-    templateIds: list(uuid(), 'Derived. Its recommendations.')
-  }),
-  ComponentInstance: obj({
-    id,
-    revision,
-    displayName: str(),
-    modelId: nUuid('Can be set while empty. Use the model change operation after that.'),
-    parentComponentId: nUuid('The unit this is physically part of.'),
-    locationId: nUuid('Required while installed.'),
-    systemIds: list(uuid(), 'Direct memberships. At least one while installed.'),
-    serialNumber: nStr(),
-    installedOn: nDate(),
-    removedOn: nDate('Set by retirement. Can be corrected on a retired unit.'),
-    status: oneOf(['installed', 'retired'], 'Managed by retirement.'),
-    replacesId: nUuid('Managed. The unit this one replaced.'),
-    manufacturer: nStr('Derived from the model.'),
-    modelNumber: nStr('Derived from the model.'),
-    variant: nStr('Derived from the model.')
-  }),
+  DuePoints: obj(
+    {
+      date: nDate('The date it is due. Independent of any service date.'),
+      dateQuality: quality('actual for a fixed date, or when counted from an actual one. estimated when counted from an estimated service or starting date. unknown without a date.'),
+      meterId: nUuid('The meter the threshold is on. Present whenever usage is.'),
+      usage: nNum('Cumulative threshold in the meter unit.'),
+      usageQuality: quality('estimated when worked out from an estimated reading, whatever the date quality. unknown without a threshold.'),
+      dueNowAt: nInstant('When the owner chose due now. It applies even without a known date or reading.')
+    },
+    'When something is due: a date, a usage threshold, or both. A missing one may not apply, or may not be known yet. The forecast reasons say which.'
+  ),
+  ServiceReading: obj(
+    {
+      meterId: uuid('The meter it was read on. It stays even if the schedule later uses another meter.'),
+      quality: quality('actual, estimated or unknown. An unknown reading has no numbers.'),
+      unit: str('The meter unit at the time.'),
+      physicalReading: nNum('The number on the counter. Present for actual and estimated readings.'),
+      offset: nNum('Offset in effect at the time. Null while the reading awaits review on the meter, or once it is discarded.'),
+      cumulativeReading: nNum('Physical reading plus offset. Null whenever the offset is.'),
+      observationId: nUuid('The accepted meter reading it came from, if any.')
+    },
+    'The meter reading recorded with a service. Later readings and offset changes never alter it. A correction of the service can.'
+  ),
+  ReadingInput: obj(
+    {
+      meterId: uuid(
+        "The schedule's meter, for scheduled work. Past work and corrections may name an earlier meter of the same kind, whose readings never set due points for the current one. Work without a meter may name any meter, normally one its equipment uses."
+      ),
+      quality: quality('actual, estimated or unknown. Only an actual reading can also update the meter.'),
+      physicalReading: opt(nullable(num('The number on the counter, in the meter unit. Required unless the quality is unknown. Whole numbers for cycles.', { minimum: 0 }))),
+      observedAt: opt(nInstant('When it was read, not when it was sent. On the service date, if that is known. Required to update the meter.')),
+      offsetId: opt(nUuid('Which counter it came from, if the meter was changed. Leave it out unless you know: ShipKeeper then works it out from observedAt or the service date, and answers ambiguousMeterPeriod when that does not settle it. Null means the original counter, not unknown.'))
+    },
+    'A meter reading sent with a service.'
+  ),
+  System: obj(
+    { id, revision, name: str('Name.'), parentSystemId: nUuid('Parent system. Null at the top. A system cannot be inside itself.') },
+    'A functional group, such as Electrical. Systems form a tree of their own, apart from where things are and what they are part of.'
+  ),
+  Location: obj(
+    { id, revision, name: str('Name.'), parentLocationId: nUuid('Parent location. Null at the top. A location cannot be inside itself.') },
+    'A place aboard. Moving a unit changes its location and keeps its ID.'
+  ),
+  Party: obj(
+    {
+      id,
+      revision,
+      kind: oneOf(['person', 'organization'], 'A person or an organization.'),
+      displayName: str('Name, shown wherever the party is responsible for work or did it.')
+    },
+    'Someone who is responsible for work or does it. Naming a party gives it no access.'
+  ),
+  ComponentModel: obj(
+    {
+      id,
+      revision,
+      manufacturer: str('Manufacturer.'),
+      modelNumber: str('Model number, kept exactly as written.'),
+      variant: nStr('Your label for a variant. Each variant is its own model.'),
+      manualIds: list(uuid(), 'Derived. Linked manuals.'),
+      templateIds: list(uuid(), 'Derived. Its maintenance recommendations.')
+    },
+    'A make and model of equipment, with its manuals and maintenance recommendations. Units count hours. A model never does.'
+  ),
+  ComponentInstance: obj(
+    {
+      id,
+      revision,
+      displayName: str('Name that tells this unit apart, such as Port engine.'),
+      modelId: nUuid("Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that."),
+      parentComponentId: nUuid(
+        'The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced.'
+      ),
+      locationId: nUuid('Where it is. Required while installed. A retired unit keeps its last location.'),
+      systemIds: list(uuid(), 'Direct memberships. At least one while installed. A retired unit may have none.'),
+      serialNumber: nStr('Serial number, kept as text.'),
+      installedOn: nDate('When it was installed, if known. Never taken as the date of a service.'),
+      removedOn: nDate('Set by retirement. Never before installedOn. Can be corrected on a retired unit.'),
+      status: oneOf(['installed', 'retired'], 'Managed by retirement and replacement.'),
+      replacesId: nUuid('Managed. The unit this one replaced.'),
+      manufacturer: nStr('Derived from the model.'),
+      modelNumber: nStr('Derived from the model.'),
+      variant: nStr('Derived from the model.')
+    },
+    'One physical unit of equipment. It keeps its ID when it moves. A replacement is a new unit with a new ID.'
+  ),
   ScheduleTemplate: obj(
-    { id, revision, modelId: uuid(), procedure: ref('Procedure'), sourceDocumentIds: list(uuid(), 'Derived.') },
+    {
+      id,
+      revision,
+      modelId: uuid('The model, or variant, it applies to.'),
+      procedure: refTo('Procedure', 'The work and how often. Every schedule that inherits it follows an edit, after any review.'),
+      sourceDocumentIds: list(uuid(), 'Derived. Documents it cites. The page or section is on each link.')
+    },
     'A maintenance recommendation of one model. Every installed unit of it gets a schedule.'
   ),
-  Document: obj({
-    id,
-    revision,
-    title: str(),
-    type: str('For example manual, invoice or report.'),
-    documentRevision: nStr('Edition printed on the document.'),
-    sourceKind: oneOf(['upload', 'external']),
-    locator: nStr('Where an external document is. ShipKeeper never opens it.'),
-    originalFilename: nStr(),
-    mediaType: nStr(),
-    byteLength: nullable(int()),
-    contentDigest: nStr('SHA-256 of an upload.'),
-    available: nullable(bool('Derived. False when the stored file is missing. Null for external documents.'))
-  }),
-  DocumentLink: obj({
-    ownerKind: oneOf(['model', 'template', 'task']),
-    ownerId: uuid(),
-    documentId: uuid(),
-    section: nStr('Page or section, for a recommendation.')
-  }),
-  Meter: obj({
-    id,
-    revision,
-    displayName: str(),
-    componentId: uuid('The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.'),
-    quantity: ref('QuantityInput'),
-    sourceMode: oneOf(['manual', 'signalk', 'signalkWithFallback'], 'signalk is read only.'),
-    path: nStr('Signal K path on this vessel, for connected modes.'),
-    maxAgeSeconds: nullable(int('Readings older than this are stale. Null means no limit.', { minimum: 1 })),
-    currentObservationId: nUuid('Derived.'),
-    currentOffset: num('Derived. Change it with the offset operations.'),
-    physicalReading: nNum('Derived.'),
-    cumulativeReading: nNum('Derived. Physical reading plus offset.'),
-    observedAt: nInstant('Derived.'),
-    source: nullable(oneOf(['manual', 'signalk'], 'Derived.')),
-    freshness: oneOf(['missing', 'stale', 'current'], 'Derived.'),
-    reviewPending: bool('Derived. A lower reading is waiting for review.')
-  }),
-  MeterObservation: obj({
-    id,
-    meterId: uuid(),
-    physicalReading: num(),
-    source: oneOf(['manual', 'signalk']),
-    sourcePath: nStr(),
-    observedAt: instant(),
-    recordedAt: instant(),
-    recorderId: nStr(),
-    status: oneOf(['accepted', 'held', 'dismissed']),
-    offsetId: nUuid(),
-    cumulativeReading: nNum()
-  }),
-  MeterOffset: obj({
-    id,
-    meterId: uuid(),
-    kind: oneOf(['adjustment', 'reset', 'replacement']),
-    effectiveAt: instant(),
-    reason: str(),
-    recorderId: nStr(),
-    recordedAt: instant(),
-    previousOffset: num(),
-    finalCumulative: nNum(),
-    initialPhysical: nNum(),
-    offset: num()
-  }),
-  MeterResetInput: obj({
-    kind: oneOf(['reset', 'replacement']),
-    effectiveAt: instant(),
-    finalCumulative: num('Cumulative usage just before the change.', { minimum: 0 }),
-    initialPhysical: num('What the counter showed just after it.', { minimum: 0 })
-  }),
-  MeterReviewPreview: obj({
-    physicalReading: nNum('On the counter afterwards.'),
-    cumulativeReading: nNum('Physical reading plus offset.'),
-    currentOffset: num(),
-    readings: list(
-      obj({
-        observationId: uuid(),
-        physicalReading: num(),
-        observedAt: instant(),
-        outcome: oneOf(['accepted', 'dismissed', 'held'], 'held means it still needs review.'),
-        cumulativeReading: nNum('Only once accepted.')
-      }),
-      'The readings waiting now, oldest first.'
-    )
-  }),
-  InitialBaseline: obj({
-    choice: oneOf(['unresolved', 'dueNow', 'baseline']),
-    decidedAt: nInstant(),
-    date: nDate(),
-    dateQuality: quality,
-    meterId: nUuid(),
-    cumulativeReading: nNum(),
-    usageQuality: quality
-  }),
+  Document: obj(
+    {
+      id,
+      revision,
+      title: str('Title. Searched by.'),
+      type: str('For example manual, invoice or report.'),
+      documentRevision: nStr('Edition printed on the document. Not the record revision.'),
+      sourceKind: oneOf(['upload', 'external'], 'upload for a file ShipKeeper stores, external for one kept elsewhere.'),
+      locator: nStr('Where an external document is. Required for one. ShipKeeper never opens it.'),
+      originalFilename: nStr('Upload only. The name the file had. Never a path on the server.'),
+      mediaType: nStr('Upload only. Media type of the stored file.'),
+      byteLength: nullable(int('Upload only. Size in bytes, as ShipKeeper measured it.')),
+      contentDigest: nStr('SHA-256 of an upload. The setup toolkit uses it to check copies.'),
+      available: nullable(bool('Derived. False when the stored file is missing. Null for external documents.'))
+    },
+    'An index entry for one document: a file uploaded to ShipKeeper, or a reference to one kept elsewhere.'
+  ),
+  DocumentLink: obj(
+    {
+      ownerKind: oneOf(['model', 'template', 'task'], 'model for a manual, template for the source of a recommendation, task for evidence.'),
+      ownerId: uuid('The model, recommendation or task, as ownerKind says.'),
+      documentId: uuid('The linked document.'),
+      section: nStr('Page or section, for a recommendation. Null otherwise.')
+    },
+    'A link from a document to a model, a recommendation or a task. A document can have many. Removing one leaves the others.'
+  ),
+  Meter: obj(
+    {
+      id,
+      revision,
+      displayName: str('Name.'),
+      componentId: uuid(
+        'The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it.'
+      ),
+      quantity: refTo('QuantityInput', 'What it counts, and the unit its readings are stored in.'),
+      sourceMode: oneOf(
+        ['manual', 'signalk', 'signalkWithFallback'],
+        'Where readings come from. signalk is read only. The other two take readings entered by hand.'
+      ),
+      path: nStr('Signal K path on this vessel, for connected modes. Required for them.'),
+      maxAgeSeconds: nullable(int('Readings older than this are stale. Null means no limit.', { minimum: 1 })),
+      currentObservationId: nUuid('Derived. The latest accepted reading.'),
+      currentOffset: num('Derived. The offset in effect now. Zero until changed. Change it with the offset operations.'),
+      physicalReading: nNum('Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either.'),
+      cumulativeReading: nNum('Derived. Physical reading plus offset.'),
+      observedAt: nInstant('Derived. When the latest accepted reading was taken.'),
+      source: nullable(oneOf(['manual', 'signalk'], 'Derived. Where the latest accepted reading came from.')),
+      freshness: oneOf(['missing', 'stale', 'current'], 'Derived. missing without a reading, stale past the age limit, otherwise current.'),
+      reviewPending: bool('Derived. A lower reading is waiting for review.')
+    },
+    'A counter on one piece of equipment, such as engine hours. Cumulative usage is the reading plus the offset, which changes when the counter is reset or replaced.'
+  ),
+  MeterObservation: obj(
+    {
+      id,
+      meterId: uuid('The meter read.'),
+      physicalReading: num('The number on the counter, in the meter unit. Whole numbers for cycles.'),
+      source: oneOf(['manual', 'signalk'], 'Entered by hand, or from Signal K.'),
+      sourcePath: nStr('Signal K readings only. The path it came from.'),
+      observedAt: instant('When it was read.'),
+      recordedAt: instant('When the server received it.'),
+      recorderId: nStr('Signed-in user who entered it, for a reading entered by hand.'),
+      status: oneOf(['accepted', 'held', 'dismissed'], 'held is waiting for review. Only accepted readings count.'),
+      offsetId: nUuid('The offset in effect when it was accepted. Null is the original counter.'),
+      cumulativeReading: nNum('Accepted readings only. Physical reading plus that offset. A later offset change never alters it.')
+    },
+    'One reading of a meter. A reading lower than the one before is held for review, with any after it.'
+  ),
+  MeterOffset: obj(
+    {
+      id,
+      meterId: uuid('The meter.'),
+      kind: oneOf(['adjustment', 'reset', 'replacement'], 'An adjustment of the offset, or a counter that was reset or replaced.'),
+      effectiveAt: instant('When it took effect. One change per meter at any instant.'),
+      reason: str('Why.'),
+      recorderId: nStr('Signed-in user who entered it.'),
+      recordedAt: instant('When the server received it.'),
+      previousOffset: num('The offset before it. Zero at first.'),
+      finalCumulative: nNum('Resets and replacements only. Cumulative usage just before the change.'),
+      initialPhysical: nNum('Resets and replacements only. What the counter showed just after it.'),
+      offset: num('The offset from then on. For a reset or replacement, finalCumulative minus initialPhysical.')
+    },
+    'A change of offset on a meter. It applies until the next one. Each reading keeps the offset of its own time.'
+  ),
+  MeterResetInput: obj(
+    {
+      kind: oneOf(['reset', 'replacement'], 'The counter was reset, or replaced by another.'),
+      effectiveAt: instant('When it happened.'),
+      finalCumulative: num('Cumulative usage just before the change.', { minimum: 0 }),
+      initialPhysical: num('What the counter showed just after it.', { minimum: 0 })
+    },
+    'A reset or replacement of a counter, so cumulative usage carries on.'
+  ),
+  MeterReviewPreview: obj(
+    {
+      physicalReading: nNum('On the counter afterwards.'),
+      cumulativeReading: nNum('Physical reading plus offset.'),
+      currentOffset: num('The offset afterwards.'),
+      readings: list(
+        obj({
+          observationId: uuid('The reading.'),
+          physicalReading: num('The number on the counter.'),
+          observedAt: instant('When it was read.'),
+          outcome: oneOf(['accepted', 'dismissed', 'held'], 'held means it still needs review.'),
+          cumulativeReading: nNum('Only once accepted.')
+        }),
+        'The readings waiting now, oldest first.'
+      )
+    },
+    'What a review decision would do to the meter and to each reading waiting. Nothing is saved.'
+  ),
+  InitialBaseline: obj(
+    {
+      choice: oneOf(['unresolved', 'dueNow', 'baseline'], 'unresolved until the owner decides. dueNow makes it due at once. baseline counts from the date or reading given, and needs at least one.'),
+      decidedAt: nInstant('When the owner decided. For dueNow, when it became due.'),
+      date: nDate('Starting date for an elapsed calendar interval, never in the future. A fixed rule has none. A later service replaces it. Older history entered afterwards does not.'),
+      dateQuality: quality('actual or estimated with a date, otherwise unknown.'),
+      meterId: nUuid('The meter of the starting reading. Required with one.'),
+      cumulativeReading: nNum('Starting cumulative usage, in the meter unit. Never taken from a live reading. Only a higher reading, or a service after the decision, replaces it.'),
+      usageQuality: quality('actual or estimated with a reading, otherwise unknown.')
+    },
+    'The starting point the owner gave a schedule without service history. It gives no service credit. Missing information for the date never blocks the reading, or the other way round.'
+  ),
   ProposedService: obj(
     {
-      input: obj({
-        id: uuid('The ID it will have in the history.'),
-        definitionId: opt(nUuid()),
-        title: opt(str()),
-        description: opt(nStr()),
-        target: opt(ref('TaskTarget')),
-        parentTaskId: opt(nUuid()),
-        category: opt(category),
-        severity: opt(severity),
-        priority: opt(priority),
-        assigneeId: opt(nUuid()),
-        notes: opt(nStr()),
-        fixedDate: opt(nDate()),
-        completion: ref('CompletionInput')
-      }, 'As it was entered.'),
+      input: obj(
+        {
+          id: uuid('The ID it will have in the history.'),
+          definitionId: opt(nUuid('The schedule it would give credit to.')),
+          title: opt(str('Name of the work.')),
+          description: opt(nStr('Instructions for the work.')),
+          target: opt(refTo('TaskTarget', 'What the work was for.')),
+          parentTaskId: opt(nUuid('The job it was a step of.')),
+          category: opt(category()),
+          severity: opt(severity()),
+          priority: opt(priority()),
+          assigneeId: opt(nUuid('Who was responsible.')),
+          notes: opt(nStr('General notes.')),
+          fixedDate: opt(nDate('The fixed occurrence it satisfies.')),
+          completion: refTo('CompletionInput', 'The service as entered.')
+        },
+        'As it was entered.'
+      ),
       recorderId: nStr('Who entered it.'),
-      details: obj({
-        serviceDate: nDate(),
-        dateQuality: quality,
-        reading: nullable(ref('ServiceReading')),
-        performerId: nUuid(),
-        notes: nStr(),
-        cost: nStr(),
-        currency: nStr()
-      }, 'What will be recorded.'),
+      details: obj(
+        {
+          serviceDate: nDate('When the work was done.'),
+          dateQuality: quality('Quality of the service date.'),
+          reading: nullable(refTo('ServiceReading', 'The meter reading, as it will be recorded.')),
+          performerId: nUuid('Who did the work.'),
+          notes: nStr('Notes on the service.'),
+          cost: nStr('Exact decimal text.'),
+          currency: nStr('ISO 4217 code.')
+        },
+        'What will be recorded.'
+      ),
       fixedDate: nDate('The fixed occurrence it satisfies.')
     },
     'A past service waiting for a decision. It has no service credit yet.'
   ),
-  ScheduleConflict: obj({
-    taskId: uuid('The outstanding task affected.'),
-    taskRevision: int(),
-    cause: oneOf(['backfill', 'correction', 'deletion', 'undo']),
-    serviceTaskId: nUuid('The corrected service, or after an undo the later one that already covers this task.'),
-    proposedService: nullable(ref('ProposedService')),
-    currentDue: ref('DuePoints'),
-    proposedDue: ref('DuePoints'),
-    detectedAt: instant()
-  }),
-  ScheduleState: obj({
-    initial: ref('InitialBaseline'),
-    calendarServiceId: nUuid(),
-    usageServiceId: nUuid(),
-    nextFixedDate: nDate(),
-    calendarAfterSkip: nDate(),
-    usageAfterSkip: nNum(),
-    openOccurrenceId: nUuid(),
-    conflict: nullable(ref('ScheduleConflict'))
-  }),
+  ScheduleConflict: obj(
+    {
+      taskId: uuid('The outstanding task affected.'),
+      taskRevision: int('The task revision reviewed. If the task changes, it is reviewed again.'),
+      cause: oneOf(['backfill', 'correction', 'deletion', 'undo'], 'Past work entered, a service corrected or deleted, or a completion undone.'),
+      serviceTaskId: nUuid('The corrected service, or after an undo the later one that already covers this task. Null after a deletion.'),
+      proposedService: nullable(refTo('ProposedService', 'The past work waiting, after a backfill.')),
+      currentDue: refTo('DuePoints', 'When the outstanding task is due now.'),
+      proposedDue: refTo('DuePoints', 'When it would be due after the change.'),
+      detectedAt: instant('When the conflict was found. It stays until the owner decides.')
+    },
+    'A change to past service that would move when an outstanding task is due, waiting for the owner to decide. Automatic changes to this schedule wait too.'
+  ),
+  ScheduleState: obj(
+    {
+      initial: refTo('InitialBaseline', 'The starting point the owner gave.'),
+      calendarServiceId: nUuid('The latest dated service the calendar interval counts from. An undated service never replaces it.'),
+      usageServiceId: nUuid(
+        'The latest service the usage interval counts from. It can be undated if it has a reading. Usage stays unknown when the order of services is unclear, or the latest has no reading.'
+      ),
+      nextFixedDate: nDate('The earliest fixed date not yet satisfied. Early or late service keeps the dates in step.'),
+      calendarAfterSkip: nDate('The next date after a skip. It applies until a later or corrected service replaces what it was counted from. After skipping a due now decision, it counts from the day of that decision, and usage stays unresolved.'),
+      usageAfterSkip: nNum('The next usage threshold after a skip. It may already be passed.'),
+      openOccurrenceId: nUuid('The current cycle, including one returned to the forecast or suspended.'),
+      conflict: nullable(refTo('ScheduleConflict', 'A decision waiting on past service.'))
+    },
+    'Where a schedule stands: its starting point, the services it counts from, skips and any conflict.'
+  ),
   TaskDefinition: obj(
     {
       id,
       revision,
-      target: ref('TaskTarget'),
+      target: refTo('TaskTarget', 'What it is for. For a schedule from a model, the unit.'),
       templateId: nUuid('Managed. Set when the schedule comes from a model.'),
-      ownProcedure: nullable(ref('Procedure')),
-      procedure: ref('Procedure'),
-      meterId: nUuid('The meter for a usage interval.'),
-      calendarLeadDays: int('Create the task this many days early.', { minimum: 0 }),
-      usageLead: num('Create the task this much usage early.', { minimum: 0 }),
-      category,
-      severity,
-      priority,
-      status: oneOf(['active', 'suspended', 'retired'], 'Managed.'),
-      schedule: ref('ScheduleState')
+      ownProcedure: nullable(refTo('Procedure', "The owner's own terms. Required without a template. A schedule from a model keeps the model's.")),
+      procedure: refTo('Procedure', "Derived. The terms in effect: the template's, or its own."),
+      meterId: nUuid(
+        'The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies.'
+      ),
+      calendarLeadDays: int('Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval.', { minimum: 0 }),
+      usageLead: num('Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles.', { minimum: 0 }),
+      category: category(' New tasks get it.'),
+      severity: severity(' New tasks get it.'),
+      priority: priority(' New tasks get it. Defaults to normal.'),
+      status: oneOf(['active', 'suspended', 'retired'], 'Managed. Only active schedules create tasks. A suspended one can resume.'),
+      schedule: refTo('ScheduleState', 'Managed. Where the schedule stands.')
     },
-    'A schedule: a recurring task for one target. Schedules from a model keep its procedure.'
+    'A schedule: a recurring task for one target. Schedules from a model keep its procedure, one for each unit and recommendation.'
   ),
-  CompletionDetails: obj({
-    serviceDate: nDate(),
-    dateQuality: quality,
-    reading: nullable(ref('ServiceReading')),
-    performerId: nUuid('Who did the task.'),
-    recordedAt: instant(),
-    recorderId: nStr('Signed-in user who entered it.'),
-    notes: nStr(),
-    cost: nStr('Exact decimal text.'),
-    currency: nStr(),
-    missedCount: nullable(int()),
-    fixedDate: nDate('The fixed occurrence this satisfied.')
-  }),
-  CancellationDetails: obj({
-    reason: nStr(),
-    action: oneOf(['skip', 'suspend', 'retirement', 'obsolete', 'oneOff']),
-    canceledAt: instant(),
-    before: nullable(ref('DuePoints')),
-    after: nullable(ref('DuePoints'))
-  }),
-  TaskDeadline: obj({
-    date: opt(nDate()),
-    meterId: opt(nUuid()),
-    usage: opt(nullable(num('Cumulative usage in the meter unit.', { minimum: 0 }))),
-    physicalUsage: opt(nullable(num('Input only. The number on the counter in use now, instead of usage.', { minimum: 0 }))),
-    dateQuality: opt(quality),
-    usageQuality: opt(quality),
-    dueNowAt: opt(nInstant())
-  }),
-  TaskInstance: obj({
-    id,
-    revision,
-    title: str(),
-    description: nStr(),
-    target: ref('TaskTarget'),
-    definitionId: nUuid('Managed. The schedule this task belongs to.'),
-    occurrenceId: nUuid('Managed.'),
-    parentTaskId: nUuid('The job this is a step of.'),
-    followUpOfTaskId: nUuid('Managed. The earlier attempt.'),
-    state: oneOf(['pending', 'returned', 'completed', 'canceled'], 'Managed. Use the task operations.'),
-    category,
-    severity,
-    priority,
-    assigneeId: nUuid('Who is responsible.'),
-    notes: nStr(),
-    due: nullable(ref('TaskDeadline')),
-    backfilled: bool('Managed. Entered directly as a past service.'),
-    completion: nullable(ref('CompletionDetails')),
-    cancellation: nullable(ref('CancellationDetails')),
-    documentIds: list(uuid(), 'Derived. Every linked document.'),
-    evidenceIds: list(uuid(), 'Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others.'),
-    childCount: int('Derived.'),
-    completedChildCount: int('Derived.'),
-    canceledChildCount: int('Derived.')
-  }),
-  CompletionInput: obj({
-    serviceDate: opt(nDate('Required unless the date is unknown.')),
-    dateQuality: oneOf(QUALITIES, 'Never guess. Use unknown if the evidence gives no date.'),
-    observationId: opt(nUuid('An existing accepted reading, instead of reading.')),
-    observationTotal: opt(num('The cumulative usage you showed with that reading. Refused if the offset has changed since.', { minimum: 0 })),
-    reading: opt(nullable(ref('ReadingInput'))),
-    performerId: opt(nUuid()),
-    notes: opt(nStr()),
-    cost: opt(nullable(str('Decimal text such as 250.00. Zero means free. Omit if unknown.', { pattern: '^\\d{1,12}(\\.\\d{1,4})?$' }))),
-    currency: opt(nullable(str('ISO 4217 code. Required with a cost.', { pattern: '^[A-Z]{3}$' }))),
-    documentIds: opt(inputList(uuid(), 'Evidence to link.')),
-    updateCurrentMeter: opt(bool("Also record the reading on the meter. Only for today's actual reading."))
-  }),
-  DueEvaluation: obj(evaluation),
-  Forecast: obj({
-    ...evaluation,
-    definitionId: uuid(),
-    occurrenceId: nUuid(),
-    taskId: nUuid(),
-    evaluatedAt: instant(),
-    due: ref('DuePoints'),
-    reasons: list(oneOf(REASONS), 'Why the forecast is incomplete.')
-  }),
-  UpcomingItem: obj({
-    forecast: ref('Forecast'),
-    procedure: ref('Procedure'),
-    target: ref('TaskTarget'),
-    targetName: str(),
-    taskState: nullable(oneOf(['pending', 'returned']))
-  }),
-  TaskItem: obj({
-    task: ref('TaskInstance'),
-    targetName: str(),
-    evaluation: ref('DueEvaluation'),
-    matches: bool('False for a job shown only to give a match its context.')
-  }),
-  TaskPage: obj({ items: list(ref('TaskItem')), ...pageFields, evaluatedAt: instant() }),
-  CanceledItem: obj({ task: ref('TaskInstance'), targetName: str() }),
-  CanceledPage: obj({ items: list(ref('CanceledItem')), ...pageFields }),
-  HistoryItem: obj({ task: ref('TaskInstance'), targetName: str() }),
-  HistoryPage: obj({
-    items: list(ref('HistoryItem')),
-    ...pageFields,
-    undated: int('Matching services without a date.'),
-    costs: { type: 'object', additionalProperties: str(), description: 'Totals by currency for all matches.' },
-    missingCosts: int('Matches with no recorded cost.')
-  }),
-  ComponentPage: obj({ items: list(ref('ComponentInstance')), ...pageFields }),
-  MaintenanceSummary: obj({ componentId: uuid(), overdue: int(), due: int(), critical: int(), uncertain: int() }),
-  Dashboard: obj({
-    evaluatedAt: instant(),
-    vesselDate: date(),
-    outstanding: int(),
-    overdue: section('TaskItem'),
-    due: section('TaskItem'),
-    critical: section('TaskItem'),
-    upcoming: section('UpcomingItem'),
-    dueWithoutTask: section('UpcomingItem'),
-    uncertain: section('UpcomingItem'),
-    conflicts: list(uuid(), 'Schedules waiting for review.'),
-    recent: section('HistoryItem'),
-    meters: list(ref('Meter')),
-    empty: bool('Nothing has been set up yet.')
-  }),
-  OutstandingTask: obj({
-    taskId: uuid(),
-    revision: int(),
-    title: str(),
-    state: oneOf(['pending', 'returned']),
-    target: ref('TaskTarget'),
-    definitionId: nUuid(),
-    assigneeId: nUuid(),
-    notes: nStr(),
-    due: nullable(ref('DuePoints'))
-  }),
-  ProcedureImpact: obj({
-    definitionId: uuid(),
-    target: ref('TaskTarget'),
-    currentProcedure: ref('Procedure'),
-    currentDue: ref('DuePoints'),
-    proposedDue: ref('DuePoints'),
-    isDue: bool('Whether it is due now, under the current terms.'),
-    wouldBeDue: bool('Whether it would be due now, under the new terms.'),
-    losesMeter: bool(),
-    task: nullable(ref('OutstandingTask'))
-  }),
-  ModelChangeReview: obj({
-    componentId: uuid(),
-    revision: int(),
-    retiring: list(
-      obj({
-        definitionId: uuid(),
-        procedure: ref('Procedure'),
-        serviceDate: nDate(),
-        cumulativeReading: nNum(),
-        meterId: nUuid('The meter that reading is from.'),
-        task: nullable(ref('OutstandingTask')),
-        matches: list(
-          obj({
-            templateId: uuid(),
-            date: nDate('Starting date it would carry over.'),
-            dateQuality: quality,
-            cumulativeReading: nNum('Starting usage it would carry over.'),
-            usageQuality: quality,
-            due: ref('DuePoints')
-          }),
-          'What a match with each incoming recommendation would carry over, and when that would next be due.'
+  CompletionDetails: obj(
+    {
+      serviceDate: nDate('When the work was done. Null only when the date is unknown.'),
+      dateQuality: quality('Never guessed from an invoice or from when it was entered.'),
+      reading: nullable(refTo('ServiceReading', 'The meter reading. Present for a schedule with a meter, even when unknown.')),
+      performerId: nUuid('Who did the task. Never assumed from the assignee or the recorder.'),
+      recordedAt: instant('When it was first entered. Kept through corrections.'),
+      recorderId: nStr('Signed-in user who entered it.'),
+      notes: nStr('Notes on the service, apart from the task notes.'),
+      cost: nStr('Exact decimal text. Zero is free. Null is unknown.'),
+      currency: nStr('ISO 4217 code. Present exactly when there is a cost.'),
+      missedCount: nullable(int('Fixed schedules only. Further fixed dates missed by the service date. Null when it cannot be told.')),
+      fixedDate: nDate('The fixed occurrence this satisfied.')
+    },
+    'The service record of a completed task. A correction keeps the original recorder and time. Undo removes it.'
+  ),
+  CancellationDetails: obj(
+    {
+      reason: nStr('Required when canceling recurring work or resolving a conflict. ShipKeeper fills it in when a retirement, a model change, a removed recommendation or an undo cancels the task.'),
+      action: oneOf(
+        ['skip', 'suspend', 'retirement', 'obsolete', 'oneOff'],
+        'skip moves the schedule on to its next due point. suspend pauses it. retirement ends it, because the unit was retired, its model changed or the recommendation was removed. obsolete cancels a task that corrected or undone history has overtaken, and the schedule goes on. oneOff is work without an active schedule.'
+      ),
+      canceledAt: instant('When.'),
+      before: nullable(refTo('DuePoints', 'When it was due before a skip.')),
+      after: nullable(refTo('DuePoints', 'When it is due after a skip. Only the intervals that were reached move.'))
+    },
+    'Why a task was canceled. A canceled task stays searchable and never counts as service.'
+  ),
+  TaskDeadline: obj(
+    {
+      date: opt(nDate('The date it is due.')),
+      meterId: opt(nUuid('The meter the threshold is on.')),
+      usage: opt(nullable(num('Cumulative usage in the meter unit.', { minimum: 0 }))),
+      physicalUsage: opt(nullable(num('Input only. The number on the counter in use now, instead of usage.', { minimum: 0 }))),
+      dateQuality: opt(quality('Quality of the date.')),
+      usageQuality: opt(quality('Quality of the threshold.')),
+      dueNowAt: opt(nInstant('When the owner chose due now.'))
+    },
+    'When a task is due. Scheduled work copies its cycle. One-off work may have a deadline of its own.'
+  ),
+  TaskInstance: obj(
+    {
+      id,
+      revision,
+      title: str('Name of the work. Scheduled work copies it from the schedule.'),
+      description: nStr('Instructions. Scheduled work copies them from the schedule.'),
+      target: refTo('TaskTarget', 'What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows.'),
+      definitionId: nUuid('Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work.'),
+      occurrenceId: nUuid('Managed. The cycle of the schedule. Null for one-off work and some past work.'),
+      parentTaskId: nUuid('The job this is a step of. A job cannot be closed while a step is still open.'),
+      followUpOfTaskId: nUuid('Managed. The earlier attempt. It is not a step of it.'),
+      state: oneOf(
+        ['pending', 'returned', 'completed', 'canceled'],
+        'Managed. Use the task operations. pending is open work. returned has gone back to the forecast.'
+      ),
+      category: category(" Defaults to the schedule's."),
+      severity: severity(" Defaults to the schedule's."),
+      priority: priority(" Defaults to the schedule's, else normal."),
+      assigneeId: nUuid('Who is responsible. Kept on completion.'),
+      notes: nStr('General notes. Kept through undo.'),
+      due: nullable(refTo('TaskDeadline', 'When it is due. Fixed once the attempt ends.')),
+      backfilled: bool('Managed. Entered directly as a past service.'),
+      completion: nullable(refTo('CompletionDetails', 'Present exactly when it is completed.')),
+      cancellation: nullable(refTo('CancellationDetails', 'Present exactly when it is canceled.')),
+      documentIds: list(uuid(), 'Derived. Every linked document.'),
+      evidenceIds: list(uuid(), 'Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others.'),
+      childCount: int('Derived. Its direct steps, whatever the filters.'),
+      completedChildCount: int('Derived. Steps completed.'),
+      canceledChildCount: int('Derived. Steps canceled. They give no credit.')
+    },
+    'A piece of work. It keeps one ID from pending to done. Past work can be entered as a completed task directly.'
+  ),
+  CompletionInput: obj(
+    {
+      serviceDate: opt(nDate('Required unless the date is unknown.')),
+      dateQuality: oneOf(QUALITIES, 'Never guess. Use unknown if the evidence gives no date.'),
+      observationId: opt(nUuid('An existing accepted reading, instead of reading.')),
+      observationTotal: opt(num('The cumulative usage you showed with that reading. Refused if the offset has changed since.', { minimum: 0 })),
+      reading: opt(nullable(refTo('ReadingInput', 'A reading entered by hand, instead of observationId. With neither, the reading is unknown.'))),
+      performerId: opt(nUuid('Who did the work, if known.')),
+      notes: opt(nStr('Notes on the service.')),
+      cost: opt(nullable(str('Decimal text such as 250.00. Zero means free. Omit if unknown.', { pattern: '^\\d{1,12}(\\.\\d{1,4})?$' }))),
+      currency: opt(nullable(str('ISO 4217 code. Required with a cost.', { pattern: '^[A-Z]{3}$' }))),
+      documentIds: opt(inputList(uuid(), 'Evidence to link, in the same write.')),
+      updateCurrentMeter: opt(bool("Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work."))
+    },
+    'A service as it is entered.'
+  ),
+  DueEvaluation: obj(evaluation, 'How due points compare with the vessel date and the meter now.'),
+  Forecast: obj(
+    {
+      ...evaluation,
+      definitionId: uuid('The schedule.'),
+      occurrenceId: nUuid('The cycle. Null until one has been committed.'),
+      taskId: nUuid('Its pending or returned task, if any.'),
+      evaluatedAt: instant('The instant it was evaluated at.'),
+      due: refTo('DuePoints', 'When the next cycle is due.'),
+      reasons: list(oneOf(REASONS), 'Why the forecast is incomplete.')
+    },
+    'Where the next cycle of a schedule stands. The dashboard, the scheduler and previews all use the same result.'
+  ),
+  UpcomingItem: obj(
+    {
+      forecast: refTo('Forecast', 'Where it stands.'),
+      procedure: refTo('Procedure', 'Its terms.'),
+      target: refTo('TaskTarget', 'What it is for.'),
+      targetName: str('Name of what it is for.'),
+      taskState: nullable(oneOf(['pending', 'returned'], 'The state of its task. Null without one.'))
+    },
+    'A schedule coming due.'
+  ),
+  TaskItem: obj(
+    {
+      task: refTo('TaskInstance', 'The task.'),
+      targetName: str('Name of what it is for.'),
+      evaluation: refTo('DueEvaluation', 'Where its due points stand now.'),
+      matches: bool('False for a job shown only to give a match its context.')
+    },
+    'A task in a list.'
+  ),
+  TaskPage: obj(
+    { items: list(ref('TaskItem'), 'The tasks on this page.'), ...pageFields, evaluatedAt: instant('The instant their status was evaluated at.') },
+    'One page of tasks.'
+  ),
+  CanceledItem: obj({ task: refTo('TaskInstance', 'The task.'), targetName: str('Name of what it was for.') }, 'A canceled task in a list.'),
+  CanceledPage: obj({ items: list(ref('CanceledItem'), 'The tasks on this page.'), ...pageFields }, 'One page of canceled tasks.'),
+  HistoryItem: obj({ task: refTo('TaskInstance', 'The completed task.'), targetName: str('Name of what it was for.') }, 'A service in the history.'),
+  HistoryPage: obj(
+    {
+      items: list(ref('HistoryItem'), 'The services on this page.'),
+      ...pageFields,
+      undated: int('Matching services without a date.'),
+      costs: { type: 'object', additionalProperties: str(), description: 'Totals by currency for all matches.' },
+      missingCosts: int('Matches with no recorded cost.')
+    },
+    'One page of the service history, with totals for every match.'
+  ),
+  ComponentPage: obj({ items: list(ref('ComponentInstance'), 'The units on this page.'), ...pageFields }, 'One page of equipment.'),
+  MaintenanceSummary: obj(
+    {
+      componentId: uuid('The unit.'),
+      overdue: int('Overdue tasks, and schedules overdue without a pending task.'),
+      due: int('Tasks due, and schedules due without a pending task.'),
+      critical: int('Outstanding tasks of critical severity.'),
+      uncertain: int('Schedules whose status cannot be told, or that have no date.')
+    },
+    "Counts of one unit's own outstanding work, not its parts'."
+  ),
+  Dashboard: obj(
+    {
+      evaluatedAt: instant('The instant everything was evaluated at.'),
+      vesselDate: date("Today in the vessel's time zone."),
+      outstanding: int('Outstanding tasks.'),
+      overdue: section('TaskItem', 'Overdue tasks.'),
+      due: section('TaskItem', 'Tasks due.'),
+      critical: section('TaskItem', 'Outstanding tasks of critical severity.'),
+      upcoming: section('UpcomingItem', 'Schedules coming due.'),
+      dueWithoutTask: section('UpcomingItem', 'Schedules due or overdue that have no pending task. Usually automatic generation is off.'),
+      uncertain: section('UpcomingItem', 'Schedules whose status cannot be told, or that have no date.'),
+      conflicts: list(uuid(), 'Schedules waiting for review.'),
+      recent: section('HistoryItem', 'Services most recently entered.'),
+      meters: list(ref('Meter'), 'Every meter.'),
+      empty: bool('Nothing has been set up yet.')
+    },
+    'The overview of outstanding work, upcoming maintenance, recent service and meters.'
+  ),
+  OutstandingTask: obj(
+    {
+      taskId: uuid('The task.'),
+      revision: int('Its revision. A decision about it names this revision.'),
+      title: str('Name of the work.'),
+      state: oneOf(['pending', 'returned'], 'pending, or returned to the forecast.'),
+      target: refTo('TaskTarget', 'What it is for.'),
+      definitionId: nUuid('Its schedule, if any.'),
+      assigneeId: nUuid('Who is responsible.'),
+      notes: nStr('General notes.'),
+      due: nullable(refTo('DuePoints', 'When it is due.'))
+    },
+    'An open task that a review asks the owner to decide about.'
+  ),
+  ProcedureImpact: obj(
+    {
+      definitionId: uuid('The schedule.'),
+      target: refTo('TaskTarget', 'What it is for.'),
+      currentProcedure: refTo('Procedure', 'Its terms now.'),
+      currentDue: refTo('DuePoints', 'When it is due under the current terms.'),
+      proposedDue: refTo('DuePoints', 'When it would be due under the new terms.'),
+      isDue: bool('Whether it is due now, under the current terms.'),
+      wouldBeDue: bool('Whether it would be due now, under the new terms.'),
+      losesMeter: bool('The new terms count something its meter does not, and the equipment has no meter for it.'),
+      task: nullable(refTo('OutstandingTask', 'Its outstanding task, if any.'))
+    },
+    'What a change of terms would do to one schedule.'
+  ),
+  ModelChangeReview: obj(
+    {
+      componentId: uuid('The unit.'),
+      revision: int('The unit revision reviewed. Send it with the change.'),
+      retiring: list(
+        obj({
+          definitionId: uuid('The schedule.'),
+          procedure: refTo('Procedure', 'Its terms.'),
+          serviceDate: nDate('Its latest service date, if any.'),
+          cumulativeReading: nNum('Its latest service reading, if any.'),
+          meterId: nUuid('The meter that reading is from.'),
+          task: nullable(refTo('OutstandingTask', 'Its outstanding task, if any.')),
+          matches: list(
+            obj({
+              templateId: uuid('The incoming recommendation.'),
+              date: nDate('Starting date it would carry over.'),
+              dateQuality: quality('Quality of that date.'),
+              cumulativeReading: nNum('Starting usage it would carry over.'),
+              usageQuality: quality('Quality of that usage.'),
+              due: refTo('DuePoints', 'When it would next be due.')
+            }),
+            'What a match with each incoming recommendation would carry over, and when that would next be due.'
+          )
+        }),
+        'Schedules of the old model that would be retired.'
+      ),
+      incoming: list(
+        obj({
+          templateId: uuid('The recommendation.'),
+          procedure: refTo('Procedure', 'Its terms.'),
+          reactivates: nUuid('The schedule this unit had for it before, which resumes with its history.'),
+          status: oneOf(['active', 'suspended'], 'A schedule that resumes stays suspended if it was, and creates no tasks until it is resumed.'),
+          due: refTo('DuePoints', 'When it would be due without a match.')
+        }),
+        'Recommendations of the new model. due applies without a match.'
+      )
+    },
+    'What changing the model of a unit would retire, and what the new model brings.'
+  ),
+  TemplateRemovalReview: obj(
+    {
+      revision: int('The recommendation revision reviewed. Send it with the removal.'),
+      definitions: list(uuid(), 'The schedules that would be retired.'),
+      tasks: list(ref('OutstandingTask'), 'Their outstanding tasks.')
+    },
+    'What removing a recommendation would affect.'
+  ),
+  RetirementReview: obj(
+    {
+      component: refTo('ComponentInstance', 'The unit to retire.'),
+      descendants: list(ref('ComponentInstance'), 'Its installed parts, at every level.'),
+      tasks: list(ref('OutstandingTask'), 'Outstanding tasks on the unit and its parts.'),
+      schedules: list(
+        obj({ definitionId: uuid('The schedule.'), componentId: uuid('The unit it is for.'), title: str('Name of the work.') }),
+        'Schedules of the unit and its parts that would end.'
+      )
+    },
+    'What to decide before retiring or replacing a unit.'
+  ),
+  RetirementResult: obj(
+    {
+      retired: list(uuid(), 'The units retired.'),
+      replacementId: nUuid('The replacement, if one was registered.'),
+      units: list(ref('ResourceVersion'), 'Every unit changed, with its new revision.'),
+      components: opt(list(ref('ComponentInstance'), 'The resulting assemblies, in a preview.'))
+    },
+    'The outcome of a retirement, or of its preview.'
+  ),
+  ReplacementUnit: obj(
+    {
+      id: opt(uuid('ID for the new unit. Choose one, so a retry cannot register it twice.')),
+      displayName: opt(str("Name. Defaults to the old unit's.")),
+      modelId: opt(nUuid("Its model. Defaults to the old unit's.")),
+      serialNumber: opt(nStr('Serial number.')),
+      installedOn: opt(nDate('When it was installed.')),
+      locationId: opt(uuid("Where it is. Defaults to the old unit's.")),
+      systemIds: opt(inputList(uuid(), "Its systems. Defaults to the old unit's."))
+    },
+    "A unit registered in place of one being retired. It takes the old unit's place in its assembly, with a new ID and fresh schedules."
+  ),
+  ExportRequest: obj(
+    {
+      format: oneOf(['csv', 'pdf'], 'The report format.'),
+      scope: oneOf(['all', 'filtered', 'selected'], 'All history, everything matching filters, or the listed services.'),
+      filters: opt(refTo('HistoryFilters', 'Required for filtered, and only then.')),
+      taskIds: opt(inputList(uuid(), 'Required for selected, and only then.')),
+      archive: opt(bool('Package the report with supporting documents in a ZIP. Defaults to false.')),
+      documentIds: opt(inputList(uuid(), 'Documents to name in the report, and to include in an archive. Omit for all, or send an empty list for none.')),
+      servicesVersion: opt(str('From the preview. Refused with servicesOutdated if the services have changed since.')),
+      exclude: opt({ ...list(oneOf(['costs', 'notes', 'assignees', 'performers']), 'Fields to leave out of every part of this export. Stored records are unchanged.'), uniqueItems: true })
+    },
+    'An export of the service history.'
+  ),
+  HistoryFilters: obj(
+    {
+      componentId: opt(uuid('Services for this unit.')),
+      includeSubcomponents: opt(bool('Also its parts. Defaults to true. Applies only with componentId.')),
+      category: opt(category()),
+      assigneeId: opt(nUuid('Who was responsible.')),
+      performerId: opt(nUuid('Who did the work.')),
+      search: opt(str('Text in the title or the name of what it was for.')),
+      from: opt(date('Earliest service date, inclusive.')),
+      through: opt(date('Latest service date, inclusive.')),
+      includeUndated: opt(bool('With a date bound, also services without a date. Defaults to false. Ignored without a bound.'))
+    },
+    'The same filters as the history. Null selects records without a value. Required for filtered, and only then.'
+  ),
+  ExportPreview: obj(
+    {
+      total: int('Services in the export.'),
+      servicesVersion: str('Send it with the export, so the file covers exactly these services.'),
+      costs: opt({ type: 'object', additionalProperties: str(), description: 'Totals by currency.' }),
+      missingCosts: opt(int('Services with no recorded cost.')),
+      documents: list(
+        obj({
+          documentId: uuid('The document.'),
+          title: str('Title.'),
+          type: str('For example manual, invoice or report.'),
+          sourceKind: oneOf(['upload', 'external'], 'An uploaded file, or a reference to one kept elsewhere.'),
+          locator: nStr('Where an external document is.'),
+          originalFilename: nStr('The name an uploaded file had.'),
+          byteLength: nullable(int('Size of an upload in bytes.')),
+          available: bool('The file can be included.'),
+          serviceIds: list(uuid(), 'The services it is evidence for.')
+        }),
+        'Documents linked to these services.'
+      )
+    },
+    'What an export would contain.'
+  ),
+  GenerationSettings: obj(
+    {
+      revision: int('Increases on each edit. Send the value you read when editing.'),
+      installationId: uuid('Stable identity of this installation. A sandbox has its own.'),
+      enabled: bool('Automatic task generation. Off until the owner turns it on. Turning it on evaluates every schedule at once.'),
+      retentionDays: int('Days to keep run summaries. Starts at 30.', { minimum: 1 }),
+      serverTimeZone: str("The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server."),
+      vesselDate: date('Today in that time zone.'),
+      nightlyTime: str('When the nightly run starts, in that time zone.'),
+      mcpEnabled: bool('The MCP endpoint. On at first. Independent of generation.')
+    },
+    'Settings for the whole vessel.'
+  ),
+  RunDetail: obj(
+    {
+      definitionId: uuid('The schedule.'),
+      outcome: oneOf(['created', 'reactivated', 'reused', 'forecast', 'skipped', 'failed'], 'What happened to it, or would in a preview.'),
+      taskId: nUuid('The task created or kept. Null in a preview of a new task.'),
+      due: nullable(refTo('DuePoints', 'When it was due at the time.')),
+      reasons: list(str(), 'Why it was skipped or failed, and what could not be evaluated.')
+    },
+    'What one evaluation did for one schedule.'
+  ),
+  GenerationRun: obj(
+    {
+      id: uuid('Stable ID.'),
+      trigger: oneOf(
+        ['enable', 'startup', 'nightly', 'meter', 'manual', 'retry', 'change'],
+        "What started it. change follows an edit to a schedule, to its service history or to its meter's offset."
+      ),
+      startedAt: instant('When it started.'),
+      finishedAt: nInstant('When it finished. Null while running.'),
+      outcome: oneOf(['running', 'succeeded', 'partial', 'failed'], 'Schedules skipped for ordinary reasons still succeed.'),
+      originRunId: nUuid('For a retry, the nightly run that failed. It can outlive that run.'),
+      attempt: int('Zero for a first run. 1 to 3 for a retry.'),
+      error: nStr('What went wrong, for a partial or failed run. Shown to every reader, so it never holds credentials or private content.'),
+      ...outcomeCounts,
+      details: opt(list(ref('RunDetail'), 'One entry for each schedule evaluated.'))
+    },
+    'One evaluation of the schedules. Summaries are kept for the configured number of days.'
+  ),
+  GenerationPreview: obj(
+    { evaluatedAt: instant('The instant it was evaluated at.'), ...outcomeCounts, details: list(ref('RunDetail'), 'One entry for each schedule.') },
+    'What a run would do now. Nothing is saved.'
+  ),
+  GenerationRunPage: obj({ items: list(ref('GenerationRun'), 'The runs on this page.'), ...pageFields }, 'One page of run summaries.'),
+  GenerationStatus: obj(
+    {
+      settings: refTo('GenerationSettings', 'The settings.'),
+      lastSuccessAt: nInstant('When an evaluation last succeeded. Kept after its summary expires.'),
+      failure: nullable(
+        obj(
+          {
+            failedAt: instant('When it last failed.'),
+            runId: uuid('The last run that failed. Its summary can expire first.'),
+            vesselWide: bool('Evaluating every schedule failed.'),
+            definitionIds: list(uuid(), 'Schedules that failed in narrower runs and have not succeeded since.'),
+            message: str('Short explanation, as shown on the dashboard and in the Signal K warning.')
+          },
+          'The warning shown until a run covering what failed succeeds.'
         )
-      })
-    ),
-    incoming: list(
-      obj({
-        templateId: uuid(),
-        procedure: ref('Procedure'),
-        reactivates: nUuid('The schedule this unit had for it before, which resumes with its history.'),
-        status: oneOf(['active', 'suspended'], 'A schedule that resumes stays suspended if it was, and creates no tasks until it is resumed.'),
-        due: ref('DuePoints')
-      }),
-      'due applies without a match.'
-    )
-  }),
-  TemplateRemovalReview: obj({ revision: int(), definitions: list(uuid()), tasks: list(ref('OutstandingTask')) }),
-  RetirementReview: obj({
-    component: ref('ComponentInstance'),
-    descendants: list(ref('ComponentInstance')),
-    tasks: list(ref('OutstandingTask')),
-    schedules: list(obj({ definitionId: uuid(), componentId: uuid(), title: str() }))
-  }),
-  RetirementResult: obj({
-    retired: list(uuid()),
-    replacementId: nUuid(),
-    units: list(ref('ResourceVersion')),
-    components: opt(list(ref('ComponentInstance'), 'The resulting assemblies, in a preview.'))
-  }),
-  ReplacementUnit: obj({
-    id: opt(uuid()),
-    displayName: opt(str()),
-    modelId: opt(nUuid()),
-    serialNumber: opt(nStr()),
-    installedOn: opt(nDate()),
-    locationId: opt(uuid()),
-    systemIds: opt(inputList(uuid()))
-  }),
-  ExportRequest: obj({
-    format: oneOf(['csv', 'pdf']),
-    scope: oneOf(['all', 'filtered', 'selected'], 'All history, everything matching filters, or the listed services.'),
-    filters: opt(ref('HistoryFilters')),
-    taskIds: opt(inputList(uuid(), 'Required for selected, and only then.')),
-    archive: opt(bool('Package the report with supporting documents in a ZIP.')),
-    documentIds: opt(inputList(uuid(), 'Documents to name in the report, and to include in an archive. Omit for all, or send an empty list for none.')),
-    servicesVersion: opt(str('From the preview. Refused with servicesOutdated if the services have changed since.')),
-    exclude: opt({ ...list(oneOf(['costs', 'notes', 'assignees', 'performers'])), uniqueItems: true })
-  }),
-  HistoryFilters: obj({
-    componentId: opt(uuid()),
-    includeSubcomponents: opt(bool()),
-    category: opt(category),
-    assigneeId: opt(nUuid()),
-    performerId: opt(nUuid()),
-    search: opt(str()),
-    from: opt(date()),
-    through: opt(date()),
-    includeUndated: opt(bool())
-  }, 'The same filters as the history. Null selects records without a value. Required for filtered, and only then.'),
-  ExportPreview: obj({
-    total: int('Services in the export.'),
-    servicesVersion: str('Send it with the export, so the file covers exactly these services.'),
-    costs: opt({ type: 'object', additionalProperties: str() }),
-    missingCosts: opt(int()),
-    documents: list(
-      obj({
-        documentId: uuid(),
-        title: str(),
-        type: str(),
-        sourceKind: oneOf(['upload', 'external']),
-        locator: nStr(),
-        originalFilename: nStr(),
-        byteLength: nullable(int()),
-        available: bool('The file can be included.'),
-        serviceIds: list(uuid())
-      })
-    )
-  }),
-  GenerationSettings: obj({
-    revision: int(),
-    installationId: uuid(),
-    enabled: bool('Automatic task generation.'),
-    retentionDays: int('Days to keep run summaries.', { minimum: 1 }),
-    serverTimeZone: str(),
-    vesselDate: date(),
-    nightlyTime: str(),
-    mcpEnabled: bool()
-  }),
-  RunDetail: obj({
-    definitionId: uuid(),
-    outcome: oneOf(['created', 'reactivated', 'reused', 'forecast', 'skipped', 'failed']),
-    taskId: nUuid(),
-    due: nullable(ref('DuePoints')),
-    reasons: list(str())
-  }),
-  GenerationRun: obj({
-    id: uuid(),
-    trigger: oneOf(['enable', 'startup', 'nightly', 'meter', 'manual', 'retry', 'change']),
-    startedAt: instant(),
-    finishedAt: nInstant(),
-    outcome: oneOf(['running', 'succeeded', 'partial', 'failed']),
-    originRunId: nUuid(),
-    attempt: int(),
-    error: nStr(),
-    ...outcomeCounts,
-    details: opt(list(ref('RunDetail')))
-  }),
-  GenerationPreview: obj({ evaluatedAt: instant(), ...outcomeCounts, details: list(ref('RunDetail')) }),
-  GenerationRunPage: obj({ items: list(ref('GenerationRun')), ...pageFields }),
-  GenerationStatus: obj({
-    settings: ref('GenerationSettings'),
-    lastSuccessAt: nInstant(),
-    failure: nullable(
-      obj({
-        failedAt: instant(),
-        runId: uuid(),
-        vesselWide: bool(),
-        definitionIds: list(uuid()),
-        message: str()
-      })
-    ),
-    retry: nullable(
-      obj({
-        originRunId: uuid(),
-        attemptsUsed: int(),
-        nextRetryAt: nInstant('Null once automatic retries are used up.'),
-        nextAttempt: nullable(int('From 1 to 3.'))
-      })
-    )
-  })
+      ),
+      retry: nullable(
+        obj(
+          {
+            originRunId: uuid('The nightly run that failed.'),
+            attemptsUsed: int('Retries made, from 0 to 3. A restart never resets it.'),
+            nextRetryAt: nInstant('Null once automatic retries are used up.'),
+            nextAttempt: nullable(int('From 1 to 3.'))
+          },
+          'Retries after a failed nightly run, 15 minutes apart.'
+        )
+      )
+    },
+    'The state of automatic generation.'
+  )
 }

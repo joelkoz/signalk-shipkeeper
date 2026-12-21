@@ -1,4 +1,5 @@
-// The first working maintenance cycle in docs/design-review.md.
+// The first working maintenance cycle: two engines of one model, from setup
+// through service, generation, a lost response and a restart.
 import { expect, it } from 'vitest'
 import { createServices, hours } from './harness.js'
 

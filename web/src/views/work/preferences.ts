@@ -9,14 +9,20 @@ import { confirmIdentity, useSession } from '../../session/session'
 import type { Criteria } from './criteria'
 
 export type WorkSort = 'priority' | 'due' | 'severity'
+/** A named set of filters. Filters from a dashboard or a link take precedence. A page of results is never stored. */
 export interface SavedFilter {
+  /** Unique among this account's filters. */
   id: string
   name: string
+  /** Filters only. The sort is kept apart. */
   criteria: Criteria
 }
+/** One set for each account, or for each browser and server without one. They never grant access or change shared work. */
 export interface Preferences {
+  /** The last sort chosen, whatever the filters. */
   sort: WorkSort
   savedFilters: SavedFilter[]
+  /** The filter Tasks opens with. Cleared when that filter is deleted. */
   defaultFilterId: string | null
 }
 export const DEFAULTS: Preferences = { sort: 'priority', savedFilters: [], defaultFilterId: null }

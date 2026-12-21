@@ -1,8 +1,20 @@
 # ShipKeeper contributor guide
 
-Read REQUIREMENTS.md first, then docs/decisions.md. Consult docs/domain-model.md for relationships, docs/data-dictionary.md for individual properties and constraints, docs/storage.md for persistence, docs/signal-k-integration.md for the API boundary, docs/webapp.md for user workflows, docs/mcp.md for MCP and docs/setup-toolkit.md for initial population and handoff. The product interview and design review are complete. Read docs/design-review.md for the remaining verification work and docs/implementation-plan.md for technical choices and milestones. docs/acceptance.md names the tests that prove each acceptance scenario. Update it when you add or rename one. The original docs/SignalK-Maintenance-Design-Brief.md provides examples and rationale. Its proposals are provisional.
+Read REQUIREMENTS.md first, then docs/decisions.md. Consult docs/domain-model.md for relationships, src/api/schema.ts for individual fields (the API contract, printed in docs/reference/rest.md), src/domain/types.ts for the decisions behind each record, docs/storage.md for persistence, docs/signal-k-integration.md for the API boundary, docs/webapp.md for user workflows, docs/mcp.md for MCP and docs/setup-toolkit.md for initial population and handoff. docs/acceptance.md names the tests that prove each acceptance scenario. Update it when you add or rename one. docs/SignalK-Maintenance-Design-Brief.md is the first brainstorm, kept for history. Where it differs from REQUIREMENTS.md or the decision log, they win.
 
 Keep maintenance rules in the provider. All clients must see the same service history and scheduling decisions. Keep vessel names, equipment brands, trip types and local network details out of production defaults. Use simulated data for integration tests.
+
+## Technical choices
+
+| Area | Choice |
+|---|---|
+| Runtime | Node 22.13 or later, Signal K server 2.31 or later (the first with per-route plugin access) |
+| Storage | Node's built-in `node:sqlite`, so nothing has to compile on a Raspberry Pi. Kept behind one database module. |
+| Provider | Strict TypeScript. `src/domain` is pure scheduling logic with no clock, database or transport. `src/service` holds every mutation and is the only writer. |
+| Contract | One OpenAPI 3.0.3 document, the source for request validation, client types, REST and MCP references. |
+| Webapp | React, Vite and Mantine in `web/`, built to `public/`, hash routed, no remote assets. |
+| MCP | `@modelcontextprotocol/server` 2.x inside the plugin, calling the same operations as REST. |
+| Toolkit | Node utilities in `toolkit/` that use only the public API. |
 
 ## Layout
 
@@ -21,10 +33,14 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 ## Rules that must hold
 
 - Declare an operation once, in `src/api/operations.ts`. Routes, validation, OpenAPI, client types, references and MCP tools follow from it. Then run `npm run docs:api`.
+- Describe every shape in `src/api/schema.ts`, every operation in `src/api/operations.ts`, and every field in them, for whoever calls the API: what it means, when it is required, what null means and who sets it. That is where fields are defined, and `test/unit/contract-descriptions.test.ts` fails without it. A field that is only stored is described in docs/storage.md.
 - Writes run inside `core.write`. Announce changes with `bump` or `touch`, never directly. Evaluation runs after commit and never inside a transaction.
 - Never edit a released migration. Add another.
 - Evidence a person entered is never dropped silently. Refuse the action, or keep the evidence.
 - Unknown stays unknown. No date, reading or cost is ever inferred from when something was entered.
+- Test only on isolated servers with their own configuration directory and port, using synthetic data. No vessel data, credentials or local network details go in this repository.
+- Never put credentials or private content in an error message. A run stores its error and shows it to every reader.
+- Publishing, npm releases and installation on a vessel are the owner's decisions.
 
 ## Commands
 
