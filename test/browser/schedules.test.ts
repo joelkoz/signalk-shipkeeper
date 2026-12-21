@@ -3,7 +3,7 @@ import { WebSocket } from 'ws'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type App, HOUR, type Size, expectNoSideScroll, startApp } from './app.js'
 import { ago, equip, every, meter, openAt, select, serviced } from './boat.js'
-import { block, choose, pick, settles } from './helpers.js'
+import { DETAIL, block, choose, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 
 let app: App
@@ -17,6 +17,9 @@ afterAll(() => app?.close())
 const SIZES: Size[] = ['phone', 'tablet', 'desktop']
 const forecast = (definitionId: string) => app.api.ok('getForecast', { definitionId })
 const idIn = (page: Page, kind: string) => new RegExp(`${kind}/([0-9a-f-]{36})`).exec(page.url())?.[1]
+/** A unit with no meter yet, in the engine room. */
+const unitFor = (displayName: string) =>
+  app.api.create('shipkeeperComponents', { displayName, locationId: e.locations.engineRoom, systemIds: [e.systems.propulsion] })
 /** A schedule on a meter of its own. */
 async function metered(name: string, hours: number | null, procedure: object, more: object = {}) {
   const meterId = await meter(app.api, `${name} hours`, hours, more)
@@ -36,7 +39,7 @@ describe('D09 and D12: adding a schedule', () => {
     await page.getByText('Choose what this is for').waitFor()
     await page.getByText('Choose a date interval, a usage interval or both').waitFor()
     await pick(page, 'For', search, option)
-    await page.getByLabel('Work to be done').fill(`Inspect the ${kind}`)
+    await page.getByLabel('Task to be done').fill(`Inspect the ${kind}`)
     await select(page, 'Repeats by date', 'The same date every year')
     await page.getByLabel('First date').fill(app.api.day(20))
     await page.getByRole('button', { name: 'Add schedule' }).click()
@@ -49,7 +52,7 @@ describe('D09 and D12: adding a schedule', () => {
   it('takes both intervals in the meter’s unit, with early notice', async () => {
     const hours = await meter(app.api, 'Washdown hours', 40)
     const page = await openAt(app, `#/schedules/new?target=component:${e.pump}`, 'desktop')
-    await page.getByLabel('Work to be done').fill('Service the pump')
+    await page.getByLabel('Task to be done').fill('Service the pump')
     await select(page, 'Repeats by date', 'A set time after each service')
     await page.getByRole('textbox', { name: 'Every' }).fill('12')
     await select(page, 'Repeats by usage', 'Running hours')
@@ -120,7 +123,7 @@ describe('D11, D23 and D34: running a schedule', () => {
     await page.getByRole('button', { name: 'Create the task now' }).click()
     await page.getByLabel('Notes').fill('Order filters first')
     await page.getByRole('button', { name: 'Create task' }).click()
-    await settles(() => page.url()).toContain('#/work/')
+    await settles(() => page.url()).toContain('#/tasks/')
     await page.goBack()
     await page.getByRole('link', { name: 'Open the task' }).waitFor()
     await page.getByText('To suspend this schedule, cancel its open task').waitFor()
@@ -149,8 +152,10 @@ describe('D11, D23 and D34: running a schedule', () => {
     await page.getByRole('link', { name: 'Change', exact: true }).click()
     await page.getByRole('textbox', { name: 'Every' }).fill('40')
     await page.getByRole('button', { name: 'Review the change' }).click()
-    await page.getByText('Every 40 h', { exact: true }).waitFor()
-    await page.getByText('Due now', { exact: true }).waitFor()
+    // Another size's schedule, listed beside this one, may already say the same.
+    const detail = page.locator(DETAIL)
+    await detail.getByText('Every 40 h', { exact: true }).waitFor()
+    await detail.getByText('Due now', { exact: true }).waitFor()
     await page.getByRole('radio', { name: 'Keep the old terms this time' }).check()
     await expectNoSideScroll(page)
     await page.getByRole('button', { name: 'Save changes' }).click()
@@ -162,10 +167,10 @@ describe('D11, D23 and D34: running a schedule', () => {
 
   it('sends inherited terms to the model, and edits only the schedule’s own settings here', async () => {
     const page = await openAt(app, `#/schedules/${e.starboardImpeller}`, 'desktop')
-    await page.getByRole('list', { name: 'What is missing' }).getByText('No meter chosen').waitFor()
+    // It found the starboard engine's meter itself (D84).
+    await block(page, 'Settings').getByRole('link', { name: 'Starboard engine hours' }).waitFor()
     expect(await block(page, 'What and how often').getByRole('link', { name: 'Change' }).getAttribute('href')).toContain(`/recommendations/${e.templates.impeller}`)
-    await page.getByRole('button', { name: 'Choose a meter' }).click()
-    await pick(page, 'Meter', 'Starboard')
+    await block(page, 'Settings').getByRole('button', { name: 'Edit' }).click()
     await page.getByLabel('Usage notice').fill('25')
     await page.getByRole('button', { name: 'Save settings' }).click()
     await block(page, 'Settings').getByRole('link', { name: 'Starboard engine hours' }).waitFor()
@@ -191,7 +196,6 @@ describe('D11, D23 and D34: running a schedule', () => {
     await page.getByText('1 schedule', { exact: true }).waitFor()
     await list.getByRole('link', { name: /Replace impeller/ }).click()
     await page.getByRole('heading', { name: 'Replace impeller' }).waitFor()
-    await page.goBack()
     await page.getByRole('button', { name: 'Remove filter: For: Starboard engine' }).click()
     await page.getByText('2 schedules').waitFor()
     await page.context().close()
@@ -242,7 +246,7 @@ describe('Upcoming', () => {
 describe('D18 to D21 and D66: meters', () => {
   it.each(SIZES)('enters a reading on the counter and shows the total beside it (%s)', async (size) => {
     const id = await meter(app.api, `Reading ${size}`, 2450)
-    const page = await openAt(app, `#/meters/${id}`, size)
+    const page = await openAt(app, `#/equipment/meters/${id}`, size)
     // A new counter at zero.
     await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Counter reset or replaced' }).click()
@@ -269,7 +273,7 @@ describe('D18 to D21 and D66: meters', () => {
   it.each(SIZES)('holds a lower reading until its owner says what happened (%s)', async (size) => {
     const { meterId, schedule } = await metered(`Held ${size}`, 2450, every(100, null, 'Service genset'))
     await app.api.ok('setScheduleBaseline', { definitionId: schedule, expectedRevision: 1, choice: 'baseline', cumulativeReading: 2400 * HOUR })
-    const page = await openAt(app, `#/meters/${meterId}`, size)
+    const page = await openAt(app, `#/equipment/meters/${meterId}`, size)
     await page.getByRole('button', { name: 'Enter reading' }).click()
     await page.getByRole('dialog').getByLabel('Meter reading').fill('49')
     await page.getByRole('button', { name: 'Save reading' }).click()
@@ -293,8 +297,7 @@ describe('D18 to D21 and D66: meters', () => {
   it('discards a lower reading that was wrong', async () => {
     const id = await meter(app.api, 'Wrong', 800)
     await app.api.ok('recordReading', { meterId: id, physicalReading: 80 * HOUR, observedAt: ago(0.1) })
-    const page = await openAt(app, '#/meters?status=review', 'phone')
-    await page.getByRole('link', { name: /^Wrong/ }).click()
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'phone')
     await page.getByRole('button', { name: 'Discard lower reading' }).click()
     await page.getByText('80 h was discarded.').waitFor()
     await page.getByRole('list', { name: 'Recent readings' }).getByText('Discarded').waitFor()
@@ -310,14 +313,19 @@ describe('D18 to D21 and D66: meters', () => {
     const report = (hours: number) =>
       socket.send(JSON.stringify({ context: 'vessels.self', updates: [{ timestamp: new Date().toISOString(), values: [{ path, value: hours * HOUR }] }] }))
     report(920)
-    const page = await openAt(app, '#/meters/new', 'desktop')
-    await page.getByLabel('Name').fill('Port engine feed')
-    await page.getByRole('radio', { name: 'Signal K only' }).check()
+    const page = await openAt(app, `#/equipment/${await unitFor('Feed engine')}`, 'desktop')
     await page.getByRole('button', { name: 'Add meter' }).click()
-    await page.getByText('Choose a Signal K path').waitFor()
-    await page.getByRole('combobox', { name: 'Signal K path' }).fill('runTime')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('Port engine feed')
+    await dialog.getByRole('radio', { name: 'Signal K only' }).check()
+    await dialog.getByRole('button', { name: 'Add meter' }).click()
+    await dialog.getByText('Choose a Signal K path').waitFor()
+    await dialog.getByRole('combobox', { name: 'Signal K path' }).fill('runTime')
     await page.getByRole('option', { name: path }).click()
-    await page.getByRole('button', { name: 'Add meter' }).click()
+    await dialog.getByRole('button', { name: 'Add meter' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    // Added on the equipment, it opens from there.
+    await page.getByRole('list', { name: 'Meters' }).getByRole('link', { name: /Port engine feed/ }).click()
     await page.getByRole('heading', { name: 'Port engine feed' }).waitFor()
     const id = idIn(page, 'meters')!
     report(920)
@@ -339,11 +347,13 @@ describe('D18 to D21 and D66: meters', () => {
   })
 
   it('refuses to delete a meter in use, and says why', async () => {
-    const page = await openAt(app, `#/meters/${e.portHours}`, 'phone')
+    // A schedule alone doesn't keep a meter (D84). A service counted on it does.
+    await serviced(app.api, e.portOil, app.api.day(-30), e.portHours, 1000)
+    const page = await openAt(app, `#/equipment/meters/${e.portHours}`, 'phone')
     await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Delete…' }).click()
     await page.getByRole('button', { name: 'Delete meter' }).click()
-    await page.getByText(/This meter is used by 2 schedules/).waitFor()
+    await page.getByText(/This meter is used by \d+ services/).waitFor()
     await page.context().close()
   })
 
@@ -351,8 +361,10 @@ describe('D18 to D21 and D66: meters', () => {
     const { meterId, schedule } = await metered('Old', null, every(100, null, 'Old service'))
     await app.api.ok('recordReading', { meterId, physicalReading: 995 * HOUR, observedAt: ago(21 * 24) })
     await app.api.ok('setScheduleBaseline', { definitionId: schedule, expectedRevision: 1, choice: 'baseline', cumulativeReading: 900 * HOUR })
-    const page = await openAt(app, `#/meters/${meterId}/edit`, 'phone')
-    await page.getByLabel('Reading counts as old after').fill('7')
+    const page = await openAt(app, `#/equipment/meters/${meterId}`, 'phone')
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit meter' }).click()
+    await page.getByRole('dialog').getByLabel('Reading counts as old after').fill('7')
     await page.getByRole('button', { name: 'Save changes' }).click()
     await page.getByText('It is older than 7 days').waitFor()
     await page.getByRole('link', { name: /Old service/ }).click()
@@ -363,7 +375,8 @@ describe('D18 to D21 and D66: meters', () => {
   })
 
   it('chooses between steps of a reading by radio buttons that say what each does', async () => {
-    const page = await openAt(app, '#/meters/new', 'phone')
+    const page = await openAt(app, `#/equipment/${await unitFor('Radio engine')}`, 'phone')
+    await page.getByRole('button', { name: 'Add meter' }).click()
     await page.getByRole('radio', { name: 'Signal K, or by hand' }).check()
     await page.getByText('you can also type one in when it is down').waitFor()
     await choose(page, 'Where readings come from', 'Entered by hand')
@@ -387,7 +400,7 @@ describe('forms that stay open', () => {
 
   it.each(['phone', 'desktop'] as Size[])('do not close by accident, and ask when there are entries (%s)', async (size) => {
     const id = await meter(app.api, `Careful ${size}`, 100)
-    const page = await openAt(app, `#/meters/${id}`, size)
+    const page = await openAt(app, `#/equipment/meters/${id}`, size)
     const dialog = page.getByRole('dialog', { name: 'Enter reading' })
     const open = () => page.getByRole('button', { name: 'Enter reading' }).click()
     await open()
@@ -419,7 +432,7 @@ describe('forms that stay open', () => {
 
   it('keep the reading they opened with, and ask when the meter was changed elsewhere', async () => {
     const id = await meter(app.api, 'Shared tablet', 500)
-    const page = await openAt(app, `#/meters/${id}`, 'desktop')
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'desktop')
     await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Adjust offset' }).click()
     const dialog = page.getByRole('dialog')
@@ -474,11 +487,11 @@ describe('forms that stay open', () => {
     const sent = page.waitForRequest('**/next')
     await page.getByRole('button', { name: 'Create task' }).click()
     await sent
-    await go(page, '#/meters')
-    await page.getByRole('heading', { name: 'Meters', level: 1 }).waitFor()
+    await go(page, '#/documents')
+    await page.getByRole('heading', { name: 'Documents' }).waitFor()
     release()
     await page.getByText('Your earlier change was saved.').waitFor()
-    expect(page.url()).toContain('#/meters')
+    expect(page.url()).toContain('#/documents')
     expect(Object.keys(await app.api.list('shipkeeperTasks', { definitionId: schedule }))).toHaveLength(1)
     await page.context().close()
   })
@@ -486,4 +499,96 @@ describe('forms that stay open', () => {
 
 it('had no script errors and made no outside requests', () => {
   expect(app.problems).toEqual([])
+})
+
+describe('D85: schedules by rule', () => {
+  it("D85: lists a model's recommendation once, with each unit's schedule beneath it", async () => {
+    await app.api.create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: every(null, 12, 'Renew the registration') })
+    const page = await openAt(app, `#/schedules?search=${encodeURIComponent('Change engine oil')}`, 'desktop')
+    const list = page.getByRole('list', { name: 'Schedules' })
+    // A search opens what it found.
+    const oil = list.getByRole('region', { name: 'Change engine oil' })
+    await oil.getByRole('link', { name: /Port engine/ }).waitFor()
+    expect(await oil.count()).toBe(1)
+    await oil.getByRole('link', { name: /Starboard engine/ }).waitFor()
+    // The engine's own schedule is the one it opens.
+    await oil.getByRole('link', { name: /Port engine/ }).click()
+    await page.getByRole('heading', { name: 'Change engine oil' }).waitFor()
+    expect(await app.api.read('shipkeeperDefinitions', idIn(page, 'schedules')!)).toMatchObject({ templateId: e.templates.oil, target: { id: e.port } })
+    // Without a search, a group opens and closes, and the one holding the open schedule stays open.
+    await page.goto(page.url().replace(/\?.*$/, ''))
+    const model = list.getByRole('button', { name: /Northwind Marine D6-300/ })
+    await settles(() => model.getAttribute('aria-expanded')).toBe('true')
+    await model.click()
+    await settles(() => oil.count()).toBe(0)
+    await model.click()
+    await oil.waitFor()
+    const vessel = list.getByRole('button', { name: /^Vessel/ })
+    if ((await vessel.getAttribute('aria-expanded')) === 'false') await vessel.click()
+    await list.locator('li', { has: page.getByRole('button', { name: /^Vessel/ }) }).getByRole('link', { name: /Renew the registration/ }).waitFor()
+    await page.context().close()
+  })
+})
+
+describe('D17: meters on their equipment', () => {
+  it('D17: adds a meter, enters a reading and deletes it from the equipment, which it never leaves', async () => {
+    const pump = await unitFor('Bilge pump')
+    const page = await openAt(app, `#/equipment/${pump}`, 'desktop')
+    await page.getByRole('button', { name: 'Add meter' }).click()
+    const dialog = page.getByRole('dialog')
+    // The equipment is chosen already.
+    expect(await dialog.getByLabel('Equipment it measures').first().inputValue()).toBe('Bilge pump')
+    await dialog.getByLabel('Name').fill('Bilge pump cycles')
+    await select(page, 'Counts', 'Cycles')
+    await dialog.getByRole('button', { name: 'Add meter' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    const meters = page.getByRole('list', { name: 'Meters' })
+    await meters.getByRole('link', { name: /Bilge pump cycles/ }).waitFor()
+    const [meter] = Object.values<any>(await app.api.list('shipkeeperMeters')).filter((m) => m.componentId === pump)
+    expect(meter).toMatchObject({ displayName: 'Bilge pump cycles', quantity: { kind: 'cycles' } })
+
+    await page.getByRole('button', { name: 'Actions for Bilge pump cycles' }).click()
+    await page.getByRole('menuitem', { name: 'Enter reading' }).click()
+    await page.getByRole('dialog').getByLabel('Meter reading').fill('42')
+    await page.getByRole('button', { name: 'Save reading' }).click()
+    await meters.getByText('42 cycles').waitFor()
+    expect(page.url()).toContain(`#/equipment/${pump}`)
+
+    await page.getByRole('button', { name: 'Actions for Bilge pump cycles' }).click()
+    await page.getByRole('menuitem', { name: 'Delete…' }).click()
+    await page.getByRole('button', { name: 'Delete meter' }).click()
+    await page.getByText('Bilge pump cycles was deleted.').waitFor()
+    await meters.waitFor({ state: 'detached' })
+    expect(Object.values<any>(await app.api.list('shipkeeperMeters')).some((m) => m.id === meter.id)).toBe(false)
+    await page.context().close()
+  })
+})
+
+it('puts the age limit and its unit on one line, half each, without a label for the unit', async () => {
+  const page = await openAt(app, `#/equipment/${await unitFor('Age unit')}`, 'desktop')
+  await page.getByRole('button', { name: 'Add meter' }).click()
+  const dialog = page.getByRole('dialog')
+  const age = (await dialog.getByRole('textbox', { name: 'Reading counts as old after' }).boundingBox())!
+  const unit = (await dialog.getByLabel('Counted in').first().boundingBox())!
+  expect(Math.abs(age.y - unit.y)).toBeLessThan(2)
+  expect(unit.x).toBeGreaterThan(age.x + age.width)
+  expect(Math.abs(age.width - unit.width)).toBeLessThan(age.width * 0.1)
+  expect(await dialog.getByText('Counted in').count()).toBe(0)
+  // The label covers both, on one line above them.
+  const label = (await dialog.getByText('Reading counts as old after', { exact: true }).boundingBox())!
+  expect(label.height).toBeLessThan(32)
+  expect(label.y + label.height).toBeLessThan(age.y)
+  await page.context().close()
+})
+
+it('D17: leads back from a meter to its equipment, beside the tree', async () => {
+  const pump = await unitFor('Back pump')
+  await app.api.create('shipkeeperMeters', { componentId: pump, displayName: 'Back pump hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+  const page = await openAt(app, `#/equipment/${pump}`, 'desktop')
+  await page.getByRole('list', { name: 'Meters' }).getByRole('link', { name: /Back pump hours/ }).click()
+  await page.getByRole('heading', { level: 1, name: 'Back pump hours' }).waitFor()
+  await page.getByRole('link', { name: 'Back pump', exact: true }).first().click()
+  await page.getByRole('heading', { level: 1, name: 'Back pump' }).waitFor()
+  expect(page.url()).toContain(`#/equipment/${pump}`)
+  await page.context().close()
 })

@@ -95,7 +95,8 @@ const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: str
         OR definition_id IN (SELECT id FROM definitions WHERE target_component_id = ?1)`
     ],
     ['predecessors', 'unit it replaced', 'units it replaced', 'components WHERE id = ?1 AND replaces_id IS NOT NULL'],
-    ['successors', 'replacement', 'replacements', 'components WHERE replaces_id = ?1']
+    ['successors', 'replacement', 'replacements', 'components WHERE replaces_id = ?1'],
+    ['meters', 'meter', 'meters', 'meters WHERE component_id = ?1']
   ],
   shipkeeperDocuments: [
     ['models', 'model', 'models', 'document_links WHERE document_id = ?1 AND model_id IS NOT NULL'],

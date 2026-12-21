@@ -9,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { refreshAll, useOperation, useRecord, useRecords } from '../../api/queries'
 import type { Meter, Result } from '../../api/types'
-import { link, navigate, useRoute } from '../../app/router'
+import { link, navigate } from '../../app/router'
 import { type Vessel, useVessel } from '../../app/vessel-day'
 import { useConfirm } from '../../components/confirm'
 import { Facts } from '../../components/Facts'
@@ -24,6 +24,7 @@ import { ErrorState, LoadingState, PendingState, QueryState } from '../../compon
 import { toast } from '../../components/toast'
 import { type MeterInfo, useMeters } from '../../components/useMeters'
 import { useSave } from '../../components/useSave'
+import { MeterForm } from './MeterForm'
 import { formatInstant, formatMoment } from '../../lib/dates'
 import { termsText } from '../../lib/procedure'
 import { formatAmount } from '../../lib/units'
@@ -33,7 +34,7 @@ import { AdjustOffset, EnterReading, ResetCounter } from './dialogs'
 import classes from './Meters.module.css'
 
 export type Reading = Result<'listReadings'>[number]
-type Dialog = 'reading' | 'offset' | 'reset'
+type Dialog = 'reading' | 'offset' | 'reset' | 'edit'
 export const MODES: Record<Meter['sourceMode'], { label: string; description: string }> = {
   manual: { label: 'Entered by hand', description: 'You type in each reading.' },
   signalk: { label: 'Signal K only', description: 'Readings come from the boat’s network and cannot be typed in.' },
@@ -41,6 +42,7 @@ export const MODES: Record<Meter['sourceMode'], { label: string; description: st
 }
 const sourceText = (source: 'manual' | 'signalk') => (source === 'signalk' ? 'Signal K' : 'entered by hand')
 
+/** A meter's own page, within the equipment it measures (D17). */
 export function MeterDetail({ id }: { id: string }) {
   const record = useRecord('shipkeeperMeters', id)
   const status = useOperation('getGenerationStatus', {})
@@ -74,7 +76,6 @@ const wasWere = (n: number) => (n === 1 ? 'was' : 'were')
 function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
   const { meter, unit } = info
   const { canWrite } = useSession()
-  const { search } = useRoute('meter')
   const offline = useOffline()
   const confirm = useConfirm()
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -136,12 +137,12 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
   async function remove() {
     const sure = await confirm({
       title: `Delete ${meter.displayName}?`,
-      body: 'Its readings are deleted too. This works only if no schedule, task or service uses this meter.',
+      body: 'Its readings and counter changes are deleted too. This works only if no service, due point or starting point uses them. Schedules that use it lose it, and take another meter of its kind on the equipment if there is one.',
       action: 'Delete meter', danger: true
     })
     if (sure && (await removal.operation('removeRecord', { type: 'meters', id: meter.id, expectedRevision: meter.revision }))) {
       toast.success(`${meter.displayName} was deleted.`)
-      navigate(link('meters', search), { replace: true })
+      navigate(link('component', { id: meter.componentId }), { replace: true })
     }
   }
   return (
@@ -149,7 +150,8 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
       <PageHeader
         title={meter.displayName}
         subtitle={MODES[meter.sourceMode].label}
-        back={{ label: 'Meters', href: link('meters', search) }}
+        // Up to its equipment, also beside the tree, where the meter is a page within that unit (D17).
+        back={{ label: targets?.find((t) => t.value === `component:${meter.componentId}`)?.name ?? 'Equipment', href: link('component', { id: meter.componentId }), within: true }}
         actions={
           canWrite && (
             <>
@@ -159,7 +161,7 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
                   <Button variant="default" rightSection={<IconChevronDown size={16} aria-hidden />}>More</Button>
                 </Menu.Target>
                 <Menu.Dropdown>
-                  <Menu.Item mih={44} component="a" href={link('editMeter', { id: meter.id })}>Edit meter</Menu.Item>
+                  <Menu.Item mih={44} onClick={() => setDialog('edit')}>Edit meter</Menu.Item>
                   <Menu.Item mih={44} onClick={() => setDialog('offset')}>Adjust offset</Menu.Item>
                   <Menu.Item mih={44} onClick={() => setDialog('reset')}>Counter reset or replaced</Menu.Item>
                   {accepted && !meter.reviewPending && (
@@ -228,6 +230,10 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
         <Panel title="Settings">
           <Facts
             items={[
+              [
+                'Measures',
+                <a href={link('component', { id: meter.componentId })}>{targets?.find((t) => t.value === `component:${meter.componentId}`)?.name ?? 'Equipment'}</a>
+              ],
               ['Readings', MODES[meter.sourceMode].label],
               ['Signal K path', meter.path],
               ['Offset', formatAmount(meter.currentOffset, unit)],
@@ -278,8 +284,9 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
       </div>
       <FormDialog
         opened={dialog !== null} onClose={() => setDialog(null)}
-        title={{ reading: 'Enter reading', offset: 'Adjust offset', reset: 'Counter reset or replaced' }[dialog ?? 'reading']}
+        title={{ reading: 'Enter reading', offset: 'Adjust offset', reset: 'Counter reset or replaced', edit: `Edit ${meter.displayName}` }[dialog ?? 'reading']}
       >
+        {dialog === 'edit' && <MeterForm meter={meter} onSaved={() => setDialog(null)} onCancel={() => setDialog(null)} />}
         {dialog === 'reading' && <EnterReading info={info} vessel={vessel} uses={uses?.length ?? 0} onClose={() => setDialog(null)} />}
         {dialog === 'offset' && <AdjustOffset info={info} uses={uses?.length ?? 0} onClose={() => setDialog(null)} />}
         {dialog === 'reset' && <ResetCounter info={info} vessel={vessel} held={held} onClose={() => setDialog(null)} />}

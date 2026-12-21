@@ -41,7 +41,7 @@ async function rewrite(change: (db: DatabaseSync) => void) {
 }
 
 it.each(ALL)('D70, D36: previews while off, turns on with the numbers shown, and runs now, on a %s', async (size) => {
-  const tasksBefore = (await app.api.ok('listWork')).total
+  const tasksBefore = (await app.api.ok('listOutstandingTasks')).total
   const page = await app.open('#/settings', { size })
   await page.getByRole('link', { name: 'Change' }).click()
   expect(await page.getByRole('button', { name: 'Run now' }).isDisabled()).toBe(true)
@@ -57,7 +57,7 @@ it.each(ALL)('D70, D36: previews while off, turns on with the numbers shown, and
   await group('Skipped').getByText('No date for the last service').waitFor()
   await expectNoSideScroll(page)
   expect((await app.api.ok('listGenerationRuns')).total).toBe(runs)
-  expect((await app.api.ok('listWork')).total).toBe(tasksBefore)
+  expect((await app.api.ok('listOutstandingTasks')).total).toBe(tasksBefore)
 
   await page.getByRole('switch', { name: 'Create tasks automatically' }).click({ force: true })
   const asked = question(page)
@@ -70,10 +70,10 @@ it.each(ALL)('D70, D36: previews while off, turns on with the numbers shown, and
   const result = region(page, 'Result')
   await result.getByRole('region', { name: tasksBefore ? /^Already a task/ : /^Created/ }).getByText('Service the windlass').waitFor()
   expect((await status()).settings.enabled).toBe(true)
-  const [task] = (await app.api.ok('listWork')).items
+  const [task] = (await app.api.ok('listOutstandingTasks')).items
   await page.getByRole('button', { name: 'Run now' }).click()
   await result.getByRole('region', { name: /^Already a task/ }).getByRole('link', { name: /Service the windlass/ }).waitFor()
-  expect((await app.api.ok('listWork')).items.map((i: any) => i.task.id)).toEqual([task.task.id])
+  expect((await app.api.ok('listOutstandingTasks')).items.map((i: any) => i.task.id)).toEqual([task.task.id])
   await region(page, /^Past runs/).getByRole('link', { name: /^Run now/ }).first().click()
   await page.getByRole('heading', { name: 'Run now', level: 1 }).waitFor()
   await region(page, /^Skipped/).getByText('Check the anchor chain').waitFor()

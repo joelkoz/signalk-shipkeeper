@@ -14,6 +14,7 @@ import { EXCLUSIONS } from '../../src/export/report.js'
 import { FileStore } from '../../src/files/store.js'
 import { Services } from '../../src/service/services.js'
 import { Database } from '../../src/storage/database.js'
+import { unitFor } from './harness.js'
 
 const me = { principal: 'ann' }
 const indexed = (key: string) => db.get('SELECT 1 AS found FROM documents WHERE file_key = ?', key) !== undefined
@@ -114,7 +115,7 @@ const csv = async (request: Partial<ExportRequest> = {}) => parseCsv((await run(
 describe('reports (D74)', () => {
   it('keeps unknown apart from zero, labels estimates and lists a shared invoice on each service', async () => {
     const meter = s.core.newId()
-    s.put('shipkeeperMeters', meter, { displayName: 'Port hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    s.put('shipkeeperMeters', meter, { componentId: unitFor(db), displayName: 'Port hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const invoice = external('Yard invoice', 'Binder 3')
     const a = service('Oil', '2027-01-05', [invoice], {
       cost: '0', currency: 'USD', reading: { meterId: meter, quality: 'estimated', physicalReading: 920.5 * 3600 }

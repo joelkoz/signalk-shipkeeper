@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Core } from '../../src/service/core.js'
 import { Meters } from '../../src/service/meters.js'
 import { Database } from '../../src/storage/database.js'
+import { unitFor } from './harness.js'
 
 const H = 3600
 const ann = { principal: 'ann' }
@@ -20,9 +21,9 @@ beforeEach(() => {
   changed = []
   meters = new Meters(core, { changed: (id, cause) => changed.push(`${id}:${cause}`) })
   const runtime = { kind: 'runtime' as const }
-  meters.put('hand', { displayName: 'Port hours', quantity: runtime, sourceMode: 'manual' })
-  meters.put('feed', { displayName: 'Generator hours', quantity: runtime, sourceMode: 'signalk', path: 'electrical.generators.0.runTime' })
-  meters.put('both', { displayName: 'Starboard hours', quantity: runtime, sourceMode: 'signalkWithFallback', path: 'propulsion.starboard.runTime' })
+  meters.put('hand', { componentId: unitFor(db), displayName: 'Port hours', quantity: runtime, sourceMode: 'manual' })
+  meters.put('feed', { componentId: unitFor(db), displayName: 'Generator hours', quantity: runtime, sourceMode: 'signalk', path: 'electrical.generators.0.runTime' })
+  meters.put('both', { componentId: unitFor(db), displayName: 'Starboard hours', quantity: runtime, sourceMode: 'signalkWithFallback', path: 'propulsion.starboard.runTime' })
 })
 afterEach(() => db.close())
 
@@ -209,7 +210,7 @@ describe('service readings (D66)', () => {
 describe('configuration', () => {
   it('requires whole counts and standard units, and named custom quantities (D18)', () => {
     const put = (quantity: object) =>
-      meters.put('x', { displayName: 'X', quantity: quantity as never, sourceMode: 'manual' })
+      meters.put('x', { componentId: unitFor(db), displayName: 'X', quantity: quantity as never, sourceMode: 'manual' })
     expect(() => put({ kind: 'runtime', unit: 'h' })).toThrow(refusal('incompatibleUnit'))
     expect(() => put({ kind: 'custom', unit: 'kg' })).toThrow(refusal('invalidInput'))
     put({ kind: 'cycles' })

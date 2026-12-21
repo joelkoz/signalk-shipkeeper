@@ -134,6 +134,12 @@ export class Api {
     await this.put(type, id, record)
     return id
   }
+  #place?: { locationId: string; systemIds: string[] }
+  /** A unit of its own, for a meter whose equipment the test leaves open (D17). */
+  async unit(name = 'Metered unit') {
+    this.#place ??= { locationId: await this.create('Locations', { name: 'Metered' }), systemIds: [await this.create('Systems', { name: 'Metered' })] }
+    return this.create('Components', { displayName: name, ...this.#place })
+  }
   async edit(type: string, id: string, change: object) {
     const { revision } = await this.get(type, id)
     await this.put(type, id, { revision, ...change })
@@ -231,7 +237,7 @@ export const FIELDS: Record<string, Record<string, string[]>> = {
   Documents: { title: ['title'], documentType: ['type'], edition: ['documentRevision'], locator: ['locator'] },
   Models: { manufacturer: ['manufacturer'], modelNumber: ['modelNumber'], variant: ['variant'], manuals: ['manualIds'] },
   Templates: { title: ['procedure.title'], description: ['procedure.description'], recurrence: ['procedure.calendar', 'procedure.usage'], sources: ['sourceDocumentIds'] },
-  Meters: { name: ['displayName'], quantity: ['quantity'], source: ['sourceMode', 'path'], maxAge: ['maxAgeSeconds'], offsets: ['currentOffset', 'cumulativeReading', 'physicalReading'], reading: ['physicalReading', 'cumulativeReading', 'observedAt', 'currentObservationId', 'source'] },
+  Meters: { name: ['displayName'], component: ['componentId'], quantity: ['quantity'], source: ['sourceMode', 'path'], maxAge: ['maxAgeSeconds'], offsets: ['currentOffset', 'cumulativeReading', 'physicalReading'], reading: ['physicalReading', 'cumulativeReading', 'observedAt', 'currentObservationId', 'source'] },
   Components: { name: ['displayName'], model: ['modelId'], parent: ['parentComponentId'], location: ['locationId'], systems: ['systemIds'], serialNumber: ['serialNumber'], installedOn: ['installedOn'], lifecycle: ['status', 'removedOn'] },
   Definitions: { title: ['ownProcedure.title', 'procedure.title'], description: ['ownProcedure.description', 'procedure.description'], recurrence: ['ownProcedure.calendar', 'ownProcedure.usage', 'procedure.calendar', 'procedure.usage'], meter: ['meterId'], calendarLeadDays: ['calendarLeadDays'], usageLead: ['usageLead'], category: ['category'], severity: ['severity'], priority: ['priority'], start: ['schedule.initial'], paused: ['status'] },
   Tasks: {
@@ -307,7 +313,7 @@ export function surprises(before: Everything, after: Everything, plan: any, mean
   for (const c of plan.conflicts.filter((x: any) => x.decision && x.decision.choose !== 'vessel')) {
     // Evidence waits for its review until the same plan settles it.
     if (c.group === 'outstanding') allow('Definitions', actual('Definitions', c.recordId), ['schedule.conflict'])
-    for (const t of [c.vessel, ...(c.vessel?.work ?? []), ...(Array.isArray(c.vessel) ? c.vessel : [])]) {
+    for (const t of [c.vessel, ...(c.vessel?.tasks ?? []), ...(Array.isArray(c.vessel) ? c.vessel : [])]) {
       if (t?.task) allow('Tasks', t.task, ['state', 'due', 'cancellation', 'title', 'description', ...(c.decision.choose === 'completeExisting' ? ['completion', 'documentIds'] : [])])
     }
   }

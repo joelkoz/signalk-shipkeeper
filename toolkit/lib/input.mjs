@@ -26,17 +26,38 @@ const LISTS = {
   documents: { type: 'shipkeeperDocuments', refs: {} },
   models: { type: 'shipkeeperModels', refs: { manuals: 'documents' } },
   recommendations: { type: 'shipkeeperTemplates', refs: { model: 'models' } },
-  meters: { type: 'shipkeeperMeters', refs: {} },
+  meters: { type: 'shipkeeperMeters', refs: { component: 'components' } },
   components: { type: 'shipkeeperComponents', refs: { model: 'models', parent: 'components', location: 'locations', systems: 'systems', replaces: 'components' } },
   schedules: { type: 'shipkeeperDefinitions', refs: { component: 'components', recommendation: 'recommendations', meter: 'meters' } },
-  services: { type: 'shipkeeperTasks', refs: { schedule: 'schedules', performer: 'parties', assignee: 'parties', documents: 'documents', partOf: ['services', 'work'], followUpOf: 'services' } },
-  work: { type: 'shipkeeperTasks', refs: { assignee: 'parties', documents: 'documents', partOf: ['services', 'work'], followUpOf: 'services' } },
+  services: { type: 'shipkeeperTasks', refs: { schedule: 'schedules', performer: 'parties', assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
+  tasks: { type: 'shipkeeperTasks', refs: { assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
   observations: { refs: { meter: 'meters', component: 'components' } },
   questions: { refs: {} }
 }
 const TARGETS = { component: 'components', system: 'systems', location: 'locations' }
 
 export const loadInput = (workspace) => readJson(workspace.inputFile)
+
+/**
+ * The key of the meter a schedule uses: the one it names, or else the one of its
+ * kind on its unit or the closest unit above it, as the server binds it (D84).
+ * `list` gives the entries of a list of the file.
+ */
+export function meterKeyOf(list, s) {
+  if (s.meter !== undefined) return s.meter
+  const terms = s.recommendation ? list('recommendations').find((r) => r.key === s.recommendation) : s
+  const quantity = terms?.usage?.quantity
+  const unitKey = s.component ?? (s.target?.kind === 'component' ? s.target.key : undefined)
+  if (!quantity?.kind || !unitKey) return undefined
+  const kind = JSON.stringify(storedQuantity(quantity))
+  const seen = new Set()
+  for (let c = list('components').find((x) => x.key === unitKey); c && !seen.has(c.key); c = list('components').find((x) => x.key === c.parent)) {
+    seen.add(c.key)
+    const own = list('meters').find((m) => m.component === c.key && m.quantity?.kind && JSON.stringify(storedQuantity(m.quantity)) === kind)
+    if (own) return own.key
+  }
+  return undefined
+}
 /** The calendar date at an instant, where the sandbox keeps its calendar. */
 const localDate = (date, timeZone) => new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 const zoneOf = (workspace) => workspace.read('sandbox.json', {}).current?.timeZone
@@ -158,9 +179,9 @@ export function validateInput(data, workspace) {
       if (next?.key === record.key) problem(record, field, `This goes round in a circle: ${[...seen, record.key].join(' > ')}`)
     }
   }
-  for (const [names, field] of [[['systems'], 'parent'], [['locations'], 'parent'], [['components'], 'parent'], [['components'], 'replaces'], [['services', 'work'], 'partOf'], [['services', 'work'], 'followUpOf']]) loops(names, field)
+  for (const [names, field] of [[['systems'], 'parent'], [['locations'], 'parent'], [['components'], 'parent'], [['components'], 'replaces'], [['services', 'tasks'], 'partOf'], [['services', 'tasks'], 'followUpOf']]) loops(names, field)
   // A job can only follow a finished one, and is finished after its steps. A step is entered after the job it belongs to.
-  const jobs = ['services', 'work'].flatMap(list)
+  const jobs = ['services', 'tasks'].flatMap(list)
   const before = (at) => {
     const [state, key] = [at.slice(0, 4), at.slice(5)]
     const job = jobs.find((j) => j.key === key)
@@ -221,8 +242,15 @@ export function validateInput(data, workspace) {
   }
   list('recommendations').forEach(checkTerms)
 
+  const measured = new Map()
   for (const m of list('meters')) {
     checkQuantity(m, 'quantity', m.quantity)
+    // A unit has at most one meter of each kind (D17).
+    if (m.component && usable(m.quantity)) {
+      const kind = `${m.component}|${JSON.stringify(storedQuantity(m.quantity))}`
+      if (measured.has(kind)) problem(m, 'component', `${measured.get(kind)} already measures this on ${m.component}`)
+      else measured.set(kind, m.key)
+    }
     if (m.sourceMode === 'manual' && m.path) problem(m, 'path', 'A manual meter has no Signal K path')
     if (m.sourceMode && m.sourceMode !== 'manual') {
       if (!m.path) problem(m, 'path', 'A connected meter needs its Signal K path')
@@ -264,6 +292,10 @@ export function validateInput(data, workspace) {
     notFuture(c, 'retired.on', c.retired?.on)
     if (c.retired?.on && c.installedOn && c.retired.on < c.installedOn) problem(c, 'retired.on', 'Must not be before the unit was installed')
   }
+  // A replaced unit's meters went to its replacement (D17), so a meter names the newest unit.
+  for (const m of list('meters')) {
+    if (replaced.has(m.component)) problem(m, 'component', `${m.component} was replaced by ${replaced.get(m.component)}. Name the newest unit. The meter moves to it with each replacement.`)
+  }
 
   const pairs = new Map()
   for (const s of list('schedules')) {
@@ -287,10 +319,23 @@ export function validateInput(data, workspace) {
     const meter = find('meters', s.meter)
     // A schedule that exists already may have what its entry leaves out.
     const lacks = (part) => terms && !terms[part] && !(s.id && terms[part] === undefined)
-    if (s.meter && lacks('usage')) problem(s, 'meter', 'This work has no usage interval')
+    // The server gives such a schedule the meter of its kind on its equipment (D84), so none can't be kept.
+    const unitKey = s.component ?? (s.target?.kind === 'component' ? s.target.key : undefined)
+    if (s.meter === null && quantity && usable(quantity)) {
+      const seen = new Set()
+      for (let c = find('components', unitKey); c && !seen.has(c); c = find('components', c.parent)) {
+        seen.add(c)
+        const own = list('meters').find((m) => m.component === c.key && usable(m.quantity) && same(storedQuantity(m.quantity), storedQuantity(quantity)))
+        if (own) {
+          problem(s, 'meter', `It uses ${own.key}, the meter of its kind on ${c.key}. Leave the meter out, or name one.`)
+          break
+        }
+      }
+    }
+    if (s.meter && lacks('usage')) problem(s, 'meter', 'This schedule has no usage interval')
     else if (meter && quantity && usable(quantity) && usable(meter.quantity) && !same(storedQuantity(quantity), storedQuantity(meter.quantity))) problem(s, 'meter', `${meter.key} measures ${meter.quantity.kind}, not ${quantity.kind}`)
-    if (s.calendarLeadDays && lacks('calendar')) problem(s, 'calendarLeadDays', 'This work has no calendar interval')
-    if (s.usageLead && lacks('usage')) problem(s, 'usageLead', 'This work has no usage interval')
+    if (s.calendarLeadDays && lacks('calendar')) problem(s, 'calendarLeadDays', 'This schedule has no calendar interval')
+    if (s.usageLead && lacks('usage')) problem(s, 'usageLead', 'This schedule has no usage interval')
     if (quantity) amount(s, 'usageLead', quantity, s.usageLead)
     // An amount has to be converted before the sandbox's terms are known.
     else if (terms && terms.usage === undefined && s.id && (s.usageLead || s.baseline?.usage)) problem(s, 'usage', 'Give the usage interval too, because it says what these amounts count')
@@ -300,8 +345,8 @@ export function validateInput(data, workspace) {
       if (b.choice !== 'baseline') for (const part of ['date', 'usage']) if (b[part]) problem(s, `baseline.${part}`, 'Only the choice baseline has this')
       if (b.dateQuality && !b.date) problem(s, 'baseline.dateQuality', 'There is no date to describe')
       if (b.usageQuality && !b.usage) problem(s, 'baseline.usageQuality', 'There is no usage to describe')
-      if (b.date && (lacks('calendar') || (terms?.calendar && terms.calendar.kind !== 'elapsed'))) problem(s, 'baseline.date', 'This work has no elapsed calendar interval')
-      if (b.usage && (lacks('usage') || (terms && !s.meter))) problem(s, 'baseline.usage', 'This needs a usage interval and a meter')
+      if (b.date && (lacks('calendar') || (terms?.calendar && terms.calendar.kind !== 'elapsed'))) problem(s, 'baseline.date', 'This schedule has no elapsed calendar interval')
+      if (b.usage && (lacks('usage') || (terms && !meterKeyOf(list, s)))) problem(s, 'baseline.usage', 'This needs a usage interval and a meter')
       if (b.usage && quantity) amount(s, 'baseline.usage', quantity, b.usage)
       notFuture(s, 'baseline.date', b.date)
     }
@@ -312,7 +357,7 @@ export function validateInput(data, workspace) {
     const terms = schedule && (schedule.recommendation ? find('recommendations', schedule.recommendation) : schedule)
     if (s.schedule && s.target) problem(s, 'target', 'This comes from the schedule')
     if (s.schedule && s.followUpOf) problem(s, 'followUpOf', 'A service either counts toward a schedule or follows another one. Leave one of the two out.')
-    if (!s.schedule) for (const part of ['target', 'title']) if (!s[part]) problem(s, part, 'Work without a schedule needs this')
+    if (!s.schedule) for (const part of ['target', 'title']) if (!s[part]) problem(s, part, 'A task without a schedule needs this')
     if (s.dateQuality === 'unknown' && s.serviceDate) problem(s, 'serviceDate', 'Leave the date out when its quality is unknown')
     if (s.dateQuality && s.dateQuality !== 'unknown' && !s.serviceDate) problem(s, 'serviceDate', `An ${s.dateQuality} date is required. Use the quality unknown if there is none.`)
     notFuture(s, 'serviceDate', s.serviceDate)
@@ -322,12 +367,12 @@ export function validateInput(data, workspace) {
     if (s.fixedDate) {
       const known = terms?.calendar !== undefined || !schedule?.id
       if (schedule && known && (!terms?.calendar || terms.calendar.kind === 'elapsed')) problem(s, 'fixedDate', 'This schedule has no fixed dates')
-      else if (!schedule) problem(s, 'fixedDate', 'Only scheduled work has a fixed date')
+      else if (!schedule) problem(s, 'fixedDate', 'Only a scheduled task has a fixed date')
       else if (isDate(terms?.calendar?.firstDate ?? '') && !fixedDates(terms.calendar, s.fixedDate).includes(s.fixedDate)) problem(s, 'fixedDate', 'This is not one of the scheduled dates')
     }
     const r = s.reading
     if (!r) continue
-    const meter = r.meter ? refer(s, 'reading.meter', r.meter, 'meters') : find('meters', schedule?.meter)
+    const meter = r.meter ? refer(s, 'reading.meter', r.meter, 'meters') : find('meters', schedule && meterKeyOf(list, schedule))
     if (!r.meter && !meter && r.quality !== 'unknown') problem(s, 'reading.meter', 'Name the meter. The schedule has none.')
     if (r.quality === 'unknown') {
       if (r.value !== undefined) problem(s, 'reading.value', 'Leave the value out when its quality is unknown')
@@ -345,9 +390,9 @@ export function validateInput(data, workspace) {
       }
     }
   }
-  for (const w of list('work')) {
-    if (find('components', w.target?.kind === 'component' ? w.target.key : undefined)?.retired) problem(w, 'target.key', 'This unit is retired, so it needs no work')
-    if (find('services', w.partOf)) problem(w, 'partOf', `${w.partOf} is finished. Open work can't be a step of it.`)
+  for (const w of list('tasks')) {
+    if (find('components', w.target?.kind === 'component' ? w.target.key : undefined)?.retired) problem(w, 'target.key', 'This unit is retired, so it needs no tasks')
+    if (find('services', w.partOf)) problem(w, 'partOf', `${w.partOf} is finished. An open task can't be a step of it.`)
     if (w.due) {
       const isOpen = w.id && (w.due.date === undefined || w.due.usage === undefined)
       if (!w.due.date && !w.due.usage && !isOpen) problem(w, 'due', 'Give a date or a usage')
@@ -456,6 +501,7 @@ export async function toDataset(data, keys, workspace) {
   const text = (value) => (typeof value === 'string' ? value.trim() : value)
   const lists = Object.fromEntries(Object.keys(LISTS).map((n) => [n, data[n] ?? []]))
   const find = (name, key) => lists[name].find((r) => r.key === key)
+  const listOf = (name) => lists[name] ?? []
   const targetOf = (t) => t && (t.kind === 'vessel' ? { kind: 'vessel' } : { kind: t.kind, id: id(t.key) })
   const put = (type, record, values, info = {}) => {
     const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined))
@@ -489,7 +535,7 @@ export async function toDataset(data, keys, workspace) {
     const reading = r.currentReading && { physical: measure(r.quantity, r.currentReading), observedAt: new Date(r.currentReading.observedAt).toISOString() }
     if (reading) realReadings.push({ id: id(r.key), quantity: storedQuantity(r.quantity), ...reading })
     put('shipkeeperMeters', r, {
-      name: text(r.name), quantity: storedQuantity(r.quantity), source: { mode: r.sourceMode, path: r.path ?? null }, maxAge: r.maxAge,
+      name: text(r.name), component: id(r.component), quantity: storedQuantity(r.quantity), source: { mode: r.sourceMode, path: r.path ?? null }, maxAge: r.maxAge,
       offsets: r.changes && offsetsOf(r), reading
     }, { observations: reading ? [reading] : [] })
   }
@@ -512,13 +558,13 @@ export async function toDataset(data, keys, workspace) {
       meter: id(r.meter), calendarLeadDays: r.calendarLeadDays, usageLead: r.usageLead && measure(terms.usage.quantity, r.usageLead),
       category: r.category, severity: r.severity, priority: r.priority, paused: r.paused,
       start: b && (b.choice === 'baseline'
-        ? { choice: b.choice, date: b.date, dateQuality: b.dateQuality, meterId: usage == null ? undefined : id(r.meter), usage, usageQuality: b.usageQuality }
+        ? { choice: b.choice, date: b.date, dateQuality: b.dateQuality, meterId: usage == null ? undefined : id(meterKeyOf(listOf, r)), usage, usageQuality: b.usageQuality }
         : { choice: b.choice })
     }, { templateId: recommendation ? id(r.recommendation) : null, target, retired: isRetired || undefined, title: text(terms.title) })
   }
   for (const r of lists.services) {
     const schedule = find('schedules', r.schedule)
-    const meterKey = r.reading?.meter ?? schedule?.meter
+    const meterKey = r.reading?.meter ?? (schedule && meterKeyOf(listOf, schedule))
     const meter = find('meters', meterKey)
     const physical = r.reading && r.reading.quality !== 'unknown' ? measure(meter.quantity, r.reading) : null
     const cost = r.cost === undefined ? undefined : r.cost === null ? null : { amount: r.cost.replace(/^0+(?=\d)/, ''), currency: r.currency }
@@ -530,7 +576,7 @@ export async function toDataset(data, keys, workspace) {
       performer: id(r.performer), serviceNotes: text(r.notes), cost, fixedDate: r.fixedDate, evidence: idList(r.documents)
     }, { definitionId: id(r.schedule), followUpOf: id(r.followUpOf), scheduled: false, counter: r.reading?.counter, openFixedDate: r.fixedDate === undefined })
   }
-  for (const r of lists.work) {
+  for (const r of lists.tasks) {
     const meter = find('meters', r.due?.meter)
     put('shipkeeperTasks', r, {
       title: text(r.title), description: text(r.description), target: targetOf(r.target), parent: id(r.partOf), category: r.category, severity: r.severity,

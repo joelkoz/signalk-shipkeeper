@@ -3,7 +3,7 @@ import { Text, TextInput } from '@mantine/core'
 import { useState } from 'react'
 import { useRecord, useRecords } from '../../api/queries'
 import type { Component } from '../../api/types'
-import { back, link, navigate, useRoute } from '../../app/router'
+import { type Search, back, link, navigate } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { field } from '../../components/field'
 import { PageHeader } from '../../components/PageHeader'
@@ -18,19 +18,19 @@ import { uuid } from '../../lib/uuid'
 import forms from './Form.module.css'
 import { LocationPicker, ModelPicker, SystemsPicker } from './pickers'
 
+type FormSearch = Search<'newComponent'> & Search<'editComponent'>
+
 /** Adds a unit, or edits one. */
-export default function ComponentFormView() {
-  const route = useRoute('newComponent', 'editComponent')
-  const existing = useRecord('shipkeeperComponents', route.name === 'editComponent' ? route.params.id : null)
+export function ComponentForm({ id, search }: { id: string | null; search: FormSearch }) {
+  const existing = useRecord('shipkeeperComponents', id)
   const units = useRecords('shipkeeperComponents')
-  if (route.name === 'editComponent') {
+  if (id !== null) {
     return (
       <QueryState query={existing} what="this equipment">
-        {(unit) => <Form unit={unit} start={valuesOf(unit)} />}
+        {(unit) => <Form unit={unit} start={valuesOf(unit)} search={search} />}
       </QueryState>
     )
   }
-  const { search } = route
   return (
     <QueryState query={units} what="equipment">
       {(all) => <NewUnit parent={all.find((u) => u.id === search.parent)} search={search} />}
@@ -38,7 +38,7 @@ export default function ComponentFormView() {
   )
 }
 
-function NewUnit({ parent, search }: { parent?: Component; search: { system?: string; location?: string } }) {
+function NewUnit({ parent, search }: { parent?: Component; search: FormSearch }) {
   // A part is usually where its assembly is, and in the same systems. These stay as they were when the form opened.
   const [start] = useState(() => ({
     ...valuesOf(null),
@@ -46,7 +46,7 @@ function NewUnit({ parent, search }: { parent?: Component; search: { system?: st
     locationId: search.location ?? parent?.locationId ?? null,
     systemIds: search.system ? [search.system] : (parent?.systemIds ?? [])
   }))
-  return <Form unit={null} parent={parent} start={start} />
+  return <Form unit={null} parent={parent} start={start} search={search} />
 }
 
 const valuesOf = (u: Component | null) => ({
@@ -60,7 +60,7 @@ const valuesOf = (u: Component | null) => ({
   removedOn: u?.removedOn ?? ''
 })
 
-function Form({ unit, parent, start }: { unit: Component | null; parent?: Component; start: ReturnType<typeof valuesOf> }) {
+function Form({ unit, parent, start, search }: { unit: Component | null; parent?: Component; start: ReturnType<typeof valuesOf>; search: FormSearch }) {
   const [id] = useState(() => unit?.id ?? uuid())
   const vessel = useVessel()
   const save = useSave()
@@ -75,12 +75,13 @@ function Form({ unit, parent, start }: { unit: Component | null; parent?: Compon
     })
   })
   const { form } = draft
-  const leave = () => back(unit ? link('component', { id }) : link('equipment'))
+  const home = link('component', { ...search, id })
+  const leave = () => back(unit ? home : link('equipment'))
   return (
     <div className={forms.form}>
       <PageHeader
         title={unit ? `Edit ${unit.displayName}` : parent ? `Add a part of ${parent.displayName}` : 'Add equipment'}
-        back={unit ? { label: unit.displayName, href: link('component', { id }) } : { label: 'Equipment', href: link('equipment') }}
+        back={unit ? { label: unit.displayName, href: home } : { label: 'Equipment', href: link('equipment') }}
       />
       <ViewOnly />
       <Panel>
@@ -98,7 +99,7 @@ function Form({ unit, parent, start }: { unit: Component | null; parent?: Compon
             if (!(await save.record('shipkeeperComponents', id, unit ? { ...record, ...removal } : { ...record, modelId }))) return
             draft.done()
             toast.success(unit ? 'Changes saved.' : `${v.displayName.trim()} added.`)
-            unit ? leave() : navigate(link('component', { id }), { replace: true })
+            unit ? leave() : navigate(link('component', { id, view: search.view }), { replace: true })
           }}
         >
           <TextInput label="Name" description="What you call it aboard, such as Port Engine." required {...form.getInputProps('displayName')} />

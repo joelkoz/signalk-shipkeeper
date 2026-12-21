@@ -295,6 +295,16 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
         return
       }
     }
+    if (type === 'shipkeeperMeters' && values.component !== undefined && values.component !== current.values.component) {
+      // Only a replacement moves a meter (D17). One whose unit is replaced in this plan gets there by itself.
+      const chain = new Set()
+      for (let unit = values.component; unit && !chain.has(unit); unit = (at(source, 'shipkeeperComponents', unit) ?? at(dest, 'shipkeeperComponents', unit))?.info.replacesId) chain.add(unit)
+      if (chain.has(current.values.component)) skip.add('component')
+      else {
+        ask(record, 'component', { kind: 'meterHome', vessel: current.values.component, sandbox: values.component, reason: 'A meter stays with the equipment it measures, and only a replacement moves it.', choices: [] })
+        return
+      }
+    }
     const usable = {}
     for (const [group, spec] of Object.entries(GROUPS[type])) {
       let proposed = values[group]
@@ -754,7 +764,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
         const isNew = evidence.some((c) => c.add)
         const decision = ask(proposal ?? definition, 'outstanding', {
           kind: 'review',
-          label: 'outstanding work',
+          label: 'outstanding tasks',
           original: null,
           vessel: workAboard(task),
           sandbox: evidence.map(evidenceOf),
@@ -768,7 +778,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
       }
       for (const group of ['meter', 'start']) {
         if (!change?.values[group] || (group === 'meter' && definition.values.meter === null)) continue
-        const decision = ask(change.record, group, { kind: 'review', original: was(destBase, definition.type, id, group) ?? null, vessel: workAboard(task), sandbox: change.values[group].to, reason: 'This cannot change while work is outstanding. Finish or cancel the task aboard first.', choices: ['vessel'] })
+        const decision = ask(change.record, group, { kind: 'review', original: was(destBase, definition.type, id, group) ?? null, vessel: workAboard(task), sandbox: change.values[group].to, reason: 'This cannot change while a task is outstanding. Finish or cancel the task aboard first.', choices: ['vessel'] })
         if (decision) drop(change, group)
       }
       if (change?.values.paused?.to === true) {
@@ -786,10 +796,11 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
         const d = at(dest, 'shipkeeperDefinitions', definitionId)
         return d && !d.info.retired && (change.type === 'shipkeeperDefinitions' ? d.id === change.id : d.info.templateId === change.id)
       }
-      const affected = openTasks.filter((t) => uses(t.info.definitionId))
+      // New wording alone moves no due point, so open work needs no decision. It takes the new wording.
+      const affected = change.values.recurrence ? openTasks.filter((t) => uses(t.info.definitionId)) : []
       if (affected.length) {
         const now = pick(at(dest, change.type, change.id).values, TERM_GROUPS)
-        const decision = ask(change.record, 'terms', { kind: 'review', label: 'outstanding work', original: null, vessel: { work: affected.map(workAboard), ...now }, sandbox: { ...now, ...pick(proposedValues(change), TERM_GROUPS) }, reason: 'Outstanding tasks use the current terms. Apply the new ones to them, or let them keep theirs.', choices: ['apply', 'keep', 'vessel'] })
+        const decision = ask(change.record, 'terms', { kind: 'review', label: 'outstanding tasks', original: null, vessel: { tasks: affected.map(workAboard), ...now }, sandbox: { ...now, ...pick(proposedValues(change), TERM_GROUPS) }, reason: 'Outstanding tasks use the current terms. Apply the new ones to them, or let them keep theirs.', choices: ['apply', 'keep', 'vessel'] })
         if (decision?.choose === 'vessel') {
           for (const g of TERM_GROUPS) drop(change, g)
           continue
@@ -813,7 +824,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     for (const change of changes.values()) {
       const { target, lifecycle } = change.values
       if (change.type === 'shipkeeperTasks' && change.add && target?.to?.kind === 'component' && !lifecycle && at(dest, 'shipkeeperComponents', target.to.id)?.values.lifecycle.status === 'retired') {
-        ask(change.record, 'target', { kind: 'unitRetired', vessel: 'retired', sandbox: target.to, reason: 'A retired unit gets no new work.', choices: ['vessel'] })
+        ask(change.record, 'target', { kind: 'unitRetired', vessel: 'retired', sandbox: target.to, reason: 'A retired unit gets no new tasks.', choices: ['vessel'] })
       }
       const parts = change.type === 'shipkeeperDefinitions' && change.add && inheritedParts(change.id)
       if (!parts || at(dest, 'shipkeeperComponents', parts.componentId)?.values.lifecycle.status !== 'retired') continue
@@ -873,7 +884,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
           ...partsOf(change.id).filter((c) => !at(source, c.type, c.id))
         ]
         if (added.length) {
-          const decision = ask(change.record, 'lifecycle', { kind: 'retiring', original: was(destBase, change.type, change.id, 'lifecycle') ?? null, vessel: added.map(brief), sandbox: change.values.lifecycle.to, reason: 'The vessel added work or parts to this unit while the sandbox retired it. Retiring it cancels its open tasks and detaches those parts.', choices: ['vessel', 'sandbox'] })
+          const decision = ask(change.record, 'lifecycle', { kind: 'retiring', original: was(destBase, change.type, change.id, 'lifecycle') ?? null, vessel: added.map(brief), sandbox: change.values.lifecycle.to, reason: 'The vessel added tasks or parts to this unit while the sandbox retired it. Retiring it cancels its open tasks and detaches those parts.', choices: ['vessel', 'sandbox'] })
           if (decision?.choose === 'vessel') drop(change, 'lifecycle')
         }
         if (changes.has(change.key) && change.values.lifecycle) change.effects.push(...effectsOfRetiring(change.id))
@@ -1046,7 +1057,8 @@ export function identitiesOf(record, dataset) {
     ],
     shipkeeperModels: () => [of(plain(v.manufacturer), plain(v.modelNumber), plain(v.variant) ?? '-')],
     shipkeeperTemplates: () => [of(info.modelId, plain(v.title))],
-    shipkeeperMeters: () => [of('path', v.source?.path), of('name', plain(v.name), v.quantity?.kind)],
+    // A unit has one meter of each kind, so the unit and what it counts name it. Two engines may both have "Hours".
+    shipkeeperMeters: () => [of('path', v.source?.path), of('measure', v.component, v.quantity?.kind, v.quantity?.unit, plain(v.quantity?.name) ?? '-')],
     shipkeeperComponents: () => [
       of('serial', plain(v.serialNumber), plain(dataset.records.shipkeeperModels[v.model]?.values.modelNumber) ?? '-'),
       v.lifecycle?.status === 'retired' ? null : of('name', plain(v.name))

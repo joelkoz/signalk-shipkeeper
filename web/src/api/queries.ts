@@ -3,7 +3,7 @@
 //   ['op', operationId, args]   anything derived
 //   ['records', type, query]    a whole collection
 //   ['record', type, id]        one record
-import { type Query, type QueryClient, type UseQueryOptions, type UseQueryResult, keepPreviousData, useQuery } from '@tanstack/react-query'
+import { type Query, type QueryClient, type UseQueryOptions, type UseQueryResult, keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import type { Changes } from '../session/live'
 import { useSession } from '../session/session'
 import { call, listRecords, readRecord } from './client'
@@ -27,6 +27,17 @@ export function useOperation<K extends ReadId>(id: K, args: Args<K>, extra: Extr
     queryFn: ({ signal }) => call(id, args, { signal }),
     ...settings(extra, canRead)
   })
+}
+/** The same read with each of several arguments, sharing the cache of `useOperation`. */
+export function useOperations<K extends ReadId>(id: K, list: Args<K>[]): UseQueryResult<Result<K>, Error>[] {
+  const { canRead } = useSession()
+  return useQueries({
+    queries: list.map((args) => ({
+      queryKey: ['op', id, args],
+      queryFn: ({ signal }: { signal: AbortSignal }) => call(id, args, { signal }),
+      ...settings<Result<K>>({}, canRead)
+    }))
+  }) as UseQueryResult<Result<K>, Error>[]
 }
 /** Every record in a collection, or those that match its query. */
 export function useRecords<C extends Collection>(type: C, query?: QueryFor<C>, extra: Extra<Records[C][]> = {}): UseQueryResult<Records[C][], Error> {

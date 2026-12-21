@@ -38,7 +38,7 @@ export function GenerationNotice({ ready }: { ready: number | undefined }) {
       <Alert color="red" title="Task generation failed" mb="md" role="alert">
         <Stack gap="sm">
           <Text>
-            {formatMoment(failure.failedAt, vessel)}. {failure.message} Outstanding work may be incomplete.{' '}
+            {formatMoment(failure.failedAt, vessel)}. {failure.message} Outstanding tasks may be incomplete.{' '}
             {retryText(retry, (instant) => formatMoment(instant, vessel))}
           </Text>
           <SaveNotice save={save} />

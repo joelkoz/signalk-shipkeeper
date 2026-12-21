@@ -10,7 +10,7 @@ Use the [v1 data dictionary](data-dictionary.md) alongside the [relationship dia
 
 | Area | Resolution | Check |
 |---|---|---|
-| Corrections and late invoices | A corrected service already has an ID. Reconcile pending work without recording that service again. The three D25 choices remain available for new evidence. | Correct a service, cancel the obsolete successor and replay the request. Count one service. |
+| Corrections and late invoices | A corrected service already has an ID. Reconcile pending tasks without recording that service again. The three D25 choices remain available for new evidence. | Correct a service, cancel the obsolete successor and replay the request. Count one service. |
 | Initial baselines | A fixed first date can trigger work without a prior completion. An undated service can establish a usage baseline without supplying a calendar date. | At 920 h with a 100 h interval and no date, forecast 1,020 h and leave the elapsed date unknown. |
 | Live readings | Enforce the configured source mode in the provider. A service reading and a current observation are separate facts. | Reject an attempted current update on a read-only meter. Keep its observation unchanged during historical entry. |
 | Recovery after a lost response | Allocate stable IDs for repeatable resource creation. Keep specialized write receipts in the same transaction as their results. | Read back a lost creation, retry completion and verify one task, one completion and one schedule advance. |
@@ -43,9 +43,9 @@ These are design choices for implementation. They are separate from the owner’
 |---|---|
 | Two pieces of historical evidence lack sufficient ordering information | Retain both. Use only a defensible baseline for each dimension. If a choice would change service credit and cannot be established, expose the ambiguity for resolution. Never sort by entry time to invent service chronology. |
 | A historical reading could belong to either side of a meter replacement | Ask which counter was in use or leave the reading unknown. Do not apply today's offset silently. |
-| An inherited usage recommendation has no meter binding yet | Create its linked definition and report the missing binding. Evaluate any independent calendar rule. Do not fabricate a zero observation. |
+| An inherited usage recommendation has no meter binding yet | Create its linked definition and report the missing binding until a meter of its kind exists on the unit or a unit above it, which binds it at once (D84). Evaluate any independent calendar rule. Do not fabricate a zero observation. |
 | A parent job and its child target retiring equipment | Apply the replacement plan atomically. Validate the resulting task tree before commit. Retiring a parent cannot silently close a job with active children. Show unresolved transfers before confirmation. |
-| A returned task belongs to a retiring definition | Include it in outstanding work review. Do not let the retired definition reactivate it. Preserve the original service records and never transfer a retired unit’s baseline. |
+| A returned task belongs to a retiring definition | Include it in outstanding tasks review. Do not let the retired definition reactivate it. Preserve the original service records and never transfer a retired unit’s baseline. |
 | An advance task is still below both thresholds of a combined rule | Offer Return to forecast. A skip cannot consume a threshold that has not been reached under D13. |
 | A stale reading is below the due threshold but inside the lead window | Keep D21 uncertainty visible. A stale reading alone cannot initiate advance work. Evaluate a usable calendar threshold separately. |
 | An owner signs out while the active history selection changes | Invalidate the export selection and recheck authorization. Derive evidence from the final authorized task IDs and honor exclusions in every output. |
@@ -60,4 +60,4 @@ These are design choices for implementation. They are separate from the owner’
 | 4 | [Setup toolkit](setup-toolkit.md) | Exercise an initial transfer and a round trip with live edits, interrupted requests, shared evidence and a different destination installation. |
 | 5 | [Embedded MCP](mcp.md) | Confirm the specified SDK and Skills extension against the selected package. Compare tool discovery and permissions with the contract. Repeat setup without a browser and verify history independently through REST. |
 
-The release boundary remains D04 as amended. Inventory, trip restrictions, checklists and built-in document extraction stay deferred. The implementation must still demonstrate the 87 acceptance scenarios and the focused checks in each design document. The review did not establish runtime compatibility or test coverage.
+The release boundary remains D04 as amended. Inventory, trip restrictions, checklists and built-in document extraction stay deferred. The implementation must still demonstrate the 93 acceptance scenarios and the focused checks in each design document. The review did not establish runtime compatibility or test coverage.

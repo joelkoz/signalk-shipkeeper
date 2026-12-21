@@ -25,8 +25,8 @@ afterAll(() => {
 })
 const sort = (page: Page) => page.getByRole('combobox', { name: 'Sort' })
 const openWork = async (page: Page) => {
-  await page.getByRole('link', { name: 'Work', exact: true }).first().click()
-  await page.getByRole('heading', { name: 'Work' }).waitFor()
+  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click()
+  await page.getByRole('heading', { name: 'Tasks' }).waitFor()
 }
 
 it('counts one overdue step of a job that is not overdue, on the dashboard and in both views (D63)', async () => {
@@ -37,33 +37,35 @@ it('counts one overdue step of a job that is not overdue, on the dashboard and i
   expect(await overdue.getByText('Annual engine service').count()).toBe(0)
   await overdue.getByRole('link', { name: 'Overdue 1' }).click()
   await page.getByText('1 matching task').waitFor()
-  const context = page.getByRole('row').filter({ hasText: 'Context only' })
+  const rows = page.getByRole('region', { name: 'Task list' }).getByRole('listitem')
+  const context = rows.filter({ hasText: 'Context only' })
   await settles(() => context.count()).toBe(1)
   expect(await context.innerText()).toContain('Annual engine service')
   await page.getByText('Flat', { exact: true }).click()
   await settles(() => context.count()).toBe(0)
   await page.getByText('1 matching task').waitFor()
-  await settles(() => page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Belts', exact: true }) }).count()).toBe(1)
-  expect(await page.getByRole('row').count()).toBe(2) // Its heading, and Belts.
+  await settles(() => rows.filter({ has: page.getByRole('link', { name: /^Belts/ }) }).count()).toBe(1)
+  expect(await rows.count()).toBe(1)
   await page.context().close()
 })
 
 it('changes no task by sorting (D59)', async () => {
   const tasks = () => app.api.list('shipkeeperTasks')
-  const evaluations = async () => Object.fromEntries((await app.api.ok('listWork', { view: 'flat' })).items.map((i: any) => [i.task.id, [i.task.priority, i.evaluation.status]]))
+  const evaluations = async () => Object.fromEntries((await app.api.ok('listOutstandingTasks', { view: 'flat' })).items.map((i: any) => [i.task.id, [i.task.priority, i.evaluation.status]]))
   const before = [await tasks(), await evaluations()]
-  const page = await app.open('#/work?all=true&view=flat')
+  const page = await app.open('#/tasks?all=true&view=flat')
   await settles(async () => (await taskIds(page))[0]).toBe(ids.urgent)
   await sort(page).selectOption('due')
-  await settles(async () => (await taskIds(page, 'main table'))[0]).toBe(ids.Belts)
+  await settles(async () => (await taskIds(page))[0]).toBe(ids.Belts)
   await page.reload()
-  await settles(async () => (await taskIds(page, 'main table'))[0]).toBe(ids.Belts)
-  const row = (title: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) })
+  await settles(async () => (await taskIds(page))[0]).toBe(ids.Belts)
+  const row = (title: string) => page.getByRole('region', { name: 'Task list' }).getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(`^${title}`) }) })
   expect(await row('Urgent and due').innerText()).toMatch(/Urgent\b[^]*Urgent/)
-  expect(await row('Belts').innerText()).toContain('Normal')
+  // A normal priority goes without saying.
+  expect(await row('Belts').innerText()).not.toMatch(/Urgent|High|Low/)
   expect([await tasks(), await evaluations()]).toEqual(before)
   await sort(page).selectOption('priority')
-  await settles(async () => (await taskIds(page, 'main table'))[0]).toBe(ids.urgent)
+  await settles(async () => (await taskIds(page))[0]).toBe(ids.urgent)
   await page.context().close()
 })
 
@@ -78,7 +80,7 @@ it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser
     await page.getByRole('button', { name: 'Saved filters' }).click()
     await page.getByRole('menuitem', { name: 'Save these filters…' }).click()
     await page.getByRole('textbox', { name: 'Name' }).fill(name)
-    await page.getByRole('checkbox', { name: 'Use when opening Work' }).check()
+    await page.getByRole('checkbox', { name: 'Use when opening Tasks' }).check()
     await page.getByRole('button', { name: 'Save filter' }).click()
     await page.getByRole('button', { name, exact: true }).waitFor()
   }
@@ -92,11 +94,11 @@ it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser
     return [await sort(page).inputValue(), await filters.innerText(), await count.innerText()]
   }
   const everyone = async (page: Page) => {
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work?all=true`)
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?all=true`)
     await page.getByText('7 outstanding tasks').waitFor()
   }
 
-  const phone = await app.open('#/work?severity=critical', { as: 'writer', size: 'phone' })
+  const phone = await app.open('#/tasks?severity=critical', { as: 'writer', size: 'phone' })
   await saveFilter(phone, 'Critical')
   await sort(phone).selectOption('severity')
   const own = ['severity', 'Critical', '1 matching task']
@@ -114,7 +116,7 @@ it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser
   await tablet.getByRole('menuitem', { name: 'Save these filters…' }).waitFor()
   expect(await tablet.getByRole('menuitem', { name: 'Critical' }).count()).toBe(0)
   await tablet.keyboard.press('Escape')
-  await tablet.goto(`${app.server.origin}/signalk-shipkeeper/#/work?status=overdue`)
+  await tablet.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?status=overdue`)
   await saveFilter(tablet, 'Overdue only')
   await settles(() => onOpening(tablet)).toEqual(['priority', 'Overdue only', '1 matching task'])
   await everyone(tablet)
@@ -124,7 +126,7 @@ it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser
   await tablet.reload()
   await settles(() => onOpening(tablet)).toEqual(untouched)
   await everyone(tablet)
-  await tablet.goto(`${app.server.origin}/signalk-shipkeeper/#/work?severity=none`)
+  await tablet.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?severity=none`)
   await saveFilter(tablet, 'Guest filter')
   await sort(tablet).selectOption('due')
   await tablet.reload()
@@ -149,7 +151,7 @@ it('opens a filtered link in a clean browser, and adds, edits and completes a ta
     Object.assign(window, { pointers: kinds })
     addEventListener('pointerdown', (event) => kinds.push(event.pointerType), true)
   })
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work?severity=critical&priority=urgent`)
+  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?severity=critical&priority=urgent`)
   await page.reload()
   await page.getByText('1 matching task').waitFor()
   expect(await taskIds(page)).toEqual([ids.urgent])
@@ -170,7 +172,7 @@ it('opens a filtered link in a clean browser, and adds, edits and completes a ta
   await expectNoSideScroll(page)
   await page.getByRole('button', { name: 'Add task' }).tap()
   await page.getByRole('heading', { name: 'Replace the bilge switch' }).waitFor()
-  const id = /work\/([0-9a-f-]{36})/.exec(page.url())![1]!
+  const id = /tasks\/([0-9a-f-]{36})/.exec(page.url())![1]!
 
   await page.getByRole('link', { name: 'Edit' }).tap()
   await type(page.getByLabel('Notes'), 'Float type')

@@ -7,6 +7,7 @@ import { ApiError, UnverifiedError, outcomeOf } from '../api/errors'
 import { type Intent, type Matches, type SaveStatus, accountName, operationIntent, perform, recordIntent, retryProblem } from '../api/saving'
 import type { Args, Collection, RecordInput, Result, WriteId } from '../api/types'
 import { currentPath } from '../app/router'
+import { forget } from '../lib/last-viewed'
 import { live, reconnected } from '../session/live'
 import { confirmIdentity, session, useSession } from '../session/session'
 import { useConfirm } from './confirm'
@@ -180,7 +181,11 @@ export function useSave(): Save {
   }
   return {
     run,
-    operation: (id, args, options) => run(operationIntent(id, args), options),
+    async operation(id, args, options) {
+      const result = await run(operationIntent(id, args), options)
+      if (result !== null && id === 'removeRecord') forget((args as unknown as Args<'removeRecord'>).id)
+      return result
+    },
     record: (type, id, record, matches) => run(recordIntent(type, id, record, matches)),
     status,
     busy: status !== 'idle',

@@ -89,7 +89,7 @@ describe('changing the terms of a schedule', () => {
     await custom('Chain counter', 'Chain out', 'feet')
     const page = await openAt(app, '#/schedules/new', 'phone')
     await pick(page, 'For', 'RP-55', 'Raw water pump')
-    await page.getByLabel('Work to be done').fill('Grease the gypsy')
+    await page.getByLabel('Task to be done').fill('Grease the gypsy')
     await select(page, 'Repeats by usage', 'Something else')
     await page.getByLabel('What is measured').fill('chain out')
     await page.getByRole('textbox', { name: 'Unit' }).fill('feet')
@@ -262,7 +262,7 @@ describe('settling a meter', () => {
 
   it('says when a waiting reading still needs review after a reset (4)', async () => {
     const id = await waiting('Too low', 10)
-    const page = await openAt(app, `#/meters/${id}`, 'phone')
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'phone')
     await reset(page, '50')
     const result = page.getByRole('status', { name: 'Result' })
     await result.getByText('The waiting reading of 10 h still needs your review').waitFor()
@@ -275,7 +275,7 @@ describe('settling a meter', () => {
 
   it('says when a waiting reading is discarded, because it came before the change (4)', async () => {
     const id = await waiting('Too early', 10)
-    const page = await openAt(app, `#/meters/${id}`, 'desktop')
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'desktop')
     await reset(page, '0')
     const result = page.getByRole('status', { name: 'Result' })
     await result.getByText('is accepted, as 2,460 h in total').waitFor()
@@ -292,7 +292,7 @@ describe('settling a meter', () => {
 
   it('says which waiting readings a discard accepts (12)', async () => {
     const id = await waiting('Mixed', 49, 2460)
-    const page = await openAt(app, `#/meters/${id}`, 'phone')
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'phone')
     await page.getByText('The lower readings are wrong. 49 h is discarded. 2,460 h fits and is accepted.').waitFor()
     await page.getByText('2,450 h is discarded. 49 h and 2,460 h fit and are accepted.').waitFor()
     await expectNoSideScroll(page)
@@ -304,7 +304,7 @@ describe('settling a meter', () => {
 
   it('takes the number on screen as the same reading (11)', async () => {
     const id = await meter(app.api, 'Rounded', 920.04)
-    const page = await openAt(app, `#/meters/${id}`, 'phone')
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'phone')
     await button(page, 'Enter reading').click()
     await page.getByText('Last time it was 920 h.').waitFor()
     await page.getByRole('dialog').getByLabel('Meter reading').fill('920')
@@ -316,17 +316,20 @@ describe('settling a meter', () => {
 
   it.each([600, 10, 5400])('renames a meter without touching an age limit of %i s (10)', async (maxAgeSeconds) => {
     const id = await meter(app.api, `Aged ${maxAgeSeconds}`, 5, { maxAgeSeconds })
-    const page = await openAt(app, `#/meters/${id}/edit`, 'phone')
-    await page.getByLabel('Name').fill(`Renamed ${maxAgeSeconds}`)
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'phone')
+    await button(page, 'More').click()
+    await page.getByRole('menuitem', { name: 'Edit meter' }).click()
+    await page.getByRole('dialog').getByLabel('Name').fill(`Renamed ${maxAgeSeconds}`)
     await button(page, 'Save changes').click()
-    await page.getByRole('heading', { name: `Renamed ${maxAgeSeconds}` }).waitFor()
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    await page.getByRole('heading', { name: `Renamed ${maxAgeSeconds}` }).first().waitFor()
     expect(await read('shipkeeperMeters', id)).toMatchObject({ displayName: `Renamed ${maxAgeSeconds}`, maxAgeSeconds })
     await page.context().close()
   })
 
   it('takes a negative offset before the first reading', async () => {
     const id = await meter(app.api, 'Second-hand counter', null)
-    const page = await openAt(app, `#/meters/${id}`, 'phone')
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'phone')
     await button(page, 'More').click()
     await page.getByRole('menuitem', { name: 'Adjust offset' }).click()
     await page.getByRole('textbox', { name: 'Offset' }).fill('-300')
@@ -342,7 +345,7 @@ describe('settling a meter', () => {
   it('reports counter changes and names that could not be loaded (17)', async () => {
     const page = await openAt(app, '#/people', 'phone')
     await refuse(page, '**/offsets')
-    await go(page, `#/meters/${e.portHours}`)
+    await go(page, `#/equipment/meters/${e.portHours}`)
     await page.getByText('Could not load counter changes').waitFor()
     await page.context().close()
 
@@ -385,13 +388,13 @@ describe('one schedule', () => {
     const { task } = await app.api.ok('createNextOccurrence', { definitionId: id, assigneeId: robin, notes: 'Wait for the gasket' })
     await app.api.ok('returnTaskToForecast', { taskId: task.id, expectedRevision: task.revision })
     const page = await openAt(app, `#/schedules/${id}`, 'phone')
-    await button(page, 'Put it on the work list').click()
+    await button(page, 'Put it on the task list').click()
     const dialog = page.getByRole('dialog')
     await dialog.getByText('Wait for the gasket').waitFor()
     await dialog.getByText('Robin Vale').waitFor()
     expect(await dialog.getByRole('textbox').count()).toBe(0)
     await button(page, 'Put it back').click()
-    await settles(() => page.url()).toContain(`#/work/${task.id}`)
+    await settles(() => page.url()).toContain(`#/tasks/${task.id}`)
     expect(await read('shipkeeperTasks', task.id)).toMatchObject({ state: 'pending', assigneeId: robin, notes: 'Wait for the gasket' })
     await page.context().close()
   })
@@ -409,7 +412,7 @@ describe('one schedule', () => {
     release()
     await page.getByText('This task already exists').waitFor()
     expect(await page.getByLabel('Notes').inputValue()).toBe('Buy two filters')
-    expect(await page.getByRole('link', { name: 'the task', exact: true }).getAttribute('href')).toBe(`#/work/${task.id}`)
+    expect(await page.getByRole('link', { name: 'the task', exact: true }).getAttribute('href')).toBe(`#/tasks/${task.id}`)
     expect((await read('shipkeeperTasks', task.id)).notes).toBe('Already mine')
     await page.context().close()
   })
@@ -618,10 +621,10 @@ describe('models and recommendations', () => {
   it('keeps unsaved edits while a removal is reviewed (9)', async () => {
     const { model, template } = await recommended('K1')
     const page = await openAt(app, `#/equipment/models/${model}/recommendations/${template}`, 'phone')
-    await page.getByLabel('Work to be done').fill('Change oil and filter')
+    await page.getByLabel('Task to be done').fill('Change oil and filter')
     await button(page, 'Review removal').click()
     await button(page, 'Keep it').click()
-    expect(await page.getByLabel('Work to be done').inputValue()).toBe('Change oil and filter')
+    expect(await page.getByLabel('Task to be done').inputValue()).toBe('Change oil and filter')
     // Once it is gone there is nothing left to lose, so nothing asks.
     let asked = 0
     page.on('dialog', (d) => void (asked++, d.dismiss()))
@@ -653,12 +656,11 @@ describe('models and recommendations', () => {
     const id = await unit('Renamed unit', { modelId: model })
     const page = await openAt(app, `#/equipment/models/${model}`, 'phone')
     await button(page, 'Edit').click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Manufacturer').fill('')
-    await dialog.getByRole('button', { name: 'Save model' }).click()
-    await dialog.getByText('Enter the manufacturer').waitFor()
-    await dialog.getByLabel('Manufacturer').fill('Newname')
-    await dialog.getByRole('button', { name: 'Save model' }).click()
+    await page.getByLabel('Manufacturer').fill('')
+    await page.getByRole('button', { name: 'Save model' }).click()
+    await page.getByText('Enter the manufacturer').waitFor()
+    await page.getByLabel('Manufacturer').fill('Newname')
+    await page.getByRole('button', { name: 'Save model' }).click()
     await page.getByRole('heading', { name: 'Newname N1' }).waitFor()
     await go(page, `#/equipment/${id}`)
     await block(page, 'Details').getByRole('link', { name: 'Newname N1' }).waitFor()
@@ -748,4 +750,30 @@ it('gives notices titles that can be read in either scheme', async () => {
 
 it('had no script errors and made no outside requests', () => {
   expect(app.problems).toEqual([])
+})
+
+describe('D34: wording alone', () => {
+  it('D34: saves new wording at once, and asks for a review only when the intervals change', async () => {
+    const { create, ok } = app.api
+    const modelId = await create('shipkeeperModels', { manufacturer: 'Acme', modelNumber: 'W-1' })
+    const template = await create('shipkeeperTemplates', { modelId, procedure: every(null, 12, 'Grease the winch') })
+    const winch = await create('shipkeeperComponents', { displayName: 'Anchor winch', modelId, locationId: e.locations.engineRoom, systemIds: [e.systems.propulsion] })
+    const schedule = await inherited(app.api, winch, template)
+    await ok('setScheduleBaseline', { definitionId: schedule.id, expectedRevision: schedule.revision, choice: 'dueNow' })
+    const { task } = await ok('createNextOccurrence', { definitionId: schedule.id })
+    const { due } = await read('shipkeeperTasks', task.id)
+    const page = await openAt(app, `#/equipment/models/${modelId}/recommendations/${template}`, 'desktop')
+    const instructions = page.getByRole('textbox', { name: 'Instructions' })
+    await instructions.fill('Use marine grease.')
+    await settles(() => button(page, 'Review the change').count()).toBe(0)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('Recommendation saved.').waitFor()
+    expect(await read('shipkeeperTasks', task.id)).toMatchObject({ title: 'Grease the winch', description: 'Use marine grease.', due })
+    // A new interval is a change to when it is due, so it is reviewed first.
+    await go(page, `#/equipment/models/${modelId}/recommendations/${template}`)
+    await page.getByRole('textbox', { name: 'Every' }).fill('6')
+    await button(page, 'Review the change').waitFor()
+    expect(await page.getByRole('button', { name: 'Save', exact: true }).count()).toBe(0)
+    await page.context().close()
+  })
 })

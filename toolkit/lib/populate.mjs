@@ -40,7 +40,7 @@ export async function populate(workspace, report) {
   const memory = workspace.read(MEMORY, { format: 1, agreed: {} })
   const before = sandbox.baseline ? rememberedFor(workspace, sandbox, memory.agreed) : {}
   // It was entered as a service, and setup.json says since that it still has to be done.
-  const reopened = (data.work ?? []).map((w) => source.records.shipkeeperTasks[keys[w.key].id]).filter((t) => memory.agreed[recordKey(t.type, t.id)]?.lifecycle?.state === 'completed')
+  const reopened = (data.tasks ?? []).map((w) => source.records.shipkeeperTasks[keys[w.key].id]).filter((t) => memory.agreed[recordKey(t.type, t.id)]?.lifecycle?.state === 'completed')
   for (const t of reopened) t.info.shouldBeOpen = true
   for (const t of Object.values(source.records.shipkeeperTasks)) t.info.neverFixed = t.info.openFixedDate && memory.agreed[recordKey(t.type, t.id)]?.fixedDate === undefined
   const prepare = (dest) => {

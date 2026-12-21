@@ -21,9 +21,10 @@ it('runs the two-engine cycle from setup to the next forecast', () => {
     s.catalog.components.put(ids[side]!, {
       displayName: side, modelId: ids.model!, locationId: ids.room!, systemIds: [ids.propulsion!]
     })
-    s.meters.put(ids[`${side}Hours`]!, { displayName: side, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    s.meters.put(ids[`${side}Hours`]!, { componentId: ids[side]!, displayName: side, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    // The engine's own meter, found without binding it by hand (D84).
     const [definition] = s.schedules.list({ componentId: ids[side]! })
-    s.schedules.put(definition!.id, { revision: 1, meterId: ids[`${side}Hours`]! })
+    expect(definition!.meterId).toBe(ids[`${side}Hours`])
     schedule[side] = definition!.id
     s.tasks.backfill(me, {
       definitionId: definition!.id,

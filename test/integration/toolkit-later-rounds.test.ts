@@ -13,7 +13,7 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOSt
 const revision = async (api: Api, type: string, id: string) => (await api.get(type, id)).revision
 const monthly = (title: string, more = {}) => ({ target: vessel, ownProcedure: { title, calendar: { kind: 'elapsed', interval: 1, unit: 'month' } }, ...more })
 const past = async (api: Api, definitionId: string, serviceDate: string, more = {}) => (await api.call('recordService', { definitionId, completion: { serviceDate, dateQuality: 'actual', ...more } })).task?.id as string
-const meterOn = (api: Api) => api.create('Meters', { displayName: 'Hours', quantity, sourceMode: 'manual' })
+const meterOn = async (api: Api) => api.create('Meters', { componentId: await api.unit(), displayName: 'Hours', quantity, sourceMode: 'manual' })
 const enter = (api: Api, meterId: string, hours: number, at: string) => api.call('recordReading', { meterId, physicalReading: hours * HOUR, observedAt: at })
 const replace = async (api: Api, meterId: string, at: string, final: number) =>
   api.call('confirmMeterReset', { meterId, expectedRevision: await revision(api, 'Meters', meterId), kind: 'replacement', effectiveAt: at, reason: 'New', finalCumulative: final * HOUR, initialPhysical: 0 })

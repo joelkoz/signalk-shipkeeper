@@ -356,7 +356,7 @@ describe('every question in a plan', () => {
     ['evidence for open work', data(schedule('d')), data(schedule('d'), task('t', 'd')), data(schedule('d'), service('s', 'd'))],
     ['a meter while work is open', data(meter('m'), meter('n'), onMeter('m')), data(meter('m'), meter('n'), onMeter('m'), task('t', 'd')), data(meter('m'), meter('n'), onMeter('n'))],
     ['pausing open work', data(schedule('d')), data(schedule('d'), task('t', 'd')), data(schedule('d', { paused: true }))],
-    ['new terms for open work', data(schedule('d')), data(schedule('d'), task('t', 'd')), data(schedule('d', { title: 'New' }))],
+    ['new terms for open work', data(schedule('d')), data(schedule('d'), task('t', 'd')), data(schedule('d', { recurrence: { calendar: { kind: 'elapsed', interval: 2, unit: 'year' }, usage: null } }))],
     ['retiring a unit with new work', base, data(...ship, unit('u'), task('t', null, onUnit)), data(...ship, unit('u', { lifecycle: gone }))],
     ['changing a model with open work', ...((['a', 'a', 'b'] as const).map((m, i) => data(...ship, model('a'), model('b'), template('t', 'a'), unit('u', { model: m }), inherited('t', i === 2), ...(i === 1 ? [task('w', 'inherited:u:t', onUnit)] : []))) as [any, any, any])],
     ['a unit without a system', data(...ship, unit('u', { systems: ['s1', 's2'] })), data(...ship, unit('u', { systems: ['s1'] })), data(...ship, unit('u', { systems: ['s2'] }))],
@@ -620,6 +620,15 @@ describe('stopgap values', () => {
 })
 
 describe('matching duplicates', () => {
+  it('tells meters apart by the unit they measure (D84)', () => {
+    const hours = (id: string, unit: string): [string, string, Values, Values] => ['Meters', id, { name: 'Hours', component: unit, quantity: { kind: 'runtime', unit: 'h', name: null }, source: { mode: 'manual', path: null }, offsets: [], reading: null }, { waiting: [], observations: [], periods: [], physical: null, observedAt: null }]
+    const base = data(...ship, unit('port'), unit('starboard'))
+    const other = three(base, data(...ship, unit('port'), unit('starboard'), hours('v', 'port')), data(...ship, unit('port'), unit('starboard'), hours('s', 'starboard')))
+    expect(other.conflicts).toEqual([])
+    const same = three(base, data(...ship, unit('port'), unit('starboard'), hours('v', 'port')), data(...ship, unit('port'), unit('starboard'), hours('s', 'port')))
+    expect(same.conflicts).toEqual([expect.objectContaining({ kind: 'duplicate' })])
+  })
+
   it('keeps a second record from taking the place of the first', async () => {
     const { work } = await load('engine')
     const yard = (id: string): [string, string, Values, Values] => ['Parties', id, { kind: 'organization', name: 'Harbor Yard' }, {}]

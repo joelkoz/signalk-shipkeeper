@@ -49,7 +49,7 @@ export function archive(
   zip.addBuffer(
     Buffer.from(
       toCsv(
-        ['Service ID', 'Service date', 'Work', 'Target', 'Document ID', 'Document', 'Type', 'Status', 'File', 'Location'],
+        ['Service ID', 'Service date', 'Task', 'Target', 'Document ID', 'Document', 'Type', 'Status', 'File', 'Location'],
         entries.flatMap(({ d, status, path }) =>
           d.serviceIds.map((id) => {
             const r = titles.get(id)!
@@ -102,7 +102,7 @@ ul{margin:0;padding-left:1rem}small{color:#5a6a73}</style></head><body>
 <p>${link(reportName, 'Open the maintenance log')}</p>
 ${
   items.length
-    ? `<p>A document can describe more work than the services listed beside it.</p>
+    ? `<p>A document can describe more than the services listed beside it.</p>
 <table><thead><tr><th>Document</th><th>Status</th><th>Services</th></tr></thead><tbody>${items.join('\n')}</tbody></table>`
     : '<p>No documents are included.</p>'
 }

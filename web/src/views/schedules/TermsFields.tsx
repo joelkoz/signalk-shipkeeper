@@ -20,7 +20,7 @@ export function TermsFields<V extends TermValues>({ draft, meter }: {
   const named = meter?.meter.quantity.kind === 'custom'
   return (
     <>
-      <TextInput label="Work to be done" description="Such as Change engine oil." required {...form.getInputProps('title')} />
+      <TextInput label="Task to be done" description="Such as Change engine oil." required {...form.getInputProps('title')} />
       <Textarea label="Instructions" autosize minRows={2} {...form.getInputProps('description')} />
       <Select
         label="Repeats by date"

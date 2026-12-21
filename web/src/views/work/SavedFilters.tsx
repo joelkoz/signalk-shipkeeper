@@ -98,7 +98,7 @@ export function SavedFilters({ search, preferences, onApply }: {
           <div key={f.id} className={classes.entry}>
             <Text fw={600}>{f.name}</Text>
             <Checkbox
-              label="Use when opening Work"
+              label="Use when opening Tasks"
               checked={f.id === defaultFilterId}
               onChange={(event) => {
                 const id = event.currentTarget.checked ? f.id : null
@@ -153,7 +153,7 @@ function NameForm({ initial, onSave, onClose }: {
       <Stack>
         <TextInput label="Name" value={name} error={error} onChange={(event) => setName(event.currentTarget.value)} data-autofocus />
         {initial === null && (
-          <Checkbox label="Use when opening Work" checked={asDefault} onChange={(event) => setAsDefault(event.currentTarget.checked)} />
+          <Checkbox label="Use when opening Tasks" checked={asDefault} onChange={(event) => setAsDefault(event.currentTarget.checked)} />
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={dialog?.close}>

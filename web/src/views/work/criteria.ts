@@ -51,7 +51,7 @@ export const fromCriteria = (c: Criteria): Filters =>
   })
 
 export const PAGE_SIZE = 50
-export function toArguments(search: WorkSearch, sort: NonNullable<Args<'listWork'>['sort']>): Args<'listWork'> {
+export function toArguments(search: WorkSearch, sort: NonNullable<Args<'listOutstandingTasks'>['sort']>): Args<'listOutstandingTasks'> {
   const target = parseTarget(search.target)
   return clean({
     status: search.status,
@@ -70,7 +70,7 @@ export function toArguments(search: WorkSearch, sort: NonNullable<Args<'listWork
 }
 
 /** Canceled work has no due status, saved filters, sort or hierarchy. */
-export function toCanceledArguments(search: WorkSearch): Args<'listCanceledWork'> {
+export function toCanceledArguments(search: WorkSearch): Args<'listCanceledTasks'> {
   const { status: _status, sort: _sort, view: _view, ...shared } = toArguments(search, 'priority')
   return clean({ ...shared, search: search.search })
 }

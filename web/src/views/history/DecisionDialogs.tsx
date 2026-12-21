@@ -12,6 +12,7 @@ import { type Subject, useDraft } from '../../components/useDraft'
 import { useMeters } from '../../components/useMeters'
 import { useSave } from '../../components/useSave'
 import { formatDate } from '../../lib/dates'
+import { forget } from '../../lib/last-viewed'
 import { formatAmount } from '../../lib/units'
 import { useDueWords } from '../schedules/due-words'
 import { deselect } from './selection'
@@ -91,6 +92,7 @@ function Decision({ task, targetName, documentTitles, onClose, onLeave, title, a
     })
     if (!saved) return
     deselect([task.id])
+    forget(task.id)
     toast.success(done)
     onLeave(true)
     const here = currentPath()
@@ -129,8 +131,8 @@ export function UndoDialog({ successor, ...props }: DecisionProps & { successor:
       {...props} title="Undo this completion?" action={successor ? 'Undo and cancel the next one' : 'Undo completion'} operation="undoCompletion"
       done="The task is outstanding again." otherwise={link('task', { id: task.id })} extra={successor && { successor, text: due(successor) }}
     >
-      <Text>{task.title} for {targetName} goes back to outstanding work. <Loses count={task.evidenceIds.length} gone="The service date, reading, cost, performer and service notes are removed from it" /></Text>
-      {task.documentIds.length > task.evidenceIds.length && <Text>Documents linked before the work was done stay with the task.</Text>}
+      <Text>{task.title} for {targetName} goes back to the outstanding tasks. <Loses count={task.evidenceIds.length} gone="The service date, reading, cost, performer and service notes are removed from it" /></Text>
+      {task.documentIds.length > task.evidenceIds.length && <Text>Documents linked before the task was done stay with it.</Text>}
       {reading?.observationId && info && (
         <Text>
           {info.meter.displayName} keeps the reading{reading.physicalReading !== null && ` of ${formatAmount(reading.physicalReading, info.unit)}`}, and other schedules go on using it. If it
@@ -139,7 +141,7 @@ export function UndoDialog({ successor, ...props }: DecisionProps & { successor:
       )}
       {successor && (
         <Text>
-          The next occurrence, {due(successor)}, is already {successor.state === 'returned' ? 'planned' : 'on the work list'}. It will be canceled, because this one takes its place.
+          The next occurrence, {due(successor)}, is already {successor.state === 'returned' ? 'planned' : 'on the task list'}. It will be canceled, because this one takes its place.
         </Text>
       )}
     </Decision>

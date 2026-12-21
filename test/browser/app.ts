@@ -33,6 +33,7 @@ export interface App {
 }
 
 function apiFor(server: TestServer, today: string): Api {
+  let metered: { locationId: string; systemIds: string[] } | undefined
   const api: Api = {
     async ok(id, args = {}, as = 'writer') {
       const operation = OPERATIONS.find((o) => o.id === id)!
@@ -52,6 +53,15 @@ function apiFor(server: TestServer, today: string): Api {
       return body
     },
     async create(type, record, id = randomUUID()) {
+      // Every meter measures a unit (D17). One that a test adds without saying which gets a unit of its own.
+      const r = record as { componentId?: string; revision?: number; displayName?: string }
+      if (type === 'shipkeeperMeters' && r.componentId === undefined && r.revision === undefined) {
+        metered ??= {
+          locationId: await api.create('shipkeeperLocations', { name: 'Metered' }),
+          systemIds: [await api.create('shipkeeperSystems', { name: 'Metered' })]
+        }
+        record = { ...record, componentId: await api.create('shipkeeperComponents', { displayName: `${r.displayName ?? 'Meter'} unit`, ...metered }) }
+      }
       const { status } = await server.request(`${RESOURCE_BASE}/${type}/${id}`, { as: 'writer', method: 'PUT', body: record })
       if (status !== 200) throw new Error(`${type}: ${JSON.stringify(await api.ok('validateRecord', { collection: type, id, record }))}`)
       return id
@@ -160,7 +170,7 @@ export async function seedBoat(api: Api) {
   ids.oil = await create('shipkeeperTemplates', { modelId: ids.model, procedure: { title: 'Change engine oil and filter', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } } })
   for (const [side, name] of [['port', 'Port Engine'], ['starboard', 'Starboard Engine']] as const) {
     ids[side] = await create('shipkeeperComponents', { displayName: name, modelId: ids.model, locationId: ids.engineRoom, systemIds: [ids.propulsion], serialNumber: side === 'port' ? 'D100-7781' : 'D100-7782' })
-    ids[`${side}Meter`] = await create('shipkeeperMeters', { displayName: `${name} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    ids[`${side}Meter`] = await create('shipkeeperMeters', { componentId: ids[side], displayName: `${name} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const [schedule] = Object.values<any>(await api.list('shipkeeperDefinitions', { componentId: ids[side]! }))
     ids[`${side}Oil`] = schedule.id
     await api.edit('shipkeeperDefinitions', schedule.id, { meterId: ids[`${side}Meter`] })

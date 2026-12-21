@@ -3,10 +3,10 @@ import { IconFilter } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
 import type { Result } from '../../api/types'
-import { useLayout } from '../../app/layout'
-import { link, navigate } from '../../app/router'
+import { here, link, navigate } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { LateInput } from '../../components/LateInput'
+import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters, ListTotal, Tools } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
@@ -16,25 +16,23 @@ import rows from '../../components/Row.module.css'
 import { EmptyState, QueryState } from '../../components/states'
 import { formatInstant } from '../../lib/dates'
 import { type Filters, type WorkSearch, describe, filtersOf, toCanceledArguments } from './criteria'
-import { FilterFields, FilterPanel } from './Filters'
+import { FilterPanel } from './Filters'
 import { CANCELED } from './TaskDetail'
+import { useLastTask } from './useLastTask'
 
 /** Work that was canceled, with the reason, apart from everything still to do (D07, D11). */
-export function CanceledList({ search, selected, narrow }: { search: WorkSearch; selected: string | null; narrow: boolean }) {
-  const layout = useLayout()
+export function CanceledList({ search, selected }: { search: WorkSearch; selected: string | null }) {
   const { data: parties } = useRecords('shipkeeperParties')
   const targets = useTargets()
   const [filtering, setFiltering] = useState(false)
-  const canceled = useOperation('listCanceledWork', toCanceledArguments(search))
+  const canceled = useOperation('listCanceledTasks', toCanceledArguments(search))
   const { status: _status, ...filters } = filtersOf(search)
   const text = search.search
-  const inline = layout === 'wide' && !narrow
+  const last = useLastTask(canceled.data?.items.map((i) => i.task.id), !text && describe(filters, {}).length === 0, (task) => task.state === 'canceled')
+  useFirstOpen(last.listed, (id) => link('task', { ...search, id }), last.elsewhere)
 
   /** Stays on the open task, so changing the list beside it does not close it. */
-  const to = (next: WorkSearch) => {
-    const full = { ...next, size: search.size, state: 'canceled' as const }
-    return selected ? link('task', { ...full, id: selected }) : link('work', full)
-  }
+  const to = (next: WorkSearch) => here({ ...next, size: search.size, state: 'canceled' as const })
   /** Changing what is listed starts again at the first page. */
   const go = (next: WorkSearch) => navigate(to(next), { replace: true })
   const change = (next: Filters) => go({ ...next, search: text })
@@ -46,19 +44,12 @@ export function CanceledList({ search, selected, narrow }: { search: WorkSearch;
     <Panel flush>
       <Tools>
         <LateInput type="search" aria-label="Search title, reason or equipment" value={text ?? ''} onCommit={(next) => go({ ...filters, search: next || undefined })} />
-        {!inline && (
-          <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
-            Filters{active.length ? ` (${active.length})` : ''}
-          </Button>
-        )}
+        <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
+          Filters{active.length ? ` (${active.length})` : ''}
+        </Button>
       </Tools>
-      {inline && (
-        <Tools>
-          <FilterFields value={filters} onChange={change} inline canceled />
-        </Tools>
-      )}
       <ActiveFilters filters={active} onClear={() => go({})} />
-      <QueryState query={canceled} what="canceled work" rows={6}>
+      <QueryState query={canceled} what="canceled tasks" rows={6}>
         {(page) => (
           <>
             <ListTotal>
@@ -75,7 +66,7 @@ export function CanceledList({ search, selected, narrow }: { search: WorkSearch;
             ) : page.total ? (
               <EmptyState title="Nothing on this page" action={<Button variant="default" component="a" href={to({ ...search, page: undefined })}>First page</Button>} />
             ) : (
-              <EmptyState title={active.length ? 'No canceled tasks match' : 'No work has been canceled'} />
+              <EmptyState title={active.length ? 'No canceled tasks match' : 'No tasks have been canceled'} />
             )}
             <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
           </>
@@ -85,14 +76,14 @@ export function CanceledList({ search, selected, narrow }: { search: WorkSearch;
   )
   return (
     <>
-      {!narrow && <PageHeader title="Canceled work" back={{ label: 'Work', href: link('work') }} />}
+      <PageHeader title="Canceled tasks" back={{ label: 'Tasks', href: link('work') }} />
       {list}
-      <FilterPanel opened={filtering && !inline} onClose={() => setFiltering(false)} value={filters} onChange={change} total={canceled.error ? undefined : canceled.data?.total} canceled />
+      <FilterPanel opened={filtering} onClose={() => setFiltering(false)} value={filters} onChange={change} total={canceled.error ? undefined : canceled.data?.total} canceled />
     </>
   )
 }
 
-function Canceled({ item: { task, targetName }, href, selected }: { item: Result<'listCanceledWork'>['items'][number]; href: string; selected: boolean }) {
+function Canceled({ item: { task, targetName }, href, selected }: { item: Result<'listCanceledTasks'>['items'][number]; href: string; selected: boolean }) {
   const vessel = useVessel()
   const { reason, action, canceledAt } = task.cancellation!
   return (

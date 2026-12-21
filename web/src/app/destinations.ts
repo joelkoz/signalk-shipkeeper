@@ -1,5 +1,5 @@
 import {
-  IconAddressBook, IconCalendarEvent, IconChecklist, IconEngine, IconFileText, IconGauge, IconHistory, IconLayoutDashboard,
+  IconAddressBook, IconCalendarEvent, IconChecklist, IconEngine, IconFileText, IconHistory, IconLayoutDashboard,
   IconRepeat, IconSettings
 } from '@tabler/icons-react'
 import type { ComponentType } from 'react'
@@ -16,16 +16,15 @@ export interface Destination {
 }
 export const DESTINATIONS: Destination[] = [
   { label: 'Dashboard', icon: IconLayoutDashboard, href: link('dashboard'), routes: ['dashboard'], primary: true },
-  { label: 'Work', icon: IconChecklist, href: link('work'), routes: ['work', 'task', 'newTask', 'editTask'], primary: true },
+  { label: 'Tasks', icon: IconChecklist, href: link('work'), routes: ['work', 'task', 'newTask', 'editTask'], primary: true },
   { label: 'Upcoming', icon: IconCalendarEvent, href: link('upcoming'), routes: ['upcoming'] },
   { label: 'Equipment', icon: IconEngine, href: link('equipment'), routes: [
-    'equipment', 'component', 'newComponent', 'editComponent', 'changeModel', 'retire', 'replace', 'places', 'models', 'model', 'newModel',
+    'equipment', 'component', 'meter', 'newComponent', 'editComponent', 'changeModel', 'retire', 'replace', 'system', 'location', 'models', 'model', 'newModel',
     'newRecommendation', 'recommendation'
   ], primary: true },
   { label: 'Schedules', icon: IconRepeat, href: link('schedules'), routes: ['schedules', 'schedule', 'newSchedule', 'editSchedule', 'reviewConflict'] },
-  { label: 'Meters', icon: IconGauge, href: link('meters'), routes: ['meters', 'meter', 'newMeter', 'editMeter'] },
   { label: 'History', icon: IconHistory, href: link('history'), routes: ['history', 'service', 'newService'], primary: true },
   { label: 'Documents', icon: IconFileText, href: link('documents'), routes: ['documents', 'document'] },
-  { label: 'People', icon: IconAddressBook, href: link('people'), routes: ['people'] },
+  { label: 'People', icon: IconAddressBook, href: link('people'), routes: ['people', 'person'] },
   { label: 'Settings', icon: IconSettings, href: link('settings'), routes: ['settings', 'generation', 'generationRun'] }
 ]

@@ -93,3 +93,15 @@ export const TERM_FIELDS: Record<string, string> = {
   'procedure.usage.quantity.unit': 'usageUnit',
   'procedure.usage.quantity.name': 'usageName'
 }
+
+/** When the work recurs, without its wording. Standard quantities have one unit, so it is left out. */
+function timing(p: Procedure) {
+  const c = p.calendar
+  const q = p.usage?.quantity
+  return {
+    calendar: c ? { kind: c.kind, interval: c.interval ?? null, unit: c.unit ?? null, firstDate: c.firstDate ?? null } : null,
+    usage: p.usage ? { interval: p.usage.interval, kind: q!.kind, name: q!.name ?? null, unit: q!.kind === 'custom' ? (q!.unit ?? null) : null } : null
+  }
+}
+/** Whether new terms recur exactly like the old ones, so that only their wording changed and nothing needs a review (D34). */
+export const recursAlike = (a: Procedure, b: Procedure) => JSON.stringify(timing(a)) === JSON.stringify(timing(b))

@@ -79,6 +79,7 @@ export class Core {
   #touched = new Map<string, { type: ResourceType; id: string }>()
   /** Whether the current write already has its announcement scheduled. */
   #announcing = false
+  readonly #settlers: (() => void)[] = []
   /** The record a generic resource write will announce itself. */
   #announcedElsewhere: string | null = null
 
@@ -104,9 +105,19 @@ export class Core {
     return () => this.#listeners.delete(listener)
   }
 
+  /**
+   * Adds work that runs at the end of every outermost write, inside its
+   * transaction, to restore a rule that the write's changes may have opened up.
+   * It does not run in a preview, where every write is nested.
+   */
+  beforeCommit(work: () => void) {
+    this.#settlers.push(work)
+  }
+
   /** Runs a write. Changes are announced together, and only after it commits. */
   write<T>(work: () => T): T {
     try {
+      const outermost = !this.db.inTransaction
       return this.db.transaction(() => {
         // Registered first, so this write is announced before anything it sets off.
         if (!this.#announcing) {
@@ -116,7 +127,9 @@ export class Core {
             this.#announce()
           })
         }
-        return work()
+        const result = work()
+        if (outermost) for (const settle of this.#settlers) settle()
+        return result
       })
     } catch (error) {
       // Rolled back, so nothing it touched may reach the next write's events.

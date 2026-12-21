@@ -2,7 +2,7 @@ import { Alert, Anchor, Button, Group, Menu, Stack, Text } from '@mantine/core'
 import { IconCheck, IconDots, IconEdit, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useOperation, useRecord, useRecords } from '../../api/queries'
-import type { Schedule, WorkItem } from '../../api/types'
+import type { Schedule, TaskItem } from '../../api/types'
 import { back, link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { DateText } from '../../components/DateField'
@@ -36,10 +36,10 @@ import { TASK_FIELDS, type TaskValues, checkTask, showsTask, toRecord, toValues 
 import { TaskFields } from './TaskForm'
 
 export function TaskDetail({ id, search, editing }: { id: string; search: WorkSearch; editing: boolean }) {
-  const query = useOperation('getWorkItem', { taskId: id })
+  const query = useOperation('getTaskItem', { taskId: id })
   return (
     <div className={classes.page}>
-      {!query.data && <PageHeader title="Task" back={{ label: 'Work', href: link('work', search) }} />}
+      {!query.data && <PageHeader title="Task" back={{ label: 'Tasks', href: link('work', search) }} />}
       <QueryState query={query} what="this task">
         {(item) => (editing ? <Edit item={item} search={search} /> : <Task item={item} search={search} />)}
       </QueryState>
@@ -47,7 +47,7 @@ export function TaskDetail({ id, search, editing }: { id: string; search: WorkSe
   )
 }
 
-function Task({ item, search }: { item: WorkItem; search: WorkSearch }) {
+function Task({ item, search }: { item: TaskItem; search: WorkSearch }) {
   const { task, targetName, evaluation } = item
   const { canWrite } = useSession()
   const offline = useOffline()
@@ -67,7 +67,7 @@ function Task({ item, search }: { item: WorkItem; search: WorkSearch }) {
   }
   async function restore() {
     const saved = await save.operation('createNextOccurrence', { definitionId: task.definitionId! })
-    if (saved) toast.success('Back on the work list.')
+    if (saved) toast.success('Back on the task list.')
   }
 
   const actions = canWrite && (
@@ -79,7 +79,7 @@ function Task({ item, search }: { item: WorkItem; search: WorkSearch }) {
       )}
       {task.state === 'returned' && (
         <Button variant="default" onClick={() => void restore()} loading={save.busy} disabled={offline}>
-          Put back on the work list
+          Put back on the task list
         </Button>
       )}
       {open && (
@@ -122,7 +122,7 @@ function Task({ item, search }: { item: WorkItem; search: WorkSearch }) {
       <PageHeader
         title={task.title}
         subtitle={href ? <Anchor href={href} inherit>{targetName}</Anchor> : targetName}
-        back={{ label: 'Work', href: link('work', search) }}
+        back={{ label: 'Tasks', href: link('work', search) }}
         actions={actions}
       />
       <Stack>
@@ -130,7 +130,7 @@ function Task({ item, search }: { item: WorkItem; search: WorkSearch }) {
         {conflict && (
           <Alert color="yellow" title="A past service needs review">
             <Stack gap="sm" align="flex-start">
-              It changes when this work is due. Decide what happens to this task first.
+              It changes when this task is due. Decide what happens to it first.
               <Button variant="default" component="a" href={link('reviewConflict', { id: task.definitionId! })}>
                 Review
               </Button>
@@ -172,7 +172,7 @@ function Time({ at }: { at: string }) {
   return <>{vessel ? formatInstant(at, vessel.timeZone) : ''}</>
 }
 
-function Details({ item: { task, evaluation }, schedule, search }: { item: WorkItem; schedule?: Schedule; search: WorkSearch }) {
+function Details({ item: { task, evaluation }, schedule, search }: { item: TaskItem; schedule?: Schedule; search: WorkSearch }) {
   const assignee = usePartyName(task.assigneeId)
   const parent = useRecord('shipkeeperTasks', task.parentTaskId)
   const earlier = useRecord('shipkeeperTasks', task.followUpOfTaskId)
@@ -198,7 +198,7 @@ function Details({ item: { task, evaluation }, schedule, search }: { item: WorkI
 }
 
 /** What was recorded when the work was done, and when it comes round again. */
-function Completed({ item: { task } }: { item: WorkItem }) {
+function Completed({ item: { task } }: { item: TaskItem }) {
   const done = task.completion!
   const vessel = useVessel()
   const performer = usePartyName(done.performerId)
@@ -226,7 +226,7 @@ function Completed({ item: { task } }: { item: WorkItem }) {
   )
 }
 /** Every direct step, whatever its state. */
-function Steps({ item: { task }, search }: { item: WorkItem; search: WorkSearch }) {
+function Steps({ item: { task }, search }: { item: TaskItem; search: WorkSearch }) {
   const steps = useRecords('shipkeeperTasks', { parentTaskId: task.id })
   const { canWrite } = useSession()
   return (
@@ -264,7 +264,7 @@ function Steps({ item: { task }, search }: { item: WorkItem; search: WorkSearch 
   )
 }
 
-function Edit({ item: { task, targetName }, search }: { item: WorkItem; search: WorkSearch }) {
+function Edit({ item: { task, targetName }, search }: { item: TaskItem; search: WorkSearch }) {
   const meters = useFormMeters()
   const meterList = useRecords('shipkeeperMeters')
   const done = link('task', { ...search, id: task.id })
@@ -276,7 +276,7 @@ function Edit({ item: { task, targetName }, search }: { item: WorkItem; search: 
     </>
   )
 }
-function EditForm({ task, meters, done }: { task: WorkItem['task']; meters: Map<string, MeterInfo>; done: string }) {
+function EditForm({ task, meters, done }: { task: TaskItem['task']; meters: Map<string, MeterInfo>; done: string }) {
   const draft = useDraft<TaskValues>({ values: toValues(task, meters), revision: task.revision, validate: (v) => checkTask(v, meters) })
   const save = useSave()
   async function submit(values: TaskValues) {

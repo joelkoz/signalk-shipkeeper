@@ -59,7 +59,7 @@ const decisions = (actions: string[], description: string) =>
 const quality = opt(oneOf(['actual', 'estimated'], 'Defaults to actual.'))
 
 const workCriteria = {
-  category: orNone(CATEGORIES, 'Kind of work.'),
+  category: orNone(CATEGORIES, 'Kind of task.'),
   severity: orNone(SEVERITIES, 'Consequence of leaving it.'),
   priority: opt(oneOf(PRIORITIES)),
   assigneeId: idOrNone('Responsible party.'),
@@ -72,9 +72,9 @@ const { status: _status, ...canceledCriteria } = workCriteria
 export const historyCriteria = {
   componentId: opt(uuid('Scope to one unit.')),
   includeSubcomponents: opt(bool('Include its current parts.', { default: true })),
-  category: orNone(CATEGORIES, 'Kind of work.'),
+  category: orNone(CATEGORIES, 'Kind of task.'),
   assigneeId: idOrNone('Responsible party.'),
-  performerId: idOrNone('Party that did the work.'),
+  performerId: idOrNone('Party that did the task.'),
   search: opt(str('Part of a title or target name.')),
   from: opt(date('First service date, inclusive.')),
   through: opt(date('Last service date, inclusive.')),
@@ -140,7 +140,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'getDashboard', method: 'get', path: '/dashboard', access: 'read', tag: 'Overview',
-    summary: 'Summarize what is overdue, due, critical and coming up, with recent work and meter status.',
+    summary: 'Summarize what is overdue, due, critical and coming up, with recent services and meter status.',
     query: { limit: opt(int('Rows in each section.', { minimum: 1, maximum: 50, default: 5 })) },
     response: ref('Dashboard'),
     run: ({ services }, a) => services.queries.dashboard(a.limit)
@@ -162,8 +162,8 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'getMaintenanceSummaries', method: 'get', path: '/equipment/summaries', access: 'read', tag: 'Equipment',
-    summary: 'Count overdue, due, critical and uncertain work on each listed unit.',
-    query: { componentIds: inputList(uuid()) },
+    summary: 'Count overdue, due, critical and uncertain tasks on each unit.',
+    query: { componentIds: opt(inputList(uuid(), 'Every unit when left out.')) },
     response: list(ref('MaintenanceSummary')),
     run: ({ services }, a) => services.queries.componentSummaries(a.componentIds)
   },
@@ -205,7 +205,7 @@ export const OPERATIONS: Operation[] = [
     id: 'retireComponent', method: 'post', path: '/components/{componentId}/retire', access: 'write', tag: 'Equipment', once: true,
     summary: 'Retire a unit, optionally registering its replacement in the same step.',
     description:
-      'The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become ordinary work on the replacement and earn no service credit on the old unit.',
+      'The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit.',
     body: retirement,
     response: ref('RetirementResult'),
     run: ({ services }, a) => services.lifecycle.retire(a.componentId, a as never)
@@ -297,7 +297,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'resumeSchedule', method: 'post', path: '/schedules/{definitionId}/resume', access: 'write', tag: 'Schedules', once: true,
-    summary: 'Resume a paused schedule. Work still due comes back unless service has been recorded since.',
+    summary: 'Resume a paused schedule. A task still due comes back unless service has been recorded since.',
     body: { expectedRevision },
     response: version,
     run: ({ services }, a) => services.tasks.resume(a.definitionId, a.expectedRevision)
@@ -315,7 +315,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'resolveScheduleConflict', method: 'post', path: '/schedules/{definitionId}/resolve', access: 'write', tag: 'Schedules', once: true,
-    summary: 'Settle outstanding work that newer service evidence contradicts.',
+    summary: 'Settle an outstanding task that newer service evidence contradicts.',
     description:
       'reschedule keeps the task with new due points. cancelObsolete cancels it and needs a reason. completeExisting records the evidence as the completion of the task, and applies only to new evidence.',
     body: {
@@ -429,9 +429,9 @@ export const OPERATIONS: Operation[] = [
     response: version,
     run: ({ services }, a) => services.meters.dismissReadings(a.meterId, a.expectedRevision, a.discard, a.observationId, a.reviewedIds)
   },
-  // Work
+  // Tasks
   {
-    id: 'listWork', method: 'get', path: '/work', access: 'read', tag: 'Work',
+    id: 'listOutstandingTasks', method: 'get', path: '/tasks/outstanding', access: 'read', tag: 'Tasks',
     summary: 'List outstanding tasks that match every filter given.',
     query: {
       ...workCriteria,
@@ -439,7 +439,7 @@ export const OPERATIONS: Operation[] = [
       view: opt(oneOf(['hierarchy', 'flat'], 'Defaults to hierarchy, which adds parent jobs for context.')),
       ...page
     },
-    response: ref('WorkPage'),
+    response: ref('TaskPage'),
     run: ({ services }, a) =>
       services.queries.work(
         {
@@ -455,7 +455,7 @@ export const OPERATIONS: Operation[] = [
       )
   },
   {
-    id: 'listCanceledWork', method: 'get', path: '/work/canceled', access: 'read', tag: 'Work',
+    id: 'listCanceledTasks', method: 'get', path: '/tasks/canceled', access: 'read', tag: 'Tasks',
     summary: 'List canceled tasks with their reasons, newest first. They are in no other list.',
     query: { ...canceledCriteria, search: opt(str('Part of a title, reason or target name.')), ...page },
     response: ref('CanceledPage'),
@@ -474,13 +474,13 @@ export const OPERATIONS: Operation[] = [
       )
   },
   {
-    id: 'getWorkItem', method: 'get', path: '/tasks/{taskId}/evaluation', access: 'read', tag: 'Work',
+    id: 'getTaskItem', method: 'get', path: '/tasks/{taskId}/evaluation', access: 'read', tag: 'Tasks',
     summary: 'Read one task with its current due status.',
-    response: ref('WorkItem'),
+    response: ref('TaskItem'),
     run: ({ services }, a) => services.queries.workItem(a.taskId)
   },
   {
-    id: 'completeTask', method: 'post', path: '/tasks/{taskId}/complete', access: 'write', tag: 'Work', once: true,
+    id: 'completeTask', method: 'post', path: '/tasks/{taskId}/complete', access: 'write', tag: 'Tasks', once: true,
     summary: 'Record that an outstanding task was done. A job with open steps cannot be completed.',
     body: { expectedRevision, completion: ref('CompletionInput') },
     response: obj({
@@ -492,23 +492,23 @@ export const OPERATIONS: Operation[] = [
     run: ({ services, caller }, a) => services.tasks.complete(caller, a.taskId, a.expectedRevision, a.completion)
   },
   {
-    id: 'cancelTask', method: 'post', path: '/tasks/{taskId}/cancel', access: 'write', tag: 'Work', once: true,
-    summary: 'Cancel a pending task. Scheduled work needs a reason and a choice of skip or suspend.',
+    id: 'cancelTask', method: 'post', path: '/tasks/{taskId}/cancel', access: 'write', tag: 'Tasks', once: true,
+    summary: 'Cancel a pending task. A scheduled task needs a reason and a choice of skip or suspend.',
     description: 'skip moves past this occurrence only, and only once it is due. suspend pauses the schedule. Neither counts as service.',
     body: { expectedRevision, action: opt(oneOf(['skip', 'suspend'])), reason: opt(nullable(str())) },
     response: version,
     run: ({ services }, a) => services.tasks.cancel(a.taskId, a.expectedRevision, a)
   },
   {
-    id: 'returnTaskToForecast', method: 'post', path: '/tasks/{taskId}/return', access: 'write', tag: 'Work', once: true,
-    summary: 'Take scheduled work created early off the active list until it is due.',
+    id: 'returnTaskToForecast', method: 'post', path: '/tasks/{taskId}/return', access: 'write', tag: 'Tasks', once: true,
+    summary: 'Take a scheduled task created early off the active list until it is due.',
     body: { expectedRevision },
     response: version,
     run: ({ services }, a) => services.tasks.returnToForecast(a.taskId, a.expectedRevision)
   },
   {
-    id: 'createFollowUp', method: 'post', path: '/tasks/{taskId}/follow-up', access: 'write', tag: 'Work', once: true,
-    summary: 'Create new work for a problem that a completed task did not solve.',
+    id: 'createFollowUp', method: 'post', path: '/tasks/{taskId}/follow-up', access: 'write', tag: 'Tasks', once: true,
+    summary: 'Create a new task for a problem that a completed task did not solve.',
     body: { ...newTask, title: str(undefined, { minLength: 1 }), due: opt(nullable(ref('TaskDeadline'))) },
     response: version,
     run: ({ services }, a) => services.tasks.followUp(a.taskId, a)
@@ -525,7 +525,7 @@ export const OPERATIONS: Operation[] = [
     id: 'recordService', method: 'post', path: '/history', access: 'write', tag: 'History', once: true,
     summary: 'Enter one past service. Search the history first, so it is not entered twice.',
     description:
-      'Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts outstanding work, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.',
+      'Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.',
     body: {
       ...newTask,
       definitionId: opt(nullable(uuid('Schedule that gets the service credit.'))),
@@ -554,14 +554,14 @@ export const OPERATIONS: Operation[] = [
       cost: opt(nullable(str())),
       currency: opt(nullable(str())),
       documentIds: opt(inputList(uuid(), 'Replaces the linked evidence.')),
-      fixedDate: opt(nullable(date('For past work on a fixed schedule: the date it satisfied, or null for none.')))
+      fixedDate: opt(nullable(date('For a past service on a fixed schedule: the date it satisfied, or null for none.')))
     },
     response: version,
     run: ({ services, caller }, a) => services.tasks.correct(caller, a.taskId, a.expectedRevision, a)
   },
   {
     id: 'undoCompletion', method: 'post', path: '/tasks/{taskId}/undo', access: 'write', tag: 'History', once: true,
-    summary: 'Return a task completed by mistake to pending. If the work was done but failed, create a follow-up instead.',
+    summary: 'Return a task completed by mistake to pending. If the task was done but failed, create a follow-up instead.',
     body: {
       expectedRevision,
       successor: opt(obj({ taskId: uuid(), revision: int() }, 'The next occurrence, if it already exists and should be canceled.'))
@@ -571,7 +571,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'deleteServiceEntry', method: 'post', path: '/tasks/{taskId}/delete-entry', access: 'write', tag: 'History', once: true,
-    summary: 'Delete past work that was entered by mistake. Linked documents stay.',
+    summary: 'Delete a past service that was entered by mistake. Linked documents stay.',
     body: { expectedRevision },
     response: obj({ removed: bool() }),
     run: ({ services }, a) => {
@@ -662,7 +662,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'updateGenerationSettings', method: 'post', path: '/generation/settings', access: 'write', tag: 'Generation',
     summary: 'Change generation settings. Turning generation on evaluates every schedule at once.',
-    description: "Turn generation on only when the owner asks. It confirms that past work has been entered.",
+    description: "Turn generation on only when the owner asks. It confirms that past services have been entered.",
     body: {
       expectedRevision,
       enabled: opt(bool()),
@@ -745,7 +745,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
   },
   shipkeeperTemplates: {
     schema: 'ScheduleTemplate', one: 'Recommendation', many: 'Recommendations', tag: 'Schedules',
-    writes: 'New terms that affect outstanding work need changeRecommendation.',
+    writes: 'New terms that affect outstanding tasks need changeRecommendation.',
     query: { modelId: opt(uuid()) }
   },
   shipkeeperDocuments: {
@@ -762,8 +762,8 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
     query: { componentId: opt(uuid()), status: opt(oneOf(['active', 'suspended', 'retired'])) }
   },
   shipkeeperTasks: {
-    schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Work',
-    writes: 'Creates one-off work and edits ordinary fields. It cannot complete or cancel.',
+    schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Tasks',
+    writes: 'Creates one-off tasks and edits ordinary fields. It cannot complete or cancel.',
     query: {
       state: opt(oneOf(['pending', 'returned', 'completed', 'canceled'])),
       definitionId: opt(uuid()),

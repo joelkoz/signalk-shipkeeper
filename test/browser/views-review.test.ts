@@ -70,7 +70,7 @@ describe('canceling work on a suspended schedule', () => {
     const { definitionId, taskId } = await completed(`Service the liferaft, ${action}`)
     await app.api.ok('suspendSchedule', { definitionId, expectedRevision: await revision('Definitions', definitionId) })
     await app.api.ok('undoCompletion', { taskId, expectedRevision: await revision('Tasks', taskId) })
-    const page = await app.open(`#/work/${taskId}`)
+    const page = await app.open(`#/tasks/${taskId}`)
     await openCancel(page)
     await choose(page, 'What about the schedule?', choice)
     await page.getByLabel('Reason').fill('Ashore this year')
@@ -83,7 +83,7 @@ describe('canceling work on a suspended schedule', () => {
 
   it('2: shows a problem with a field that the form left out', async () => {
     const taskId = await app.api.create('shipkeeperTasks', { title: 'Polish the rails', target: vessel })
-    const page = await app.open(`#/work/${taskId}`)
+    const page = await app.open(`#/tasks/${taskId}`)
     await page.route('**/tasks/*/cancel', (route) =>
       route.fulfill({ status: 400, json: { code: 'invalidField', message: 'Choose whether to skip it', fields: { action: 'Choose whether to skip it' } } })
     )
@@ -200,7 +200,7 @@ describe('tasks', () => {
     const dropped = await app.api.create('shipkeeperTasks', { title: 'Wax the hull', target: vessel, due })
     await app.api.ok('cancelTask', { taskId: dropped, expectedRevision: await revision('Tasks', dropped), reason: null })
     for (const id of [finished, dropped]) {
-      const page = await app.open(`#/work/${id}`)
+      const page = await app.open(`#/tasks/${id}`)
       await block(page, 'Details').getByText(/^Due \w{3} \d+, \d{4}\s*$/).waitFor()
       expect(await block(page, 'Details').getByText(/overdue/).count()).toBe(0)
       await page.context().close()
@@ -209,7 +209,7 @@ describe('tasks', () => {
 
   it('13: says up front that an account can only view', async () => {
     const id = await app.api.create('shipkeeperTasks', { title: 'Tune the rig', target: vessel })
-    for (const path of ['#/work/new', `#/work/${id}/edit`]) {
+    for (const path of ['#/tasks/new', `#/tasks/${id}/edit`]) {
       const page = await app.open(path, { as: 'reader' })
       await page.getByLabel('Title').waitFor()
       await page.getByText('Your account can view but not change these records.').waitFor()
@@ -223,7 +223,7 @@ describe('tasks', () => {
     const job = await next(definitionId)
     const step = await app.api.create('shipkeeperTasks', { title: 'Flush the tanks', target: vessel, parentTaskId: job })
     await app.api.ok('returnTaskToForecast', { taskId: job, expectedRevision: await revision('Tasks', job) })
-    const page = await app.open(`#/work/${step}/edit`)
+    const page = await app.open(`#/tasks/${step}/edit`)
     await settles(() => typed(page, 'Part of').inputValue()).toBe('Commission the boat')
     await page.context().close()
   })
@@ -254,7 +254,7 @@ describe('what a decision rests on', () => {
     const job = await app.api.create('shipkeeperTasks', { title: 'Spring refit', target: vessel })
     const id = await app.api.create('shipkeeperTasks', { title: 'Fit the new windvane', target: vessel })
     const documentId = await app.api.create('shipkeeperDocuments', { title: 'Windvane manual', type: 'manual', sourceKind: 'external', locator: 'Binder 1' })
-    const page = await app.open(`#/work/${id}`)
+    const page = await app.open(`#/tasks/${id}`)
     const evaluated = (least: number) => page.waitForResponse(async (r) => r.url().includes(`/tasks/${id}/evaluation`) && (await r.json()).task.revision >= least)
     await page.getByRole('button', { name: 'Complete', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Complete task' })
@@ -333,7 +333,7 @@ describe('changing a model', () => {
     await app.api.ok('suspendSchedule', { definitionId: schedule, expectedRevision: await revision('Definitions', schedule) })
     await app.api.ok('changeComponentModel', { componentId: id, expectedRevision: await revision('Components', id), modelId: fresh, matches: [], tasks: [] })
     const page = await review(id, 'D100')
-    await region(page, /^Schedules that begin/).getByText(/stays suspended. It creates no work until you resume it/).waitFor()
+    await region(page, /^Schedules that begin/).getByText(/stays suspended. It creates no tasks until you resume it/).waitFor()
     await page.context().close()
   })
 
@@ -391,7 +391,7 @@ describe('readings and totals', () => {
   it('8: totals a reading on the counter that was chosen', async () => {
     const meterId = await replaced('Starboard engine hours', ago(0.01), null)
     const { taskId } = await metered('Change the starboard oil', meterId)
-    const page = await app.open(`#/work/${taskId}`)
+    const page = await app.open(`#/tasks/${taskId}`)
     await page.getByRole('button', { name: 'Complete', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Complete task' })
     await choose(page, 'How well the service date is known', 'Estimate')
@@ -419,7 +419,7 @@ describe('readings and totals', () => {
 
   it('9: does not discard a lower reading that nobody has seen', async () => {
     const id = await held('Generator hours')
-    const page = await app.open(`#/meters/${id}`)
+    const page = await app.open(`#/equipment/meters/${id}`)
     await enterAnother(page, '**/dismiss', id)
     await page.getByRole('button', { name: 'Discard lower reading', exact: true }).click()
     await page.getByRole('alert').getByText('Another reading was entered meanwhile. Look at it before you decide.').waitFor()
@@ -432,7 +432,7 @@ describe('readings and totals', () => {
 
   it('9: does not settle a reset with a reading that nobody has seen', async () => {
     const id = await held('Dinghy hours')
-    const page = await app.open(`#/meters/${id}`)
+    const page = await app.open(`#/equipment/meters/${id}`)
     await page.getByRole('button', { name: 'Reset or replaced' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('First number after the change').fill('40')
@@ -452,7 +452,7 @@ describe('readings and totals', () => {
     const id = await meter(app.api, 'Windlass hours', null)
     for (const [hours, at] of [[10, 3], [500, 2]] as const) await app.api.ok('recordReading', { meterId: id, physicalReading: hours * HOUR, observedAt: ago(at) })
     await app.api.ok('adjustMeterOffset', { meterId: id, expectedRevision: await revision('Meters', id), offset: -100 * HOUR, reason: 'Ran ashore' })
-    const page = await app.open(`#/meters/${id}`)
+    const page = await app.open(`#/equipment/meters/${id}`)
     await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Take back the last reading' }).click()
     await page.getByText(/below zero. Correct the offset first/).waitFor()
@@ -467,7 +467,7 @@ describe('readings and totals', () => {
 
   it('15: tells someone who has left that their reading needs a review, and leads to it', async () => {
     const id = await meter(app.api, 'Launch hours', 1000)
-    const page = await app.open(`#/meters/${id}`)
+    const page = await app.open(`#/equipment/meters/${id}`)
     await page.getByRole('button', { name: 'Enter reading' }).click()
     await page.getByRole('dialog').getByLabel('Meter reading').fill('90')
     let release = () => {}
@@ -483,7 +483,7 @@ describe('readings and totals', () => {
     await settles(() => sent).toBe(1)
     page.on('dialog', (d) => void d.accept())
     await page.evaluate(() => void (window.location.hash = '#/people'))
-    await page.getByRole('heading', { name: 'People', level: 1 }).waitFor()
+    await page.getByRole('heading', { name: 'People' }).waitFor()
     release()
     const notice = page.getByRole('alert').filter({ hasText: 'A lower reading needs your review' })
     await notice.getByRole('link', { name: 'Review Launch hours' }).click()
@@ -503,7 +503,7 @@ describe('readings and totals', () => {
     await page.getByText('Total unknown').first().waitFor()
     await page.getByRole('button', { name: 'Correct details' }).click()
     await total(page).getByText('—').waitFor()
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work/${taskId}`)
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${taskId}`)
     await block(page, 'Completed').getByText('Total unknown').waitFor()
     await page.context().close()
   })
@@ -576,7 +576,7 @@ it('says what to type for a number that could be read two ways', async () => {
   const meterId = await meter(app.api, 'Pump hours', 100)
   const definitionId = await own('Service the pump', { usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } }, { meterId })
   const message = 'This can be read two ways. Enter 1234 or 1.2340.'
-  const page = await app.open(`#/meters/${meterId}`, { locale: 'de-DE' })
+  const page = await app.open(`#/equipment/meters/${meterId}`, { locale: 'de-DE' })
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Adjust offset' }).click()
   await page.getByRole('textbox', { name: 'Offset' }).fill('1.234')
@@ -595,7 +595,7 @@ it('says what to type for a number that could be read two ways', async () => {
 it('keeps a long name clear of the button that clears it, on a phone', async () => {
   const assigneeId = await app.api.create('shipkeeperParties', { kind: 'organization', displayName: 'Southern Harbor Marine Electronics and Refrigeration' })
   const id = await app.api.create('shipkeeperTasks', { title: 'Repair the freezer', target: vessel, assigneeId })
-  const page = await app.open(`#/work/${id}/edit`, { size: 'phone' })
+  const page = await app.open(`#/tasks/${id}/edit`, { size: 'phone' })
   const input = typed(page, 'Assigned to')
   await settles(() => input.inputValue()).toBe('Southern Harbor Marine Electronics and Refrigeration')
   const [textEnds, buttonStarts] = await input.evaluate((el) => {

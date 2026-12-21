@@ -74,7 +74,7 @@ function Form({ search, onClose }: { search: HistorySearch; onClose(): void }) {
 
   const counted = (query: { data?: { total: number }; error: Error | null }) => (query.error ? 'count unavailable' : query.data?.total)
   const scopes: { value: Scope; label: string; count: number | string | undefined; description: string }[] = [
-    { value: 'all', label: 'Entire history', count: counted(all), description: 'Everything, including undated work and retired equipment.' },
+    { value: 'all', label: 'Entire history', count: counted(all), description: 'Everything, including undated services and retired equipment.' },
     {
       value: 'filtered', label: 'Filtered results', count: counted(filtered),
       description: hasFilters(filters) ? describe(filters, { parties, targets }).map((f) => f.text).join(' · ') : 'No filters are set, so this is the entire history.'

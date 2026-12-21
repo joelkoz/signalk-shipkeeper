@@ -14,7 +14,7 @@ import { type Services, errorBody } from '../service/services.js'
 import { TOOLS, inlineFile, isDownload, standalone } from './tools.js'
 
 const SKILLS = join(__dirname, '..', '..', 'skills')
-const INSTRUCTIONS = `ShipKeeper holds this vessel's equipment, maintenance schedules, work and service history.
+const INSTRUCTIONS = `ShipKeeper holds this vessel's equipment, maintenance schedules, tasks and service history.
 Search before you create anything. Never invent a date, reading, serial number or cost: record it as unknown.
 Values are in storage units. Running time is in seconds, so 100 hours is 360000. Dates are the server's local dates.
 Do not turn on automatic task generation unless the owner asks for it.

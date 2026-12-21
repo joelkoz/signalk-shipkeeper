@@ -5,9 +5,6 @@
   gap: var(--mantine-spacing-xs);
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) 0;
 }
-.filter {
-  flex: 1 1 9rem;
-}
 .sortSelect {
   flex: 0 1 13.5rem;
 }
@@ -93,68 +90,11 @@
 }
 .allRow {
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  line-height: 44px;
   border-top: 1px solid var(--line);
   color: var(--mantine-color-dimmed);
   cursor: pointer;
-}
-.table td {
-  position: relative;
-  vertical-align: top;
-  padding-block: 0.7rem;
-}
-.table td:first-child,
-.table th:first-child {
-  width: 48px;
-  padding: 0;
-}
-.table th {
-  white-space: nowrap;
-}
-.table th.group {
-  width: auto;
-  padding: 0.6rem var(--mantine-spacing-md);
-}
-.table tbody .tick {
-  position: absolute;
-  inset: 0;
-  align-items: flex-start;
-  padding-top: 0.7rem;
-}
-.titleLink {
-  color: inherit;
-  font-weight: 600;
-  text-decoration: none;
-}
-.titleLink::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-.titleLink:hover {
-  text-decoration: underline;
-}
-.titleLink:focus-visible {
-  outline: none;
-}
-.titleLink:focus-visible::after {
-  outline: 2px solid var(--mantine-primary-color-filled);
-  outline-offset: -2px;
-}
-.quiet {
-  color: var(--mantine-color-dimmed);
-}
-.sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-height: 44px;
-  font-size: inherit;
-  font-weight: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--mantine-color-dimmed);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
 }
 .page {
   max-width: 60rem;

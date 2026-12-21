@@ -94,7 +94,7 @@ describe('initial setup', () => {
     w.edit((i) => {
       i.components.find((c: any) => c.key === 'engine-port').name = 'Port Main Engine'
       // Leaving a record out says nothing about it.
-      i.work = []
+      i.tasks = []
     })
     const rerun = await w.ok('populate')
     expect(rerun).toMatchObject({ written: 1, notInInput: [expect.stringContaining('Read the alternator nameplate')] })
@@ -103,7 +103,7 @@ describe('initial setup', () => {
   })
 
   it('rebuilds an equivalent installation in a fresh sandbox', async () => {
-    w.edit((i) => (i.work = JSON.parse(readFileSync(join(__dirname, '../../toolkit/example/setup.json'), 'utf8')).work))
+    w.edit((i) => (i.tasks = JSON.parse(readFileSync(join(__dirname, '../../toolkit/example/setup.json'), 'utf8')).tasks))
     await w.ok('populate')
     const before = await sandbox.meaning()
     const old = await w.ok('sandbox', 'status')
@@ -234,7 +234,7 @@ describe('initial setup', () => {
     expect(storedFiles()).toHaveLength(2)
     expect((await vessel.named('Documents', 'Life raft certificate')).locator).toBe('Blue binder, tab 4')
     expect((await vessel.settings()).enabled).toBe(false)
-    expect((await vessel.call('listWork', {})).total).toBe(1)
+    expect((await vessel.call('listOutstandingTasks', {})).total).toBe(1)
   })
 
   it('writes nothing more when repeated', async () => {
@@ -369,7 +369,7 @@ describe('updating a vessel in use', () => {
     const room = await vessel.named('Locations', 'Engine Room')
     const system = await vessel.named('Systems', 'Electrical')
     const generator = await vessel.create('Components', { displayName: 'Generator', locationId: room.id, systemIds: [system.id], serialNumber: 'G-1' })
-    const meter = await vessel.create('Meters', { displayName: 'Generator hours', quantity: { kind: 'runtime' }, sourceMode: 'signalkWithFallback', path: 'electrical.generators.0.runTime', maxAgeSeconds: 86400 })
+    const meter = await vessel.create('Meters', { componentId: await vessel.unit(), displayName: 'Generator hours', quantity: { kind: 'runtime' }, sourceMode: 'signalkWithFallback', path: 'electrical.generators.0.runTime', maxAgeSeconds: 86400 })
     await vessel.call('recordReading', { meterId: meter, physicalReading: 700 * HOUR, observedAt: new Date(Date.now() - 60_000).toISOString() })
     const schedule = await vessel.create('Definitions', { target: { kind: 'component', id: generator }, ownProcedure: { title: 'Generator oil', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } }, meterId: meter })
     await vessel.call('recordService', { definitionId: schedule, completion: { serviceDate: '2026-03-01', dateQuality: 'actual', cost: '90.00', currency: 'USD', reading: { meterId: meter, quality: 'actual', physicalReading: 650 * HOUR } } })
@@ -422,7 +422,7 @@ describe('updating a vessel in use', () => {
     await sandbox.edit('Components', port.id, { installedOn: '2019-05-01' })
 
     const schedule = await vessel.scheduleOf('Generator', 'Generator oil')
-    const { items } = await vessel.call('listWork', {})
+    const { items } = await vessel.call('listOutstandingTasks', {})
     expect(items.some((i: any) => i.task.definitionId === schedule.id)).toBe(false)
     await vessel.call('recordService', { definitionId: schedule.id, completion: { serviceDate: '2026-07-01', dateQuality: 'actual', reading: { meterId: schedule.meterId, quality: 'actual', physicalReading: 690 * HOUR, offsetId: null } } })
     await vessel.edit('Components', port.id, { serialNumber: 'NL-1001-B' })
@@ -450,7 +450,7 @@ describe('updating a vessel in use', () => {
     const oilService = (await vessel.call('listServiceHistory', { componentId: starboard.id })).items.find((i: any) => i.task.definitionId === oil.id).task
     const room = await vessel.named('Locations', 'Engine Room')
     const saloon = await vessel.named('Locations', 'Saloon')
-    const spare = await vessel.create('Meters', { displayName: 'Starboard tachometer', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    const spare = await vessel.create('Meters', { componentId: await vessel.unit(), displayName: 'Starboard tachometer', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const task = (await vessel.list('Tasks'))
     const open = Object.values(task).find((t) => t.definitionId === oil.id && t.state === 'pending')
     expect(open).toBeUndefined()

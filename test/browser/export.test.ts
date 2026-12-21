@@ -58,7 +58,8 @@ it.each(ALL)('D78, D74: exports the three scopes with the counts shown, on a %s'
   await page.getByText('1 service', { exact: true }).waitFor()
   await page.getByRole('link', { name: /Adjust belt/ }).click()
   await page.getByRole('heading', { name: 'Adjust belt', level: 1 }).waitFor()
-  await page.goBack()
+  // Beside the list, choosing a service leaves no page to go back to.
+  if (size === 'phone') await page.goBack()
   await page.getByText('2 selected').waitFor()
 
   await openExport(page)
@@ -72,7 +73,7 @@ it.each(ALL)('D78, D74: exports the three scopes with the counts shown, on a %s'
   const rows = csv(selected.content)
   expect(rows.map((r) => r['Service ID'])).toEqual([ids.oil, ids.impeller])
   expect(rows[0]).toMatchObject({
-    'Work': 'Change oil, “both” filters', 'Service notes': 'Was "dark",\nsmelled burnt. Ünïcode', 'Meter reading': '920', 'Meter unit': 'h', 'Reading quality': 'estimated',
+    'Task': 'Change oil, “both” filters', 'Service notes': 'Was "dark",\nsmelled burnt. Ünïcode', 'Meter reading': '920', 'Meter unit': 'h', 'Reading quality': 'estimated',
     'Cost': '600.10', 'Currency': 'USD', 'Performed by': 'Harbor Yard', 'Assignee': 'Sam Rivera'
   })
   expect(rows[1]).toMatchObject({ 'Service date': '', 'Date quality': 'unknown', 'Cost': '' })

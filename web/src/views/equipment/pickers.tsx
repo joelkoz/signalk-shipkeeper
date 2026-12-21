@@ -1,6 +1,6 @@
 // Choices for equipment forms. A place or model that isn't listed can be added
 // on the spot, so a first unit needs no preparation.
-import { FormDialog, useDialogClose } from '../../components/FormDialog'
+import { FormDialog } from '../../components/FormDialog'
 import { MultiSelect, TextInput } from '@mantine/core'
 import { type ReactNode, useState } from 'react'
 import { useRecords } from '../../api/queries'
@@ -12,6 +12,7 @@ import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
 import { uuid } from '../../lib/uuid'
+import { useDiscard } from '../records/useDiscard'
 
 const ADD = 'add:'
 const isNew = (names: string[] | undefined, name: string) =>
@@ -105,7 +106,7 @@ export function ModelPicker({ value, onChange, ...props }: RecordPickerProps) {
   return (
     <>
       <RecordPicker {...props} options={options} value={value} onChange={(v) => (v === ADD ? setAdding(name) : onChange?.(v))} searchValue={search} onSearchChange={setSearch} />
-      <FormDialog opened={adding !== null} onClose={() => setAdding(null)} title="Add a model">
+      <FormDialog opened={adding !== null} onClose={() => setAdding(null)} title="Add equipment model">
         {adding !== null && (
           <ModelForm
             start={{ manufacturer: adding.split(/\s+/)[0] ?? '', modelNumber: adding.split(/\s+/).slice(1).join(' '), variant: '' }}
@@ -121,7 +122,7 @@ export function ModelPicker({ value, onChange, ...props }: RecordPickerProps) {
   )
 }
 
-/** Adds or edits what identifies a model (D35). */
+/** Adds or edits what identifies a model (D35). A dialog around it handles Cancel itself. */
 export function ModelForm({ model, start, onSaved, ...leaving }: {
   model?: Model
   start?: { manufacturer: string; modelNumber: string; variant: string }
@@ -138,13 +139,13 @@ export function ModelForm({ model, start, onSaved, ...leaving }: {
     })
   })
   const { form } = draft
-  const close = useDialogClose()
+  const cancel = useDiscard(draft, 'onCancel' in leaving ? leaving.onCancel : () => {})
   return (
     <SaveForm
       draft={draft}
       save={save}
       action={model ? 'Save model' : 'Add model'}
-      onCancel={'onCancel' in leaving ? leaving.onCancel : close}
+      onCancel={() => void cancel()}
       onSubmit={async (v) => {
         if (!(await save.record('shipkeeperModels', id, { revision: draft.revision, ...v, variant: v.variant.trim() || null }))) return
         draft.done()

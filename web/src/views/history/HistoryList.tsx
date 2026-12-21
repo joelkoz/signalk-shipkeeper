@@ -4,9 +4,9 @@ import { useState } from 'react'
 import { ApiError } from '../../api/errors'
 import { useOperation, useRecords } from '../../api/queries'
 import type { Result } from '../../api/types'
-import { useLayout } from '../../app/layout'
-import { link, navigate } from '../../app/router'
+import { here, link, navigate } from '../../app/router'
 import { LateInput } from '../../components/LateInput'
+import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
@@ -16,21 +16,20 @@ import { EmptyState, QueryState } from '../../components/states'
 import { useSession } from '../../session/session'
 import { LoadProblem, NAMES } from '../records/LoadProblem'
 import { type Filters, type HistorySearch, describe, filtersOf, hasFilters, settle, toArguments } from './criteria'
-import { FilterFields, FilterPanel } from './Filters'
+import { FilterPanel } from './Filters'
 import classes from './History.module.css'
 import { HistoryRows } from './HistoryRows'
-import { HistoryTable } from './HistoryTable'
 import { SelectionBar } from './SelectionBar'
 import { useSelection } from './selection'
 import { missingText, services, totalText } from './ServiceText'
+import { useLastTask } from '../work/useLastTask'
 
 const SORTS = [
   { value: 'service', label: 'Newest service first' },
   { value: 'recorded', label: 'Newest entry first' }
 ]
 
-export function HistoryList({ search, selected, beside, onExport }: { search: HistorySearch; selected: string | null; beside: boolean; onExport(): void }) {
-  const layout = useLayout()
+export function HistoryList({ search, selected, onExport }: { search: HistorySearch; selected: string | null; onExport(): void }) {
   const { canWrite } = useSession()
   const { data: parties } = useRecords('shipkeeperParties')
   const targets = useTargets()
@@ -40,11 +39,13 @@ export function HistoryList({ search, selected, beside, onExport }: { search: Hi
 
   const filters = filtersOf(search)
   const active = describe(filters, { parties, targets })
-  const table = layout === 'wide' && !beside
+  // The service viewed last can be on another page, or gone since.
+  const last = useLastTask(history.data?.items.map((i) => i.task.id), !hasFilters(filters), (task) => task.completion !== null)
+  useFirstOpen(last.listed, (id) => link('service', { ...search, id }), last.elsewhere)
   const errors = history.error instanceof ApiError ? history.error.fields : undefined
 
   /** Stays on the open service, so changing the list beside it does not close it. */
-  const to = (next: HistorySearch) => (selected ? link('service', { ...next, id: selected }) : link('history', next))
+  const to = (next: HistorySearch) => here(next)
   const { sort, size } = search
   /** Changing what is listed starts again at the first page. */
   const filter = (next: Filters) => navigate(to({ sort, size, ...settle(next) }), { replace: true })
@@ -52,43 +53,34 @@ export function HistoryList({ search, selected, beside, onExport }: { search: Hi
 
   return (
     <>
-      {!beside && (
-        <PageHeader
-          title="History"
-          actions={
-            <>
-              {canWrite && (
-                <Button component="a" href={link('newService')} leftSection={<IconPlus size={18} aria-hidden />}>
-                  Record past service
-                </Button>
-              )}
-              <Button variant="default" onClick={onExport} leftSection={<IconDownload size={18} aria-hidden />}>
-                Export
+      <PageHeader
+        title="History"
+        actions={
+          <>
+            {canWrite && (
+              <Button component="a" href={link('newService', search)} leftSection={<IconPlus size={18} aria-hidden />}>
+                Record past service
               </Button>
-            </>
-          }
-        />
-      )}
+            )}
+            <Button variant="default" onClick={onExport} leftSection={<IconDownload size={18} aria-hidden />}>
+              Export
+            </Button>
+          </>
+        }
+      />
       <Panel flush>
         <div className={classes.tools}>
           <LateInput
             type="search"
-            aria-label="Search work and equipment"
+            aria-label="Search tasks and equipment"
             value={search.search ?? ''}
             onCommit={(text) => filter({ ...filters, search: text.trim() || undefined })}
           />
-          {!table && (
-            <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
-              Filters{active.length ? ` (${active.length})` : ''}
-            </Button>
-          )}
+          <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
+            Filters{active.length ? ` (${active.length})` : ''}
+          </Button>
           <NativeSelect aria-label="Order" className={classes.sortSelect} value={sort ?? 'service'} onChange={(event) => setSort(event.currentTarget.value)} data={SORTS} />
         </div>
-        {table && (
-          <div className={classes.tools}>
-            <FilterFields value={filters} onChange={filter} errors={errors} />
-          </div>
-        )}
         <ActiveFilters filters={active.map(({ key, text }) => ({ key, text, remove: () => filter({ ...filters, [key]: undefined }) }))} onClear={() => filter({})} />
         <LoadProblem types={NAMES} what="names and units" />
         <QueryState query={history} what="the history" rows={6}>
@@ -98,8 +90,6 @@ export function HistoryList({ search, selected, beside, onExport }: { search: Hi
               {selection.size > 0 && <SelectionBar selection={selection} onExport={onExport} />}
               {page.items.length === 0 ? (
                 <Nothing filtered={hasFilters(filters)} beyond={page.total > 0} first={to({ ...search, page: undefined })} />
-              ) : table ? (
-                <HistoryTable page={page} search={search} selection={selection} onSort={setSort} />
               ) : (
                 <HistoryRows page={page} search={search} selection={selection} open={selected} />
               )}
@@ -109,7 +99,7 @@ export function HistoryList({ search, selected, beside, onExport }: { search: Hi
         </QueryState>
       </Panel>
       <FilterPanel
-        opened={filtering && !table}
+        opened={filtering}
         onClose={() => setFiltering(false)}
         value={filters}
         onChange={filter}

@@ -35,7 +35,7 @@ describe('a copy of a vessel in use', () => {
     ids.job = await vessel.create('Tasks', { title: 'Splice a line', target: vesselTarget })
     ids.late = await vessel.create('Tasks', { title: 'Polish the bell', target: vesselTarget })
     for (const id of [ids.job, ids.late]) await vessel.call('linkDocument', { ownerKind: 'task', ownerId: id, documentId: ids.doc })
-    ids.meter = await vessel.create('Meters', { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    ids.meter = await vessel.create('Meters', { componentId: await vessel.unit(), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     ids.model = await vessel.create('Models', { manufacturer: 'Acme', modelNumber: 'W1' })
     ids.other = await vessel.create('Models', { manufacturer: 'Acme', modelNumber: 'W2' })
     ids.template = await vessel.create('Templates', { modelId: ids.model, procedure: { title: 'Grease winch', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } } })
@@ -329,7 +329,7 @@ describe('a vessel restored from an older backup', () => {
 describe('a vessel in another time zone', () => {
   it('refuses a reading rather than settle on another counter, and the sandbox can share its calendar', async () => {
     const b = await newBoat({ TZ: 'Etc/UTC' })
-    const meter = await b.vessel.create('Meters', { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    const meter = await b.vessel.create('Meters', { componentId: await b.vessel.unit(), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const schedule = await b.vessel.create('Definitions', { target: vesselTarget, ownProcedure: { title: 'Oil', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } }, meterId: meter })
     // The evening of May 1 in New York, and May 2 in UTC.
     await b.vessel.call('confirmMeterReset', { meterId: meter, expectedRevision: 1, kind: 'replacement', effectiveAt: '2026-05-02T02:00:00Z', reason: 'New counter', finalCumulative: 1000 * HOUR, initialPhysical: 0 })

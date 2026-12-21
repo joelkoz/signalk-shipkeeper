@@ -27,7 +27,7 @@ async function metered(title: string, ...readings: number[]) {
   return { meterId, definitionId, taskId: task.id as string }
 }
 const complete = async (taskId: string) => {
-  const page = await app.open(`#/work/${taskId}`)
+  const page = await app.open(`#/tasks/${taskId}`)
   await page.getByRole('button', { name: 'Complete', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Complete task' })
   const confirm = dialog.getByRole('button', { name: 'Confirm completion' })

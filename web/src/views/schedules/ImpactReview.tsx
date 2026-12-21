@@ -68,7 +68,12 @@ export function ImpactList({ impacts, decisions, onDecide }: {
             <Facts
               items={[
                 ['Current terms', termsText(i.currentProcedure, unit)],
-                ['Currently due', <Points due={i.currentDue} />],
+                [
+                  'Currently due',
+                  <>
+                    <Points due={i.currentDue} /> {i.isDue && <StatusLabel status="due" />}
+                  </>
+                ],
                 [
                   'Due under the new terms',
                   <>

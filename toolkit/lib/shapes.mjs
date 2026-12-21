@@ -50,7 +50,7 @@ const SHAPES = {
   shipkeeperDocuments: { title: text, documentType: text, edition: orNull(text), locator: text },
   shipkeeperModels: { manufacturer: text, modelNumber: text, variant: orNull(text) },
   shipkeeperTemplates: terms,
-  shipkeeperMeters: { name: text, maxAge: orNull(positive(whole)) },
+  shipkeeperMeters: { name: text, component: record('shipkeeperComponents'), maxAge: orNull(positive(whole)) },
   shipkeeperComponents: {
     name: text,
     parent: orNull(record('shipkeeperComponents')),

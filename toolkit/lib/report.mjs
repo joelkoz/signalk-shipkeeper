@@ -66,7 +66,7 @@ export function describeValue(type, group, value, named, id) {
   return String(value)
 }
 
-const WORDS = { due: 'due', cause: 'because of a', changed: 'changed', work: 'open work', details: 'with', scheduleMeter: 'schedule measured by', newReadings: 'new readings', waiting: 'waiting for review:' }
+const WORDS = { due: 'due', cause: 'because of a', changed: 'changed', work: 'open tasks', details: 'with', scheduleMeter: 'schedule measured by', newReadings: 'new readings', waiting: 'waiting for review:' }
 
 /** Looks up names and quantities in several datasets, the first that knows wins. */
 export function namesIn(...datasets) {
@@ -134,7 +134,7 @@ export function renderPlan(plan, named) {
   }
   section('Left over from an earlier run', plan.interrupted.map((i) => `- ${safe(i)}`))
   section('Left out of the sandbox when setup.json was entered, so not in this plan', plan.leftOut.map((l) => `- ${safe(l)}`))
-  section('Waiting for a decision aboard', plan.underReview.map((n) => `- ${safe(n)}: service evidence contradicts outstanding work. Settle it in the webapp aboard.`))
+  section('Waiting for a decision aboard', plan.underReview.map((n) => `- ${safe(n)}: service evidence contradicts an outstanding task. Settle it in the webapp aboard.`))
   section('Readings waiting for review aboard', plan.waitingReadings.map((m) => `- ${safe(m.name)}: ${safe(m.readings.join(', '))}`))
   section('Conflicts to settle', open.flatMap((c) => [
     `### ${safe(c.name)}: ${safe(c.label)}`, '', safe(c.reason), '',
@@ -178,7 +178,7 @@ const EFFECTS = {
   unbind: 'takes the meter from', clearNotice: 'clears the notice of',
   discardReading: 'discards the waiting reading, taken before the counter change', countReading: 'moves to the new counter, if it fits, the waiting reading',
   settleFeed: 'settles the waiting readings from Signal K', settleTotal: 'settles the reading, and so the total, of the service',
-  returnPaused: 'brings back a paused schedule, which creates no work until it is resumed'
+  returnPaused: 'brings back a paused schedule, which creates no tasks until it is resumed'
 }
 export const NOTES = {
   missingFromSource: 'removed in the sandbox, but kept aboard. Remove it aboard if that is what you want.',

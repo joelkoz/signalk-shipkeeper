@@ -8,7 +8,7 @@ import type { TaskTarget } from '../../src/domain/types.js'
 import type { MeterInput } from '../../src/service/meters.js'
 import type { DefinitionInput, ProcedureInput } from '../../src/service/schedules.js'
 import type { BackfillInput, CompletionInput, Resolution } from '../../src/service/tasks.js'
-import { type Services, createServices, hours } from './harness.js'
+import { type Services, createServices, hours, unitFor } from './harness.js'
 
 const ann = { principal: 'ann' }
 const bob = { principal: 'bob' }
@@ -92,7 +92,7 @@ const invoice = (title = 'Invoice 7') => {
 }
 const meter = (displayName: string, more: Partial<MeterInput> = {}) => {
   const id = s.id()
-  s.meters.put(id, { displayName, quantity: { kind: 'runtime' }, sourceMode: 'manual', ...more })
+  s.meters.put(id, { componentId: unitFor(s.db, displayName), displayName, quantity: { kind: 'runtime' }, sourceMode: 'manual', ...more })
   return id
 }
 const read = (meterId: string, h: number) => {

@@ -16,16 +16,16 @@ describe('with security on', () => {
   afterAll(() => app?.close())
 
   it('sends a guest to the Signal K login page and back', async () => {
-    const page = await app.open(`#/work/${id}`, { as: null })
+    const page = await app.open(`#/tasks/${id}`, { as: null })
     const href = await page.getByRole('link', { name: 'Sign in' }).getAttribute('href')
-    expect(href).toBe(`/admin/#/login?redirect=${encodeURIComponent(`/signalk-shipkeeper/#/work/${id}`)}`)
+    expect(href).toBe(`/admin/#/login?redirect=${encodeURIComponent(`/signalk-shipkeeper/#/tasks/${id}`)}`)
     await app.signIn(page.context(), 'writer')
     await page.getByRole('heading', { name: 'Service the windlass' }).waitFor()
     await page.context().close()
   })
 
   it('hides every change from a read-only user', async () => {
-    const page = await app.open(`#/work/${id}`, { as: 'reader' })
+    const page = await app.open(`#/tasks/${id}`, { as: 'reader' })
     await page.getByRole('heading', { name: 'Service the windlass' }).waitFor()
     for (const name of ['Complete', 'Edit', 'More', 'Add step']) expect(await page.getByRole('button', { name, exact: true }).or(page.getByRole('link', { name, exact: true })).count()).toBe(0)
     await page.getByRole('link', { name: 'Dashboard' }).click()
@@ -35,7 +35,7 @@ describe('with security on', () => {
   })
 
   it('D68: uses the date aboard and says when it differs', async () => {
-    const page = await app.open(`#/work/${id}`, { timezone: 'Pacific/Pago_Pago' })
+    const page = await app.open(`#/tasks/${id}`, { timezone: 'Pacific/Pago_Pago' })
     await page.getByText(/due today/).first().waitFor()
     await page.getByRole('button', { name: 'Complete' }).click()
     expect(await page.getByLabel('Service date', { exact: true }).inputValue()).toBe(app.api.day())
@@ -44,7 +44,7 @@ describe('with security on', () => {
   })
 
   it('keeps a draft when the account changes, and asks before saving it', async () => {
-    const page = await app.open(`#/work/${id}/edit`)
+    const page = await app.open(`#/tasks/${id}/edit`)
     await page.getByLabel('Notes').fill('Written by writer')
     await app.signIn(page.context(), 'second')
     await page.getByText('second is signed in now').waitFor()
@@ -67,7 +67,7 @@ describe('with security on', () => {
   })
 
   it('D53: keeps a draft across resizing and asks about a change made elsewhere', async () => {
-    const page = await app.open(`#/work/${id}/edit`, { size: 'phone' })
+    const page = await app.open(`#/tasks/${id}/edit`, { size: 'phone' })
     const notes = page.getByLabel('Notes')
     await notes.fill('My notes')
     for (const size of [{ width: 844, height: 390 }, SIZES.desktop, SIZES.tablet, SIZES.phone]) {
@@ -87,7 +87,7 @@ describe('with security on', () => {
   })
 
   it('shows a server refusal beside its field and focuses it', async () => {
-    const page = await app.open('#/work/new')
+    const page = await app.open('#/tasks/new')
     await page.getByLabel('Title').fill('Too early')
     await pick(page, 'For', 'vessel', 'Vessel')
     // The browser accepts this year, and the server does not.
@@ -100,7 +100,7 @@ describe('with security on', () => {
   })
 
   it('stays where the person went when a save finishes after they left', async () => {
-    const page = await app.open('#/work/new')
+    const page = await app.open('#/tasks/new')
     await page.getByLabel('Title').fill('Saved behind my back')
     await pick(page, 'For', 'vessel', 'Vessel')
     let release = () => {}
@@ -120,7 +120,7 @@ describe('with security on', () => {
   })
 
   it('never closes a dialog with entries in it without asking', async () => {
-    const page = await app.open(`#/work/${id}`)
+    const page = await app.open(`#/tasks/${id}`)
     await page.getByRole('button', { name: 'Complete' }).click()
     const dialog = page.getByRole('dialog', { name: 'Complete task' })
     const question = page.getByRole('dialog', { name: 'Discard your entries?' })
@@ -144,7 +144,7 @@ describe('with security on', () => {
   })
 
   it('signs in from another tab while a dialog or form holds entries', async () => {
-    const page = await app.open(`#/work/${id}`)
+    const page = await app.open(`#/tasks/${id}`)
     await page.getByRole('button', { name: 'Complete' }).click()
     await page.getByRole('button', { name: 'More details' }).click()
     const notes = page.getByRole('dialog').getByLabel('Notes')
@@ -159,7 +159,7 @@ describe('with security on', () => {
     expect(await notes.inputValue()).toBe('Typed before the session ended')
     await page.context().close()
 
-    const form = await app.open(`#/work/${id}/edit`)
+    const form = await app.open(`#/tasks/${id}/edit`)
     await form.getByLabel('Notes').fill('A draft')
     await app.signIn(form.context(), null)
     const cover = form.getByRole('main').getByRole('link', { name: 'Sign in' }).first()
@@ -174,7 +174,7 @@ describe('with security on', () => {
   it('says what failed when a form cannot load, and tries again', async () => {
     const page = await app.open('#/more')
     await page.route('**/resources/shipkeeperMeters*', (route) => route.fulfill({ status: 403, body: '{}' }))
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work/new`)
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/new`)
     await page.getByText('Could not load the form').waitFor()
     await page.unroute('**/resources/shipkeeperMeters*')
     await page.getByRole('button', { name: 'Try again' }).click()
@@ -184,13 +184,14 @@ describe('with security on', () => {
 
   it('completes a task with the keyboard alone', async () => {
     const task = await app.api.create('shipkeeperTasks', { title: 'Keyboard only', target: vessel })
-    const page = await app.open('#/work?all=true')
+    const page = await app.open('#/tasks?all=true')
     await page.getByRole('link', { name: 'Keyboard only' }).waitFor()
     // Just after Tab leaves a date field, the dialog corrects the focus. Tabs a millisecond apart would overtake that.
     const focused = () => page.evaluate(() => new Promise<string | undefined>((done) => setTimeout(() => done(document.activeElement?.textContent?.trim()))))
+    // A row of the list starts with its title.
     const tabTo = async (text: string) => {
-      for (let i = 0; i < 60 && (await focused()) !== text; i++) await page.keyboard.press('Tab')
-      expect(await focused()).toBe(text)
+      for (let i = 0; i < 60 && !(await focused())?.startsWith(text); i++) await page.keyboard.press('Tab')
+      expect(await focused()).toMatch(new RegExp(`^${text}`))
     }
     await tabTo('Keyboard only')
     await page.keyboard.press('Enter')
@@ -214,14 +215,14 @@ describe('with security on', () => {
     const { task } = await app.api.ok('createNextOccurrence', { definitionId: schedule })
     const click = (name: string) => (page: Page) => page.getByRole('button', { name, exact: true }).click()
     const SCREENS: [path: string, open?: (page: Page) => Promise<unknown>][] = [
-      ['#/'], ['#/work?all=true&status=due'], [`#/work/${id}`], [`#/work/${id}/edit`], ['#/work/new'], ['#/more'],
-      ['#/work?status=due', click('Filters (1)')],
-      [`#/work/${task.id}`, async (page) => {
+      ['#/'], ['#/tasks?all=true&status=due'], [`#/tasks/${id}`], [`#/tasks/${id}/edit`], ['#/tasks/new'], ['#/more'],
+      ['#/tasks?status=due', click('Filters (1)')],
+      [`#/tasks/${task.id}`, async (page) => {
         await click('Complete')(page)
         await click('More details')(page)
         await pick(page, 'Documents', 'Manual')
       }],
-      [`#/work/${task.id}`, async (page) => {
+      [`#/tasks/${task.id}`, async (page) => {
         await click('More')(page)
         await page.getByRole('menuitem', { name: 'Cancel task…' }).click()
         await page.getByRole('radio', { name: 'Skip this one' }).waitFor()
@@ -250,11 +251,12 @@ describe('with security on', () => {
 
   it('opens every destination, and reloads a deep link', async () => {
     const page = await app.open()
-    for (const name of ['Work', 'Upcoming', 'Equipment', 'Schedules', 'Meters', 'History', 'Documents', 'People', 'Settings', 'Dashboard']) {
+    for (const name of ['Tasks', 'Upcoming', 'Equipment', 'Schedules', 'History', 'Documents', 'People', 'Settings', 'Dashboard']) {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
-      await page.getByRole('heading', { name, level: 1 }).waitFor()
+      // Beside a record, the list's title is a level below the record's.
+      await page.getByRole('heading', { name, exact: true }).first().waitFor()
     }
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work?status=due`)
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?status=due`)
     await page.reload()
     await page.getByRole('button', { name: 'Remove filter: Due now' }).waitFor()
     await page.context().close()
@@ -280,7 +282,7 @@ describe('with security off', () => {
   afterAll(() => app?.close())
 
   it('shares access without naming anyone, and keeps preferences in the browser', async () => {
-    const page = await app.open('#/work/new')
+    const page = await app.open('#/tasks/new')
     await page.getByLabel('Title').fill('Shared task')
     await pick(page, 'For', 'vessel', 'Vessel')
     await page.getByRole('button', { name: 'Add task' }).click()
@@ -289,11 +291,11 @@ describe('with security off', () => {
     await page.getByRole('heading', { name: 'Completed' }).waitFor()
     const { items } = await app.api.ok('listServiceHistory')
     expect(items[0].task.completion.recorderId).toBeNull()
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work?all=true`)
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?all=true`)
     await page.getByRole('combobox', { name: 'Sort' }).selectOption('due')
     await page.reload()
     await settles(() => page.getByRole('combobox', { name: 'Sort' }).inputValue()).toBe('due')
-    const other = await app.open('#/work?all=true')
+    const other = await app.open('#/tasks?all=true')
     await settles(() => other.getByRole('combobox', { name: 'Sort' }).inputValue()).toBe('priority')
     await other.context().close()
     await page.context().close()

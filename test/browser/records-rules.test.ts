@@ -135,19 +135,21 @@ it('shows an error instead of loading forever when a form cannot get what it nee
   await page.route('**/resources/shipkeeperLocations', (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Locations are unavailable' } }))
   await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history/new`)
   await page.reload()
-  await page.getByText('Locations are unavailable').waitFor()
+  // The list beside the form says so too.
+  await page.getByText('Locations are unavailable').first().waitFor()
   await page.unroute('**/resources/shipkeeperLocations')
-  await page.getByRole('button', { name: 'Try again' }).click()
+  // The list beside the form asks for the same records, so one try serves both.
+  await page.getByRole('button', { name: 'Try again' }).first().click()
   await page.getByRole('textbox', { name: 'Schedule' }).or(page.getByRole('combobox', { name: 'Schedule' })).first().waitFor()
   await page.context().close()
 })
 
 it('sends only what the form shows', async () => {
   const page = await app.open('#/history/new')
-  await choose(page, 'Kind of service', 'Other work')
+  await choose(page, 'Kind of service', 'Other task')
   await pick(page, 'Assigned to', 'Harbor')
-  await page.getByLabel('Work done').fill('Something else')
-  await choose(page, 'Kind of service', 'Scheduled work')
+  await page.getByLabel('Task done').fill('Something else')
+  await choose(page, 'Kind of service', 'Scheduled task')
   await pick(page, 'Schedule', 'Wax the hull')
   await page.getByRole('button', { name: 'Record service' }).click()
   await page.getByText('Service recorded').waitFor()
@@ -170,8 +172,8 @@ it('does not pull anyone back to a page they left while it was saving', async ()
   await page.getByRole('link', { name: 'People', exact: true }).click()
   gate.release()
   await page.getByText('Entry deleted.').waitFor()
-  await page.getByRole('heading', { name: 'People', level: 1 }).waitFor()
-  expect(hash(page)).toBe('#/people')
+  await page.getByRole('heading', { name: 'People' }).waitFor()
+  expect(hash(page)).toMatch(/^#\/people(\/|$)/)
   await page.context().close()
 })
 
@@ -188,7 +190,8 @@ it('refuses to act on a service that changed after the question was asked', asyn
   expect((await api.read('shipkeeperTasks', task.id)).state).toBe('completed')
   await question(page).getByRole('button', { name: 'Continue' }).click()
   await question(page).getByRole('button', { name: 'Delete entry' }).click()
-  await settles(() => hash(page)).toBe('#/history')
+  // Another entry opens in its place.
+  await settles(() => hash(page)).toMatch(new RegExp(`^#/history(/(?!${task.id})|$)`))
   await page.context().close()
 })
 

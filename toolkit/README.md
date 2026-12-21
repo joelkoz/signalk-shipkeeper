@@ -97,11 +97,11 @@ Every record has a `key` that you choose once and never change. Names can change
 | `systems`, `locations`, `parties` | Groups, places aboard, people and companies |
 | `documents` | A `file` in the workspace to upload, or a `locator` saying where it is kept |
 | `models`, `recommendations` | Equipment models and what their manuals recommend |
-| `meters` | Hour meters and other counters, their current reading and any counter `changes` |
+| `meters` | Hour meters and other counters, the `component` each measures (required), their current reading and any counter `changes`. A component has one meter of each kind at most. A schedule of that component or of its parts that names no meter uses it. A meter of a unit that `replaces` others is created on the first of them and moves with each replacement. Once added, a meter's `component` can't change: to move it, delete it in the webapp and enter it again with a new key. |
 | `components` | Each physical unit, including those `retired` since |
 | `schedules` | Settings for a unit's inherited schedule, or a schedule of your own |
 | `services` | Finished jobs, one entry per job |
-| `work` | Jobs still to do |
+| `tasks` | Tasks still to do |
 | `observations`, `questions` | Notes for you and the agent. Never sent anywhere. |
 
 - **Left out means no opinion.** Removing a field, part of one or a whole record changes nothing in ShipKeeper. Use `null` to clear a field.
@@ -110,8 +110,8 @@ Every record has a `key` that you choose once and never change. Names can change
 - **A survey shows what was aboard that day.** Put its hour readings under `observations`. They are neither a service nor a current reading.
 - **`"private": true`** keeps a document in the workspace. You can still cite it under `source`, which is private too. If the sandbox has a copy from before, delete that in the webapp. `plan` and `apply` refuse to go on while it is there, and also while `setup.json` can't be read. Once marked, a document stays private, even if you take its entry out or change its key, until `setup.json` lists it without the mark.
 - **A `currentReading` counts as real**, also after you leave it out later. One that you enter only in the sandbox's webapp is a trial. `plan` lists it and sends it only if you confirm it in `decisions.json`.
-- **A job keeps its `key`** when you move it from `work` to `services`. To move one back, undo its completion in the webapp, or delete it there and use a new key. `populate` says which.
-- **A replaced unit** stays as a component with `retired`. The new unit points to it with `replaces`. Enter both in the same run of `populate`, because retiring the old unit is what records the link.
+- **A job keeps its `key`** when you move it from `tasks` to `services`. To move one back, undo its completion in the webapp, or delete it there and use a new key. `populate` says which.
+- **A replaced unit** stays as a component with `retired`. The new unit points to it with `replaces`. Enter both in the same run of `populate`, because retiring the old unit is what records the link. A meter that served them all names the newest unit, and `populate` moves it along the chain.
 
 ## Access to the boat
 
@@ -137,7 +137,7 @@ That certificate, and no other, is then accepted for the boat. If the toolkit la
 ## If something goes wrong
 
 - **The connection dropped or the computer slept.** Run the same command again. It continues without entering anything twice. Until you do, `plan` and `verify` say that something was left over.
-- **The boat changed after you approved.** If it matters, nothing more is written and you get a new plan to review. The same goes for work or parts added to a unit you are retiring.
+- **The boat changed after you approved.** If it matters, nothing more is written and you get a new plan to review. The same goes for tasks or parts added to a unit you are retiring.
 - **`verify` says something changed aboard since.** Someone edited or removed what the plan wrote. The boat's version stands. If that was a mistake, make the change again in a new round.
 - **Records of an earlier transfer are gone.** The crew may have deleted them, or someone restored a backup. Only you know, so the toolkit lists them and asks once, in `decisions.json` under `vessel/missing`. Choose `deleted` or `restored` and run the same command again.
 - **The boat was restored from an older backup.** Pull the boat, rebuild the sandbox, run `populate --baseline` and then `populate`. `setup.json` is then applied again in full. Edits you made only in the old sandbox have to be made again.
@@ -162,6 +162,6 @@ However a command ends, it says how much was written by then.
 - Credentials, server settings and the automatic generation switch
 - Live sensor readings, and readings you only entered in the sandbox's webapp. `plan` lists those, and you can confirm one in `decisions.json`.
 - The reading of a service while it waits for review, or after it was discarded. It has no total yet. Settle the review in the sandbox and plan again, or enter the reading aboard.
-- Scheduled work that was canceled, and skipped occurrences. They are not service history.
+- Scheduled tasks that were canceled, and skipped occurrences. They are not service history.
 - Who entered a record, and when. The boat records the account that applied the plan.
 - A schedule whose recommendation was deleted. Its services are kept without it.

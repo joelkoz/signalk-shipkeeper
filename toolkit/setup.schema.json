@@ -75,10 +75,10 @@
         "$ref": "#/definitions/service"
       }
     },
-    "work": {
+    "tasks": {
       "type": "array",
       "items": {
-        "$ref": "#/definitions/work"
+        "$ref": "#/definitions/task"
       }
     },
     "observations": {
@@ -262,7 +262,7 @@
             "location",
             "vessel"
           ],
-          "description": "What the work is for."
+          "description": "What the task is for."
         },
         "key": {
           "$ref": "#/definitions/key",
@@ -548,7 +548,7 @@
         "title": {
           "type": "string",
           "pattern": "\\S",
-          "description": "What the work is called."
+          "description": "What the task is called."
         },
         "description": {
           "anyOf": [
@@ -611,6 +611,10 @@
           "type": "string",
           "pattern": "\\S",
           "description": "Display name."
+        },
+        "component": {
+          "$ref": "#/definitions/key",
+          "description": "Key of the component it measures. Every meter has one. A component has one meter of each kind at most, and its schedules and those of its parts use it."
         },
         "quantity": {
           "$ref": "#/definitions/quantity"
@@ -716,7 +720,8 @@
         "key",
         "name",
         "quantity",
-        "sourceMode"
+        "sourceMode",
+        "component"
       ]
     },
     "component": {
@@ -877,7 +882,7 @@
         },
         "usageLead": {
           "$ref": "#/definitions/measure",
-          "description": "Create work this much usage early."
+          "description": "Create the task this much usage early."
         },
         "category": {
           "anyOf": [
@@ -981,7 +986,7 @@
         "title": {
           "type": "string",
           "pattern": "\\S",
-          "description": "What the work is called."
+          "description": "What the task is called."
         },
         "description": {
           "anyOf": [
@@ -1044,7 +1049,7 @@
         },
         "target": {
           "$ref": "#/definitions/target",
-          "description": "For work without a schedule."
+          "description": "For a task without a schedule."
         },
         "title": {
           "type": "string",
@@ -1056,7 +1061,7 @@
             {
               "type": "string",
               "pattern": "\\S",
-              "description": "What the work called for."
+              "description": "What the task called for."
             },
             {
               "type": "null"
@@ -1274,7 +1279,7 @@
       ],
       "description": "One completed job. An invoice for four jobs is four services."
     },
-    "work": {
+    "task": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

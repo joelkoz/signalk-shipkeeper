@@ -16,7 +16,7 @@ export class Random {
 export type Entry = Record<string, any> & { key: string }
 export type Input = Record<string, any>
 type Make = (r: Random, i: Input, e: Entry) => unknown
-export const LISTS = ['systems', 'locations', 'parties', 'documents', 'models', 'recommendations', 'meters', 'components', 'schedules', 'services', 'work'] as const
+export const LISTS = ['systems', 'locations', 'parties', 'documents', 'models', 'recommendations', 'components', 'meters', 'schedules', 'services', 'tasks'] as const
 export type List = (typeof LISTS)[number]
 
 const runtime = { kind: 'runtime' }
@@ -51,6 +51,12 @@ const fixedDate: Make = (r, i, e) => {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
+/** A unit with no meter yet. Every meter here counts hours, and a unit has one of each kind at most (D17). */
+const unmetered: Make = (r, i, e) => {
+  const taken = new Set((i.meters ?? []).filter((m: Entry) => m.key !== e.key).map((m: Entry) => m.component))
+  return ref('components', (x) => !x.retired && !taken.has(x.key))(r, i, e)
+}
+
 /** For each list: what an entry must give, and what it may. */
 const FORMS: Record<List, { needs: Record<string, Make>; may: Record<string, Make>; nullable: string[] }> = {
   systems: { needs: { name: word }, may: { parent: ref('systems') }, nullable: ['parent'] },
@@ -60,8 +66,9 @@ const FORMS: Record<List, { needs: Record<string, Make>; may: Record<string, Mak
   models: { needs: { manufacturer: oneOf('Acme', 'Bolt'), modelNumber: word }, may: { variant: word, manuals: refs('documents', isPublic) }, nullable: ['variant'] },
   recommendations: { needs: { model: ref('models'), title: word }, may: { description: word, calendar, usage, sources: (r, i, e) => (refs('documents', isPublic)(r, i, e) as string[]).map((document, n) => ({ document, section: `${n + 1}` })) }, nullable: ['description', 'calendar', 'usage'] },
   meters: {
-    needs: { name: word, quantity: () => runtime, sourceMode: () => 'manual' },
-    may: { currentReading: (r) => ({ ...hours(4000 + r.int(900)), observedAt: `2026-0${1 + r.int(9)}-01T08:00:00Z` }), changes, maxAge: (r) => 3600 * (1 + r.int(5)) }, nullable: ['maxAge']
+    needs: { name: word, quantity: () => runtime, sourceMode: () => 'manual', component: unmetered },
+    may: { currentReading: (r) => ({ ...hours(4000 + r.int(900)), observedAt: `2026-0${1 + r.int(9)}-01T08:00:00Z` }), changes, maxAge: (r) => 3600 * (1 + r.int(5)) },
+    nullable: ['maxAge']
   },
   components: {
     needs: { name: word, location: ref('locations'), systems: refs('systems') },
@@ -85,7 +92,7 @@ const FORMS: Record<List, { needs: Record<string, Make>; may: Record<string, Mak
     },
     nullable: ['description', 'performer', 'notes', 'taskNotes', 'category', 'severity', 'assignee']
   },
-  work: {
+  tasks: {
     needs: { title: word },
     may: {
       description: word, notes: word, documents: refs('documents', isPublic), category, severity, priority, assignee: ref('parties'),
@@ -114,7 +121,7 @@ function born(r: Random, i: Input, list: List, e: Entry) {
     const schedule = r.chance(0.7) ? ref('schedules')(r, i, e) : undefined
     return Object.assign(e, schedule ? { schedule } : { target: target(r, i, e), title: word(r, i, e) })
   }
-  if (list === 'work') return Object.assign(e, { target: target(r, i, e) })
+  if (list === 'tasks') return Object.assign(e, { target: target(r, i, e) })
   return e
 }
 const isInherited = (e: Entry) => Boolean(e.recommendation)
@@ -150,7 +157,7 @@ export const EDITS: Record<string, (r: Random, i: Input) => string | null> = {
     if (!all.length) return null
     const { list, e } = r.pick(all)
     const { needs, may } = FORMS[list]
-    const fields = Object.keys({ ...needs, ...may }).filter((f) => open(list, e, f) && !['retired', 'replaces', 'model', 'quantity', 'sourceMode'].includes(f) && !(f === 'locator' && e.file))
+    const fields = Object.keys({ ...needs, ...may }).filter((f) => open(list, e, f) && !['retired', 'replaces', 'model', 'quantity', 'sourceMode', 'component'].includes(f) && !(f === 'locator' && e.file))
     const field = r.pick(fields)
     give(r, i, list, e, field)
     return `change ${e.key}.${field} to ${JSON.stringify(e[field])}`
@@ -210,10 +217,10 @@ export const EDITS: Record<string, (r: Random, i: Input) => string | null> = {
   },
   /** A job that turns out to be done. */
   finish(r, i) {
-    const some = (i.work ?? []) as Entry[]
+    const some = (i.tasks ?? []) as Entry[]
     if (!some.length) return null
     const { due, notes, ...e } = r.pick(some)
-    i.work = some.filter((x) => x.key !== e.key)
+    i.tasks = some.filter((x) => x.key !== e.key)
     ;(i.services ??= []).push({ ...e, ...(notes === undefined ? {} : { taskNotes: notes }), serviceDate: date(r, 2023, 3), dateQuality: 'actual' })
     return `finish ${e.key}`
   },
@@ -223,7 +230,7 @@ export const EDITS: Record<string, (r: Random, i: Input) => string | null> = {
     if (!some.length) return null
     const { key, title, target: on, description, taskNotes, documents } = r.pick(some)
     i.services = i.services.filter((x: Entry) => x.key !== key)
-    ;(i.work ??= []).push(Object.fromEntries(Object.entries({ key, title, target: on, description, notes: taskNotes, documents }).filter(([, v]) => v !== undefined)))
+    ;(i.tasks ??= []).push(Object.fromEntries(Object.entries({ key, title, target: on, description, notes: taskNotes, documents }).filter(([, v]) => v !== undefined)))
     return `reopen ${key}`
   },
   private(r, i) {
@@ -268,11 +275,11 @@ export const EDITS: Record<string, (r: Random, i: Input) => string | null> = {
   }
 }
 
-/** What an entry keeps when a job moves between `work` and `services`. */
+/** What an entry keeps when a job moves between `tasks` and `services`. */
 function moved({ notes, taskNotes, ...e }: Entry, to: List): Partial<Entry> {
-  const jobNotes = to === 'work' ? taskNotes : notes
-  const kept = Object.fromEntries(Object.entries(e).filter(([f]) => f in FORMS.work.may && f !== 'due'))
-  return structuredClone({ ...kept, ...(jobNotes === undefined ? {} : { [to === 'work' ? 'notes' : 'taskNotes']: jobNotes }) })
+  const jobNotes = to === 'tasks' ? taskNotes : notes
+  const kept = Object.fromEntries(Object.entries(e).filter(([f]) => f in FORMS.tasks.may && f !== 'due'))
+  return structuredClone({ ...kept, ...(jobNotes === undefined ? {} : { [to === 'tasks' ? 'notes' : 'taskNotes']: jobNotes }) })
 }
 
 /**

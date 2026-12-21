@@ -4,7 +4,6 @@ import { parseTarget, targetValue } from '../../components/names'
 import { PartyPicker, TargetPicker } from '../../components/pickers'
 import { CATEGORY, PRIORITY, SEVERITY, STATUS, UNASSESSED, UNASSIGNED, UNCLASSIFIED, options } from '../../lib/words'
 import type { Filters } from './criteria'
-import classes from './Work.module.css'
 
 interface FilterProps {
   /** Canceled work is no longer due, so it has no status to filter by. */
@@ -13,13 +12,9 @@ interface FilterProps {
   onChange(value: Filters): void
 }
 
-/** The filter controls. `inline` puts them in a row with the labels as placeholders. */
-export function FilterFields({ value, onChange, inline = false, canceled = false }: FilterProps & { inline?: boolean }) {
+function FilterFields({ value, onChange, canceled = false }: FilterProps) {
   const set = (change: Filters) => onChange({ ...value, ...change })
-  const named = (label: string) => ({
-    ...(inline ? { 'aria-label': label, placeholder: label } : { label, placeholder: 'Any' }),
-    className: inline ? classes.filter : undefined
-  })
+  const named = (label: string) => ({ label, placeholder: 'Any' })
   const choice = (key: 'status' | 'severity' | 'priority' | 'category', label: string, data: { value: string; label: string }[]) => (
     <Select {...named(label)} data={data} value={value[key] ?? null} onChange={(v) => set({ [key]: v ?? undefined })} clearable />
   )
@@ -38,7 +33,7 @@ export function FilterFields({ value, onChange, inline = false, canceled = false
   )
 }
 
-/** The same controls in their own panel, full screen on phones. Changes apply at once. */
+/** The filter controls in their own panel, full screen on phones. Changes apply at once. */
 export function FilterPanel({ opened, onClose, total, ...props }: FilterProps & { opened: boolean; onClose(): void; total?: number }) {
   const compact = useLayout() === 'compact'
   return (

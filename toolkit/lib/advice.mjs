@@ -4,7 +4,7 @@ const AGREE = "Make the two agree, in setup.json or in the sandbox's webapp."
 /** Every entry has to give these. */
 const REQUIRED = new Set(['name', 'title', 'kind', 'documentType', 'locator', 'manufacturer', 'modelNumber', 'quantity', 'source', 'location', 'systems', 'target', 'serviceDate', 'recurrence'])
 const agree = (c) => (REQUIRED.has(c.group) ? AGREE : `${AGREE} Leaving the field out of setup.json keeps the sandbox's.`)
-const WEBAPP = "Make this change in the sandbox's webapp instead. It asks what to do about the open work. Then run populate again."
+const WEBAPP = "Make this change in the sandbox's webapp instead. It asks what to do about the open tasks. Then run populate again."
 const rebuild = (isCopy) =>
   `run sandbox rebuild, ${isCopy ? 'populate --baseline, ' : ''}then populate, which enters everything from setup.json again. Edits you made only in the webapp have to be made again.`
 
@@ -62,7 +62,7 @@ export function adviceOn(c, { isAboard, isCopy }) {
   if (c.kind === 'retired') {
     return `This unit is retired in the sandbox, so this can't change. ${isAboard(c.type, c.recordId) ? `Leave ${c.group} out of setup.json to keep it as it is.` : `Leave ${c.group} out of setup.json, or ${rebuild(isCopy)}`}`
   }
-  if (c.kind === 'unitRetired' && c.type === 'shipkeeperTasks') return 'The unit is retired in the sandbox, so it needs no work. Give this work another target, or take it out of setup.json.'
+  if (c.kind === 'unitRetired' && c.type === 'shipkeeperTasks') return 'The unit is retired in the sandbox, so it needs no tasks. Give this task another target, or take it out of setup.json.'
   if (c.kind === 'unitRetired') return `The unit is retired in the sandbox already, and a retired unit gets no new schedules. Take this schedule out of setup.json, and give its services a target and title instead.${isAboard('shipkeeperComponents', c.recordId.split(':')[1]) ? '' : ` Or ${rebuild(isCopy)}`}`
   if (c.kind === 'cycle') return 'Together with the parents that the sandbox has, this would put a record inside itself. Leave this field out to keep the one in the sandbox, or give every record in that circle its parent, or null for none.'
   if (c.kind === 'history') return 'Its services set the starting point already, so this one would change no due date. Correct the service instead, or leave baseline out of setup.json.'
@@ -81,6 +81,7 @@ export function adviceOn(c, { isAboard, isCopy }) {
   if (c.group === 'underReview') return "Service evidence for this schedule waits for a decision. Settle that in the sandbox's webapp, then run populate again."
   if (c.group === 'outstanding') return "This service may change when the open task is due. Enter it in the sandbox's webapp, which asks what to do about that task, and take it out of setup.json."
   if (c.type === 'shipkeeperMeters') {
+    if (c.kind === 'meterHome') return "A meter stays with the equipment it measures, and only a replacement moves it. Put its component back in setup.json. To move it, delete it in the sandbox's webapp, and enter it again with a new key on the other unit."
     if (c.kind === 'quantity') return `What a meter measures can't change once it is used. ${isAboard(c.type, c.recordId) ? 'Put it back in setup.json, or enter the right one as another meter with a new key.' : `To correct it, ${rebuild(isCopy)}`}`
     if (c.kind === 'waiting') return "A reading waits for review in the sandbox. Settle it in the webapp, then run populate again."
     if (c.kind === 'lower' || c.kind === 'overtaken') {

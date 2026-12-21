@@ -147,6 +147,8 @@ export interface Meter {
   id: string
   revision: number
   displayName: string
+  /** The component it measures (D17). */
+  componentId: string
   quantity: Quantity
   sourceMode: SourceMode
   path: string | null

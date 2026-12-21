@@ -13,7 +13,7 @@ Use this reference to find the properties of a record. The [domain model](domain
 | [Procedures and schedules](#procedures-and-schedules) | [TaskTarget](#tasktarget) · [ScheduleTemplate](#scheduletemplate) · [Procedure](#procedure) · [CalendarRule](#calendarrule) · [UsageInterval](#usageinterval) · [TaskDefinition](#taskdefinition) · [InitialBaseline](#initialbaseline) · [ScheduleState](#schedulestate) · [DuePoints](#duepoints) · [Occurrence](#occurrence) · [ScheduleConflict](#scheduleconflict) |
 | [Work and service history](#work-and-service-history) | [TaskInstance](#taskinstance) · [CompletionDetails](#completiondetails) · [ServiceReading](#servicereading) · [CompletionInput](#completioninput) · [ReadingInput](#readinginput) · [CancellationDetails](#cancellationdetails) · [Forecast](#forecast) |
 | [Provider operations](#provider-operations) | [GenerationSettings](#generationsettings) · [SchedulerState](#schedulerstate) · [GenerationRun](#generationrun) · [RunDetail](#rundetail) · [GenerationFailure](#generationfailure) · [RetryState](#retrystate) · [WriteEnvelope](#writeenvelope) · [WriteReceipt](#writereceipt) · [ResourceVersion](#resourceversion) |
-| [Preferences and export requests](#preferences-and-export-requests) | [WorkPreferences](#workpreferences) · [SavedFilter](#savedfilter) · [WorkCriteria](#workcriteria) · [HistoryCriteria](#historycriteria) · [HistoryExport](#historyexport) |
+| [Preferences and export requests](#preferences-and-export-requests) | [TaskListPreferences](#tasklistpreferences) · [SavedFilter](#savedfilter) · [TaskCriteria](#taskcriteria) · [HistoryCriteria](#historycriteria) · [HistoryExport](#historyexport) |
 | [Setup workspace](#setup-workspace) | [SetupMapping](#setupmapping) · [TransferEntry](#transferentry) |
 
 ## Reading the tables
@@ -174,15 +174,16 @@ Distinct links connect the same file to multiple records. Use one typed foreign 
 
 ### Meter
 
-**Resource** · D02, D17, D18, D19, D20, D21, D65, D66, D67
+**Resource** · D02, D17, D18, D19, D20, D21, D65, D66, D67, D84
 
-A logical counter shared by definitions. Use the latest accepted observation for the physical reading and the effective offset for cumulative usage. Offset changes leave the observation and its freshness intact.
+A logical counter of one piece of equipment, shared by its definitions. Use the latest accepted observation for the physical reading and the effective offset for cumulative usage. Offset changes leave the observation and its freshness intact.
 
 | Property | Type | Use | Default | Description and constraints |
 |---|---|---|---|---|
 | `id` | `uuid` | Managed | `generated` | Immutable primary key. |
 | `revision` | `integer` | Managed | `1` | Increase on each committed edit. Check the expected revision on updates. |
 | `displayName` | `string` | Required | — | Nonblank meter label. |
+| `componentId` | UUID → [ComponentInstance](#componentinstance) | Required | — | The equipment it measures. At most one meter of each quantity per component. Schedules of the component and its parts find it (D84). Fixed when the meter is added. Only a replacement of the component moves it (D06). |
 | `quantity` | [Quantity](#quantity) | Required | — | Kind and storage unit for this counter. |
 | `sourceMode` | `enum` | Required | — | `manual`, `signalk` (read-only) or `signalkWithFallback`. Only the first and third accept manual current updates. |
 | `path` | `string` | Conditional | `null` | Required in both connected modes. Relative to the self vessel. No source path in manual mode. |
@@ -324,7 +325,7 @@ DEFINITION in the diagrams. Each installed component receives one definition per
 | `templateId` | UUID → [ScheduleTemplate](#scheduletemplate) | Managed? | `null` | Fixed on inheritance. Null for an owner-authored procedure. |
 | `ownProcedure` | [Procedure](#procedure) | Conditional | `null` | Required only when templateId is null. Reject attempts to override inherited procedure fields. |
 | `procedure` | [Procedure](#procedure) | Derived | `resolved` | Read the linked template or ownProcedure. Resolve the next cycle from current terms. |
-| `meterId` | UUID → [Meter](#meter) | Optional | `null` | Per-definition binding for a usage rule. Missing binding leaves usage unresolved and preserves eligible calendar work. |
+| `meterId` | UUID → [Meter](#meter) | Optional | `null` | Per-definition binding for a usage rule. While null, the provider binds a component's definition to the meter of that quantity on the component, or else on the closest unit it is part of (D84). It never replaces a bound meter. Missing binding leaves usage unresolved and preserves eligible calendar work. |
 | `calendarLeadDays` | `integer` | Optional | `0` | Nonnegative whole days before calendar due date. Zero without calendar work. |
 | `usageLead` | `number` | Optional | `0` | Nonnegative lead in meter units. Whole counts for cycles. Zero without usage work. |
 | `category` | `Category` | Optional | `null` | Default for new tasks. |
@@ -365,7 +366,7 @@ Keyed by definitionId. Persist owner choices, committed schedule advances and re
 | `calendarAfterSkip` | `date` | Managed? | `null` | Next calendar point after a committed skip. Preserve an unreached point. Applies while the date or reading it was measured from stands, so later or corrected service replaces it. After a skipped due-now decision, count from the day of that decision. |
 | `usageAfterSkip` | `number` | Managed? | `null` | Equivalent cumulative usage point after a skip. May still be overdue. A skipped due-now decision recorded no reading, so usage stays unresolved. |
 | `openOccurrenceId` | UUID → [Occurrence](#occurrence) | Managed? | `null` | Current committed cycle, including a returned or suspended cycle. Preview alone never assigns it. |
-| `conflict` | [ScheduleConflict](#scheduleconflict) | Managed? | `null` | Unresolved change affecting outstanding work. Pause automatic changes to this definition only. |
+| `conflict` | [ScheduleConflict](#scheduleconflict) | Managed? | `null` | Unresolved change affecting outstanding tasks. Pause automatic changes to this definition only. |
 
 ### DuePoints
 
@@ -411,7 +412,7 @@ One unresolved baseline conflict per affected definition. A model edit uses the 
 | `cause` | `enum` | Required | — | backfill, correction, deletion or undo. |
 | `serviceTaskId` | UUID → [TaskInstance](#taskinstance) | Conditional | `null` | The corrected service. After an undo, the later service that already covers the task. Null when an entry was deleted (D81). No second service may be credited. |
 | `proposedService` | `object` | Conditional | `null` | Incoming past work for new evidence still under review, with its [CompletionInput](#completioninput) and recorder. No service credit until resolution. |
-| `currentDue` | [DuePoints](#duepoints) | Required | — | Original due points of the outstanding work. |
+| `currentDue` | [DuePoints](#duepoints) | Required | — | Original due points of the outstanding tasks. |
 | `proposedDue` | [DuePoints](#duepoints) | Required | — | Due points after applying the evidence. |
 | `detectedAt` | `instant` | Managed | `now` | Detection time. Keep the conflict until explicitly resolved. |
 
@@ -513,7 +514,7 @@ Supply the physical number in normalized storage units. Resolve the applicable o
 
 | Property | Type | Use | Default | Description and constraints |
 |---|---|---|---|---|
-| `meterId` | UUID → [Meter](#meter) | Required | — | The schedule's meter when completing work. Past work and corrections may name an earlier meter of the same kind, whose readings never set due points for the current one. |
+| `meterId` | UUID → [Meter](#meter) | Required | — | The schedule's meter when completing scheduled work. Past work and corrections may name an earlier meter of the same kind, whose readings never set due points for the current one. Work with no bound meter may name any meter, normally one its equipment uses (D84). |
 | `physicalReading` | `number` | Conditional | `null` | Required for actual and estimated readings. Nonnegative. Whole counts for cycles. |
 | `quality` | `Quality` | Required | — | Only an actual new observation can update a live meter. |
 | `observedAt` | `instant` | Conditional | `null` | Required for a current meter update. Use the time observed, never the time a delayed submission arrives. |
@@ -698,7 +699,7 @@ Identity and concurrency token for a committed change or a reviewed dependency.
 
 ## Preferences and export requests
 
-### WorkPreferences
+### TaskListPreferences
 
 **User preference** · D53, D59, D60, D61
 
@@ -714,15 +715,15 @@ One value per Signal K user in ShipKeeper application data. Anonymous sessions u
 
 **User preference** · D59, D60, D61
 
-Embedded in WorkPreferences. Explicit dashboard and deep link filters take precedence. Never store a page of results.
+Embedded in TaskListPreferences. Explicit dashboard and deep link filters take precedence. Never store a page of results.
 
 | Property | Type | Use | Default | Description and constraints |
 |---|---|---|---|---|
 | `id` | `uuid` | Required | `generated` | Stable inside this preference scope. |
 | `name` | `string` | Required | — | Nonblank display name. |
-| `criteria` | [WorkCriteria](#workcriteria) | Required | — | Filters only. Preserve sort independently. |
+| `criteria` | [TaskCriteria](#taskcriteria) | Required | — | Filters only. Preserve sort independently. |
 
-### WorkCriteria
+### TaskCriteria
 
 **Value object** · D39, D40, D41, D52, D60, D63
 

@@ -20,7 +20,7 @@ Returns { running: boolean; version: string }
 
 ### get_dashboard
 
-Summarize what is overdue, due, critical and coming up, with recent work and meter status.
+Summarize what is overdue, due, critical and coming up, with recent services and meter status.
 
 Access: read. REST operation: getDashboard.
 
@@ -50,13 +50,13 @@ Returns [ComponentPage](#componentpage)
 
 ### get_maintenance_summaries
 
-Count overdue, due, critical and uncertain work on each listed unit.
+Count overdue, due, critical and uncertain tasks on each unit.
 
 Access: read. REST operation: getMaintenanceSummaries.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `componentIds` | list of string (uuid) | Yes |  |
+| `componentIds` | list of string (uuid) |  | Every unit when left out. |
 
 Returns { items: list of [MaintenanceSummary](#maintenancesummary) }
 
@@ -121,7 +121,7 @@ Returns [RetirementResult](#retirementresult)
 
 ### retire_component
 
-Retire a unit, optionally registering its replacement in the same step. The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become ordinary work on the replacement and earn no service credit on the old unit.
+Retire a unit, optionally registering its replacement in the same step. The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit.
 
 Access: write. REST operation: retireComponent.
 
@@ -272,7 +272,7 @@ Returns [ResourceVersion](#resourceversion)
 
 ### resume_schedule
 
-Resume a paused schedule. Work still due comes back unless service has been recorded since.
+Resume a paused schedule. A task still due comes back unless service has been recorded since.
 
 Access: write. REST operation: resumeSchedule.
 
@@ -302,7 +302,7 @@ Returns { created: boolean; task: [ResourceVersion](#resourceversion) }
 
 ### resolve_schedule_conflict
 
-Settle outstanding work that newer service evidence contradicts. reschedule keeps the task with new due points. cancelObsolete cancels it and needs a reason. completeExisting records the evidence as the completion of the task, and applies only to new evidence.
+Settle an outstanding task that newer service evidence contradicts. reschedule keeps the task with new due points. cancelObsolete cancels it and needs a reason. completeExisting records the evidence as the completion of the task, and applies only to new evidence.
 
 Access: write. REST operation: resolveScheduleConflict.
 
@@ -454,15 +454,15 @@ Access: write. REST operation: dismissHeldReadings.
 
 Returns [ResourceVersion](#resourceversion)
 
-### list_work
+### list_outstanding_tasks
 
 List outstanding tasks that match every filter given.
 
-Access: read. REST operation: listWork.
+Access: read. REST operation: listOutstandingTasks.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of work. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
 | `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. |
 | `priority` | `low`, `normal`, `high`, `urgent` |  |  |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
@@ -475,17 +475,17 @@ Access: read. REST operation: listWork.
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  |  |
 
-Returns [WorkPage](#workpage)
+Returns [TaskPage](#taskpage)
 
-### list_canceled_work
+### list_canceled_tasks
 
 List canceled tasks with their reasons, newest first. They are in no other list.
 
-Access: read. REST operation: listCanceledWork.
+Access: read. REST operation: listCanceledTasks.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of work. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
 | `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. |
 | `priority` | `low`, `normal`, `high`, `urgent` |  |  |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
@@ -498,17 +498,17 @@ Access: read. REST operation: listCanceledWork.
 
 Returns [CanceledPage](#canceledpage)
 
-### get_work_item
+### get_task_item
 
 Read one task with its current due status.
 
-Access: read. REST operation: getWorkItem.
+Access: read. REST operation: getTaskItem.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `taskId` | string (uuid) | Yes |  |
 
-Returns [WorkItem](#workitem)
+Returns [TaskItem](#taskitem)
 
 ### complete_task
 
@@ -527,7 +527,7 @@ Returns { task: [ResourceVersion](#resourceversion); observation: { observationI
 
 ### cancel_task
 
-Cancel a pending task. Scheduled work needs a reason and a choice of skip or suspend. skip moves past this occurrence only, and only once it is due. suspend pauses the schedule. Neither counts as service.
+Cancel a pending task. A scheduled task needs a reason and a choice of skip or suspend. skip moves past this occurrence only, and only once it is due. suspend pauses the schedule. Neither counts as service.
 
 Access: write. REST operation: cancelTask.
 
@@ -543,7 +543,7 @@ Returns [ResourceVersion](#resourceversion)
 
 ### return_task_to_forecast
 
-Take scheduled work created early off the active list until it is due.
+Take a scheduled task created early off the active list until it is due.
 
 Access: write. REST operation: returnTaskToForecast.
 
@@ -557,7 +557,7 @@ Returns [ResourceVersion](#resourceversion)
 
 ### create_follow_up
 
-Create new work for a problem that a completed task did not solve.
+Create a new task for a problem that a completed task did not solve.
 
 Access: write. REST operation: createFollowUp.
 
@@ -589,9 +589,9 @@ Access: read. REST operation: listServiceHistory.
 |---|---|---|---|
 | `componentId` | string (uuid) |  | Scope to one unit. |
 | `includeSubcomponents` | boolean |  | Include its current parts. |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of work. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
-| `performerId` | string |  | Party that did the work. Use none for records without one. |
+| `performerId` | string |  | Party that did the task. Use none for records without one. |
 | `search` | string |  | Part of a title or target name. |
 | `from` | string (date) |  | First service date, inclusive. |
 | `through` | string (date) |  | Last service date, inclusive. |
@@ -604,7 +604,7 @@ Returns [HistoryPage](#historypage)
 
 ### record_service
 
-Enter one past service. Search the history first, so it is not entered twice. Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts outstanding work, the outcome is reviewRequired: nothing is recorded until resolve_schedule_conflict.
+Enter one past service. Search the history first, so it is not entered twice. Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolve_schedule_conflict.
 
 Access: write. REST operation: recordService.
 
@@ -647,13 +647,13 @@ Access: write. REST operation: correctService.
 | `cost` | string or null |  |  |
 | `currency` | string or null |  |  |
 | `documentIds` | list of string (uuid) |  | Replaces the linked evidence. |
-| `fixedDate` | string (date) or null |  | For past work on a fixed schedule: the date it satisfied, or null for none. |
+| `fixedDate` | string (date) or null |  | For a past service on a fixed schedule: the date it satisfied, or null for none. |
 
 Returns [ResourceVersion](#resourceversion)
 
 ### undo_completion
 
-Return a task completed by mistake to pending. If the work was done but failed, create a follow-up instead.
+Return a task completed by mistake to pending. If the task was done but failed, create a follow-up instead.
 
 Access: write. REST operation: undoCompletion.
 
@@ -668,7 +668,7 @@ Returns [ResourceVersion](#resourceversion)
 
 ### delete_service_entry
 
-Delete past work that was entered by mistake. Linked documents stay.
+Delete a past service that was entered by mistake. Linked documents stay.
 
 Access: write. REST operation: deleteServiceEntry.
 
@@ -791,7 +791,7 @@ Returns [GenerationStatus](#generationstatus)
 
 ### update_generation_settings
 
-Change generation settings. Turning generation on evaluates every schedule at once. Turn generation on only when the owner asks. It confirms that past work has been entered.
+Change generation settings. Turning generation on evaluates every schedule at once. Turn generation on only when the owner asks. It confirms that past services have been entered.
 
 Access: write. REST operation: updateGenerationSettings.
 
@@ -1064,7 +1064,7 @@ Returns [ScheduleTemplate](#scheduletemplate)
 
 ### put_recommendation
 
-Create or edit one recommendation. New terms that affect outstanding work need change_recommendation. To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. If the response is lost, read the ID back before trying again.
+Create or edit one recommendation. New terms that affect outstanding tasks need change_recommendation. To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. If the response is lost, read the ID back before trying again.
 
 Access: write. REST operation: putRecommendation.
 
@@ -1141,7 +1141,7 @@ Access: write. REST operation: putMeter.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; displayName: string; quantity: [QuantityInput](#quantityinput); sourceMode: `manual`, `signalk`, `signalkWithFallback`; path: string or null; maxAgeSeconds: integer or null; currentObservationId: string (uuid) or null; currentOffset: number; physicalReading: number or null; cumulativeReading: number or null; observedAt: string (date-time) or null; source: `manual`, `signalk` or null; freshness: `missing`, `stale`, `current`; reviewPending: boolean } | Yes |  |
+| `record` | { id: string (uuid); revision: integer; displayName: string; componentId: string (uuid); quantity: [QuantityInput](#quantityinput); sourceMode: `manual`, `signalk`, `signalkWithFallback`; path: string or null; maxAgeSeconds: integer or null; currentObservationId: string (uuid) or null; currentOffset: number; physicalReading: number or null; cumulativeReading: number or null; observedAt: string (date-time) or null; source: `manual`, `signalk` or null; freshness: `missing`, `stale`, `current`; reviewPending: boolean } | Yes |  |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1179,7 +1179,7 @@ Access: write. REST operation: putSchedule.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; target: [TaskTarget](#tasktarget); templateId: string (uuid) or null; ownProcedure: [Procedure](#procedure) or null; procedure: [Procedure](#procedure); meterId: string (uuid) or null; calendarLeadDays: integer; usageLead: number; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; status: `active`, `suspended`, `retired`; schedule: [ScheduleState](#schedulestate) } | Yes | A schedule: recurring work for one target. Schedules from a model keep its procedure. |
+| `record` | { id: string (uuid); revision: integer; target: [TaskTarget](#tasktarget); templateId: string (uuid) or null; ownProcedure: [Procedure](#procedure) or null; procedure: [Procedure](#procedure); meterId: string (uuid) or null; calendarLeadDays: integer; usageLead: number; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; status: `active`, `suspended`, `retired`; schedule: [ScheduleState](#schedulestate) } | Yes | A schedule: a recurring task for one target. Schedules from a model keep its procedure. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1211,7 +1211,7 @@ Returns [TaskInstance](#taskinstance)
 
 ### put_task
 
-Create or edit one task. Creates one-off work and edits ordinary fields. It cannot complete or cancel. To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. If the response is lost, read the ID back before trying again.
+Create or edit one task. Creates one-off tasks and edits ordinary fields. It cannot complete or cancel. To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. If the response is lost, read the ID back before trying again.
 
 Access: write. REST operation: putTask.
 
@@ -1259,7 +1259,7 @@ Returns [ResourceVersion](#resourceversion)
 
 ### TaskTarget
 
-What the work is for. Exactly one.
+What the task or schedule is for. Exactly one.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
@@ -1284,7 +1284,7 @@ What the work is for. Exactly one.
 
 ### Procedure
 
-Work instructions and how often it recurs. Give at least one interval. Whichever is reached first applies.
+Task instructions and how often it recurs. Give at least one interval. Whichever is reached first applies.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
@@ -1430,6 +1430,7 @@ A maintenance recommendation of one model. Every installed unit of it gets a sch
 | `id` | string (uuid) | Yes | Stable ID. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
 | `displayName` | string | Yes |  |
+| `componentId` | string (uuid) | Yes | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. |
 | `quantity` | [QuantityInput](#quantityinput) | Yes |  |
 | `sourceMode` | `manual`, `signalk`, `signalkWithFallback` | Yes | signalk is read only. |
 | `path` | string or null | Yes | Signal K path on this vessel, for connected modes. |
@@ -1507,7 +1508,7 @@ A maintenance recommendation of one model. Every installed unit of it gets a sch
 
 ### ProposedService
 
-Past work waiting for a decision. It has no service credit yet.
+A past service waiting for a decision. It has no service credit yet.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
@@ -1544,7 +1545,7 @@ Past work waiting for a decision. It has no service credit yet.
 
 ### TaskDefinition
 
-A schedule: recurring work for one target. Schedules from a model keep its procedure.
+A schedule: a recurring task for one target. Schedules from a model keep its procedure.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
@@ -1555,9 +1556,9 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `ownProcedure` | [Procedure](#procedure) or null | Yes |  |
 | `procedure` | [Procedure](#procedure) | Yes |  |
 | `meterId` | string (uuid) or null | Yes | The meter for a usage interval. |
-| `calendarLeadDays` | integer | Yes | Create work this many days early. |
-| `usageLead` | number | Yes | Create work this much usage early. |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. |
+| `calendarLeadDays` | integer | Yes | Create the task this many days early. |
+| `usageLead` | number | Yes | Create the task this much usage early. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of task. Null is unclassified. |
 | `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | Consequence of leaving it unresolved. Null is unassessed. |
 | `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act. |
 | `status` | `active`, `suspended`, `retired` | Yes | Managed. |
@@ -1570,7 +1571,7 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `serviceDate` | string (date) or null | Yes |  |
 | `dateQuality` | `actual`, `estimated`, `unknown` | Yes |  |
 | `reading` | [ServiceReading](#servicereading) or null | Yes |  |
-| `performerId` | string (uuid) or null | Yes | Who did the work. |
+| `performerId` | string (uuid) or null | Yes | Who did the task. |
 | `recordedAt` | string (date-time) | Yes |  |
 | `recorderId` | string or null | Yes | Signed-in user who entered it. |
 | `notes` | string or null | Yes |  |
@@ -1610,18 +1611,18 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `title` | string | Yes |  |
 | `description` | string or null | Yes |  |
 | `target` | [TaskTarget](#tasktarget) | Yes |  |
-| `definitionId` | string (uuid) or null | Yes | Managed. The schedule this work belongs to. |
+| `definitionId` | string (uuid) or null | Yes | Managed. The schedule this task belongs to. |
 | `occurrenceId` | string (uuid) or null | Yes | Managed. |
 | `parentTaskId` | string (uuid) or null | Yes | The job this is a step of. |
 | `followUpOfTaskId` | string (uuid) or null | Yes | Managed. The earlier attempt. |
 | `state` | `pending`, `returned`, `completed`, `canceled` | Yes | Managed. Use the task operations. |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of task. Null is unclassified. |
 | `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | Consequence of leaving it unresolved. Null is unassessed. |
 | `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act. |
 | `assigneeId` | string (uuid) or null | Yes | Who is responsible. |
 | `notes` | string or null | Yes |  |
 | `due` | [TaskDeadline](#taskdeadline) or null | Yes |  |
-| `backfilled` | boolean | Yes | Managed. Entered directly as past work. |
+| `backfilled` | boolean | Yes | Managed. Entered directly as a past service. |
 | `completion` | [CompletionDetails](#completiondetails) or null | Yes |  |
 | `cancellation` | [CancellationDetails](#cancellationdetails) or null | Yes |  |
 | `documentIds` | list of string (uuid) | Yes | Derived. Every linked document. |
@@ -1688,7 +1689,7 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `targetName` | string | Yes |  |
 | `taskState` | `pending`, `returned` or null | Yes |  |
 
-### WorkItem
+### TaskItem
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
@@ -1697,11 +1698,11 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `evaluation` | [DueEvaluation](#dueevaluation) | Yes |  |
 | `matches` | boolean | Yes | False for a job shown only to give a match its context. |
 
-### WorkPage
+### TaskPage
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `items` | list of [WorkItem](#workitem) | Yes |  |
+| `items` | list of [TaskItem](#taskitem) | Yes |  |
 | `total` | integer | Yes | Matching records on all pages. |
 | `page` | integer | Yes |  |
 | `pageSize` | integer | Yes |  |
@@ -1768,9 +1769,9 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `evaluatedAt` | string (date-time) | Yes |  |
 | `vesselDate` | string (date) | Yes |  |
 | `outstanding` | integer | Yes |  |
-| `overdue` | { total: integer; items: list of [WorkItem](#workitem) } | Yes |  |
-| `due` | { total: integer; items: list of [WorkItem](#workitem) } | Yes |  |
-| `critical` | { total: integer; items: list of [WorkItem](#workitem) } | Yes |  |
+| `overdue` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes |  |
+| `due` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes |  |
+| `critical` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes |  |
 | `upcoming` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes |  |
 | `dueWithoutTask` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes |  |
 | `uncertain` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes |  |
@@ -1802,7 +1803,8 @@ A schedule: recurring work for one target. Schedules from a model keep its proce
 | `currentProcedure` | [Procedure](#procedure) | Yes |  |
 | `currentDue` | [DuePoints](#duepoints) | Yes |  |
 | `proposedDue` | [DuePoints](#duepoints) | Yes |  |
-| `wouldBeDue` | boolean | Yes |  |
+| `isDue` | boolean | Yes | Whether it is due now, under the current terms. |
+| `wouldBeDue` | boolean | Yes | Whether it would be due now, under the new terms. |
 | `losesMeter` | boolean | Yes |  |
 | `task` | [OutstandingTask](#outstandingtask) or null | Yes |  |
 
@@ -1874,7 +1876,7 @@ The same filters as the history. Null selects records without a value. Required 
 |---|---|---|---|
 | `componentId` | string (uuid) |  |  |
 | `includeSubcomponents` | boolean |  |  |
-| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of work. Null is unclassified. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of task. Null is unclassified. |
 | `assigneeId` | string (uuid) or null |  |  |
 | `performerId` | string (uuid) or null |  |  |
 | `search` | string |  |  |

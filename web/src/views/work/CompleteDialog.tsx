@@ -1,11 +1,11 @@
-import { Button, Checkbox, Collapse, Stack, Text, Textarea } from '@mantine/core'
+import { Button, Checkbox, Collapse, NativeSelect, Stack, Text, Textarea } from '@mantine/core'
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { serverNow } from '../../api/client'
 import { ApiError } from '../../api/errors'
-import { refreshAll, useOperation, useRecord, useRecords } from '../../api/queries'
-import type { Result, WorkItem } from '../../api/types'
+import { refreshAll, useOperation, useOperations, useRecord, useRecords } from '../../api/queries'
+import type { Result, TaskItem } from '../../api/types'
 import { type Vessel, useVessel } from '../../app/vessel-day'
 import { DateWithQuality } from '../../components/DateField'
 import { FormDialog } from '../../components/FormDialog'
@@ -20,6 +20,7 @@ import { type MeterInfo, useFormMeters } from '../../components/useMeters'
 import { ChangedNotice, useOpened } from '../../components/useOpened'
 import { useSave } from '../../components/useSave'
 import { formatInstant, formatMoment } from '../../lib/dates'
+import { metersUsed } from '../../lib/meters-used'
 import { formatAmount } from '../../lib/units'
 import {
   type CompletionValues, type Prefill, allowsManual, changeReading, changeService, checkCompletion, counterOf, countersFor, isToday, mayUpdateMeter, prefillFrom, readingOf,
@@ -33,7 +34,7 @@ import type { Period } from '../history/service-values'
 import { useTaskSubject } from './useTaskSubject'
 
 /** Records that outstanding work was done (D64 to D66). */
-export function CompleteDialog({ opened, onClose, item }: { opened: boolean; onClose(): void; item: WorkItem }) {
+export function CompleteDialog({ opened, onClose, item }: { opened: boolean; onClose(): void; item: TaskItem }) {
   return (
     <FormDialog opened={opened} onClose={onClose} title="Complete task" size="lg">
       <Loaded item={item} onClose={onClose} />
@@ -41,16 +42,34 @@ export function CompleteDialog({ opened, onClose, item }: { opened: boolean; onC
   )
 }
 
-function Loaded({ item, onClose }: { item: WorkItem; onClose(): void }) {
+function Loaded({ item, onClose }: { item: TaskItem; onClose(): void }) {
   const { task } = item
   const vessel = useVessel()
   const meters = useFormMeters()
   const schedule = useRecord('shipkeeperDefinitions', task.definitionId)
-  const meterId = task.due?.meterId ?? (schedule.data?.procedure.usage ? schedule.data.meterId : null)
-  const offsets = useOperation('listMeterOffsets', { meterId: meterId ?? '' }, { enabled: meterId !== null })
-  const needed = [useRecords('shipkeeperMeters'), useOperation('getGenerationStatus', {}), schedule, offsets]
-  if (!vessel || !meters || (task.definitionId && !schedule.data) || (meterId && !offsets.data)) return <PendingState queries={needed} what="the form" />
-  return <Form item={item} vessel={vessel} info={(meterId && meters.get(meterId)) || null} offsets={offsets.data ?? []} onClose={onClose} />
+  const units = useRecords('shipkeeperComponents')
+  const bound = task.due?.meterId ?? (schedule.data?.procedure.usage ? schedule.data.meterId : null)
+  // Work on equipment records a reading of its meter even when no meter sets when it is due (D84).
+  const onUnit = task.target.kind === 'component' ? task.target.id! : null
+  const found = bound !== null ? [bound] : onUnit && units.data && meters ? metersUsed(onUnit, units.data, [...meters.values()].map((i) => i.meter)).map((m) => m.id) : null
+  // Fixed once known, so a meter added elsewhere meanwhile neither changes the choice nor resets the form.
+  // Only the schedule's own meter follows, because the server checks the reading against it.
+  const kept = useRef<string[] | null>(null)
+  if (found !== null && (kept.current === null || bound !== null)) kept.current = found
+  const usable = (bound !== null ? found : kept.current) ?? []
+  const [chosen, setChosen] = useState<string | null>(null)
+  const meterId = chosen !== null && usable.includes(chosen) ? chosen : (usable[0] ?? null)
+  const offsets = useOperations('listMeterOffsets', usable.map((id) => ({ meterId: id })))
+  const offsetsOf = (id: string | null) => (id === null ? [] : offsets[usable.indexOf(id)]?.data)
+  const needed = [useRecords('shipkeeperMeters'), useOperation('getGenerationStatus', {}), schedule, units, ...offsets]
+  if (!vessel || !meters || (task.definitionId && !schedule.data) || (onUnit && !units.data) || !offsetsOf(meterId)) return <PendingState queries={needed} what="the form" />
+  return (
+    <Form
+      item={item} vessel={vessel} info={(meterId && meters.get(meterId)) || null} offsets={offsetsOf(meterId)!} onClose={onClose} bound={bound !== null}
+      choices={bound === null && usable.length > 1 ? usable.filter((id) => offsetsOf(id)).map((id) => meters.get(id)!).filter(Boolean) : []}
+      onChoose={setChosen}
+    />
+  )
 }
 
 const FIELDS = {
@@ -67,7 +86,7 @@ interface Measured {
 /** What a total rests on. Readings that only tick along do not count. */
 const measuredBy = ({ info, offsets }: Measured) => ({ meter: info && { ...meterFacts(info), id: info.meter.id }, counters: offsets.map((o) => o.id) })
 const meterDifferences = (before: Measured, now: Measured): string[] => {
-  if (before.info?.meter.id !== now.info?.meter.id) return [now.info ? `This work is now measured by ${now.info.meter.displayName}.` : 'This work is no longer measured by a meter.']
+  if (before.info?.meter.id !== now.info?.meter.id) return [now.info ? `This task is now measured by ${now.info.meter.displayName}.` : 'This task is no longer measured by a meter.']
   const known = new Set(before.offsets.map((o) => o.id))
   const changed = now.offsets.filter((o) => !known.has(o.id) && o.kind !== 'adjustment').at(-1)
   const found = [
@@ -77,7 +96,16 @@ const meterDifferences = (before: Measured, now: Measured): string[] => {
   return found.length ? found : ['Its counter was adjusted or changed.']
 }
 
-function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose }: Measured & { item: WorkItem; vessel: Vessel; onClose(): void }) {
+function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bound, choices, onChoose }: Measured & {
+  item: TaskItem
+  vessel: Vessel
+  onClose(): void
+  /** Whether the reading is of the meter that sets when this work is due. */
+  bound: boolean
+  /** The meters of its equipment, when there is more than one to choose from. */
+  choices: MeterInfo[]
+  onChoose(meterId: string): void
+}) {
   const { task, targetName } = item
   const save = useSave()
   // The offset and the source decide what gets stored, so a change to them asks first.
@@ -117,6 +145,25 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose }: M
     setRefusedTotal(null)
     save.reset()
   }
+  // Choosing another meter starts its reading afresh, at that meter's current value.
+  const switching = useRef(false)
+  useLayoutEffect(() => {
+    if (!switching.current) return
+    switching.current = false
+    const fresh = latest && prefillFrom(latest, latestOffsets, serverNow())
+    setPrefill(fresh)
+    set({
+      ...values, reading: isToday(values.service, vessel.today) ? (fresh?.text ?? '') : '', readingQuality: values.readingQuality === 'unknown' ? 'actual' : values.readingQuality,
+      typed: false, typedAt: null, typedOn: null, keepMeter: false, offsetId: null
+    })
+    opened.accept()
+  }, [latest?.meter.id])
+  const choose = (id: string | null) => {
+    if (!id || id === info?.meter.id) return
+    switching.current = true
+    onChoose(id)
+  }
+
   const counter = latest && countersFor(followed, latestOffsets, vessel)
   const total = {
     before: info && totalOf(values, info, prefill, vessel.today, counters(values)),
@@ -168,7 +215,15 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose }: M
         onChange={(service) => set(changeService(values, service, vessel.today, prefill))}
         error={form.errors.service}
       />
-      {info && <Reading info={info} now={latest?.meter ?? info.meter} vessel={vessel} values={values} counters={counters(values)} set={set} prefill={prefill} offsets={latestOffsets} error={form.errors.reading} counterError={form.errors.offsetId} />}
+      {choices.length > 1 && info && (
+        <NativeSelect
+          label="Meter"
+          value={info.meter.id}
+          onChange={(event) => choose(event.currentTarget.value)}
+          data={choices.map(({ meter, unit }) => ({ value: meter.id, label: `${meter.displayName} (${unit.symbol})` }))}
+        />
+      )}
+      {info && <Reading bound={bound} info={info} now={latest?.meter ?? info.meter} vessel={vessel} values={values} counters={counters(values)} set={set} prefill={prefill} offsets={latestOffsets} error={form.errors.reading} counterError={form.errors.offsetId} />}
       <div>
         <Button
           variant="subtle"
@@ -202,7 +257,8 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose }: M
   )
 }
 
-function Reading({ info, now, vessel, values, counters, set, prefill, offsets, error, counterError }: {
+function Reading({ bound, info, now, vessel, values, counters, set, prefill, offsets, error, counterError }: {
+  bound: boolean
   info: MeterInfo
   /** The meter at this moment, for the last accepted reading. */
   now: MeterInfo['meter']
@@ -241,7 +297,7 @@ function Reading({ info, now, vessel, values, counters, set, prefill, offsets, e
       <Text>{meter.displayName}</Text>
       <ReadingQuality value={values.readingQuality} onChange={(readingQuality) => set({ ...values, readingQuality })} />
       {values.readingQuality === 'unknown' ? (
-        <Text c="dimmed">The next service will have no due reading until you add one.</Text>
+        <Text c="dimmed">{bound ? 'The next service will have no due reading until you add one.' : 'No reading will be recorded.'}</Text>
       ) : (
         <>
           <ReadingField

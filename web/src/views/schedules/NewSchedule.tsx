@@ -1,6 +1,9 @@
 import { useState } from 'react'
-import type { TaskTarget } from '../../api/types'
-import { back, link, navigate, useRoute } from '../../app/router'
+import { useRecords } from '../../api/queries'
+import { reflects } from '../../api/saving'
+import type { Schedule, TaskTarget } from '../../api/types'
+import { ruleMeter } from '../../lib/meters-used'
+import { type Search, back, link, navigate } from '../../app/router'
 import { field } from '../../components/field'
 import { parseTarget } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
@@ -21,20 +24,19 @@ import { TermsFields } from './TermsFields'
 import { useAmounts } from './useAmounts'
 
 /** Adds an owner's own schedule for a unit, a system, a location or the vessel (D09). */
-export default function NewScheduleView() {
+export function NewSchedule({ search }: { search: Search<'newSchedule'> }) {
   return (
     <div className={classes.form}>
-      <PageHeader title="Add a schedule" subtitle="Work that comes back by date, by usage or both." back={{ label: 'Schedules', href: link('schedules') }} />
+      <PageHeader title="Add a schedule" subtitle="A task that comes back by date, by usage or both." back={{ label: 'Schedules', href: link('schedules') }} />
       <ViewOnly />
       <Panel>
-        <Lookups>{(meters) => <Form meters={meters} />}</Lookups>
+        <Lookups>{(meters) => <Form meters={meters} search={search} />}</Lookups>
       </Panel>
     </div>
   )
 }
 
-function Form({ meters }: { meters: Map<string, MeterInfo> }) {
-  const { search } = useRoute('newSchedule')
+function Form({ meters, search }: { meters: Map<string, MeterInfo>; search: Search<'newSchedule'> }) {
   const [id] = useState(uuid)
   const save = useSave()
   const draft = useDraft({
@@ -44,7 +46,12 @@ function Form({ meters }: { meters: Map<string, MeterInfo> }) {
   })
   const { form } = draft
   const v = form.getValues()
-  const chosen = v.meterId ? meters.get(v.meterId) : undefined
+  const { data: units } = useRecords('shipkeeperComponents')
+  // The meter its equipment has for this, which the server binds when none is chosen (D84).
+  const rule = v.target?.kind === 'component' && v.usageKind !== 'none' && units
+    ? ruleMeter(v.target.id!, units, [...meters.values()].map((i) => i.meter), quantityOf(v))
+    : undefined
+  const chosen = v.meterId ? meters.get(v.meterId) : rule && meters.get(rule.id)
   // A meter counts only while it measures what the interval is in.
   const meter = v.usageKind !== 'none' && unitOn({ usage: { quantity: quantityOf(v), interval: 1 } }, chosen) ? chosen : undefined
   const amounts = useAmounts(form, ['usageInterval', 'usageLead'], unitFor(v, meter), v.usageKind)
@@ -71,15 +78,18 @@ function Form({ meters }: { meters: Map<string, MeterInfo> }) {
           onCancel={() => back(link('schedules'))}
           onSubmit={async (values) => {
             const procedure = toProcedure(values, amounts('usageInterval'))
-            const settings = toSettings({ ...values, meterId: meter ? values.meterId : null }, has, amounts('usageLead'))
-            if (!(await save.record('shipkeeperDefinitions', id, { revision: 0, target: values.target!, ownProcedure: procedure, ...settings }))) return
+            const settings = toSettings({ ...values, meterId: meter && values.meterId ? values.meterId : null }, has, amounts('usageLead'))
+            const sent = { target: values.target!, ownProcedure: procedure, ...settings }
+            // Sent without a meter, it is stored with its equipment's.
+            const matches = settings.meterId === null ? (stored: Schedule) => reflects(stored, { ...sent, meterId: stored.meterId }) : undefined
+            if (!(await save.record('shipkeeperDefinitions', id, { revision: 0, ...sent }, matches))) return
             draft.done()
             navigate(link('schedule', { id }), { replace: true })
           }}
         >
           <TargetPicker label="For" required {...field(form, 'target')} />
           <TermsFields draft={draft} meter={meter} />
-          <SettingsFields draft={draft} has={has} unit={unitFor(v, meter)} quantity={v.usageKind === 'none' ? undefined : quantityOf(v)} />
+          <SettingsFields draft={draft} has={has} unit={unitFor(v, meter)} quantity={v.usageKind === 'none' ? undefined : quantityOf(v)} ruleMeter={rule} />
         </SaveForm>
   )
 }

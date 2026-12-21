@@ -14,9 +14,9 @@ const LOOKUPS = [...NAMES, 'shipkeeperDefinitions'] as const
 type Outcome = RunDetail['outcome']
 const ORDER: Outcome[] = ['failed', 'created', 'reactivated', 'reused', 'forecast', 'skipped']
 const DONE: Record<Outcome, string> = {
-  created: 'Created', reactivated: 'Brought back to the work list', reused: 'Already a task', forecast: 'Not due yet', skipped: 'Skipped', failed: 'Could not be checked'
+  created: 'Created', reactivated: 'Brought back to the task list', reused: 'Already a task', forecast: 'Not due yet', skipped: 'Skipped', failed: 'Could not be checked'
 }
-const WOULD: Record<Outcome, string> = { ...DONE, created: 'Would be created', reactivated: 'Would come back to the work list' }
+const WOULD: Record<Outcome, string> = { ...DONE, created: 'Would be created', reactivated: 'Would come back to the task list' }
 
 /** What a run did, or what a preview says it would do, grouped by outcome (D70, D71). */
 export function RunResult({ details, preview = false }: { details: RunDetail[]; preview?: boolean }) {

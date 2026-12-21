@@ -61,3 +61,66 @@
   border: 1px solid var(--line);
   border-radius: var(--mantine-radius-sm);
 }
+/* The list by rule (D85): parts, groups, a model's recommendation and its units */
+.groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.part {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-md) 0.25rem;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.group {
+  border-top: 1px solid var(--line);
+}
+.fold {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fold:hover {
+  background: var(--hover);
+}
+.fold:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.fold > svg {
+  flex: none;
+  margin-top: 0.2rem;
+}
+.foldText,
+.foldName {
+  display: grid;
+}
+.foldSummary {
+  color: var(--mantine-color-dimmed);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.groupHead {
+  padding: 0.5rem var(--mantine-spacing-md);
+  font-weight: 700;
+}
+.rule + .rule {
+  border-top: 1px solid var(--line);
+}
+.ruleHead {
+  padding: 0.25rem var(--mantine-spacing-md) 0.25rem calc(var(--mantine-spacing-md) * 2);
+}
+.units > li > a {
+  padding-inline-start: calc(var(--mantine-spacing-md) * 3);
+}

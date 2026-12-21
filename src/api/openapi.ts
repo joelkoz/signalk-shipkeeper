@@ -119,7 +119,7 @@ export function buildOpenApi(version: string) {
       title: 'ShipKeeper',
       version,
       description:
-        'Equipment, maintenance schedules, work and service history for this vessel. Ordinary records use the Signal K resources API. Everything else is a plugin route. The resources API also accepts POST, which assigns the ID itself. It is left out on purpose, because a lost response cannot be retried safely. Values are in storage units: running time in seconds, distance in metres, volume in m3. Dates are in the server time zone.',
+        'Equipment, maintenance schedules, tasks and service history for this vessel. Ordinary records use the Signal K resources API. Everything else is a plugin route. The resources API also accepts POST, which assigns the ID itself. It is left out on purpose, because a lost response cannot be retried safely. Values are in storage units: running time in seconds, distance in metres, volume in m3. Dates are in the server time zone.',
       license: { name: 'Apache-2.0' }
     },
     servers: [{ url: '/' }],

@@ -46,13 +46,15 @@ export function toSettings(v: SettingValues, has: { calendar: boolean; usage: bo
 }
 
 /** What belongs to one schedule, wherever its terms come from: its meter, early notice and defaults. */
-export function SettingsFields<V extends SettingValues>({ draft, has, unit, quantity, meterLocked = false }: {
+export function SettingsFields<V extends SettingValues>({ draft, has, unit, quantity, meterLocked = false, ruleMeter }: {
   draft: Draft<V>
   has: { calendar: boolean; usage: boolean }
   unit: DisplayUnit | null
   /** What the meter must measure. Blanks in an owner-defined quantity match any. */
   quantity?: { kind: string; unit?: string; name?: string | null }
   meterLocked?: boolean
+  /** The meter its equipment has for this, which it takes when none is chosen (D84). */
+  ruleMeter?: { id: string; displayName: string }
 }) {
   const { form } = draft as unknown as Draft<SettingValues>
   return (
@@ -62,7 +64,16 @@ export function SettingsFields<V extends SettingValues>({ draft, has, unit, quan
           label="Meter"
           quantity={quantity}
           disabled={meterLocked}
-          description={meterLocked ? 'Finish or cancel the open task to change the meter.' : 'Where the usage is read.'}
+          // With a meter of its equipment, "none" would only be taken back.
+          clearable={!ruleMeter}
+          {...(ruleMeter ? { placeholder: `${ruleMeter.displayName}, its equipment’s` } : {})}
+          description={
+            meterLocked
+              ? 'Finish or cancel the open task to change the meter.'
+              : ruleMeter
+                ? 'Its equipment’s meter, unless you choose another.'
+                : 'Where the usage is read.'
+          }
           {...field(form, 'meterId')}
         />
       )}

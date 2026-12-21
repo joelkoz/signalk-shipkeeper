@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useRecord, useRecords } from '../../api/queries'
 import type { Task } from '../../api/types'
-import { back, link, navigate, useRoute } from '../../app/router'
+import { type Search, back, link, navigate } from '../../app/router'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import { SaveForm } from '../../components/SaveForm'
@@ -18,8 +18,7 @@ import { TaskFields } from './TaskForm'
 import classes from './Task.module.css'
 
 /** Adds one-off work: on its own, as a step of a job, or as a follow-up to a completed task. */
-export default function NewTaskView() {
-  const { search } = useRoute('newTask')
+export function NewTask({ search }: { search: Search<'newTask'> }) {
   const meters = useFormMeters()
   const meterList = useRecords('shipkeeperMeters')
   const source = useRecord('shipkeeperTasks', search.followUp ?? search.parent)
@@ -27,7 +26,7 @@ export default function NewTaskView() {
   const title = search.followUp ? 'Add follow-up' : search.parent ? 'Add step' : 'Add task'
   return (
     <div className={classes.page}>
-      <PageHeader title={title} subtitle={source.data && `${search.followUp ? 'After' : 'Part of'} ${source.data.title}`} back={{ label: 'Work', href: link('work') }} />
+      <PageHeader title={title} subtitle={source.data && `${search.followUp ? 'After' : 'Part of'} ${source.data.title}`} back={{ label: 'Tasks', href: link('work') }} />
       <ViewOnly />
       <Panel>
         {source.error ? (
@@ -35,7 +34,7 @@ export default function NewTaskView() {
         ) : !meters || (needsSource && !source.data) ? (
           <PendingState queries={[meterList, source]} what="the form" />
         ) : (
-          <Form key={JSON.stringify(search)} meters={meters} source={source.data} followUp={search.followUp} target={parseTarget(search.target) ?? undefined} parent={search.parent} />
+          <Form meters={meters} source={source.data} followUp={search.followUp} target={parseTarget(search.for) ?? undefined} parent={search.parent} />
         )}
       </Panel>
     </div>

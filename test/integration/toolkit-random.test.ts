@@ -171,7 +171,7 @@ const NOTES: [RegExp, (m: RegExpMatchArray) => string[]][] = [
   [/can't be recorded as a replacement/, () => ['replacesId']],
   [/its new starting point is not sent/, () => ['schedule.initial']],
   [/its deadline is not sent/, () => ['due']],
-  [/open work on a retired unit/, () => ['']]
+  [/an open task on a retired unit/, () => ['']]
 ]
 /** What the toolkit said about records by name, with the records it meant. */
 async function meant(client: any, limits: string[]): Promise<About[]> {
@@ -332,10 +332,25 @@ async function play(steps: Edit[], log: string[] = []) {
   const waiting = [...(whole.recommendations ?? []), ...(whole.components ?? [])].map((x: any) => keys[x.key].id).filter((x) => !left.Templates![x] && !left.Components![x])
   for (const c of (whole.components ?? []) as any[]) for (const t of (whole.recommendations ?? []) as any[]) if ([c, t].some((x) => waiting.includes(keys[x.key].id))) touched.add(`Definitions/${keys[c.key].id}:${keys[t.key].id}`)
   for (const d of Object.values(left.Definitions!)) if (d.templateId && (gone.has(d.target.id) || gone.has(d.templateId))) touched.add(`Definitions/${d.target.id}:${d.templateId}`)
-  // Its meter can wait for an answer, or be gone from the file.
+  // Its meter can wait for an answer, or be gone from the file. A meter gone from the file stays aboard,
+  // where a schedule of its equipment that names no meter takes it (D84). A fresh start has no such meter.
   const unsure = new Set(standing.filter((c) => c.type === 'shipkeeperMeters').map((c) => c.recordId))
-  for (const d of Object.values(left.Definitions!)) if (d.meterId && (unsure.has(d.meterId) || gone.has(d.meterId))) touched.add(`Definitions/${d.templateId ? `${d.target.id}:${d.templateId}` : d.id}/due`)
+  for (const d of Object.values(left.Definitions!)) {
+    if (!d.meterId || !(unsure.has(d.meterId) || gone.has(d.meterId))) continue
+    const key = `Definitions/${d.templateId ? `${d.target.id}:${d.templateId}` : d.id}`
+    touched.add(`${key}/due`)
+    touched.add(`${key}/meterId`)
+  }
   for (const t of Object.values(left.Tasks!)) if (unsure.has(t.completion?.reading?.meterId)) touched.add(`Tasks/${t.id}/completion.reading`)
+  // A meter removed aboard, and asked about, leaves the schedules of its unit and its parts unbound. A fresh start binds them (D84).
+  const unsureUnits = new Set(((whole.meters ?? []) as any[]).filter((m) => unsure.has(keys[m.key].id) && m.component).map((m) => keys[m.component].id))
+  const underUnsure = (id: string | null): boolean => id !== null && (unsureUnits.has(id) || underUnsure(left.Components![id]?.parentComponentId ?? null))
+  for (const d of Object.values(left.Definitions!)) {
+    if (d.meterId || d.target.kind !== 'component' || !underUnsure(d.target.id)) continue
+    const key = `Definitions/${d.templateId ? `${d.target.id}:${d.templateId}` : d.id}`
+    touched.add(`${key}/due`)
+    touched.add(`${key}/meterId`)
+  }
   // A unit that waits to be retired or replaced keeps its schedules, and its replacement has no link yet.
   const staying = new Set(standing.filter((c) => c.type === 'shipkeeperComponents' && c.group === 'lifecycle').map((c) => c.recordId))
   for (const d of Object.values(left.Definitions!)) if (staying.has(d.target.id)) for (const f of ['status', 'due']) touched.add(`Definitions/${d.templateId ? `${d.target.id}:${d.templateId}` : d.id}/${f}`)

@@ -55,7 +55,7 @@ To add a view:
 
 A view stays mounted between addresses it serves, so key anything that belongs to one record by its ID. While several queries are needed, show `PendingState`, which also reports a failure. A form that takes a meter reading uses `useFormMeters`, which fixes each unit for the life of the form. If the server stores something other than what was sent, pass `matches` to `save.record`, or a lost answer looks like a conflict.
 
-Put a list and its records in `ListDetail`, its search box in `LateInput` and its filters in `ActiveFilters`. Say why a typed number was not accepted with `numberProblem`, which also asks about one that could be read two ways.
+Put a list and its records in `ListDetail`, its search box in `LateInput` and its filters in `ActiveFilters`. One view serves the list's route and those of its records, including the routes that add and edit them. The list calls `useFirstOpen`, so that something is open beside it. `ListDetail` replaces the address when someone chooses an entry, so a list uses plain links. A form leaves with `back(home)`: back to the page it was opened from, or to `home` when it took the place of an entry chosen in the list. Lists build their filtered addresses with `here`, so a form beside them stays open. An add form's starting values are listed in `PREFILL` in `app/router.ts`, so that one add form is never replaced by another without asking. Say why a typed number was not accepted with `numberProblem`, which also asks about one that could be read two ways.
 
 "Not saved" is a promise that nothing was stored. `outcomeOf` says whether an error may be called that. Every way a save can end is listed in `web/test/saving.test.ts` and `test/browser/outcomes.test.ts`.
 

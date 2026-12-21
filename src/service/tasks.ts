@@ -264,7 +264,7 @@ export class Tasks {
     }
   ) {
     if (this.core.exists('shipkeeperTasks', id)) throw conflict('alreadyExists', 'A task with this ID already exists')
-    if (!input.target) throw invalid('target', 'Choose what this work is for')
+    if (!input.target) throw invalid('target', 'Choose what this task is for')
     this.schedules.checkTarget(input.target, { allowRetired: input.state === 'completed' })
     this.#checkParent(id, input.parentTaskId ?? null, open(input.state))
     this.#checkParty(input.assigneeId ?? null, 'assigneeId')
@@ -337,7 +337,7 @@ export class Tasks {
     )
     if (loops) throw invalid('parentTaskId', 'A task cannot be part of itself', 'cycle')
     if (childIsOpen && !open(this.#row(parentId).state)) {
-      throw conflict('parentClosed', 'That job is closed. Reopen it before adding work to it.')
+      throw conflict('parentClosed', 'That job is closed. Reopen it before adding tasks to it.')
     }
   }
 
@@ -518,11 +518,11 @@ export class Tasks {
     return this.core.write(() => {
       const id = input.id ?? this.core.newId()
       if (input.completion.updateCurrentMeter) {
-        throw invalid('completion.updateCurrentMeter', 'Past work never updates the current meter')
+        throw invalid('completion.updateCurrentMeter', 'A past service never updates the current meter')
       }
       const definitionId = input.definitionId ?? null
       if (definitionId === null) {
-        if (input.fixedDate) throw invalid('fixedDate', 'Only scheduled work has a fixed date')
+        if (input.fixedDate) throw invalid('fixedDate', 'Only a scheduled task has a fixed date')
         const { details } = this.#resolve(caller, null, input.completion)
         this.#record(id, input, details, caller.principal, null)
         return { outcome: 'recorded', task: this.#version(id) }
@@ -687,7 +687,7 @@ export class Tasks {
     // It was one of the dates when the work was entered, whatever the terms are now.
     if (chosen != null && chosen === current) return current
     if (chosen != null) {
-      if (row.occurrence_id !== null) throw invalid('fixedDate', 'This work completed a scheduled occurrence')
+      if (row.occurrence_id !== null) throw invalid('fixedDate', 'This task completed a scheduled occurrence')
       return this.#checkFixedDate(rule, chosen)
     }
     if (row.occurrence_id !== null || !isFixed(rule)) return current
@@ -725,13 +725,13 @@ export class Tasks {
       const row = this.#completed(id, expectedRevision)
       const definitionId = row.definition_id as string | null
       if (row.backfilled) {
-        throw conflict('useDeleteEntry', 'This was entered as past work. Delete the entry instead.')
+        throw conflict('useDeleteEntry', 'This was entered as a past service. Delete the entry instead.')
       }
       if (row.parent_id && !open(this.#row(row.parent_id as string).state)) {
         throw conflict('parentClosed', 'Reopen the job this belongs to first')
       }
       if (this.core.db.get('SELECT 1 AS found FROM tasks WHERE follow_up_of_id = ?', id)) {
-        throw conflict('hasFollowUp', 'A follow-up refers to this work, so it did take place')
+        throw conflict('hasFollowUp', 'A follow-up refers to this task, so it did take place')
       }
       if (definitionId !== null) {
         if (this.schedules.row(definitionId).status === 'retired') {
@@ -975,12 +975,12 @@ export class Tasks {
     return this.core.write(() => {
       this.core.expect('shipkeeperTasks', id, expectedRevision)
       const row = this.#row(id)
-      if (row.state !== 'pending') throw conflict('notPending', 'Only pending work can be canceled')
+      if (row.state !== 'pending') throw conflict('notPending', 'Only a pending task can be canceled')
       const definitionId = row.definition_id as string | null
       // Undoing a completion can leave work on a schedule that has since been suspended.
       const recurring = definitionId !== null && this.schedules.row(definitionId).status !== 'retired'
       if (!recurring) {
-        if (input.action) throw invalid('action', 'Only scheduled work can be skipped or suspended')
+        if (input.action) throw invalid('action', 'Only a scheduled task can be skipped or suspended')
         this.cancelAs(id, 'oneOff', text(input.reason))
         return this.#version(id)
       }
@@ -1071,7 +1071,7 @@ export class Tasks {
       this.core.expect('shipkeeperDefinitions', definitionId, expectedRevision)
       if (this.schedules.row(definitionId).status !== 'active') throw conflict('notActive', 'This schedule is not active')
       if (this.schedules.outstanding(definitionId)) {
-        throw conflict('outstandingWork', 'Cancel the outstanding work and choose to suspend')
+        throw conflict('outstandingTask', 'Cancel the outstanding task and choose to suspend')
       }
       return this.schedules.setStatus(definitionId, 'suspended')
     })
@@ -1098,12 +1098,12 @@ export class Tasks {
       this.core.expect('shipkeeperTasks', id, expectedRevision)
       const row = this.#row(id)
       if (row.state !== 'pending' || !row.occurrence_id) {
-        throw conflict('notReturnable', 'Only pending scheduled work can return to the forecast')
+        throw conflict('notReturnable', 'Only a pending scheduled task can return to the forecast')
       }
       this.#requireNoConflict(row.definition_id as string)
       const { due, procedure } = this.schedules.occurrence(row.occurrence_id as string)
       if (isDue(this.schedules.compare(due, procedure))) {
-        throw conflict('alreadyDue', 'This work is already due')
+        throw conflict('alreadyDue', 'This task is already due')
       }
       this.core.db.run("UPDATE tasks SET state = 'returned' WHERE id = ?", id)
       this.core.touch('shipkeeperDefinitions', row.definition_id as string)

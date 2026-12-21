@@ -81,7 +81,7 @@ export class Boat {
   }
   #place?: { locationId: string; systemIds: string[] }
   meter(more: Partial<MeterInput> = {}) {
-    return this.create('shipkeeperMeters', { displayName: 'Hours', quantity: runtime, sourceMode: 'manual', ...more })
+    return this.create('shipkeeperMeters', { componentId: more.componentId ?? this.component(`${more.displayName ?? 'Hours'} unit`), displayName: 'Hours', quantity: runtime, sourceMode: 'manual', ...more })
   }
   schedule(ownProcedure: ProcedureInput, meterId: string | null = null) {
     return this.create('shipkeeperDefinitions', { target: vessel, meterId, ownProcedure })

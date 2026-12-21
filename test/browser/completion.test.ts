@@ -30,7 +30,7 @@ async function oilChange(reading = 920, meter: object = {}) {
 }
 const forecast = async (definitionId: string) => (await app.api.ok('getForecast', { definitionId })).due.usage
 async function openDialog(task: string, options: Parameters<App['open']>[1] = {}) {
-  const page = await app.open(`#/work/${task}`, options)
+  const page = await app.open(`#/tasks/${task}`, options)
   await page.getByRole('button', { name: 'Complete' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm completion' }).waitFor()
   return page
@@ -89,7 +89,7 @@ it('D64: clears the suggestion for an earlier date, and keeps every detail throu
   const next = await oilChange()
   for (const [user, currency] of [['writer', 'USD'], ['second', '']] as const) {
     await app.signIn(page.context(), user)
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work/${next.task}`)
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${next.task}`)
     await page.reload()
     await page.getByRole('button', { name: 'Complete' }).click()
     await page.getByRole('button', { name: 'More details' }).click()
@@ -281,7 +281,7 @@ describe('D01: losing the connection during a save', () => {
     const { meterId } = await oilChange()
     await app.api.ok('adjustMeterOffset', { meterId, expectedRevision: (await meterOf(meterId)).revision, offset: 2450 * HOUR, reason: 'Old counter' })
     await app.api.edit('shipkeeperMeters', meterId, { displayName: 'Offset meter' })
-    const page = await app.open('#/work/new')
+    const page = await app.open('#/tasks/new')
     await page.getByLabel('Title').fill('Saved once')
     await pick(page, 'For', 'vessel', 'Vessel')
     await pick(page, 'Or due at a meter reading', 'Offset meter')
@@ -345,7 +345,7 @@ describe('D25: late evidence against outstanding work', () => {
     ['This service completed the task', 'completed', 'desktop']
   ] as const)('%s leaves one service at 975 h', async (choice, state, size) => {
     const { schedule, task } = await conflict()
-    const page = await app.open(`#/work/${task}`, { size })
+    const page = await app.open(`#/tasks/${task}`, { size })
     await page.getByText('A past service needs review').waitFor()
     expect(await page.getByRole('button', { name: 'Complete' }).isDisabled()).toBe(true)
     if (size === 'phone') await page.setViewportSize({ width: 320, height: 700 })
@@ -374,7 +374,7 @@ it('D18: gives a form one unit for its whole life, and never before it is known'
   let release = () => {}
   const held = new Promise<void>((done) => (release = done))
   await page.route('**/runTime/meta', async (route) => (await held, route.fulfill({ json: { units: 's', displayUnits: unit } })))
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work/new`)
+  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/new`)
   await page.getByRole('status', { name: 'Loading the form' }).waitFor()
   expect(await page.getByLabel('Title').count()).toBe(0)
   release()
@@ -396,3 +396,26 @@ it('D18: gives a form one unit for its whole life, and never before it is known'
   expect(task.due.usage).toBe(1500 * 60)
   await page.context().close()
 }, 120_000)
+
+describe('D84: a reading on work that no meter makes due', () => {
+  it("D84: records the engine hours on a one-off repair, starting at the meter's reading", async () => {
+    const { create, read: record } = app.api
+    const systemId = await create('shipkeeperSystems', { name: 'Propulsion' })
+    const locationId = await create('shipkeeperLocations', { name: 'Engine room' })
+    const engine = await create('shipkeeperComponents', { displayName: 'Port engine', locationId, systemIds: [systemId] })
+    const hours = await create('shipkeeperMeters', { displayName: 'Port engine hours', componentId: engine, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    await create('shipkeeperMeters', { displayName: 'Port engine starts', componentId: engine, quantity: { kind: 'cycles' }, sourceMode: 'manual' })
+    await read(1234, hours)
+    const hose = await create('shipkeeperTasks', { title: 'Replace leaking hose', target: { kind: 'component', id: engine } })
+    const page = await app.open(`#/tasks/${hose}`, { size: 'desktop' })
+    await page.getByRole('button', { name: 'Complete' }).click()
+    const dialog = page.getByRole('dialog')
+    // Hours come first among the engine's meters.
+    await settles(() => dialog.getByRole('combobox', { name: 'Meter' }).inputValue()).toBe(hours)
+    await settles(() => dialog.getByRole('textbox', { name: 'Meter reading' }).inputValue()).toBe('1234')
+    await dialog.getByRole('button', { name: 'Confirm completion' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    expect((await record('shipkeeperTasks', hose)).completion.reading).toMatchObject({ meterId: hours, quality: 'actual', cumulativeReading: 1234 * HOUR })
+    await page.context().close()
+  })
+})

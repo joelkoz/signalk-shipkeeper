@@ -1,5 +1,5 @@
 import { useRecord } from '../../api/queries'
-import type { WorkItem } from '../../api/types'
+import type { TaskItem } from '../../api/types'
 import { useVessel } from '../../app/vessel-day'
 import { usePartyName } from '../../components/names'
 import type { Subject } from '../../components/useDraft'
@@ -8,7 +8,7 @@ import { duePoints } from '../../lib/due'
 import { CATEGORY, PRIORITY, SEVERITY, STATE, UNASSESSED, UNASSIGNED, UNCLASSIFIED } from '../../lib/words'
 
 /** What a person weighs before completing or canceling a task. A change to any of it asks again. */
-export function useTaskSubject({ task, targetName }: Pick<WorkItem, 'task' | 'targetName'>): Subject {
+export function useTaskSubject({ task, targetName }: Pick<TaskItem, 'task' | 'targetName'>): Subject {
   const assignee = usePartyName(task.assigneeId)
   const vessel = useVessel()
   const meters = useMeters()

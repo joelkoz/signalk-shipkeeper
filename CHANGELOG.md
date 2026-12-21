@@ -4,9 +4,10 @@
 
 First version.
 
-- Equipment with models, assemblies, systems and locations, including retirement and replacement
+- Equipment with models, assemblies, systems and locations in one tree, including retirement and replacement
 - Maintenance schedules by date, usage or both, inherited from models or your own
-- Meters read from Signal K or by hand, with support for replaced counters
+- Meters read from Signal K or by hand, kept on the equipment they measure, with support for replaced counters. Schedules find their equipment's meter themselves, and a replaced unit's meters move to its replacement
+- Schedules listed by rule, with a model's recommendation once and every unit beneath it
 - Work list with jobs, steps and automatic scheduled tasks
 - Service history with documents, costs and exports to CSV, PDF and ZIP
 - REST API, Signal K resources and an MCP endpoint with a setup skill

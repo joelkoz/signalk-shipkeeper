@@ -70,13 +70,13 @@ describe('request validation', () => {
     expect(problem(() => parseArguments(operation('completeTask'), { taskId: ID }, {}, missing))).toHaveProperty('completion.dateQuality')
   })
   it('converts query text to its type, and lists from commas', () => {
-    expect(parseArguments(operation('listWork'), {}, { page: '2', includeSubcomponents: 'false' }, undefined)).toEqual({
+    expect(parseArguments(operation('listOutstandingTasks'), {}, { page: '2', includeSubcomponents: 'false' }, undefined)).toEqual({
       page: 2, includeSubcomponents: false
     })
     expect(parseArguments(operation('getMaintenanceSummaries'), {}, { componentIds: `${ID},${ID}` }, undefined)).toEqual({
       componentIds: [ID, ID]
     })
-    expect(problem(() => parseArguments(operation('listWork'), {}, { page: 'two' }, undefined))).toHaveProperty('page')
+    expect(problem(() => parseArguments(operation('listOutstandingTasks'), {}, { page: 'two' }, undefined))).toHaveProperty('page')
   })
   it('checks resource records, allowing a create without a revision', () => {
     checkRecord('shipkeeperSystems', { name: 'Electrical' })

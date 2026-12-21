@@ -52,10 +52,10 @@ The agent can perform these steps across multiple sessions. Each step must suppo
 | Interview and discovery | Read existing configuration and generation state. Search for prior records before creating anything. Resolve ambiguous matches with the owner. |
 | Purchase survey | Follow the [survey workflow](setup-toolkit.md#starting-with-a-purchase-survey) to identify equipment and ask what changed after the inspection. |
 | Catalog | Create and nest systems and locations. Register models, variants and physical assemblies. Reuse existing parties, link manuals and set multiple system memberships. |
-| Scheduling | Define shared meters, bind installed units’ schedules, create model recommendations, inspect auto-inherited definitions and add independent work. Read back newly created IDs before dependent writes. |
+| Scheduling | Define each meter on the component it measures, create model recommendations, inspect auto-inherited definitions, which find their meter themselves (D84), bind by hand only schedules for a system, a location or the vessel, and add independent work. Read back newly created IDs before dependent writes. |
 | Evidence and history | Upload or link each document once. Discover existing services and attach evidence, or backfill one task at a time under D43. One invoice may support several tasks. Preserve service date and reading quality independently. |
 | Review | Use Preview (D70) to report proposed work without enabling generation. Report incomplete records, unresolved baselines, duplicate candidates, conflicting work and forecasts. Do not fabricate data to complete setup. Preserve the generation switch unless the owner explicitly requests a change. |
-| Activation | On explicit instruction, enable generation once under D36. Retrieve the run summary, inspect skipped definitions and verify outstanding work. |
+| Activation | On explicit instruction, enable generation once under D36. Retrieve the run summary, inspect skipped definitions and verify outstanding tasks. |
 
 ### Direct entry and repeatable population (D48)
 
@@ -76,8 +76,8 @@ ShipKeeper v1 includes the [setup and update toolkit](setup-toolkit.md). For a p
 Use an isolated installation with generation off, a synthetic interview transcript, a model manual specifying a 100-hour procedure and one invoice covering both engines. Run the workflow with no ShipKeeper UI open.
 
 - Create Propulsion and Electrical systems, Engine Room and a nested location. Register one engine model, two engine instances and an alternator under port. Verify the alternator belongs to both systems and has one location.
-- Attach the manual to the engine model and create one recommendation. Verify exactly two inherited definitions, each bound to a different meter. Enter port service at 920 hours and starboard at 960 hours against the same invoice.
+- Attach the manual to the engine model and create one recommendation. Give each engine its own hours meter. Verify exactly two inherited definitions, each bound to its own engine's meter without binding it by hand. Enter port service at 920 hours and starboard at 960 hours against the same invoice.
 - Interrupt after a successful save but before its acknowledgement. Resume using the retry identifier or a readback of the same record. Expect one invoice, two service records and zero generated tasks.
 - Change an equipment label in the setup input and rerun before activation. Verify the same component ID, schedule links, service count and invoice links. Repeat without changes and verify no extra records. Confirm an intervening manual edit is surfaced.
-- Set both meters to 1,025 hours. Before enabling generation, verify thresholds of 1,020 and 1,060 hours. With zero lead times, preview one proposed port task and a future starboard forecast. Confirm zero pending tasks and reject Run Now while disabled. Explicitly enable generation and expect only port to have pending work. Invoke Run Now and verify the same pending ID.
+- Set both meters to 1,025 hours. Before enabling generation, verify thresholds of 1,020 and 1,060 hours. With zero lead times, preview one proposed port task and a future starboard forecast. Confirm zero pending tasks and reject Run Now while disabled. Explicitly enable generation and expect only port to have pending tasks. Invoke Run Now and verify the same pending ID.
 - Open the webapp and compare its catalog, document links, history and forecasts with MCP and REST. Verify unauthorized mutations fail without side effects. Exercise administrative and deletion tools against disposable test records.

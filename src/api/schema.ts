@@ -82,7 +82,7 @@ export const partial = (schema: Schema): Schema => {
 const id = uuid('Stable ID.')
 const revision = int('Increases on each edit. Send the value you read when editing.', { minimum: 1 })
 const quality = oneOf(QUALITIES)
-const category = nullable(oneOf(CATEGORIES, 'Kind of work. Null is unclassified.'))
+const category = nullable(oneOf(CATEGORIES, 'Kind of task. Null is unclassified.'))
 const severity = nullable(oneOf(SEVERITIES, 'Consequence of leaving it unresolved. Null is unassessed.'))
 const priority = oneOf(PRIORITIES, 'How urgently to act.')
 const nUuid = (description?: string) => nullable(uuid(description))
@@ -143,7 +143,7 @@ export const SCHEMAS: Record<string, Schema> = {
       kind: oneOf(['component', 'system', 'location', 'vessel']),
       id: opt(uuid('Required unless the target is the vessel.'))
     },
-    'What the work is for. Exactly one.'
+    'What the task or schedule is for. Exactly one.'
   ),
   CalendarRule: obj({
     kind: oneOf(['elapsed', 'fixedMonthly', 'fixedAnnual']),
@@ -162,7 +162,7 @@ export const SCHEMAS: Record<string, Schema> = {
       calendar: opt(nullable(ref('CalendarRule'))),
       usage: opt(nullable(ref('UsageInterval')))
     },
-    'Work instructions and how often it recurs. Give at least one interval. Whichever is reached first applies.'
+    'Task instructions and how often it recurs. Give at least one interval. Whichever is reached first applies.'
   ),
   DuePoints: obj({
     date: nDate(),
@@ -245,6 +245,7 @@ export const SCHEMAS: Record<string, Schema> = {
     id,
     revision,
     displayName: str(),
+    componentId: uuid('The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.'),
     quantity: ref('QuantityInput'),
     sourceMode: oneOf(['manual', 'signalk', 'signalkWithFallback'], 'signalk is read only.'),
     path: nStr('Signal K path on this vessel, for connected modes.'),
@@ -343,7 +344,7 @@ export const SCHEMAS: Record<string, Schema> = {
       }, 'What will be recorded.'),
       fixedDate: nDate('The fixed occurrence it satisfies.')
     },
-    'Past work waiting for a decision. It has no service credit yet.'
+    'A past service waiting for a decision. It has no service credit yet.'
   ),
   ScheduleConflict: obj({
     taskId: uuid('The outstanding task affected.'),
@@ -374,21 +375,21 @@ export const SCHEMAS: Record<string, Schema> = {
       ownProcedure: nullable(ref('Procedure')),
       procedure: ref('Procedure'),
       meterId: nUuid('The meter for a usage interval.'),
-      calendarLeadDays: int('Create work this many days early.', { minimum: 0 }),
-      usageLead: num('Create work this much usage early.', { minimum: 0 }),
+      calendarLeadDays: int('Create the task this many days early.', { minimum: 0 }),
+      usageLead: num('Create the task this much usage early.', { minimum: 0 }),
       category,
       severity,
       priority,
       status: oneOf(['active', 'suspended', 'retired'], 'Managed.'),
       schedule: ref('ScheduleState')
     },
-    'A schedule: recurring work for one target. Schedules from a model keep its procedure.'
+    'A schedule: a recurring task for one target. Schedules from a model keep its procedure.'
   ),
   CompletionDetails: obj({
     serviceDate: nDate(),
     dateQuality: quality,
     reading: nullable(ref('ServiceReading')),
-    performerId: nUuid('Who did the work.'),
+    performerId: nUuid('Who did the task.'),
     recordedAt: instant(),
     recorderId: nStr('Signed-in user who entered it.'),
     notes: nStr(),
@@ -419,7 +420,7 @@ export const SCHEMAS: Record<string, Schema> = {
     title: str(),
     description: nStr(),
     target: ref('TaskTarget'),
-    definitionId: nUuid('Managed. The schedule this work belongs to.'),
+    definitionId: nUuid('Managed. The schedule this task belongs to.'),
     occurrenceId: nUuid('Managed.'),
     parentTaskId: nUuid('The job this is a step of.'),
     followUpOfTaskId: nUuid('Managed. The earlier attempt.'),
@@ -430,7 +431,7 @@ export const SCHEMAS: Record<string, Schema> = {
     assigneeId: nUuid('Who is responsible.'),
     notes: nStr(),
     due: nullable(ref('TaskDeadline')),
-    backfilled: bool('Managed. Entered directly as past work.'),
+    backfilled: bool('Managed. Entered directly as a past service.'),
     completion: nullable(ref('CompletionDetails')),
     cancellation: nullable(ref('CancellationDetails')),
     documentIds: list(uuid(), 'Derived. Every linked document.'),
@@ -469,13 +470,13 @@ export const SCHEMAS: Record<string, Schema> = {
     targetName: str(),
     taskState: nullable(oneOf(['pending', 'returned']))
   }),
-  WorkItem: obj({
+  TaskItem: obj({
     task: ref('TaskInstance'),
     targetName: str(),
     evaluation: ref('DueEvaluation'),
     matches: bool('False for a job shown only to give a match its context.')
   }),
-  WorkPage: obj({ items: list(ref('WorkItem')), ...pageFields, evaluatedAt: instant() }),
+  TaskPage: obj({ items: list(ref('TaskItem')), ...pageFields, evaluatedAt: instant() }),
   CanceledItem: obj({ task: ref('TaskInstance'), targetName: str() }),
   CanceledPage: obj({ items: list(ref('CanceledItem')), ...pageFields }),
   HistoryItem: obj({ task: ref('TaskInstance'), targetName: str() }),
@@ -492,9 +493,9 @@ export const SCHEMAS: Record<string, Schema> = {
     evaluatedAt: instant(),
     vesselDate: date(),
     outstanding: int(),
-    overdue: section('WorkItem'),
-    due: section('WorkItem'),
-    critical: section('WorkItem'),
+    overdue: section('TaskItem'),
+    due: section('TaskItem'),
+    critical: section('TaskItem'),
     upcoming: section('UpcomingItem'),
     dueWithoutTask: section('UpcomingItem'),
     uncertain: section('UpcomingItem'),
@@ -520,7 +521,8 @@ export const SCHEMAS: Record<string, Schema> = {
     currentProcedure: ref('Procedure'),
     currentDue: ref('DuePoints'),
     proposedDue: ref('DuePoints'),
-    wouldBeDue: bool(),
+    isDue: bool('Whether it is due now, under the current terms.'),
+    wouldBeDue: bool('Whether it would be due now, under the new terms.'),
     losesMeter: bool(),
     task: nullable(ref('OutstandingTask'))
   }),
@@ -553,7 +555,7 @@ export const SCHEMAS: Record<string, Schema> = {
         templateId: uuid(),
         procedure: ref('Procedure'),
         reactivates: nUuid('The schedule this unit had for it before, which resumes with its history.'),
-        status: oneOf(['active', 'suspended'], 'A schedule that resumes stays suspended if it was, and creates no work until it is resumed.'),
+        status: oneOf(['active', 'suspended'], 'A schedule that resumes stays suspended if it was, and creates no tasks until it is resumed.'),
         due: ref('DuePoints')
       }),
       'due applies without a match.'

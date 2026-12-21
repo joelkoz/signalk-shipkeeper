@@ -2,7 +2,7 @@ import { Button } from '@mantine/core'
 import { IconPlus } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { useOperation } from '../../api/queries'
-import type { Dashboard, WorkItem } from '../../api/types'
+import type { Dashboard, TaskItem } from '../../api/types'
 import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { PageHeader } from '../../components/PageHeader'
@@ -82,7 +82,7 @@ function Sections({ data }: { data: Dashboard }) {
         <Section title="Recent activity" href={link('history', { sort: 'recorded' })} none="No service has been recorded." total={recent.total}>
           {recent.items.map((i) => <RecentRow key={i.task.id} item={i} />)}
         </Section>
-        <Section title="Meters" href={link('meters')} total={meters.length} none="No meters.">
+        <Section title="Meters" total={meters.length} none="No meters.">
           {meters.map((m) => <MeterRow key={m.id} meter={m} />)}
         </Section>
       </div>
@@ -112,7 +112,7 @@ function Section({ title, total, href, none, children }: {
 
 function Work({ section, hideStatus, ...props }: {
   title: string
-  section: { total: number; items: WorkItem[] }
+  section: { total: number; items: TaskItem[] }
   href: string
   none: string
   hideStatus?: boolean

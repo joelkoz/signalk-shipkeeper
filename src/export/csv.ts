@@ -19,7 +19,7 @@ export function reportCsv(report: Report): string {
     ['Service ID', (r) => r.taskId],
     ['Service date', (r) => r.serviceDate],
     ['Date quality', (r) => r.dateQuality],
-    ['Work', (r) => r.title],
+    ['Task', (r) => r.title],
     ['Description', (r) => r.description],
     ['Category', (r) => r.category],
     ['Target', (r) => r.target],

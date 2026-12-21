@@ -88,7 +88,7 @@ export class Executor {
         // Nothing of it was done, so there is nothing to continue.
         if (unit && !Object.keys(unit.answers).length && !this.#waits(step)) this.#close(step)
         // The server may have refused because something new is in the way.
-        if (error.code === 'outstandingWork' || error.code === 'conflictUnresolved') await this.#stopIfNew(step, error)
+        if (error.code === 'outstandingTask' || error.code === 'conflictUnresolved') await this.#stopIfNew(step, error)
         if (!(error instanceof ToolkitError) || error instanceof Outdated || error instanceof Interrupted || error.code === 'denied') throw error
         failed.set(step.key, error)
       }
@@ -463,7 +463,7 @@ export class Executor {
       shipkeeperParties: { kind: v.kind, displayName: v.name },
       shipkeeperDocuments: { title: v.title, type: v.documentType, documentRevision: v.edition, locator: v.locator },
       shipkeeperModels: pick(v, ['manufacturer', 'modelNumber', 'variant']),
-      shipkeeperMeters: { displayName: v.name, quantity: v.quantity, sourceMode: v.source?.mode, path: v.source?.path, maxAgeSeconds: v.maxAge },
+      shipkeeperMeters: { displayName: v.name, componentId: v.component, quantity: v.quantity, sourceMode: v.source?.mode, path: v.source?.path, maxAgeSeconds: v.maxAge },
       shipkeeperComponents: {
         displayName: v.name, modelId: v.model, parentComponentId: v.parent, locationId: v.location, systemIds: v.systems,
         serialNumber: v.serialNumber, installedOn: v.installedOn, removedOn: v.lifecycle?.removedOn
@@ -565,7 +565,7 @@ export class Executor {
   #only(step, approved, found) {
     const ids = found.map((t) => t.taskId ?? t.id)
     if (ids.length !== (approved ?? []).length || ids.some((id) => !approved.includes(id))) {
-      throw new Outdated(`The outstanding work of ${step.name} changed after the plan was reviewed`)
+      throw new Outdated(`The outstanding tasks of ${step.name} changed after the plan was reviewed`)
     }
   }
 
@@ -684,7 +684,7 @@ export class Executor {
       // As the plan says. Only for a unit this same plan created is there no such list.
       const action = (t, i, placeOf, otherwise) => effects?.find((e) => e.type === t && e.id === i)?.action ?? (replacement && placeOf(planned(t, i)) === replacement.id ? 'transfer' : otherwise)
       if (children.some((c) => !seen(type, c.id)) || open.some((t) => !seen('shipkeeperTasks', t.taskId))) {
-        throw new Outdated(`${step.name} gained work or parts after the plan was reviewed`)
+        throw new Outdated(`${step.name} gained tasks or parts after the plan was reviewed`)
       }
       return {
         expectedRevision: this.record(type, id).revision,
@@ -759,7 +759,7 @@ export class Executor {
     if (result.outcome === 'reviewRequired') {
       // The work a new schedule created while its history was still being entered is nobody's decision.
       const choice = resolution?.choose ?? (newSchedule ? 'cancelObsolete' : null)
-      if (!choice) throw new Outdated(`${step.name} contradicts work that appeared after the plan was reviewed, so it waits for a decision on ${this.client.name}`)
+      if (!choice) throw new Outdated(`${step.name} contradicts a task that appeared after the plan was reviewed, so it waits for a decision on ${this.client.name}`)
       const settled = await this.#resolve(step, definitionId, choice, { service: step.id, task: resolution?.task })
       // Recorded just now, unless it completed the work that was open.
       if (settled.serviceTaskId === step.id) this.returned.set(recordKey(step.type, step.id), 1)
@@ -792,7 +792,7 @@ export class Executor {
   async #sameWork(schedule, resolution) {
     const task = await this.#outstanding(schedule.id)
     const expected = resolution && !this.closed.has(resolution.task) ? resolution.task : null
-    if ((task?.id ?? null) !== expected) throw new Outdated(`The outstanding work of ${schedule.info.title} changed after the plan was reviewed`)
+    if ((task?.id ?? null) !== expected) throw new Outdated(`The outstanding task of ${schedule.info.title} changed after the plan was reviewed`)
     const now = await this.refresh('shipkeeperDefinitions', schedule.id)
     if (now?.info.underReview) throw new Outdated(`${schedule.info.title} waits for a decision aboard`)
   }

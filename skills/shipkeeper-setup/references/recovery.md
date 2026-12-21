@@ -11,7 +11,7 @@
 | Code | Meaning |
 |---|---|
 | `staleRevision` | Someone changed the record. Read it again. |
-| `reviewOutdated` | The affected work or parts changed. Run the review again and decide on each one. |
+| `reviewOutdated` | The affected tasks or parts changed. Run the review again and decide on each one. |
 | `conflictUnresolved` | Service evidence is waiting for a decision on this schedule. Settle it first. |
 | `alreadyExists` | That ID is taken. Read it before you choose another. |
 | `requestIdReused` | You changed the call but kept the `requestId`. Use a new one for a new intent. |

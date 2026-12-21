@@ -373,6 +373,8 @@ function Preview({ preview, input, review, retiring, affected, replacing, ending
   const { data: locations } = useRecords('shipkeeperLocations')
   const { data: systems } = useRecords('shipkeeperSystems')
   const { data: units } = useRecords('shipkeeperComponents')
+  // A replaced unit's meters go with it to the new unit (D17).
+  const movingMeters = (useRecords('shipkeeperMeters').data ?? []).filter((m) => m.componentId === review.component.id)
   const gone = new Set(retiring.map((r) => r.id))
   const ended = ending.filter((s) => gone.has(s.componentId))
   const moved = (input.tasks ?? []).filter((t) => t.action === 'transfer').map((t) => t.taskId)
@@ -450,6 +452,15 @@ function Preview({ preview, input, review, retiring, affected, replacing, ending
                 <ul className={classes.list}>
                   {affected.filter((t) => moved.includes(t.taskId)).map((t) => <li key={t.taskId}>{t.title} ({name(t.target.id!)})</li>)}
                 </ul>
+              </div>
+            )}
+            {replacing && movingMeters.length > 0 && (
+              <div>
+                <Text fw={600}>Meters that move to the new unit</Text>
+                <ul className={classes.list}>
+                  {movingMeters.map((m) => <li key={m.id}>{m.displayName}</li>)}
+                </ul>
+                <Text size="sm" c="dimmed">If the new unit has a new counter, record it on the meter as a counter replacement.</Text>
               </div>
             )}
             {replacing && input.replacement?.modelId && (

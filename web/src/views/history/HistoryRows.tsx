@@ -13,14 +13,14 @@ import { ServiceReading, costText, serviceName } from './ServiceText'
 type Page = Result<'listServiceHistory'>
 
 /** Undated services form their own group, unless the list is ordered by entry (D42). */
-export function groupsOf(page: Page, sort: HistorySearch['sort']): { undated: boolean; items: HistoryItem[] }[] {
+function groupsOf(page: Page, sort: HistorySearch['sort']): { undated: boolean; items: HistoryItem[] }[] {
   if (sort === 'recorded') return [{ undated: false, items: page.items }]
   const dated = page.items.filter((i) => i.task.completion!.serviceDate !== null)
   const undated = page.items.filter((i) => i.task.completion!.serviceDate === null)
   return [{ undated: false, items: dated }, { undated: true, items: undated }].filter((g) => g.items.length)
 }
 
-export function Tick({ item, selection }: { item: HistoryItem; selection: Selection }) {
+function Tick({ item, selection }: { item: HistoryItem; selection: Selection }) {
   return (
     <label className={classes.tick}>
       <Checkbox
@@ -31,11 +31,11 @@ export function Tick({ item, selection }: { item: HistoryItem; selection: Select
     </label>
   )
 }
-export function TickPage({ items, selection, label }: { items: HistoryItem[]; selection: Selection; label?: string }) {
+function TickPage({ items, selection }: { items: HistoryItem[]; selection: Selection }) {
   const ticked = items.filter((i) => selection.has(i.task.id)).length
   return (
-    <label className={label ? classes.allRow : classes.tick}>
-      <span className={label ? classes.tick : undefined}>
+    <label className={classes.allRow}>
+      <span className={classes.tick}>
         <Checkbox
           aria-label="Select every service on this page"
           checked={ticked === items.length}
@@ -43,17 +43,17 @@ export function TickPage({ items, selection, label }: { items: HistoryItem[]; se
           onChange={(event) => select(items, event.currentTarget.checked)}
         />
       </span>
-      {label}
+      Select this page
     </label>
   )
 }
 
-/** The list for phones, tablets and the pane beside an open service. */
+/** The services on one page, each with a box to tick for export. */
 export function HistoryRows({ page, search, selection, open }: { page: Page; search: HistorySearch; selection: Selection; open: string | null }) {
   const vessel = useVessel()
   return (
     <>
-      <TickPage items={page.items} selection={selection} label="Select this page" />
+      <TickPage items={page.items} selection={selection} />
       {groupsOf(page, search.sort).map((group) => (
         <div key={String(group.undated)}>
           {group.undated && <h2 className={classes.group}>Undated</h2>}

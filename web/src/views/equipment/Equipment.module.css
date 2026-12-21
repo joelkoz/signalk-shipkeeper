@@ -1,18 +1,14 @@
-.explorer {
-  display: grid;
-  gap: var(--mantine-spacing-md);
-  align-items: start;
-}
-@media (min-width: 48em) {
-  .explorer {
-    grid-template-columns: minmax(17rem, 1fr) minmax(0, 2.4fr);
-  }
-}
 .browse {
-  padding: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) 0;
 }
-.dimension {
-  padding-inline: 0.5rem;
+.status {
+  flex: 0 1 8rem;
+}
+.form {
+  max-width: 44rem;
+}
+.inText {
+  color: var(--mantine-color-anchor);
 }
 /* Tree */
 .tree,
@@ -22,7 +18,7 @@
   list-style: none;
 }
 .tree ul {
-  padding-inline-start: 1.25rem;
+  padding-inline-start: 1rem;
 }
 .tree {
   padding-bottom: var(--mantine-spacing-xs);
@@ -43,59 +39,42 @@
   flex: 1;
   display: flex;
   align-items: center;
+  gap: var(--mantine-spacing-xs);
   min-width: 0;
   min-height: 44px;
-  padding-inline: 0.25rem var(--mantine-spacing-sm);
+  padding-inline: 0.25rem var(--mantine-spacing-md);
+  overflow-wrap: anywhere;
   color: inherit;
   text-decoration: none;
 }
 .branchLink:hover {
   background: var(--hover);
 }
-.branchLink[aria-current] {
+.branch[data-kind='place'] .branchLink {
   font-weight: 600;
 }
+.branch[data-context] .branchLink,
+.branch[data-kind='unit'] .branchLink {
+  font-weight: 400;
+}
+.branch[data-context] .branchLink {
+  color: var(--mantine-color-dimmed);
+}
+.reading {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rowMark {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+}
 .branchLink:focus-visible,
-.level a:focus-visible,
 .unit a:focus-visible {
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -2px;
-}
-/* One level at a time, on phones */
-.level {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--line);
-}
-.level > li + li {
-  border-top: 1px solid var(--line);
-}
-.level a.step {
-  display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
-  min-height: 48px;
-  padding-inline: var(--mantine-spacing-md);
-  color: inherit;
-  text-decoration: none;
-}
-.level a.step > span {
-  flex: 1;
-  min-width: 0;
-}
-.level a.up {
-  color: var(--mantine-color-anchor);
-}
-.here {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 var(--mantine-spacing-md);
-  min-height: 48px;
-  padding-inline: var(--mantine-spacing-md);
-  font-weight: 600;
 }
 .none {
   margin: 0;
@@ -115,10 +94,6 @@
 }
 .unit:hover {
   background: var(--hover);
-}
-.unit[data-selected] {
-  background: var(--selected);
-  box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
 }
 .name {
   color: inherit;
@@ -200,16 +175,23 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.entry {
-  display: flex;
-  flex-wrap: wrap;
+/* A meter row with its actions beside it */
+.meter {
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 0 var(--mantine-spacing-md);
-  min-height: 52px;
-  padding: 0.25rem var(--mantine-spacing-md);
 }
-.entry > :first-child {
-  flex: 1 1 12rem;
-  min-width: 0;
+.meter > p {
+  grid-column: 1 / -1;
+}
+.meterActions {
+  margin-inline-end: var(--mantine-spacing-xs);
+}
+/* The choice of Equipment or Models that is shown, marked like a tab in either theme */
+.shown {
+  font-weight: 700;
+  box-shadow: inset 0 -3px 0 var(--mantine-primary-color-filled);
+}
+:global([data-mantine-color-scheme='dark']) .shown {
+  background: var(--mantine-color-dark-5);
 }

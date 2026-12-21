@@ -26,6 +26,8 @@ const CLOCK_SKEW_MS = 5 * 60_000
 export interface MeterInput {
   revision?: number
   displayName?: string
+  /** The component it measures (D17). */
+  componentId?: string
   quantity?: { kind: Quantity['kind']; unit?: string; name?: string | null }
   sourceMode?: SourceMode
   path?: string | null
@@ -97,6 +99,7 @@ export class Meters {
       id,
       revision: row.revision as number,
       displayName: row.display_name as string,
+      componentId: row.component_id as string,
       quantity: quantityOf(row),
       sourceMode: row.source_mode as SourceMode,
       path: row.path as string | null,
@@ -194,12 +197,21 @@ export class Meters {
       }
       const maxAge = input.maxAgeSeconds === undefined ? (current?.maxAgeSeconds ?? null) : input.maxAgeSeconds
       if (maxAge !== null) requireAmount(maxAge, 'maxAgeSeconds', { whole: true, positive: true })
+      if (input.componentId === null) throw invalid('componentId', 'Choose the equipment it measures')
+      const componentId = input.componentId ?? current?.componentId
+      if (!componentId) throw invalid('componentId', 'Choose the equipment it measures')
+      // Only a replacement moves it (D17). A meter added to the wrong unit is deleted and added again.
+      if (current && componentId !== current.componentId) {
+        throw conflict('meterStaysWithEquipment', 'A meter stays with the equipment it measures. To put it on another unit, delete it and add it there.')
+      }
+      this.#checkMeasured(id, componentId, quantity)
 
-      const values = [displayName, quantity.kind, quantity.unit, quantity.name, sourceMode, path, maxAge]
+      const values = [displayName, quantity.kind, quantity.unit, quantity.name, sourceMode, path, maxAge, componentId]
       if (!current) {
         this.core.db.run(
-          `INSERT INTO meters (display_name, quantity_kind, unit, quantity_name, source_mode, path, max_age_seconds, id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO meters (display_name, quantity_kind, unit, quantity_name, source_mode, path, max_age_seconds,
+           component_id, id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ...values,
           id
         )
@@ -211,7 +223,7 @@ export class Meters {
       }
       this.core.db.run(
         `UPDATE meters SET display_name = ?, quantity_kind = ?, unit = ?, quantity_name = ?, source_mode = ?,
-         path = ?, max_age_seconds = ? WHERE id = ?`,
+         path = ?, max_age_seconds = ?, component_id = ? WHERE id = ?`,
         ...values,
         id
       )
@@ -219,6 +231,44 @@ export class Meters {
       if (maxAge !== current.maxAgeSeconds) this.#changed(id, 'reading')
       return version
     })
+  }
+
+  /** A component has at most one meter of each quantity (D17). */
+  #checkMeasured(id: string, componentId: string, quantity: Quantity) {
+    if (!this.core.exists('shipkeeperComponents', componentId)) throw invalid('componentId', 'No component with this ID')
+    const taken = this.core.db.get(
+      `SELECT display_name FROM meters WHERE component_id = ? AND quantity_kind = ? AND unit = ?
+       AND ifnull(quantity_name, '') = ifnull(?, '') AND id <> ?`,
+      componentId,
+      quantity.kind,
+      quantity.unit,
+      quantity.name,
+      id
+    )
+    if (taken) {
+      throw conflict('meterKindTaken', `This equipment already has a meter of this kind: ${taken.display_name as string}`)
+    }
+  }
+
+  /**
+   * The meter of this quantity that a component's schedules use: the
+   * component's own, or else that of the closest unit it is part of (D84).
+   */
+  meterFor(componentId: string, quantity: Quantity): string | null {
+    const row = this.core.db.get<{ id: string }>(
+      `WITH RECURSIVE up(id, depth) AS (
+         SELECT ?, 0
+         UNION ALL SELECT c.parent_id, up.depth + 1 FROM components c JOIN up ON c.id = up.id
+         WHERE c.parent_id IS NOT NULL AND up.depth < 100)
+       SELECT m.id FROM up JOIN meters m ON m.component_id = up.id
+       WHERE m.quantity_kind = ? AND m.unit = ? AND ifnull(m.quantity_name, '') = ifnull(?, '')
+       ORDER BY up.depth LIMIT 1`,
+      componentId,
+      quantity.kind,
+      quantity.unit,
+      quantity.name ?? null
+    )
+    return row?.id ?? null
   }
 
   #references(id: string) {
@@ -229,8 +279,11 @@ export class Meters {
     const underReview = Number(
       this.core.db.get("SELECT count(*) AS n FROM definitions WHERE conflict ->> '$.proposedService.details.reading.meterId' = ?", id)!.n
     )
+    // A starting point the owner gave as a reading on this meter is evidence too.
+    const startingPoints = Number(this.core.db.get("SELECT count(*) AS n FROM definitions WHERE initial ->> '$.meterId' = ?", id)!.n)
     return {
       schedules: count('definitions'),
+      startingPoints,
       services: count('completions') + underReview,
       deadlines: due('tasks') + due('occurrences'),
       readings: count('observations')
@@ -240,17 +293,26 @@ export class Meters {
     return Object.values(this.#references(id)).some((n) => n > 0)
   }
 
-  /** Readings go with an unreferenced meter. Service history never does. */
+  /**
+   * Readings go with a meter that nothing recorded depends on. Service history,
+   * due points and starting points never do. Schedules that only use it lose it,
+   * and find another one by the usual rule (D84), so a meter added to the wrong
+   * unit can be deleted and added again.
+   */
   remove(id: string, expectedRevision: number): void {
     this.core.write(() => {
       this.core.expect('shipkeeperMeters', id, expectedRevision)
-      const { schedules, services, deadlines } = this.#references(id)
-      if (schedules || services || deadlines) {
-        throw conflict('inUse', `This meter is used by ${schedules} schedules, ${services} services and ${deadlines} due points`, {
-          schedules,
-          services,
-          deadlines
-        })
+      const { startingPoints, services, deadlines } = this.#references(id)
+      if (startingPoints || services || deadlines) {
+        throw conflict(
+          'inUse',
+          `This meter is used by ${services} services, ${deadlines} due points and ${startingPoints} starting points`,
+          { services, deadlines, startingPoints }
+        )
+      }
+      for (const { id: definitionId } of this.core.db.all<{ id: string }>('SELECT id FROM definitions WHERE meter_id = ?', id)) {
+        this.core.db.run('UPDATE definitions SET meter_id = NULL WHERE id = ?', definitionId)
+        this.core.bump('shipkeeperDefinitions', definitionId)
       }
       this.core.db.run('UPDATE meters SET current_observation_id = NULL WHERE id = ?', id)
       this.core.db.run('UPDATE observations SET offset_id = NULL WHERE meter_id = ?', id)

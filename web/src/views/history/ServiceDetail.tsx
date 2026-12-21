@@ -49,7 +49,7 @@ export function ServiceDetail({ id, search }: { id: string; search: HistorySearc
       <Panel flush>
         <QueryState query={query} what="this service">
           {(task) => (
-            <EmptyState title="This work is not completed" action={<Button component="a" href={link('task', { id: task.id })}>Open the task</Button>}>
+            <EmptyState title="This task is not completed" action={<Button component="a" href={link('task', { id: task.id })}>Open the task</Button>}>
               {task.title} is not in the history.
             </EmptyState>
           )}
@@ -61,7 +61,7 @@ export function ServiceDetail({ id, search }: { id: string; search: HistorySearc
 
 const GONE = {
   deleted: ['This service was deleted', 'Someone deleted it while you were correcting it, so nothing more can be saved here. Copy anything you need before you close this.'],
-  undone: ['This completion was undone', 'Someone returned it to outstanding work while you were correcting it, so nothing more can be saved here. Copy anything you need, then complete the task instead.']
+  undone: ['This completion was undone', 'Someone returned it to the outstanding tasks while you were correcting it, so nothing more can be saved here. Copy anything you need, then complete the task instead.']
 } as const
 
 function Found({ task, gone, back, search, correcting, onCorrecting, onLeave }: {
@@ -87,7 +87,7 @@ function Found({ task, gone, back, search, correcting, onCorrecting, onLeave }: 
         {schedule.data?.schedule.conflict && (
           <Alert color="yellow" title="The outstanding task needs your decision">
             <Stack gap="sm" align="flex-start">
-              A past service changes when {schedule.data.procedure.title} is next due. Choose what happens to the task already on the work list.
+              A past service changes when {schedule.data.procedure.title} is next due. Choose what happens to the task already on the task list.
               <Button variant="default" component="a" href={link('reviewConflict', { id: schedule.data.id })}>Review</Button>
             </Stack>
           </Alert>
@@ -161,7 +161,7 @@ function About({ task, schedule }: { task: Service; schedule?: Schedule }) {
         items={[
           ['Assigned to', task.assigneeId ? (assignee ?? '…') : UNASSIGNED],
           ['Category', task.category ? CATEGORY[task.category] : UNCLASSIFIED],
-          ['Schedule', schedule ? <Anchor href={link('schedule', { id: schedule.id })} inherit>{schedule.procedure.title}</Anchor> : task.definitionId ? null : 'One-off work'],
+          ['Schedule', schedule ? <Anchor href={link('schedule', { id: schedule.id })} inherit>{schedule.procedure.title}</Anchor> : task.definitionId ? null : 'One-off task'],
           ['Steps', task.childCount > 0 && <Anchor href={link('task', { id: task.id })} inherit>{progressText(task)}</Anchor>],
           ['Part of', parent.data && open(parent.data)],
           ['Follow-up to', earlier.data && open(earlier.data)],
@@ -200,9 +200,9 @@ function Actions({ task, targetName, schedule, search, onCorrect, onLeave }: {
   const parent = tasks?.find((t) => t.id === task.parentTaskId)
 
   const noUndo = task.backfilled
-    ? 'This was entered as past work, so there is no task to go back to. Delete the entry instead.'
+    ? 'This was entered as a past service, so there is no task to go back to. Delete the entry instead.'
     : followUps.length
-      ? 'A follow-up refers to this work, so it did take place.'
+      ? 'A follow-up refers to this task, so it did take place.'
       : parent && (parent.state === 'completed' || parent.state === 'canceled')
         ? `The job it belongs to, ${parent.title}, is closed. Reopen that first.`
         : schedule?.status === 'retired'
@@ -224,17 +224,17 @@ function Actions({ task, targetName, schedule, search, onCorrect, onLeave }: {
       <Action title="Correct details" text="Fix the date, reading, performer, cost, notes or documents. It stays one service.">
         <Button variant="default" onClick={onCorrect} leftSection={<IconEdit size={18} aria-hidden />}>Correct details</Button>
       </Action>
-      <Action title="Create a follow-up" text="The work was done, but the problem remains or came back. This adds a new task and keeps this record.">
+      <Action title="Create a follow-up" text="The task was done, but the problem remains or came back. This adds a new task and keeps this record.">
         <Button variant="default" component="a" href={link('newTask', { followUp: task.id })} leftSection={<IconPlus size={18} aria-hidden />}>Create follow-up</Button>
       </Action>
-      <Action title="Undo completion" text={noUndo ?? 'The work was not done and was marked complete by mistake. The task becomes outstanding again.'}>
+      <Action title="Undo completion" text={noUndo ?? 'The task was not done and was marked complete by mistake. The task becomes outstanding again.'}>
         {noUndo === null && (
           <Button variant="default" onClick={() => setAsking('undo')} disabled={offline || !tasks} leftSection={<IconArrowBackUp size={18} aria-hidden />}>
             Undo completion
           </Button>
         )}
       </Action>
-      <Action title="Delete entry" text={noDelete ?? 'This past work was entered twice or by mistake.'}>
+      <Action title="Delete entry" text={noDelete ?? 'This past service was entered twice or by mistake.'}>
         {noDelete === null && (
           <Button variant="default" onClick={() => setAsking('delete')} disabled={offline || !tasks} leftSection={<IconTrash size={18} aria-hidden />}>
             Delete entry

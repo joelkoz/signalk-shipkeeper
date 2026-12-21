@@ -70,8 +70,9 @@ export async function equip(api: Api) {
   const converters = [await unit('DC converter', forward, [dc], { serialNumber: 'CON-1' }), await unit('DC converter', forward, [dc], { serialNumber: 'CON-2' })]
   const batteries = [await unit('House battery', engineRoom, [dc], { serialNumber: 'BAT-1' }), await unit('House battery', engineRoom, [dc], { serialNumber: 'BAT-2' })]
 
-  const portHours = await meter(api, 'Port engine hours', 1010)
-  const starboardHours = await meter(api, 'Starboard engine hours', 990)
+  // Each engine's own meter, which its schedules find themselves (D84).
+  const portHours = await meter(api, 'Port engine hours', 1010, { componentId: port })
+  const starboardHours = await meter(api, 'Starboard engine hours', 990, { componentId: starboard })
   const portOil = await inherited(api, port, oil)
   const starboardOil = await inherited(api, starboard, oil)
   const portImpeller = await inherited(api, port, impeller)

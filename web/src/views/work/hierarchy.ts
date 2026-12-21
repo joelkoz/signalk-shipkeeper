@@ -1,14 +1,14 @@
-import type { WorkItem } from '../../api/types'
+import type { TaskItem } from '../../api/types'
 import { Store } from '../../lib/store'
 
 export interface Node {
-  item: WorkItem
+  item: TaskItem
   depth: number
   /** Rows directly under it on this page. */
   children: number
 }
 /** Adds depth to the provider's order, where every parent comes before its steps. */
-export function toNodes(items: WorkItem[]): Node[] {
+export function toNodes(items: TaskItem[]): Node[] {
   const nodes = new Map<string, Node>()
   for (const item of items) {
     const parent = nodes.get(item.task.parentTaskId ?? '')

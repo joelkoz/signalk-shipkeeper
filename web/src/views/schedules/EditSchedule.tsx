@@ -1,7 +1,7 @@
 import { ViewOnly } from '../../components/ViewOnly'
 import { Lookups } from '../../components/Lookups'
 import { useRecord } from '../../api/queries'
-import { back, link, useRoute } from '../../app/router'
+import { type Search, back, link } from '../../app/router'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import { QueryState } from '../../components/states'
@@ -10,10 +10,9 @@ import classes from './Schedules.module.css'
 import { TermsEditor } from './TermsEditor'
 
 /** Changes what an owner's own schedule asks for, and how often. */
-export default function EditScheduleView() {
-  const { params } = useRoute('editSchedule')
-  const schedule = useRecord('shipkeeperDefinitions', params.id)
-  const home = link('schedule', { id: params.id })
+export function EditSchedule({ id, search }: { id: string; search: Search<'schedules'> }) {
+  const schedule = useRecord('shipkeeperDefinitions', id)
+  const home = link('schedule', { ...search, id })
   return (
     <div className={classes.form}>
       <PageHeader title="Change a schedule" subtitle={schedule.data?.procedure.title} back={{ label: 'Schedule', href: home }} />

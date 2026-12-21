@@ -135,7 +135,7 @@ function StartsFrom({ incoming, from, match, meters }: {
     <div>
       {match && <Text>{carried ? `Counts from ${carried}, carried over from the old schedule.` : nothing}</Text>}
       {reactivates && <Text>This unit had this schedule before. It resumes with its own history{carried ? ', and whichever is later counts' : ''}.</Text>}
-      {suspended && <Text><Tag>Suspended</Tag> It was suspended before and stays suspended. It creates no work until you resume it.</Text>}
+      {suspended && <Text><Tag>Suspended</Tag> It was suspended before and stays suspended. It creates no tasks until you resume it.</Text>}
       {fixed && !reactivates && <Text>Follows its own dates.</Text>}
       {hasDue(due) ? <Text>{suspended ? 'Next due once resumed' : 'Next due'}: <Points due={due} inline /></Text> : <Text>It has no starting point. Choose one after the change.</Text>}
     </div>

@@ -1,21 +1,18 @@
 import { AGE_UNITS, type AgeUnit, ageParts } from './age'
 import { ViewOnly } from '../../components/ViewOnly'
-import { Autocomplete, Radio, Select, Stack, TextInput } from '@mantine/core'
+import { Autocomplete, Input, Radio, Select, Stack, TextInput } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { request } from '../../api/client'
-import { useRecord } from '../../api/queries'
+import { useRecords } from '../../api/queries'
 import type { Meter } from '../../api/types'
-import { back, link, navigate, useRoute } from '../../app/router'
-import { PageHeader } from '../../components/PageHeader'
-import { Panel } from '../../components/Panel'
 import { SaveForm } from '../../components/SaveForm'
-import { QueryState } from '../../components/states'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
 import { numberProblem } from '../../lib/numbers'
 import { parseDecimal } from '../../lib/units'
 import { uuid } from '../../lib/uuid'
+import { useDiscard } from '../records/useDiscard'
 import { QUANTITY } from '../schedules/TermsFields'
 import { MODES } from './MeterDetail'
 import classes from './Meters.module.css'
@@ -23,15 +20,18 @@ import classes from './Meters.module.css'
 type Kind = Meter['quantity']['kind']
 const UNIT: Record<string, string> = { runtime: 's', distance: 'm', volume: 'm3' }
 
-/** Adds a meter, or edits how it is read. */
-export default function MeterFormView() {
-  const route = useRoute('newMeter', 'editMeter')
-  const existing = useRecord('shipkeeperMeters', route.name === 'editMeter' ? route.params.id : null)
-  return (
-    <div className={classes.form}>
-      {route.name === 'newMeter' ? <Form meter={null} /> : <QueryState query={existing} what="this meter">{(m) => <Form meter={m} />}</QueryState>}
-    </div>
-  )
+/**
+ * Adds a meter to a piece of equipment, or edits how it is read. It opens in a
+ * dialog over the equipment or the meter (D17).
+ */
+export function MeterForm({ meter, component, onSaved, onCancel }: {
+  meter: Meter | null
+  /** The equipment a new meter measures. An existing one keeps its own. */
+  component?: string
+  onSaved(id: string): void
+  onCancel(): void
+}) {
+  return <Form meter={meter} component={component} onSaved={onSaved} onCancel={onCancel} />
 }
 
 /** Numeric paths this vessel reports now, with their units where known. */
@@ -56,7 +56,7 @@ function usePaths(enabled: boolean) {
   })
 }
 
-function Form({ meter }: { meter: Meter | null }) {
+function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; component?: string; onSaved(id: string): void; onCancel(): void }) {
   const [id] = useState(() => meter?.id ?? uuid())
   const save = useSave()
   const age = meter?.maxAgeSeconds ?? null
@@ -64,6 +64,7 @@ function Form({ meter }: { meter: Meter | null }) {
   const draft = useDraft({
     values: {
       displayName: meter?.displayName ?? '',
+      componentId: meter ? meter.componentId : (component ?? null),
       kind: (meter?.quantity.kind ?? 'runtime') as Kind,
       customName: meter?.quantity.name ?? '',
       customUnit: meter?.quantity.kind === 'custom' ? (meter.quantity.unit ?? '') : '',
@@ -75,6 +76,7 @@ function Form({ meter }: { meter: Meter | null }) {
     revision: meter?.revision ?? 0,
     validate: (v) => ({
       ...(v.displayName.trim() ? {} : { displayName: 'Enter a name' }),
+      ...(v.componentId ? {} : { componentId: 'Choose the equipment it measures' }),
       ...(v.kind === 'custom' && !v.customName.trim() ? { customName: 'Enter what is measured' } : {}),
       ...(v.kind === 'custom' && !v.customUnit.trim() ? { customUnit: 'Enter the unit' } : {}),
       ...(v.sourceMode !== 'manual' && !v.path.trim() ? { path: 'Choose a Signal K path' } : {}),
@@ -87,24 +89,23 @@ function Form({ meter }: { meter: Meter | null }) {
   const paths = usePaths(connected)
   // Paths in another unit would be refused, so they are not offered. One without units might fit.
   const fitting = (paths.data ?? []).filter((p) => p.units === undefined || p.units === (v.kind === 'custom' ? v.customUnit.trim() : UNIT[v.kind]))
-  const home = meter ? link('meter', { id }) : link('meters')
+  const cancel = useDiscard(draft, onCancel)
+  const units = useRecords('shipkeeperComponents')
   return (
     <>
-      <PageHeader title={meter ? `Edit ${meter.displayName}` : 'Add a meter'} back={{ label: meter ? meter.displayName : 'Meters', href: home }} />
       <ViewOnly />
-      <Panel>
         <SaveForm
           draft={draft}
           save={save}
-          sticky
           action={meter ? 'Save changes' : 'Add meter'}
           fieldNames={{ quantity: 'kind', 'quantity.kind': 'kind', 'quantity.unit': 'customUnit', 'quantity.name': 'customName', maxAgeSeconds: 'age' }}
-          onCancel={() => back(home)}
+          onCancel={() => void cancel()}
           onSubmit={async (values) => {
             const amount = parseDecimal(values.age)
             const saved = await save.record('shipkeeperMeters', id, {
               revision: draft.revision,
               displayName: values.displayName.trim(),
+              componentId: values.componentId!,
               quantity: values.kind === 'custom' ? { kind: 'custom', name: values.customName.trim(), unit: values.customUnit.trim() } : { kind: values.kind },
               sourceMode: values.sourceMode,
               path: values.sourceMode === 'manual' ? null : values.path.trim(),
@@ -112,12 +113,18 @@ function Form({ meter }: { meter: Meter | null }) {
             })
             if (!saved) return
             draft.done()
-            meter ? back(home) : navigate(link('meter', { id }), { replace: true })
+            onSaved(id)
           }}
         >
-          <TextInput label="Name" description="Such as Port engine hours." required {...form.getInputProps('displayName')} />
+          <TextInput label="Name" description="Such as Port engine hours." required data-autofocus {...form.getInputProps('displayName')} />
+          <TextInput
+            label="Equipment it measures"
+            readOnly
+            value={units.data?.find((u) => u.id === v.componentId)?.displayName ?? ''}
+            description="Its schedules, and those of its parts, use this meter. A meter stays with its equipment: to put it on another unit, delete it and add it there."
+          />
           <Select
-            label="Measures"
+            label="Counts"
             allowDeselect={false}
             description={meter ? 'This cannot change once the meter has readings or schedules.' : undefined}
             data={Object.entries(QUANTITY).map(([value, label]) => ({ value, label }))}
@@ -145,12 +152,16 @@ function Form({ meter }: { meter: Meter | null }) {
               {...form.getInputProps('path')}
             />
           )}
-          <div className={classes.pair}>
-            <TextInput label="Reading counts as old after" description="Leave empty for never." inputMode="decimal" autoComplete="off" {...form.getInputProps('age')} />
-            <Select label="Counted in" allowDeselect={false} data={[{ value: 'day', label: 'Days' }, { value: 'hour', label: 'Hours' }, { value: 'minute', label: 'Minutes' }, { value: 'second', label: 'Seconds' }]} {...form.getInputProps('ageUnit')} />
-          </div>
+          {/* One label for the pair, and one line, as in "4 Minutes": the unit belongs to the number. */}
+          <Input.Wrapper id={`${id}-age`} label="Reading counts as old after" description="Leave empty for never.">
+            <div className={classes.age}>
+              <TextInput
+                id={`${id}-age`} aria-describedby={`${id}-age-description`} inputMode="decimal" autoComplete="off" {...form.getInputProps('age')}
+              />
+              <Select aria-label="Counted in" allowDeselect={false} data={[{ value: 'day', label: 'Days' }, { value: 'hour', label: 'Hours' }, { value: 'minute', label: 'Minutes' }, { value: 'second', label: 'Seconds' }]} {...form.getInputProps('ageUnit')} />
+            </div>
+          </Input.Wrapper>
         </SaveForm>
-      </Panel>
     </>
   )
 }

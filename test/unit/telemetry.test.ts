@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Telemetry } from '../../src/api/telemetry.js'
 import { Services } from '../../src/service/services.js'
 import { Database } from '../../src/storage/database.js'
+import { unitFor } from './harness.js'
 
 const H = 3600
 const PATH = 'propulsion.port.runTime'
@@ -37,7 +38,7 @@ beforeEach(() => {
   telemetry = new Telemetry(app as never, s)
   telemetry.start()
   meter = s.core.newId()
-  s.put('shipkeeperMeters', meter, { displayName: 'Port', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: PATH })
+  s.put('shipkeeperMeters', meter, { componentId: unitFor(db), displayName: 'Port', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: PATH })
   stored = 0
   s.core.onChanges((c) => (stored += c.filter((x) => x.id === meter).length))
 })

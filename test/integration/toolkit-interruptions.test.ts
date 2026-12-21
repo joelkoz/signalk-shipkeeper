@@ -50,7 +50,7 @@ const transfers: Record<string, Transfer> = {
   'a first installation, with a unit whose model was corrected twice': {
     async edit(sandbox, ids) {
       const [system, place] = [await sandbox.create('Systems', { name: 'Deck' }), await sandbox.create('Locations', { name: 'Bow' })]
-      ids.meter = await sandbox.create('Meters', { displayName: 'Hours', quantity, sourceMode: 'manual' })
+      ids.meter = await sandbox.create('Meters', { componentId: await sandbox.unit(), displayName: 'Hours', quantity, sourceMode: 'manual' })
       for (const m of ['W1', 'W2', 'W3']) {
         ids[m] = await sandbox.create('Models', { manufacturer: 'Acme', modelNumber: m })
         await sandbox.create('Templates', { modelId: ids[m], procedure: { title: `Oil ${m}`, calendar: monthly, usage: { quantity, interval: 100 * HOUR } } })
@@ -94,7 +94,7 @@ const transfers: Record<string, Transfer> = {
   },
   'a replaced hour meter and the work it measures': {
     async aboard(crew, ids) {
-      ids.meter = await crew.create('Meters', { displayName: 'Hours', quantity, sourceMode: 'manual' })
+      ids.meter = await crew.create('Meters', { componentId: await crew.unit(), displayName: 'Hours', quantity, sourceMode: 'manual' })
       await crew.read(ids.meter, 950, 90)
       ids.oil = await crew.create('Definitions', { target: ship, meterId: ids.meter, ownProcedure: { title: 'Oil', usage: { quantity, interval: 100 * HOUR } } })
       await crew.past(ids.oil, done('2026-06-01', { reading: { meterId: ids.meter, quality: 'actual', physicalReading: 900 * HOUR } }))
@@ -106,7 +106,7 @@ const transfers: Record<string, Transfer> = {
       await sandbox.past(ids.oil!, done('2026-12-01', { reading: { meterId: ids.meter, quality: 'actual', physicalReading: 948 * HOUR } }))
       await sandbox.replaced(ids.meter!, 960, 60)
       await sandbox.read(ids.meter!, 60, 10)
-      const other = await sandbox.create('Meters', { displayName: 'Generator', quantity, sourceMode: 'manual' })
+      const other = await sandbox.create('Meters', { componentId: await sandbox.unit(), displayName: 'Generator', quantity, sourceMode: 'manual' })
       await sandbox.read(other, 5, 20)
     },
     answers: {}

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { choose, settles } from './helpers.js'
+import { LIST, choose, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, region, upload, question } from './records.js'
 
@@ -55,13 +55,14 @@ it.each(ALL)('D29: uploads a file, finds it, opens it and edits its description,
   await page.goto(`${app.server.origin}/signalk-shipkeeper/#/documents`)
   await page.getByRole('searchbox').fill(`survey_${size}`)
   await page.getByText('1 document', { exact: true }).waitFor()
-  await page.getByRole('link', { name: new RegExp(`Hull survey ${size}`) }).click()
+  await page.locator(LIST).getByRole('link', { name: new RegExp(`Hull survey ${size}`) }).click()
 
   // Nothing uses it, so it can go, and the warning says what goes.
   await page.getByRole('button', { name: 'Remove document' }).click()
   await question(page).getByText(`survey_${size}.txt`).waitFor()
   await question(page).getByRole('button', { name: 'Remove document' }).click()
-  await settles(() => new URL(page.url()).hash).toBe('#/documents')
+  // Another document opens in its place, or the list, where nothing is beside it.
+  await settles(() => new URL(page.url()).hash).toMatch(new RegExp(`^#/documents(/(?!${id})|$)`))
   expect((await app.server.request(`${PLUGIN_BASE}/documents/${id}/content`, { as: 'reader' })).status).toBe(404)
   await page.context().close()
 })

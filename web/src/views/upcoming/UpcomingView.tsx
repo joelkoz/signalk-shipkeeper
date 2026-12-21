@@ -138,7 +138,7 @@ function Ready({ items }: { items: UpcomingItem[] }) {
       {generation && (
         <Alert color="gray" title="Why there is no task">
           {generation.failure
-            ? 'The last check for due work failed, so some tasks are missing. '
+            ? 'The last check for due tasks failed, so some are missing. '
             : generation.settings.enabled
               ? 'A task is created at the next check, unless something below needs your attention first. '
               : 'Automatic tasks are off, so nothing is created until you turn them on. You can also create a task yourself. '}

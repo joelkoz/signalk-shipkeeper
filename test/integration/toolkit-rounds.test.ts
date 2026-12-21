@@ -310,7 +310,7 @@ describe('history on a meter the schedule used before', () => {
   it('is entered without touching the schedule or creating false work', async () => {
     const b = await newBoat()
     const quantity = { kind: 'runtime' }
-    const [old, now] = [await b.vessel.create('Meters', { displayName: 'Old log', quantity, sourceMode: 'manual' }), await b.vessel.create('Meters', { displayName: 'New meter', quantity, sourceMode: 'manual' })]
+    const [old, now] = [await b.vessel.create('Meters', { componentId: await b.vessel.unit(), displayName: 'Old log', quantity, sourceMode: 'manual' }), await b.vessel.create('Meters', { componentId: await b.vessel.unit(), displayName: 'New meter', quantity, sourceMode: 'manual' })]
     const observedAt = new Date(Date.now() - HOUR * 1000).toISOString()
     await b.vessel.call('recordReading', { meterId: old, physicalReading: 5000 * HOUR, observedAt })
     await b.vessel.call('recordReading', { meterId: now, physicalReading: 50 * HOUR, observedAt })

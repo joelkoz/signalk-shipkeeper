@@ -12,7 +12,7 @@ import { DESTINATIONS, type Destination } from './destinations'
 import { formatMoment } from '../lib/dates'
 import { useLayout } from './layout'
 import { Logo } from './Logo'
-import { currentHash, link, useLocation } from './router'
+import { chosenInList, currentHash, link, navigate, useLocation } from './router'
 import classes from './Shell.module.css'
 import { useVessel } from './vessel-day'
 import { VIEWS, preloadViews } from './views'
@@ -31,7 +31,9 @@ export function Shell() {
   useEffect(() => {
     if (shownPath.current === path) return
     shownPath.current = path
-    main.current?.focus({ preventScroll: true })
+    // Choosing from a list beside its record keeps the place in the list. Anything else goes to what opened beside it.
+    if (chosenInList() && document.activeElement?.closest('[data-list-pane]')) return
+    ;(main.current?.querySelector<HTMLElement>('[data-detail-pane]') ?? main.current)?.focus({ preventScroll: true })
   }, [path])
 
   const started = identity !== null
@@ -60,7 +62,15 @@ export function Shell() {
         </div>
         <div className={classes.links}>
           {DESTINATIONS.map((d) => (
-            <a key={d.label} href={d.href} className={classes.link} aria-current={isCurrent(d) ? 'page' : undefined}>
+            <a
+              key={d.label} href={d.href} className={classes.link} aria-current={isCurrent(d) ? 'page' : undefined}
+              onClick={(event) => {
+                // Already there, so this only starts its list afresh.
+                if (!isCurrent(d) || event.metaKey || event.ctrlKey || event.shiftKey) return
+                event.preventDefault()
+                navigate(d.href, { replace: true })
+              }}
+            >
               <d.icon size={22} stroke={1.6} aria-hidden />
               <span>{d.label}</span>
             </a>

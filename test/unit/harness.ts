@@ -11,6 +11,21 @@ import { Database } from '../../src/storage/database.js'
 /** Hours in the unit a running-time meter stores. */
 export const hours = (n: number) => n * 3600
 
+/**
+ * A unit of its own, for a meter whose equipment the test leaves open. Every
+ * meter measures one (D17), and a fresh unit always has room for one of each kind.
+ */
+export function unitFor(db: Database, name = 'Metered unit'): string {
+  const id = randomUUID()
+  db.transaction(() => {
+    db.run("INSERT OR IGNORE INTO systems (id, name) VALUES ('test-meters', 'Metered')")
+    db.run("INSERT OR IGNORE INTO locations (id, name) VALUES ('test-meters', 'Metered')")
+    db.run("INSERT INTO components (id, display_name, location_id) VALUES (?, ?, 'test-meters')", id, name)
+    db.run("INSERT INTO memberships (component_id, system_id) VALUES (?, 'test-meters')", id)
+  })
+  return id
+}
+
 export function createServices({ file = ':memory:', timeZone = 'America/New_York' } = {}) {
   const db = new Database(file)
   const errors: unknown[] = []

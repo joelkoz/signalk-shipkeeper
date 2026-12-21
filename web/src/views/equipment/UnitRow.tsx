@@ -6,7 +6,7 @@ import { Tag } from '../../components/labels'
 import { modelText, targetValue } from '../../components/names'
 import classes from './Equipment.module.css'
 
-type Summary = Result<'getMaintenanceSummaries'>[number]
+export type Summary = Result<'getMaintenanceSummaries'>[number]
 
 /** Maintenance counts for the units on screen. Not knowing them must never look like having none. */
 export function useSummaries(units: Component[]) {
@@ -14,18 +14,17 @@ export function useSummaries(units: Component[]) {
   return { data: data && new Map(data.map((s) => [s.componentId, s])), error: data ? null : error, retry: () => void refetch() }
 }
 
-export function UnitRow({ unit, place, summary, href, selected }: {
+export function UnitRow({ unit, place, summary, href }: {
   unit: Component
   place: string | undefined
   summary: Summary | undefined
   href: string
-  selected: boolean
 }) {
   const identity = [modelText(unit), unit.serialNumber && `S/N ${unit.serialNumber}`].filter(Boolean).join(' · ')
   return (
-    <div className={classes.unit} data-selected={selected || undefined}>
+    <div className={classes.unit}>
       <div>
-        <a className={classes.name} href={href} aria-current={selected ? 'true' : undefined}>
+        <a className={classes.name} href={href}>
           {unit.displayName}
         </a>
         {identity && <div className={classes.detail}>{identity}</div>}

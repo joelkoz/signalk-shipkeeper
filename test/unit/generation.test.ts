@@ -4,6 +4,7 @@ import { Generation, type GenerationWarning, type Timers } from '../../src/servi
 import { Meters } from '../../src/service/meters.js'
 import { type EvaluationResult, type Outcome, Schedules } from '../../src/service/schedules.js'
 import { Database } from '../../src/storage/database.js'
+import { unitFor } from './harness.js'
 
 const HOUR_MS = 3_600_000
 
@@ -493,7 +494,7 @@ describe('Run Now (D70)', () => {
 describe('evaluating part of the vessel (D22)', () => {
   beforeEach(() => {
     core.write(() => {
-      db.run("INSERT INTO meters (id, display_name, quantity_kind, unit, source_mode) VALUES ('m', 'Hours', 'runtime', 's', 'manual')")
+      db.run("INSERT INTO meters (id, display_name, component_id, quantity_kind, unit, source_mode) VALUES ('m', 'Hours', ?, 'runtime', 's', 'manual')", unitFor(db))
     })
     define('a', 'm')
     define('b')
@@ -858,7 +859,7 @@ describe('with real schedules', () => {
         observedAt: new Date(now).toISOString()
       })
     }
-    meters.put('hours', { displayName: 'Engine hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    meters.put('hours', { componentId: unitFor(db), displayName: 'Engine hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     schedules.put('oil', {
       target: { kind: 'vessel' },
       meterId: 'hours',

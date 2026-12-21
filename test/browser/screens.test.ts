@@ -16,31 +16,31 @@ beforeAll(async () => {
     definitionId: ids.starboardOil,
     completion: { serviceDate: app.api.day(-5), dateQuality: 'actual', performerId: ids.yard, cost: '310.50', currency: 'USD', reading: { meterId: ids.starboardMeter, quality: 'actual', physicalReading: 915 * 3600 } }
   })
-  const { items } = await app.api.ok('listWork', { view: 'flat' })
+  const { items } = await app.api.ok('listOutstandingTasks', { view: 'flat' })
   ids.oilTask = items.find((i: any) => i.task.definitionId === ids.portOil).task.id
 })
 afterAll(() => app?.close())
 
 const SCREENS: [name: string, path: (ids: Record<string, string>) => string, ready: (page: Page) => Promise<unknown>][] = [
   ['dashboard', () => '#/', (p) => p.getByRole('heading', { name: /^Meters/ }).waitFor()],
-  ['work', () => '#/work?all=true', (p) => p.getByText('8 outstanding tasks').waitFor()],
-  ['work-overdue', () => '#/work?status=overdue', (p) => p.getByText('Context only').waitFor()],
-  ['task', (i) => `#/work/${i.leak}?all=true`, (p) => p.getByRole('button', { name: 'Complete' }).waitFor()],
-  ['job', (i) => `#/work/${i.job}?all=true`, (p) => p.getByRole('link', { name: /Test the coolant/ }).waitFor()],
-  ['edit', (i) => `#/work/${i.leak}/edit?all=true`, (p) => p.getByRole('button', { name: 'Save', exact: true }).waitFor()],
-  ['complete', (i) => `#/work/${i.oilTask}?all=true`, async (p) => {
+  ['work', () => '#/tasks?all=true', (p) => p.getByText('8 outstanding tasks').waitFor()],
+  ['work-overdue', () => '#/tasks?status=overdue', (p) => p.getByText('Context only').waitFor()],
+  ['task', (i) => `#/tasks/${i.leak}?all=true`, (p) => p.getByRole('button', { name: 'Complete' }).waitFor()],
+  ['job', (i) => `#/tasks/${i.job}?all=true`, (p) => p.getByRole('link', { name: /Test the coolant/ }).waitFor()],
+  ['edit', (i) => `#/tasks/${i.leak}/edit?all=true`, (p) => p.getByRole('button', { name: 'Save', exact: true }).waitFor()],
+  ['complete', (i) => `#/tasks/${i.oilTask}?all=true`, async (p) => {
     await p.getByRole('button', { name: 'Complete' }).click()
     await p.getByRole('button', { name: 'More details' }).click()
     await p.getByLabel('Notes').waitFor()
   }],
-  ['cancel', (i) => `#/work/${i.oilTask}?all=true`, async (p) => {
+  ['cancel', (i) => `#/tasks/${i.oilTask}?all=true`, async (p) => {
     await p.getByRole('button', { name: 'More', exact: true }).click()
     await p.getByRole('menuitem', { name: 'Cancel task…' }).click()
     await p.getByRole('radio', { name: 'Skip this one' }).waitFor()
   }],
   ['conflict', (i) => `#/schedules/${i.starboardOil}/review`, (p) => p.getByText('Due at 1,015 h').waitFor()],
-  ['new-task', (i) => `#/work/new?parent=${i.job}`, (p) => p.getByText('Part of Annual engine service').waitFor()],
-  ['filters', () => '#/work?severity=critical', async (p) => {
+  ['new-task', (i) => `#/tasks/new?parent=${i.job}`, (p) => p.getByText('Part of Annual engine service').waitFor()],
+  ['filters', () => '#/tasks?severity=critical', async (p) => {
     const button = p.getByRole('button', { name: 'Filters (1)' })
     await p.getByText('2 matching tasks').waitFor()
     if (await button.count()) await button.click()

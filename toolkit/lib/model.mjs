@@ -10,8 +10,8 @@ export const TYPES = [
   'shipkeeperDocuments',
   'shipkeeperModels',
   'shipkeeperTemplates',
-  'shipkeeperMeters',
   'shipkeeperComponents',
+  'shipkeeperMeters',
   'shipkeeperDefinitions',
   'shipkeeperTasks'
 ]
@@ -84,6 +84,7 @@ export const GROUPS = {
   },
   shipkeeperMeters: {
     name: value('name'),
+    component: ref('equipment it measures', 'shipkeeperComponents'),
     quantity: value('what it measures'),
     source: value('where readings come from'),
     maxAge: value('age limit', null),
@@ -221,6 +222,7 @@ const PARSERS = {
     return {
       values: {
         name: f('displayName'),
+        component: f('componentId'),
         quantity: quantityOf(f('quantity')),
         source: { mode: f('sourceMode'), path: f('path') },
         maxAge: f('maxAgeSeconds'),

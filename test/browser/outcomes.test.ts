@@ -22,7 +22,7 @@ const gate = () => {
   return { open, opened }
 }
 async function completing(options: Parameters<App['open']>[1] & { notes?: string } = {}) {
-  const page = await app.open(`#/work/${id}`, options)
+  const page = await app.open(`#/tasks/${id}`, options)
   await page.getByRole('button', { name: 'Complete' }).click()
   if (options.notes) {
     await page.getByRole('button', { name: 'More details' }).click()
@@ -62,7 +62,7 @@ it('1: never calls a saved task "Not saved" because the stream broke at the same
     socket.connectToServer()
     streams.push(socket)
   })
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work/${id}`)
+  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${id}`)
   await page.reload()
   await settles(() => streams.length).toBe(1)
   await page.getByRole('button', { name: 'Complete' }).click()
@@ -133,6 +133,7 @@ it('2: says so when closing a dialog with nothing typed calls off its save', asy
   await page.getByText('You closed this before it was sent.').waitFor()
   release()
   await settles(() => dialog(page).count()).toBe(0)
+  // The message stays, and leaves the button free.
   await page.getByRole('button', { name: 'Complete' }).click()
   await confirm(page)
   await page.getByText('Service recorded.').waitFor()
@@ -141,7 +142,7 @@ it('2: says so when closing a dialog with nothing typed calls off its save', asy
 })
 
 it('2: says so when the person leaves the page before anything was sent', async () => {
-  const page = await app.open('#/work/new')
+  const page = await app.open('#/tasks/new')
   await page.getByLabel('Title').fill('Left behind')
   await pick(page, 'For', 'vessel', 'Vessel')
   const { release, asked } = await holdIdentity(page)
@@ -180,8 +181,8 @@ it('7: leaves a question standing, and the dialog working, when the account turn
 
 it('7: answers no to a question when the page is left, and never asks it again elsewhere', async () => {
   const page = await app.open('#/more')
-  await page.getByRole('link', { name: 'Work', exact: true }).first().click()
-  await page.evaluate((to) => void (window.location.hash = to), `#/work/${id}/edit`)
+  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click()
+  await page.evaluate((to) => void (window.location.hash = to), `#/tasks/${id}/edit`)
   await page.getByLabel('Notes').fill('Never sent')
   page.on('dialog', (native) => void native.accept())
   await app.signIn(page.context(), 'second')
@@ -213,7 +214,7 @@ it('13: asks again when a third account signs in while the question is open', as
 })
 
 it('8: checks first when an unconfirmed new record is saved again', async () => {
-  const page = await app.open('#/work/new')
+  const page = await app.open('#/tasks/new')
   await page.getByLabel('Title').fill('Saved the first time')
   await pick(page, 'For', 'vessel', 'Vessel')
   let puts = 0
@@ -305,7 +306,7 @@ it('1: never repeats an unknown completion as someone else, and settles it as th
 it('7: leaves the next dialog alone when the last one finishes refreshing', async () => {
   const page = await app.open('#/more')
   await page.clock.install()
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work/${id}`)
+  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${id}`)
   await page.reload()
   await page.getByRole('button', { name: 'Complete' }).click()
   const refresh = gate()
@@ -373,7 +374,7 @@ it('8: takes back its question about closing once the save has ended', async () 
 
 it('8: closes a form at once when all of it is on its way, and says how that ended', async () => {
   const meterId = await app.api.create('shipkeeperMeters', { displayName: 'Windlass', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
-  const page = await app.open(`#/meters/${meterId}`)
+  const page = await app.open(`#/equipment/meters/${meterId}`)
   const held = gate()
   await page.route('**/readings', async (route) => {
     if (route.request().method() === 'POST') await held.opened

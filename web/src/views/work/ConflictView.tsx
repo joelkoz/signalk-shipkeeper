@@ -2,7 +2,7 @@ import { Alert, Radio, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useRef } from 'react'
 import { ApiError } from '../../api/errors'
 import { useOperation, useRecord } from '../../api/queries'
-import type { Completion, Schedule, ScheduleConflict, WorkItem } from '../../api/types'
+import type { Completion, Schedule, ScheduleConflict, TaskItem } from '../../api/types'
 import { back, link, navigate, useRoute } from '../../app/router'
 import { DateText } from '../../components/DateField'
 import { Facts } from '../../components/Facts'
@@ -28,7 +28,7 @@ type Resolution = 'reschedule' | 'cancelObsolete' | 'completeExisting'
 interface Question {
   schedule: Schedule
   conflict: ScheduleConflict
-  item: WorkItem
+  item: TaskItem
 }
 
 /** Settles outstanding work that newer service evidence contradicts (D25). */
@@ -40,7 +40,7 @@ export default function ConflictView() {
 function ConflictReview({ id }: { id: string }) {
   const schedule = useRecord('shipkeeperDefinitions', id)
   const conflict = schedule.data?.schedule.conflict ?? null
-  const task = useOperation('getWorkItem', { taskId: conflict?.taskId ?? '' }, { enabled: conflict !== null })
+  const task = useOperation('getTaskItem', { taskId: conflict?.taskId ?? '' }, { enabled: conflict !== null })
   // Held here, because our own save settles the question before its answer arrives.
   const save = useSave()
   const shown = useRef<Question | null>(null)
@@ -49,7 +49,7 @@ function ConflictReview({ id }: { id: string }) {
   const question = open ?? (save.busy ? shown.current : null)
   return (
     <div className={classes.page}>
-      <PageHeader title="Review a past service" subtitle={schedule.data?.procedure.title} back={{ label: 'Work', href: link('work') }} />
+      <PageHeader title="Review a past service" subtitle={schedule.data?.procedure.title} back={{ label: 'Tasks', href: link('work') }} />
       {question ? (
         <Review question={question} save={save} />
       ) : (

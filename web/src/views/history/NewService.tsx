@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { ApiError } from '../../api/errors'
 import { useRecords } from '../../api/queries'
 import type { Category, Schedule, Task, TaskTarget } from '../../api/types'
-import { back, link, useRoute } from '../../app/router'
+import { type Search, back, link } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { DateText } from '../../components/DateField'
 import { lastCurrency, rememberCurrency } from '../../components/MoneyField'
@@ -45,8 +45,7 @@ type Outcome = { recorded: string } | { review: string; title: string }
 type Carried = Pick<Values, 'documentIds' | 'performerId'>
 
 /** Enters one past service at a time, after looking for it in the records (D43). */
-export default function NewServiceView() {
-  const { search } = useRoute('newService')
+export function NewService({ search }: { search: Search<'newService'> }) {
   const { canWrite } = useSession()
   // Asked when the page opens. Later, signing out must not take the entries away.
   const allowed = useRef(false)
@@ -128,7 +127,7 @@ function Form({ schedule, target, carried, onSaved }: { schedule?: string; targe
     revision: 0,
     validate: (v) => ({
       ...checkService(v, context.info, context.periods),
-      ...(v.kind === 'schedule' && !schedules.data?.some((s) => s.id === v.definitionId) ? { definitionId: 'Choose a schedule, or switch to other work' } : {}),
+      ...(v.kind === 'schedule' && !schedules.data?.some((s) => s.id === v.definitionId) ? { definitionId: 'Choose a schedule, or switch to another task' } : {}),
       ...(v.kind === 'other' && !v.title.trim() ? { title: 'Say what was done' } : {}),
       ...(v.kind === 'other' && !v.target ? { target: 'Choose what it was for' } : {}),
       ...(v.kind === 'schedule' && v.otherDate && !v.forDate ? { forDate: 'Enter the scheduled date' } : {})
@@ -151,7 +150,7 @@ function Form({ schedule, target, carried, onSaved }: { schedule?: string; targe
     if (twin) {
       const agreed = await confirm({
         title: 'Is this already recorded?',
-        body: `${twin.title}, ${nameOf(twin.target)}, ${dateWords(twin.completion!.serviceDate)} is in the history${twin.completion!.serviceDate ? '' : ', and may be the same work'}. Record another service only if the work was done twice.`,
+        body: `${twin.title}, ${nameOf(twin.target)}, ${dateWords(twin.completion!.serviceDate)} is in the history${twin.completion!.serviceDate ? '' : ', and may be the same task'}. Record another service only if the task was done twice.`,
         action: 'Record another',
         cancel: 'Go back'
       })
@@ -194,17 +193,17 @@ function Form({ schedule, target, carried, onSaved }: { schedule?: string; targe
           <SegmentedControl
             fullWidth aria-label="Kind of service" value={v.kind}
             onChange={(kind) => set({ kind: kind as Values['kind'], meterId: null, reading: '', readingQuality: 'unknown', offsetId: null })}
-            data={[{ value: 'schedule', label: 'Scheduled work' }, { value: 'other', label: 'Other work' }]}
+            data={[{ value: 'schedule', label: 'Scheduled task' }, { value: 'other', label: 'Other task' }]}
           />
           {v.kind === 'schedule' ? (
             <>
               <SchedulePicker schedules={schedules.data} nameOf={nameOf} value={v.definitionId} error={form.errors.definitionId}
                 onChange={(definitionId) => set({ definitionId, meterId: null, reading: '', readingQuality: 'unknown', offsetId: null, forDate: '', otherDate: false })} />
-              {schedules.data.length === 0 && <Text c="dimmed">There are no schedules yet. Use Other work, or set up the equipment first.</Text>}
+              {schedules.data.length === 0 && <Text c="dimmed">There are no schedules yet. Use Other task, or set up the equipment first.</Text>}
             </>
           ) : (
             <div className={classes.fields}>
-              <TextInput label="Work done" placeholder="For example, replaced the raw water pump" {...form.getInputProps('title')} />
+              <TextInput label="Task done" placeholder="For example, replaced the raw water pump" {...form.getInputProps('title')} />
               <TargetPicker label="For" includeRetired value={v.target} onChange={(t) => set({ target: t })} error={form.errors.target} />
               <Select label="Category" allowDeselect={false} data={options(CATEGORY, [{ value: 'none', label: UNCLASSIFIED }])} value={v.category} onChange={(c) => set({ category: c ?? 'none' })} />
               <PartyPicker label="Assigned to" placeholder="Nobody" value={v.assigneeId} onChange={(assigneeId) => set({ assigneeId })} error={form.errors.assigneeId} />
@@ -246,7 +245,7 @@ function SchedulePicker({ schedules, nameOf, value, onChange, error }: {
   return (
     <RecordPicker
       label="Schedule" options={listed} value={value} onChange={onChange} error={error}
-      description={target ? `For ${nameOf(target)}. This service sets when it is next due.` : 'Search by work or equipment. The service then sets when it is next due.'}
+      description={target ? `For ${nameOf(target)}. This service sets when it is next due.` : 'Search by task or equipment. The service then sets when it is next due.'}
     />
   )
 }
@@ -262,7 +261,7 @@ function Matches({ matches, nameOf }: { matches: Task[]; nameOf(target: TaskTarg
       ) : (
         <>
           <Text c="dimmed" px="md" pb="xs">
-            If one of these is the same work, add your documents there instead. Completing an outstanding task records the service
+            If one of these is the same task, add your documents there instead. Completing an outstanding task records the service
             there. Each opens in a new tab, so your entries stay here.
           </Text>
           <ul className={rows.list} style={{ borderTop: '1px solid var(--line)' }}>

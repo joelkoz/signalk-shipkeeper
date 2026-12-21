@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Queries } from '../../src/service/queries.js'
 import type { ProcedureInput } from '../../src/service/schedules.js'
-import { type Services, createServices, hours } from './harness.js'
+import { type Services, createServices, hours, unitFor } from './harness.js'
 
 const me = { principal: 'ann' }
 const refusal = (code: string) => expect.objectContaining({ code })
@@ -30,7 +30,7 @@ const unit = (modelId: string | null = null) => {
 }
 const meter = () => {
   const id = s.id()
-  s.meters.put(id, { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+  s.meters.put(id, { componentId: unitFor(s.db), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
   return id
 }
 const schedule = (terms: Omit<ProcedureInput, 'title'>, meterId: string | null = null, target = unit()) => {
@@ -91,7 +91,7 @@ describe('meters', () => {
 
   it('still accept the reading on screen after newer live samples arrive (D64)', () => {
     const m = s.id()
-    s.meters.put(m, { displayName: 'Live', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: 'propulsion.port.runTime' })
+    s.meters.put(m, { componentId: unitFor(s.db), displayName: 'Live', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: 'propulsion.port.runTime' })
     const { observationId } = s.meters.observeSignalK(m, hours(920), '2027-01-15T16:00:00Z')!
     for (let i = 1; i <= 30; i++) s.meters.observeSignalK(m, hours(920) + i * 60, new Date(Date.parse('2027-01-15T16:00:00Z') + i * 60_000).toISOString())
     expect(s.meters.readingFromObservation(observationId, m).physicalReading).toBe(hours(920))
@@ -260,7 +260,7 @@ describe('evaluation and summaries', () => {
     auckland.catalog.systems.put(system, { name: 'A' })
     auckland.catalog.locations.put(location, { name: 'B' })
     auckland.catalog.components.put(engine, { displayName: 'C', locationId: location, systemIds: [system] })
-    auckland.meters.put(m, { displayName: 'M', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    auckland.meters.put(m, { componentId: unitFor(auckland.db), displayName: 'M', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     auckland.schedules.put(d, { target: { kind: 'component', id: engine }, meterId: m, ownProcedure: { title: 'T', usage: per(100) } })
     // It is already January 16 aboard, so service on the 15th came before the decision.
     auckland.tasks.backfill(me, { definitionId: d, completion: { serviceDate: '2027-01-15', dateQuality: 'actual' } })
@@ -344,7 +344,7 @@ describe('settling readings held for review (D20, D26)', () => {
 
   it('adds offsets without floating point noise', () => {
     const m = s.id()
-    s.meters.put(m, { displayName: 'Fuel', quantity: { kind: 'custom', name: 'Fuel', unit: 'gal' }, sourceMode: 'manual' })
+    s.meters.put(m, { componentId: unitFor(s.db), displayName: 'Fuel', quantity: { kind: 'custom', name: 'Fuel', unit: 'gal' }, sourceMode: 'manual' })
     const observe = (physicalReading: number, observedAt: string) => s.meters.observeManually(me, m, { physicalReading, observedAt })
     observe(0.3, '2027-01-14T12:00:00Z')
     const { observationId } = observe(0.1, '2027-01-15T12:00:00Z')
@@ -391,7 +391,7 @@ describe('corrections that change nothing about timing', () => {
 describe('evidence that cites a reading', () => {
   it('protects the observation and the meter until it is settled (D25)', () => {
     const m = s.id()
-    s.meters.put(m, { displayName: 'Live', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: 'propulsion.port.runTime' })
+    s.meters.put(m, { componentId: unitFor(s.db), displayName: 'Live', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: 'propulsion.port.runTime' })
     const d = schedule({ usage: per(100) }, m)
     past(d, '2026-01-01', { meterId: m, h: 900 })
     s.tasks.createNext(d)
@@ -538,7 +538,7 @@ describe('history from before the current setup (D17, D26, D43)', () => {
 
   it('still requires the current meter for work completed now, and the same kind of meter for the past', () => {
     const [old, now, trips] = [meter(), meter(), s.id()]
-    s.meters.put(trips, { displayName: 'Trips', quantity: { kind: 'cycles' }, sourceMode: 'manual' })
+    s.meters.put(trips, { componentId: unitFor(s.db), displayName: 'Trips', quantity: { kind: 'cycles' }, sourceMode: 'manual' })
     const d = schedule({ usage: per(100) }, now)
     expect(() => past(d, '2020-05-01', { meterId: trips, h: 1 })).toThrow(refusal('invalidInput'))
     past(d, '2026-05-01', { meterId: now, h: 900 })

@@ -7,7 +7,7 @@ import { ParentLink, useNodes } from './useNodes'
 import classes from './Work.module.css'
 
 /** The list for narrow spaces: one block per task. */
-export function WorkRows({ page, search, selected }: { page: Result<'listWork'>; search: WorkSearch; selected: string | null }) {
+export function WorkRows({ page, search, selected }: { page: Result<'listOutstandingTasks'>; search: WorkSearch; selected: string | null }) {
   const { nodes, fold, flat } = useNodes(page, search)
   return (
     <ul className={rowClasses.list}>

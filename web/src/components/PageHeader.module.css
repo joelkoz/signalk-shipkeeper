@@ -25,3 +25,23 @@
   flex-wrap: wrap;
   gap: var(--mantine-spacing-sm);
 }
+.listTitle {
+  font-size: var(--mantine-h1-font-size);
+  line-height: var(--mantine-h1-line-height);
+}
+/* Beside its record a list has less room, so its buttons stay on the title's line if they can. */
+.header[data-pane='list'] .heading {
+  flex-basis: 5rem;
+}
+.header[data-pane='list'] .actions {
+  gap: var(--mantine-spacing-xs);
+}
+/* Still read aloud, and still names the page. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

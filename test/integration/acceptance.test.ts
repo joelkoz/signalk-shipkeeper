@@ -47,7 +47,7 @@ it('refuses work for more than one target, on every way in, and stores nothing (
 
 it("leaves a stale feed's services alone when its offset is adjusted (D19, D20)", async () => {
   const path = 'electrical.generators.1.runTime'
-  const meterId = await api.create('Meters', { displayName: 'Generator', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path, maxAgeSeconds: 1 })
+  const meterId = await api.create('Meters', { componentId: await api.unit(), displayName: 'Generator', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path, maxAgeSeconds: 1 })
   const schedule = await api.create('Definitions', { target: { kind: 'vessel' }, meterId, ownProcedure: { title: 'Generator oil', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } } })
   const reading = { meterId, quality: 'actual', physicalReading: 650 * HOUR }
   const { task } = await api.call('recordService', { definitionId: schedule, completion: { serviceDate: '2026-03-01', dateQuality: 'actual', reading } })

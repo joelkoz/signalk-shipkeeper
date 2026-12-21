@@ -91,9 +91,11 @@ CREATE TABLE documents (
   CHECK ((file_key IS NULL) = (content_digest IS NULL))
 ) STRICT;
 
+-- A meter measures one component, which has at most one meter of each quantity (D17).
 CREATE TABLE meters (
   id TEXT PRIMARY KEY, ${REVISION},
   display_name TEXT NOT NULL CHECK (trim(display_name) <> ''),
+  component_id TEXT NOT NULL REFERENCES components(id),
   quantity_kind TEXT NOT NULL CHECK (quantity_kind IN ('runtime','distance','cycles','volume','custom')),
   unit TEXT NOT NULL CHECK (trim(unit) <> ''),
   quantity_name TEXT,
@@ -104,6 +106,7 @@ CREATE TABLE meters (
   CHECK ((quantity_kind = 'custom') = (quantity_name IS NOT NULL)),
   CHECK ((source_mode = 'manual') = (path IS NULL))
 ) STRICT;
+CREATE UNIQUE INDEX meters_measure ON meters(component_id, quantity_kind, unit, ifnull(quantity_name, ''));
 
 CREATE TABLE meter_offsets (
   id TEXT PRIMARY KEY,

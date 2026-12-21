@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { WorkItem } from '../api/types'
+import type { TaskItem } from '../api/types'
 import { progressText } from '../lib/words'
 import { DueText } from './DueText'
 import { PriorityLabel, SeverityLabel, StatusLabel, Tag } from './labels'
@@ -7,7 +7,7 @@ import classes from './Row.module.css'
 
 /** One outstanding task as a row that opens it. Used wherever tasks are listed. */
 export function WorkRow({ item, href, selected, hideStatus, extra }: {
-  item: WorkItem
+  item: TaskItem
   href: string
   selected?: boolean
   /** When the list is already about one status. */

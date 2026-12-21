@@ -11,7 +11,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, HOUR, startApp } from './app.js'
-import { block, choose, pick, settles } from './helpers.js'
+import { LIST, block, choose, pick, settles } from './helpers.js'
 import { csv, downloaded, region, unzip } from './records.js'
 
 /**
@@ -135,8 +135,8 @@ it('enters a service, opens its manual and exports it without the server asking 
   const invoice = await api.create('shipkeeperDocuments', { title: 'Pump invoice', type: 'invoice', sourceKind: 'external', locator: 'https://yard.example/1042' })
 
   await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history/new`)
-  await choose(page, 'Kind of service', 'Other work')
-  await page.getByLabel('Work done').fill('Service the bilge pump')
+  await choose(page, 'Kind of service', 'Other task')
+  await page.getByLabel('Task done').fill('Service the bilge pump')
   await pick(page, 'For', 'vessel', 'Vessel')
   for (const title of ['pump manual', 'Pump invoice']) await pick(page, 'Documents', title)
   await page.keyboard.press('Escape')
@@ -155,7 +155,7 @@ it('enters a service, opens its manual and exports it without the server asking 
   for (const [search, id] of [['pump manual', manual], ['pump invoice', invoice]]) {
     await page.getByRole('searchbox').fill(search!)
     await page.getByText('1 document', { exact: true }).waitFor()
-    await page.locator(`main a[href*="${id}"]`).waitFor()
+    await page.locator(`${LIST} a[href*="${id}"]`).waitFor()
   }
 
   await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history?search=bilge+pump`)
@@ -202,11 +202,12 @@ it('shows a boat set up through MCP with the same records, links and forecasts a
   const made = []
   for (const { name, at, text } of engines) {
     const unit = await put('component', { displayName: name, modelId: model, locationId: room, systemIds: [system] })
-    const meterId = await put('meter', { displayName: `${name} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    const meterId = await put('meter', { componentId: unit, displayName: `${name} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const { items } = await call('list_schedules', { componentId: unit })
     expect(items).toHaveLength(1)
     const schedule = items[0].id as string
-    await call('put_schedule', { id: schedule, record: { revision: 1, meterId } })
+    // The engine's meter is found without binding it by hand (D84).
+    expect(items[0].meterId).toBe(meterId)
     const reading = { meterId, quality: 'actual', physicalReading: at * HOUR }
     const { task } = await call('record_service', { requestId: randomUUID(), definitionId: schedule, completion: { serviceDate: '2026-06-01', dateQuality: 'actual', documentIds: [invoice], reading } })
     await call('record_reading', { requestId: randomUUID(), meterId, physicalReading: 1025 * HOUR, observedAt: new Date().toISOString() })
@@ -224,7 +225,7 @@ it('shows a boat set up through MCP with the same records, links and forecasts a
     expect(await call('list_service_history', { componentId: unit })).toEqual(await api.ok('listServiceHistory', { componentId: unit }))
 
     await page.goto(`${server.origin}/signalk-shipkeeper/#/equipment?search=D100`)
-    await list.getByRole('link', { name, exact: true }).click()
+    await list.getByRole('link', { name: new RegExp(`^${name} ,`) }).first().click()
     await settles(() => page.url()).toContain(`#/equipment/${unit}`)
     expect(await page.getByRole('link', { name: 'D100 manual' }).getAttribute('href')).toContain(manual)
     await block(page, 'Upcoming maintenance').getByText(text).waitFor()
@@ -235,7 +236,7 @@ it('shows a boat set up through MCP with the same records, links and forecasts a
   }
   await page.goto(`${server.origin}/signalk-shipkeeper/#/history?search=Engine`)
   await page.getByText('2 services', { exact: true }).waitFor()
-  await page.goto(`${server.origin}/signalk-shipkeeper/#/work?all=true`)
+  await page.goto(`${server.origin}/signalk-shipkeeper/#/tasks?all=true`)
   await page.getByText('0 outstanding tasks').waitFor()
   await client.close()
   await page.context().close()

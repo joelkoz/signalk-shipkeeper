@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type App, HOUR, SIZES, startApp } from './app.js'
 import { ago, equip, every, openAt, serviced } from './boat.js'
-import { block, choose, settles } from './helpers.js'
+import { LIST, block, choose, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { csv, downloaded, unzip, upload } from './records.js'
 
@@ -51,7 +51,7 @@ describe('due points', () => {
     expect((await words(due)).match(/Estimated/g)).toHaveLength(1)
     const open = await next(schedule)
     await read(meterId, 1020 * HOUR)
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work/${open}`)
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${open}`)
     await settles(() => words(page.getByRole('main'))).toMatch(/Due at 1,020 h · Due now Estimated/)
 
     // The same service, now with the reading from the invoice.
@@ -72,10 +72,10 @@ describe('due points', () => {
     const schedule = await api.create('shipkeeperDefinitions', { target: vessel, ownProcedure: { title: 'Test the alarms', calendar: { kind: 'fixedMonthly', firstDate: on(-3) } } })
     const task = await next(schedule)
     expect((await api.read('shipkeeperTasks', task)).due.date).toBe(on(-3))
-    const page = await app.open(`#/work/${task}`, { size: 'phone' })
+    const page = await app.open(`#/tasks/${task}`, { size: 'phone' })
     await page.getByText('3 more dates missed since').waitFor()
-    const list = await app.open('#/work?all=true')
-    const row = list.getByRole('row').filter({ hasText: 'Test the alarms' })
+    const list = await app.open('#/tasks?all=true')
+    const row = list.getByRole('region', { name: 'Task list' }).getByRole('listitem').filter({ hasText: 'Test the alarms' })
     await row.getByText('3 more dates missed since').waitFor()
     expect(await row.count()).toBe(1)
     await list.context().close()
@@ -139,7 +139,7 @@ describe('due points', () => {
     expect(before[0].usage).toBe(1_852_000)
 
     // Typed in kilometres, the reading reaches the same threshold.
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/meters/${meterId}`)
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/meters/${meterId}`)
     await page.getByRole('button', { name: 'Enter reading' }).click()
     await page.getByLabel('Meter reading').fill('1852')
     await page.getByRole('button', { name: 'Save reading' }).click()
@@ -171,7 +171,7 @@ it('warns on the dashboard about a run that really failed, until a run succeeds 
     expect(run.failedCount).toBeGreaterThan(0)
     const page = await app.open()
     const alert = page.getByRole('alert').filter({ hasText: 'Task generation failed' })
-    await alert.getByText('Outstanding work may be incomplete').waitFor()
+    await alert.getByText('Outstanding tasks may be incomplete').waitFor()
     expect(await alert.count()).toBe(1)
     await settles(notice).toBe('warn')
 
@@ -201,7 +201,7 @@ it('shows the service completed on a phone, and its forecast, alike on a tablet 
   const schedule = await api.create('shipkeeperDefinitions', { target: vessel, meterId, ownProcedure: every(100, null, 'Change generator oil') })
   await serviced(api, schedule, api.day(-90), meterId, 800)
   const task = await next(schedule)
-  const phone = await app.open(`#/work/${task}`, { size: 'phone' })
+  const phone = await app.open(`#/tasks/${task}`, { size: 'phone' })
   let sent = 0
   phone.on('request', (request) => void (sent += Number(request.url().endsWith(`/tasks/${task}/complete`))))
   await phone.getByRole('button', { name: 'Complete' }).click()
@@ -231,32 +231,30 @@ it('shows the service completed on a phone, and its forecast, alike on a tablet 
 
 it('opens one unit from its system, its location and its assembly (D56)', async () => {
   const page = await openAt(app, '#/equipment', 'desktop')
-  const opened = async () => {
-    const unit = page.getByRole('list', { name: 'Equipment' }).getByRole('link', { name: 'Alternator', exact: true })
-    await settles(() => unit.count()).toBe(1)
-    await unit.click()
+  const tree = page.getByRole('list', { name: 'Equipment', exact: true })
+  const within = (name: string) => tree.getByRole('button', { name: `Within ${name}`, exact: true }).first().click()
+  const alternators = tree.getByRole('link', { name: /^Alternator/ })
+  const opens = async (n: number) => {
+    await alternators.nth(n).click()
     await page.getByRole('heading', { name: 'Alternator', level: 1 }).waitFor()
     await page.getByText('AL-9', { exact: true }).first().waitFor()
     return /#\/equipment\/([0-9a-f-]{36})/.exec(page.url())?.[1]
   }
-  const browse = async (by: string) => {
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment`)
-    await page.getByRole('searchbox', { name: 'Search equipment' }).waitFor()
-    await choose(page, 'Browse by', by)
-  }
-  await browse('System')
-  await page.getByRole('button', { name: 'Within Electrical' }).click()
-  await page.getByRole('link', { name: 'DC', exact: true }).click()
-  await page.getByRole('button', { name: 'Remove filter: System: Electrical › DC' }).waitFor()
-  const bySystem = await opened()
-  await browse('Location')
-  await page.getByRole('link', { name: 'Engine Room', exact: true }).first().click()
-  await page.getByRole('button', { name: 'Remove filter: Location: Engine Room' }).waitFor()
-  const byLocation = await opened()
-  await browse('Assembly')
-  await page.getByRole('link', { name: 'Port engine', exact: true }).first().click()
-  await page.getByRole('button', { name: /Remove filter: .*Port engine/ }).waitFor()
-  const byAssembly = await opened()
+  const elsewhere = () => tree.getByRole('link').first().click()
+  await choose(page, 'Browse by', 'System')
+  await within('Electrical')
+  await within('DC')
+  const bySystem = await opens(0)
+  await within('Propulsion')
+  await within('Port engine')
+  await elsewhere()
+  await settles(() => alternators.count()).toBe(2)
+  const byAssembly = await opens(1)
+  await elsewhere()
+  await choose(page, 'Browse by', 'Location')
+  await within('Engine Room')
+  await within('Port engine')
+  const byLocation = await opens(0)
   expect([bySystem, byLocation, byAssembly]).toEqual([e.alternator, e.alternator, e.alternator])
   await page.context().close()
 })
@@ -294,7 +292,7 @@ it('finds an invoice kept elsewhere by searching, and says where it is (D29)', a
   const manual = await upload(app, 'Rigging manual', 'rig.pdf', '%PDF-1.4 stand-in', 'manual', 'application/pdf')
   const page = await app.open('#/documents')
   const search = page.getByRole('searchbox')
-  const found = () => page.locator('main a[href*="#/documents/"]').evaluateAll((links) => links.map((a) => /#\/documents\/([0-9a-f-]{36})/.exec(a.getAttribute('href')!)?.[1]).sort())
+  const found = () => page.locator(`${LIST} a[href*="#/documents/"]`).evaluateAll((links) => links.map((a) => /#\/documents\/([0-9a-f-]{36})/.exec(a.getAttribute('href')!)?.[1]).sort())
   await search.fill('rigging')
   await settles(found).toEqual([id, manual].sort())
   // Where it is kept is searched too.

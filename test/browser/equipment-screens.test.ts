@@ -46,13 +46,13 @@ const toTasks = async (page: Page) => {
   await heading(page, 'Open tasks')
 }
 const SCREENS: [name: string, path: () => string, ready: (page: Page) => Promise<unknown>][] = [
-  ['equipment', () => '#/equipment', (p) => p.getByRole('link', { name: '1 critical' }).waitFor()],
-  ['browse', () => `#/equipment?system=${e.systems.electrical}&size=4`, (p) => p.getByText('Page 1 of 2').waitFor()],
-  ['assembly', () => `#/equipment?view=assembly&assembly=${e.port}`, (p) => p.getByText('5 units').waitFor()],
+  ['equipment', () => '#/equipment?view=system', (p) => p.getByRole('list', { name: 'Equipment', exact: true }).getByRole('link', { name: 'Propulsion' }).waitFor()],
+  ['system', () => `#/equipment/systems/${e.systems.electrical}`, (p) => p.getByRole('link', { name: /^Inverter/ }).first().waitFor()],
+  ['search', () => '#/equipment?view=location&search=pump', (p) => p.getByText('1 unit', { exact: true }).waitFor()],
   ['component', () => `#/equipment/${e.port}`, (p) => p.getByText('$340.00').waitFor()],
   ['component-new', () => `#/equipment/new?parent=${e.port}`, (p) => heading(p, 'Add a part of Port engine')],
   ['component-edit', () => `#/equipment/${e.port}/edit`, (p) => p.getByRole('button', { name: 'Save changes' }).waitFor()],
-  ['places', () => '#/equipment/places', (p) => p.getByRole('link', { name: 'Forward' }).waitFor()],
+  ['location', () => `#/equipment/locations/${e.locations.forward}`, (p) => p.getByRole('heading', { name: 'Forward', level: 1 }).waitFor()],
   ['models', () => '#/equipment/models', (p) => p.getByText('2 units aboard').waitFor()],
   ['model', () => `#/equipment/models/${e.diesel}`, (p) => p.getByRole('link', { name: 'D6 owner’s manual' }).waitFor()],
   ['recommendation', () => `#/equipment/models/${e.diesel}/recommendations/${e.templates.oil}`, (p) => p.getByRole('button', { name: 'Review removal' }).waitFor()],
@@ -99,26 +99,26 @@ const SCREENS: [name: string, path: () => string, ready: (page: Page) => Promise
   ['upcoming', () => '#/upcoming', (p) => heading(p, /^By date/)],
   ['upcoming-ready', () => '#/upcoming?show=ready', (p) => p.getByText('Automatic tasks are off').waitFor()],
   ['upcoming-unclear', () => '#/upcoming?show=unclear', (p) => p.getByText('No date for the last service').first().waitFor()],
-  ['meters', () => '#/meters', (p) => p.getByText('Lower reading to review').waitFor()],
-  ['meter', () => `#/meters/${e.portHours}`, (p) => p.getByRole('list', { name: 'Recent readings' }).waitFor()],
-  ['meter-review', () => `#/meters/${more.generator}`, (p) => p.getByRole('button', { name: 'Discard 2,450 h' }).waitFor()],
-  ['meter-reset', () => `#/meters/${more.generator}`, async (p) => {
+  ['meter', () => `#/equipment/meters/${e.portHours}`, (p) => p.getByRole('list', { name: 'Recent readings' }).waitFor()],
+  ['meter-review', () => `#/equipment/meters/${more.generator}`, (p) => p.getByRole('button', { name: 'Discard 2,450 h' }).waitFor()],
+  ['meter-reset', () => `#/equipment/meters/${more.generator}`, async (p) => {
     await p.getByRole('button', { name: 'Reset or replaced' }).click()
     await p.getByLabel('First number after the change').fill('0')
     await p.getByText('is accepted, as 2,462 h in total').waitFor()
   }],
-  ['meter-offset', () => `#/meters/${e.portHours}`, async (p) => {
+  ['meter-offset', () => `#/equipment/meters/${e.portHours}`, async (p) => {
     await p.getByRole('button', { name: 'More', exact: true }).click()
     await p.getByRole('menuitem', { name: 'Adjust offset' }).click()
     await p.getByRole('textbox', { name: 'Offset' }).fill('100')
     await p.getByText('1,010 h → 1,110 h').waitFor()
   }],
-  ['meter-reading', () => `#/meters/${e.portHours}`, async (p) => {
+  ['meter-reading', () => `#/equipment/meters/${e.portHours}`, async (p) => {
     await p.getByRole('button', { name: 'Enter reading' }).click()
     await p.getByLabel('Meter reading').fill('1020')
     await p.getByText('1,020 h').waitFor()
   }],
-  ['meter-new', () => '#/meters/new', async (p) => {
+  ['meter-new', () => `#/equipment/${e.port}`, async (p) => {
+    await p.getByRole('button', { name: 'Add meter' }).click()
     await p.getByRole('radio', { name: 'Signal K only' }).check()
     await p.getByRole('combobox', { name: 'Signal K path' }).waitFor()
   }]

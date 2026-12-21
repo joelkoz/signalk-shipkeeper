@@ -16,7 +16,7 @@ describe('taking back a reading that was accepted by mistake', () => {
     await read(1000, 3)
     await read(10050, 2)
     await read(1006, 1)
-    const page = await openAt(app, `#/meters/${id}`, 'phone')
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'phone')
     const compare = page.getByRole('list', { name: 'Readings to compare' })
     await compare.getByText('10,050 h').waitFor()
     await compare.getByText('1,006 h').waitFor()
@@ -29,7 +29,7 @@ describe('taking back a reading that was accepted by mistake', () => {
   it('takes back the last reading when nothing is held', async () => {
     const id = await meter(app.api, 'Too high', null)
     for (const [hours, at] of [[500, 3], [5000, 2]] as const) await app.api.ok('recordReading', { meterId: id, physicalReading: hours * HOUR, observedAt: ago(at) })
-    const page = await openAt(app, `#/meters/${id}`, 'desktop')
+    const page = await openAt(app, `#/equipment/meters/${id}`, 'desktop')
     await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Take back the last reading' }).click()
     await page.getByRole('button', { name: 'Take it back' }).click()

@@ -89,3 +89,10 @@
   gap: var(--mantine-spacing-md);
   align-items: start;
 }
+/* A number and its unit side by side, under one label */
+.age {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}

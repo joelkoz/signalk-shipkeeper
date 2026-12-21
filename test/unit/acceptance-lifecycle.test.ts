@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { RetirementInput } from '../../src/service/lifecycle.js'
 import type { DefinitionInput, ProcedureInput } from '../../src/service/schedules.js'
-import { type Services, createServices, hours } from './harness.js'
+import { type Services, createServices, hours, unitFor } from './harness.js'
 
 const ann = { principal: 'ann' }
 const runtime = { kind: 'runtime' } as const
@@ -69,7 +69,7 @@ const recommend = (modelId: string, procedure: ProcedureInput) => {
 }
 const meter = (displayName: string) => {
   const id = s.id()
-  s.meters.put(id, { displayName, quantity: runtime, sourceMode: 'manual' })
+  s.meters.put(id, { componentId: unitFor(s.db, displayName), displayName, quantity: runtime, sourceMode: 'manual' })
   return id
 }
 const read = (meterId: string, h: number) => {
@@ -534,6 +534,218 @@ describe('shared meters (D17)', () => {
   })
 })
 
+describe('meters measure equipment (D17, D84)', () => {
+  const measuring = (displayName: string, componentId: string, quantity: object = runtime) => {
+    const id = s.id()
+    s.meters.put(id, { displayName, componentId, quantity: quantity as never, sourceMode: 'manual' })
+    return id
+  }
+  /** Port and starboard engines of one model, with a raw-water pump part on the port engine. */
+  const twin = () => {
+    const engines = model('3406E')
+    recommend(engines, terms('Change oil', 250))
+    const pumps = model('RW-1')
+    recommend(pumps, terms('Replace impeller', 500))
+    const port = unit('Port Engine', { modelId: engines })
+    const starboard = unit('Starboard Engine', { modelId: engines })
+    const pump = unit('Raw water pump', { modelId: pumps, parentComponentId: port })
+    const [oil] = s.schedules.list({ componentId: port })
+    const [impeller] = s.schedules.list({ componentId: pump })
+    const [other] = s.schedules.list({ componentId: starboard })
+    return { port, starboard, pump, oil: oil!.id, impeller: impeller!.id, other: other!.id }
+  }
+
+  it('D84: a meter linked to an engine binds its schedules and those of its parts', () => {
+    const { port, oil, impeller, other } = twin()
+    expect([definition(oil).meterId, definition(impeller).meterId, definition(other).meterId]).toEqual([null, null, null])
+    const hoursId = measuring('Port Engine Hours', port)
+    expect([definition(oil).meterId, definition(impeller).meterId]).toEqual([hoursId, hoursId])
+    expect(definition(other).meterId).toBeNull()
+  })
+
+  it('D84: a schedule added later finds the meter at once', () => {
+    const port = unit('Port Engine')
+    const hoursId = measuring('Port Engine Hours', port)
+    const belts = recurring(port, terms('Check belts', 100))
+    expect(definition(belts)).toMatchObject({ meterId: hoursId, revision: 1 })
+    const pump = unit('Raw water pump', { parentComponentId: port })
+    expect(definition(recurring(pump, terms('Service pump', 200))).meterId).toBe(hoursId)
+  })
+
+  it("D84: a part's own meter comes before its parent's, and a bound meter is never replaced", () => {
+    const port = unit('Port Engine')
+    const engineHours = measuring('Port Engine Hours', port)
+    const maker = unit('Watermaker', { parentComponentId: port })
+    const early = recurring(maker, terms('Flush membrane', 50))
+    expect(definition(early).meterId).toBe(engineHours)
+    const makerHours = measuring('Watermaker Hours', maker)
+    expect(definition(early).meterId).toBe(engineHours)
+    expect(definition(recurring(maker, terms('Replace filters', 100))).meterId).toBe(makerHours)
+  })
+
+  it('D84: moving a part under a metered unit binds it', () => {
+    const port = unit('Port Engine')
+    const hoursId = measuring('Port Engine Hours', port)
+    const pump = unit('Raw water pump')
+    const service = recurring(pump, terms('Service pump', 200))
+    expect(definition(service).meterId).toBeNull()
+    s.catalog.components.put(pump, { revision: component(pump).revision, parentComponentId: port })
+    expect(definition(service).meterId).toBe(hoursId)
+  })
+
+  it('D17, D84: a meter added to the wrong unit is deleted and added again, and the schedules follow', () => {
+    const { port, starboard, oil, other } = twin()
+    const wrong = measuring('Port Engine Hours', starboard)
+    expect(definition(other).meterId).toBe(wrong)
+    unchangedBy(() => {
+      expect(() => s.meters.put(wrong, { revision: s.meters.get(wrong).revision, componentId: port })).toThrow(refusal('meterStaysWithEquipment'))
+    })
+    s.meters.remove(wrong, s.meters.get(wrong).revision)
+    expect(definition(other).meterId).toBeNull()
+    const right = measuring('Port Engine Hours', port)
+    expect([definition(oil).meterId, definition(other).meterId]).toEqual([right, null])
+  })
+
+  it('D17: a meter whose readings a starting point holds cannot be deleted', () => {
+    const { port, oil } = twin()
+    const hoursId = measuring('Port Engine Hours', port)
+    s.schedules.setBaseline(oil, definition(oil).revision, { choice: 'baseline', cumulativeReading: hours(500), usageQuality: 'actual' })
+    unchangedBy(() => {
+      expect(() => s.meters.remove(hoursId, s.meters.get(hoursId).revision)).toThrow(refusal('inUse'))
+    })
+  })
+
+  it('D84: schedules for a system, a location or the vessel are bound only by hand', () => {
+    const port = unit('Port Engine')
+    measuring('Port Engine Hours', port)
+    measuring('Log', unit('Speed log'), { kind: 'distance' })
+    const id = s.id()
+    s.schedules.put(id, { target: { kind: 'system', id: system }, ownProcedure: terms('Check mounts', 100) })
+    const voyage = s.id()
+    s.schedules.put(voyage, { target: { kind: 'vessel' }, ownProcedure: terms('Survey', 100) })
+    expect([definition(id).meterId, definition(voyage).meterId]).toEqual([null, null])
+  })
+
+  it('D17: every meter measures a piece of equipment', () => {
+    unchangedBy(() => {
+      expect(() => s.meters.put(s.id(), { displayName: 'Log', quantity: { kind: 'distance' }, sourceMode: 'manual' })).toThrow(refusal('invalidInput'))
+    })
+  })
+
+  it('D17: a unit has at most one meter of each kind', () => {
+    const maker = unit('Watermaker')
+    measuring('Watermaker Hours', maker)
+    measuring('Watermaker Output', maker, { kind: 'volume' })
+    unchangedBy(() => {
+      expect(() => measuring('Second hours', maker)).toThrow(refusal('meterKindTaken'))
+    })
+    const other = meter('Spare hours')
+    expect(() => s.meters.put(other, { revision: s.meters.get(other).revision, componentId: maker })).toThrow(refusal('meterStaysWithEquipment'))
+
+  })
+
+  it("D17: a replaced unit's meters move to the replacement, whose schedules find them", () => {
+    const engines = model('3406E')
+    recommend(engines, terms('Change oil', 250))
+    const old = unit('Generator', { modelId: engines })
+    const hoursId = measuring('Generator hours', old)
+    const { replacementId } = s.lifecycle.retire(old, decisions(old, {}, {}, { serialNumber: 'G-2' }))
+    expect(s.meters.get(hoursId).componentId).toBe(replacementId)
+    const [oil] = s.schedules.list({ componentId: replacementId! })
+    expect(oil!.meterId).toBe(hoursId)
+    // Retiring without a replacement leaves them where they were.
+    const spare = unit('Spare pump')
+    const spareHours = measuring('Spare pump hours', spare)
+    s.lifecycle.retire(spare, decisions(spare, {}))
+    expect(s.meters.get(spareHours).componentId).toBe(spare)
+  })
+
+  it('D17: a unit with a meter cannot be deleted until the meter is', () => {
+    const pump = unit('Bilge pump')
+    const cycles = measuring('Bilge pump cycles', pump, { kind: 'cycles' })
+    unchangedBy(() => {
+      expect(() => s.catalog.remove('shipkeeperComponents', pump, component(pump).revision)).toThrow(refusal('inUse'))
+    })
+    s.meters.remove(cycles, s.meters.get(cycles).revision)
+    s.catalog.remove('shipkeeperComponents', pump, component(pump).revision)
+  })
+
+  it("D84: a replaced part's schedules take its own meter, not its parent's", () => {
+    const makers = model('WM-1')
+    recommend(makers, terms('Replace filters', 100))
+    const port = unit('Port Engine')
+    measuring('Port Engine Hours', port)
+    const maker = unit('Watermaker', { modelId: makers, parentComponentId: port })
+    const own = measuring('Watermaker Hours', maker)
+    const { replacementId } = s.lifecycle.retire(maker, decisions(maker, {}, {}, { serialNumber: 'WM-2' }))
+    const [filters] = s.schedules.list({ componentId: replacementId! })
+    expect(filters!.meterId).toBe(own)
+  })
+
+  it('D34, D84: the review shows the meter that new usage terms will bind', () => {
+    const engines = model('3406E')
+    const template = recommend(engines, terms('Inspect mounts', null, { kind: 'elapsed', interval: 1, unit: 'year' }))
+    const port = unit('Port Engine', { modelId: engines })
+    const hoursId = measuring('Port Engine Hours', port)
+    const [schedule] = s.schedules.list({ componentId: port })
+    expect(schedule!.meterId).toBeNull()
+    const [impact] = s.lifecycle.reviewProcedure({ templateId: template }, terms('Inspect mounts', 250))
+    expect(impact!.proposedDue.meterId).toBe(hoursId)
+  })
+
+  it('D34, D84: an open task given usage terms counts the meter the same save binds', () => {
+    const engines = model('3406E')
+    const template = recommend(engines, terms('Inspect mounts', null, { kind: 'elapsed', interval: 1, unit: 'year' }))
+    const port = unit('Port Engine', { modelId: engines })
+    const hoursId = measuring('Port Engine Hours', port)
+    read(hoursId, 100)
+    const [schedule] = s.schedules.list({ componentId: port })
+    s.tasks.backfill(ann, { definitionId: schedule!.id, completion: { serviceDate: '2025-06-01', dateQuality: 'actual', reading: { meterId: hoursId, quality: 'actual', physicalReading: hours(100) } } })
+    const open = s.tasks.createNext(schedule!.id).task.id!
+    const procedure = terms('Inspect mounts', 250, { kind: 'elapsed', interval: 1, unit: 'year' })
+    const [impact] = s.lifecycle.reviewProcedure({ templateId: template }, procedure)
+    expect(impact).toMatchObject({ losesMeter: false, proposedDue: { meterId: hoursId } })
+    s.lifecycle.changeProcedure(
+      { templateId: template },
+      { expectedRevision: s.lifecycle.template(template).revision, procedure, tasks: [{ taskId: open, revision: task(open).revision, action: 'apply' }] }
+    )
+    expect(definition(schedule!.id).meterId).toBe(hoursId)
+    expect(task(open).due).toMatchObject({ meterId: hoursId, usage: impact!.proposedDue.usage })
+    expect(task(open).due!.usage).not.toBeNull()
+  })
+
+  it('D34, D84: terms that count something else take the equipment\'s meter of that kind', () => {
+    const engines = model('3406E')
+    const template = recommend(engines, terms('Service gear', 250))
+    const port = unit('Port Engine', { modelId: engines })
+    const hoursId = measuring('Port Engine Hours', port)
+    const cyclesId = measuring('Port Engine Starts', port, { kind: 'cycles' })
+    const [schedule] = s.schedules.list({ componentId: port })
+    expect(definition(schedule!.id).meterId).toBe(hoursId)
+    const starts: ProcedureInput = { title: 'Service gear', calendar: null, usage: { quantity: { kind: 'cycles' } as never, interval: 500 } }
+    const [impact] = s.lifecycle.reviewProcedure({ templateId: template }, starts)
+    expect(impact).toMatchObject({ losesMeter: false, proposedDue: { meterId: cyclesId } })
+    s.lifecycle.putTemplate(template, { revision: s.lifecycle.template(template).revision, procedure: starts })
+    expect(definition(schedule!.id).meterId).toBe(cyclesId)
+  })
+
+  it('D84: a hose replaced as one-off work records the engine hours and moves no schedule', () => {
+    const { port, oil, impeller } = twin()
+    const hoursId = measuring('Port Engine Hours', port)
+    serviced(oil, 1000)
+    serviced(impeller, 900)
+    read(hoursId, 1234)
+    const hose = oneOff('Replace leaking hose', port)
+    s.tasks.complete(ann, hose, task(hose).revision, {
+      serviceDate: s.core.vesselDate(),
+      dateQuality: 'actual',
+      observationId: s.meters.get(hoursId).currentObservationId
+    })
+    expect(task(hose).completion!.reading).toMatchObject({ meterId: hoursId, cumulativeReading: hours(1234), quality: 'actual' })
+    expect([due(oil), due(impeller)]).toEqual([1250, 1400])
+  })
+})
+
 describe('inherited recommendations (D32)', () => {
   const fifteen = () => {
     const modelId = model()
@@ -683,6 +895,26 @@ describe('model change review (D34)', () => {
     const review = s.lifecycle.reviewProcedure({ templateId: template }, to(50))
     const by = Object.fromEntries(review.map((i) => [i.definitionId, i.wouldBeDue]))
     expect(by).toEqual({ [port.schedule]: true, [starboard.schedule]: false })
+  })
+
+  it('D34: marks work that is due now under the current terms as well as the new ones', () => {
+    const { template, port, starboard } = shared()
+    const review = s.lifecycle.reviewProcedure({ templateId: template }, to(50))
+    const by = Object.fromEntries(review.map((i) => [i.definitionId, [i.isDue, i.wouldBeDue]]))
+    expect(by).toEqual({ [port.schedule]: [true, true], [starboard.schedule]: [false, false] })
+  })
+
+  it('D34: new wording alone saves without a review, and reaches open work with the old wording', () => {
+    const { template, port, oil } = shared()
+    const due = task(oil).due
+    const reworded = { ...to(100), title: 'Change oil and filter', description: 'Warm the engine first.' }
+    s.lifecycle.putTemplate(template, { revision: s.lifecycle.template(template).revision, procedure: reworded })
+    expect(task(oil)).toMatchObject({ title: 'Change oil and filter', description: 'Warm the engine first.', due, notes: 'Buy filter' })
+    expect(due!.usage).toBe(hours(1000))
+    // Through the review operation too, with no decisions to give.
+    s.lifecycle.changeProcedure({ templateId: template }, { expectedRevision: s.lifecycle.template(template).revision, procedure: { ...reworded, title: 'Oil and filter' } })
+    expect(task(oil).title).toBe('Oil and filter')
+    expect(definition(port.schedule).procedure.title).toBe('Oil and filter')
   })
 
   it('D34: refuses to save without a decision for the affected work', () => {

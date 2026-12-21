@@ -2,8 +2,8 @@ import { Button, NativeSelect, SegmentedControl, Text } from '@mantine/core'
 import { IconFilter, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
-import { useLayout } from '../../app/layout'
-import { link, navigate } from '../../app/router'
+import { here, link, navigate } from '../../app/router'
+import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
@@ -12,12 +12,12 @@ import { Panel } from '../../components/Panel'
 import { EmptyState, LoadingState, QueryState } from '../../components/states'
 import { useSession } from '../../session/session'
 import { type Filters, type WorkSearch, describe, filtersOf, hasFilters, toArguments } from './criteria'
-import { FilterFields, FilterPanel } from './Filters'
+import { FilterPanel } from './Filters'
 import type { PreferencesState, WorkSort } from './preferences'
 import { SavedFilters } from './SavedFilters'
 import classes from './Work.module.css'
+import { useLastTask } from './useLastTask'
 import { WorkRows } from './WorkRows'
-import { WorkTable } from './WorkTable'
 
 const SORTS: { value: WorkSort; label: string }[] = [
   { value: 'priority', label: 'Priority first' },
@@ -25,33 +25,33 @@ const SORTS: { value: WorkSort; label: string }[] = [
   { value: 'severity', label: 'Severity first' }
 ]
 
-export function WorkList({ search, preferences, selected, narrow, waiting }: {
+export function WorkList({ search, preferences, selected, waiting }: {
   search: WorkSearch
   preferences: PreferencesState
   selected: string | null
-  /** Beside an open task. */
-  narrow: boolean
   /** The account's settings are still on their way. */
   waiting: boolean
 }) {
-  const layout = useLayout()
   const { canWrite } = useSession()
   const { data: parties } = useRecords('shipkeeperParties')
   const targets = useTargets()
   const [filtering, setFiltering] = useState(false)
   const { sort } = preferences.value
-  const work = useOperation('listWork', toArguments(search, sort), { enabled: !waiting, keepPrevious: true })
+  const work = useOperation('listOutstandingTasks', toArguments(search, sort), { enabled: !waiting, keepPrevious: true })
   const filters = filtersOf(search)
   const active = describe(filters, { parties, targets })
-  const table = layout === 'wide' && !narrow
+  // The task viewed last can be on another page.
+  const last = useLastTask(
+    waiting || work.isPlaceholderData ? undefined : work.data?.items.filter((i) => i.matches).map((i) => i.task.id),
+    !hasFilters(search),
+    (task) => task.state === 'pending'
+  )
+  useFirstOpen(last.listed, (id) => link('task', { ...search, id }), last.elsewhere)
 
   /** Stays on the open task, so changing filters beside it does not close it. */
-  const to = (next: WorkSearch) => {
-    const full = { ...next, all: hasFilters(next) ? undefined : true }
-    return selected ? link('task', { ...full, id: selected }) : link('work', full)
-  }
+  const to = (next: WorkSearch) => here({ ...next, all: hasFilters(next) ? undefined : true })
   /** Changing what is listed starts again at the first page. */
-  const go = (next: WorkSearch) => navigate(to({ view: search.view, size: search.size, saved: search.saved, ...next }))
+  const go = (next: WorkSearch) => navigate(to({ view: search.view, size: search.size, saved: search.saved, ...next }), { replace: true })
   const without = (key: keyof Filters) => {
     go({ ...filters, [key]: undefined, ...(key === 'target' ? { exact: undefined } : {}) })
   }
@@ -62,17 +62,10 @@ export function WorkList({ search, preferences, selected, narrow, waiting }: {
 
   const list = (
     <Panel flush>
-      {table && (
-        <div className={classes.tools}>
-          <FilterFields value={filters} onChange={go} inline />
-        </div>
-      )}
       <div className={classes.tools}>
-        {!table && (
-          <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
-            Filters{active.length ? ` (${active.length})` : ''}
-          </Button>
-        )}
+        <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
+          Filters{active.length ? ` (${active.length})` : ''}
+        </Button>
         <SavedFilters search={search} preferences={preferences} onApply={go} />
         <NativeSelect
           aria-label="Sort"
@@ -106,8 +99,6 @@ export function WorkList({ search, preferences, selected, narrow, waiting }: {
               </Text>
               {page.items.length === 0 ? (
                 <NoTasks filtered={active.length > 0} beyond={page.total > 0} first={to({ ...search, page: undefined })} onClear={() => go({ saved: undefined })} />
-              ) : table ? (
-                <WorkTable page={page} search={search} sort={sort} onSort={setSort} />
               ) : (
                 <WorkRows page={page} search={search} selected={selected} />
               )}
@@ -121,23 +112,21 @@ export function WorkList({ search, preferences, selected, narrow, waiting }: {
 
   return (
     <>
-      {!narrow && (
-        <PageHeader
-          title="Work"
-          actions={
-            <>
-              {canWrite && (
-                <Button component="a" href={link('newTask')} leftSection={<IconPlus size={18} aria-hidden />}>
-                  Add task
-                </Button>
-              )}
-              <Button variant="default" component="a" href={link('work', { state: 'canceled' })}>
-                Canceled work
+      <PageHeader
+        title="Tasks"
+        actions={
+          <>
+            {canWrite && (
+              <Button component="a" href={link('newTask', search)} leftSection={<IconPlus size={18} aria-hidden />}>
+                Add task
               </Button>
-            </>
-          }
-        />
-      )}
+            )}
+            <Button variant="default" component="a" href={link('work', { state: 'canceled' })}>
+              Canceled tasks
+            </Button>
+          </>
+        }
+      />
       {list}
       <FilterPanel
         opened={filtering}
@@ -154,6 +143,6 @@ function NoTasks({ filtered, beyond, first, onClear }: { filtered: boolean; beyo
   if (beyond) {
     return <EmptyState title="Nothing on this page" action={<Button variant="default" component="a" href={first}>First page</Button>} />
   }
-  if (!filtered) return <EmptyState title="No outstanding work" />
-  return <EmptyState title="No tasks match these filters" action={<Button variant="default" onClick={onClear}>Show all outstanding work</Button>} />
+  if (!filtered) return <EmptyState title="No outstanding tasks" />
+  return <EmptyState title="No tasks match these filters" action={<Button variant="default" onClick={onClear}>Show all outstanding tasks</Button>} />
 }

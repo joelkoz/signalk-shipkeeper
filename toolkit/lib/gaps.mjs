@@ -37,7 +37,7 @@ export async function findGaps(workspace) {
     if (!schedule) continue
     for (const reason of reasons) if (REASONS[reason]) add(reason === 'missingMeterBinding' ? 'meter' : 'baseline', schedule.type, schedule.id, REASONS[reason])
   }
-  for (const d of bySchedule.values()) if (d.info.underReview) add('conflict', d.type, d.id, 'Service evidence contradicts outstanding work. Settle it in the webapp.')
+  for (const d of bySchedule.values()) if (d.info.underReview) add('conflict', d.type, d.id, 'Service evidence contradicts an outstanding task. Settle it in the webapp.')
 
   for (const m of all('shipkeeperMeters')) {
     if (m.info.reviewPending) add('conflict', m.type, m.id, 'A lower reading waits for review')

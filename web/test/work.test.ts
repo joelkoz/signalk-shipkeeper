@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import type { WorkItem } from '../src/api/types'
+import type { TaskItem } from '../src/api/types'
 import { displayUnit } from '../src/lib/units'
 
 // The router reads the address when it loads.
@@ -21,14 +21,14 @@ const HOUR = 3600
 describe('addresses', () => {
   it('round trips filters and IDs', () => {
     const to = link('task', { id: ID, status: 'overdue', severity: 'none', page: 2, exact: true })
-    expect(to).toBe(`#/work/${ID}?status=overdue&severity=none&exact=true&page=2`)
+    expect(to).toBe(`#/tasks/${ID}?status=overdue&severity=none&exact=true&page=2`)
     expect(match(to)).toEqual({ name: 'task', params: { id: ID }, search: { status: 'overdue', severity: 'none', page: 2, exact: true } })
   })
   it('drops filters it does not understand', () => {
-    expect(match('#/work?status=late&page=-1&other=1')).toEqual({ name: 'work', params: {}, search: {} })
+    expect(match('#/tasks?status=late&page=-1&other=1')).toEqual({ name: 'work', params: {}, search: {} })
   })
   it('prefers fixed paths and refuses unknown ones', () => {
-    expect(match('#/work/new')?.name).toBe('newTask')
+    expect(match('#/tasks/new')?.name).toBe('newTask')
     expect(match('')?.name).toBe('dashboard')
     expect(match('#/nowhere')).toBeNull()
   })
@@ -55,7 +55,7 @@ describe('preferences (D61)', () => {
 })
 
 describe('jobs with steps (D62, D63)', () => {
-  const item = (id: string, parentTaskId: string | null) => ({ task: { id, parentTaskId }, matches: true }) as WorkItem
+  const item = (id: string, parentTaskId: string | null) => ({ task: { id, parentTaskId }, matches: true }) as TaskItem
   const nodes = toNodes([item('job', null), item('part', 'job'), item('bolt', 'part'), item('seal', 'job'), item('other', null)])
   it('works out depth from the order given', () => expect(nodes.map((n) => [n.item.task.id, n.depth, n.children])).toEqual([['job', 0, 2], ['part', 1, 1], ['bolt', 2, 0], ['seal', 1, 0], ['other', 0, 0]]))
   it('hides only what is under a closed job', () => {

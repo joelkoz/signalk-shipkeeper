@@ -3,9 +3,9 @@ import { IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useRecords } from '../../api/queries'
 import type { Document } from '../../api/types'
-import { link, navigate, useRoute } from '../../app/router'
+import { here, link, navigate, useRoute } from '../../app/router'
 import { LateInput } from '../../components/LateInput'
-import { ListDetail } from '../../components/ListDetail'
+import { ListDetail, openAdded, useFirstOpen } from '../../components/ListDetail'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
@@ -17,14 +17,19 @@ import { DocumentDetail } from './DocumentDetail'
 import classes from './Documents.module.css'
 import { kept } from './types'
 
-/** The document index, one document, or both side by side when there is room. */
+/** The document index beside one document. */
 export default function DocumentsView() {
   const route = useRoute('documents', 'document')
   const selected = route.name === 'document' ? route.params.id : null
+  // Held here, so that a change of width, which can take the list away, neither closes it nor stops an upload.
+  const [adding, setAdding] = useState(false)
   return (
-    <ListDetail label="Documents" selected={selected} list={(beside) => <List search={route.search.search ?? ''} selected={selected} beside={beside} />}>
-      {selected !== null && <DocumentDetail id={selected} search={route.search.search} />}
-    </ListDetail>
+    <>
+      <ListDetail label="Documents" tab="documents" routes={['documents', 'document']} selected={selected} list={<List search={route.search.search ?? ''} selected={selected} onAdd={() => setAdding(true)} />}>
+        {selected !== null && <DocumentDetail id={selected} search={route.search.search} />}
+      </ListDetail>
+      {adding && <AddDocument onClose={() => setAdding(false)} onAdded={(id) => (setAdding(false), openAdded(link('document', { id, search: route.search.search })))} />}
+    </>
   )
 }
 
@@ -33,23 +38,23 @@ const matches = (d: Document, words: string[]) => {
   return words.every((w) => text.includes(w))
 }
 
-function List({ search, selected, beside }: { search: string; selected: string | null; beside: boolean }) {
+function List({ search, selected, onAdd }: { search: string; selected: string | null; onAdd(): void }) {
   const documents = useRecords('shipkeeperDocuments')
   const { canWrite } = useSession()
-  const [adding, setAdding] = useState(false)
   const words = search.toLocaleLowerCase().split(/\s+/).filter(Boolean)
   const setSearch = (text: string) =>
-    navigate(selected ? link('document', { id: selected, search: text.trim() || undefined }) : link('documents', { search: text.trim() || undefined }), { replace: true })
+    navigate(here({ search: text.trim() || undefined }), { replace: true })
+  const shown = (documents.data ?? []).filter((d) => matches(d, words)).sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1))
+  useFirstOpen(documents.data && shown.map((d) => d.id), (id) => link('document', { id, search: search || undefined }))
   const add = canWrite && (
-    <Button onClick={() => setAdding(true)} leftSection={<IconPlus size={18} aria-hidden />}>Add document</Button>
+    <Button onClick={onAdd} leftSection={<IconPlus size={18} aria-hidden />}>Add document</Button>
   )
   return (
     <>
-      {!beside && <PageHeader title="Documents" actions={add} />}
+      <PageHeader title="Documents" actions={add} />
       <Panel flush>
         <QueryState query={documents} what="the documents" rows={6}>
           {(all) => {
-            const shown = all.filter((d) => matches(d, words)).sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1))
             if (all.length === 0) return <EmptyState title="No documents yet">Add manuals, invoices and photos here, or while recording a service.</EmptyState>
             return (
               <>
@@ -79,7 +84,6 @@ function List({ search, selected, beside }: { search: string; selected: string |
           }}
         </QueryState>
       </Panel>
-      {adding && <AddDocument onClose={() => setAdding(false)} onAdded={(id) => (setAdding(false), navigate(link('document', { id })))} />}
     </>
   )
 }

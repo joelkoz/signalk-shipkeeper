@@ -55,20 +55,17 @@ export const workSearch = {
   size: count
 }
 
-/** The explorer's filters. A component page keeps them, for the list beside it. */
+/** What the equipment tree shows. The pages beside it keep this. */
 export const equipmentSearch = {
-  view: oneOf(['system', 'location', 'assembly']),
-  system: text,
-  location: text,
-  assembly: text,
+  /** The tree used last when left out. */
+  view: oneOf(['system', 'location']),
   search: text,
   /** Installed units when left out. */
-  status: oneOf(['retired', 'all']),
-  page: count,
-  size: count
+  status: oneOf(['retired', 'all'])
 }
+const modelSearch = { search: text }
+const peopleSearch = { search: text }
 const scheduleSearch = { status: oneOf(['suspended', 'retired']), search: text, component: text }
-const meterSearch = { status: oneOf(['current', 'stale', 'missing', 'review']) }
 export const historySearch = {
   sort: oneOf(['recorded']), component: text, exact: flag, category: workSearch.category, assignee: text, performer: text,
   search: text, from: text, through: text, undated: flag, page: count, size: count
@@ -77,16 +74,18 @@ export const historySearch = {
 export const ROUTES = {
   dashboard: route('/'),
   more: route('/more'),
-  work: route('/work', workSearch),
-  newTask: route('/work/new', {
+  work: route('/tasks', workSearch),
+  newTask: route('/tasks/new', {
     /** Makes the new task a step of this job. */
     parent: text,
     /** Follows up on this completed task. */
     followUp: text,
-    target: text
+    /** What the new task is for. `target` is the list's filter. */
+    for: text,
+    ...workSearch
   }),
-  editTask: route('/work/:id/edit', workSearch),
-  task: route('/work/:id', workSearch),
+  editTask: route('/tasks/:id/edit', workSearch),
+  task: route('/tasks/:id', workSearch),
   upcoming: route('/upcoming', {
     /** `ready` is due with no task yet. `unclear` needs more information. */
     show: oneOf(['all', 'future', 'ready', 'unclear']),
@@ -95,42 +94,62 @@ export const ROUTES = {
     exact: flag
   }),
   equipment: route('/equipment', equipmentSearch),
-  newComponent: route('/equipment/new', { system: text, location: text, parent: text }),
-  places: route('/equipment/places'),
-  models: route('/equipment/models', { search: text }),
+  newComponent: route('/equipment/new', { system: text, location: text, parent: text, ...equipmentSearch }),
+  system: route('/equipment/systems/:id', equipmentSearch),
+  location: route('/equipment/locations/:id', equipmentSearch),
+  models: route('/equipment/models', modelSearch),
   newModel: route('/equipment/models/new', {
     /** Starts a variant of this model. */
-    like: text
+    like: text,
+    ...modelSearch
   }),
-  newRecommendation: route('/equipment/models/:model/recommendations/new'),
-  recommendation: route('/equipment/models/:model/recommendations/:id'),
-  model: route('/equipment/models/:id'),
-  editComponent: route('/equipment/:id/edit'),
+  newRecommendation: route('/equipment/models/:model/recommendations/new', modelSearch),
+  recommendation: route('/equipment/models/:model/recommendations/:id', modelSearch),
+  model: route('/equipment/models/:id', modelSearch),
+  /** A meter belongs to a piece of equipment (D17), so its page is in Equipment. */
+  meter: route('/equipment/meters/:id', equipmentSearch),
+  editComponent: route('/equipment/:id/edit', { exact: flag, ...equipmentSearch }),
   changeModel: route('/equipment/:id/model'),
   retire: route('/equipment/:id/retire'),
   replace: route('/equipment/:id/replace'),
   component: route('/equipment/:id', { exact: flag, ...equipmentSearch }),
   schedules: route('/schedules', scheduleSearch),
-  newSchedule: route('/schedules/new', { target: text }),
+  newSchedule: route('/schedules/new', { target: text, ...scheduleSearch }),
   reviewConflict: route('/schedules/:id/review'),
-  editSchedule: route('/schedules/:id/edit'),
+  editSchedule: route('/schedules/:id/edit', scheduleSearch),
   schedule: route('/schedules/:id', scheduleSearch),
-  meters: route('/meters', meterSearch),
-  newMeter: route('/meters/new'),
-  editMeter: route('/meters/:id/edit'),
-  meter: route('/meters/:id', meterSearch),
   history: route('/history', historySearch),
-  newService: route('/history/new', { schedule: text, target: text }),
+  newService: route('/history/new', { schedule: text, target: text, ...historySearch }),
   service: route('/history/:id', historySearch),
   documents: route('/documents', { search: text }),
   document: route('/documents/:id', { search: text }),
-  people: route('/people'),
+  people: route('/people', peopleSearch),
+  person: route('/people/:id', peopleSearch),
   settings: route('/settings'),
   generation: route('/settings/generation'),
   generationRun: route('/settings/generation/:id')
 } as const
 
 export type RouteName = keyof typeof ROUTES
+
+/** What an add form starts with. Two addresses that differ in these are two different forms. */
+const PREFILL: Partial<Record<RouteName, string[]>> = {
+  newTask: ['parent', 'followUp', 'for'],
+  newComponent: ['system', 'location', 'parent'],
+  newModel: ['like'],
+  newSchedule: ['target'],
+  newService: ['schedule', 'target']
+}
+/** The filters of a page that belong to it, not to the list beside it. */
+const OWN: Partial<Record<RouteName, string[]>> = { ...PREFILL, component: ['exact'], editComponent: ['exact'] }
+const pick = (search: object, keys: string[] | undefined) => Object.fromEntries((keys ?? []).map((k) => [k, (search as Record<string, unknown>)[k]]))
+/** The values an add form starts with, which tell one add form from another. Empty for any other page. */
+export const prefillOf = (m: Match) => (PREFILL[m.name] ? JSON.stringify(pick(m.search, PREFILL[m.name])) : '')
+/** A page's own filters left out, so what remains is the list's. */
+export function listPart<S extends object>(name: RouteName, search: S): S {
+  const own = new Set(OWN[name] ?? [])
+  return Object.fromEntries(Object.entries(search).filter(([k, v]) => !own.has(k) && v !== undefined)) as S
+}
 export type Params<N extends RouteName> = ParamsOf<(typeof ROUTES)[N]['path']>
 export type Search<N extends RouteName> = SearchOf<(typeof ROUTES)[N]['search']>
 /** What a link to a route takes: path parameters are required, filters are optional. */
@@ -181,7 +200,7 @@ export function match(hash: string): Match | null {
   }
   return null
 }
-/** Fixed paths first, so /work/new is never read as a task called "new". */
+/** Fixed paths first, so /tasks/new is never read as a task called "new". */
 const matchOrder = (Object.keys(ROUTES) as RouteName[]).sort(
   (a, b) => Number(ROUTES[a].path.includes(':')) - Number(ROUTES[b].path.includes(':'))
 )
@@ -202,13 +221,17 @@ interface Entry {
   key: string
   /** Pages opened before this one. Above zero, Back stays in the app. */
   index: number
+  /** The address this page was opened from. */
+  from?: string
+  /** Chosen in the list beside it, so the page before this one is not that list. */
+  listed?: boolean
 }
 const entry = () => history.state as Entry | null
 /** The key of this history entry. A new entry, as from a clicked link, gets one now. */
 function enter(index: number): Entry {
   const known = entry()
   if (known) return known
-  const made: Entry = { key: uuid().slice(0, 8), index }
+  const made: Entry = { key: uuid().slice(0, 8), index, ...(index > 0 ? { from: hash } : {}) }
   history.replaceState(made, '')
   return made
 }
@@ -252,7 +275,7 @@ export function startRouter() {
     const returning = entry() !== null
     const next = enter(at.index + 1)
     if (next.key === at.key) return
-    if (pathOf(window.location.hash) !== previous && !mayLeave()) return history.go(at.index - next.index)
+    if (pageOf(window.location.hash) !== pageOf(hash) && !mayLeave()) return history.go(at.index - next.index)
     at = next
     hash = window.location.hash
     moved(previous, returning)
@@ -261,21 +284,46 @@ export function startRouter() {
   window.addEventListener('pagehide', () => sessionStorage.setItem(SCROLL_KEY, JSON.stringify(positions)))
 }
 
-/** Goes to an address from `link`. `replace` leaves no entry to go back to. */
-export function navigate(to: string, { replace = false } = {}) {
+/**
+ * Goes to an address from `link`. `replace` leaves no entry to go back to.
+ * `listed` says it was chosen in the list beside it.
+ */
+export function navigate(to: string, { replace = false, listed = false } = {}) {
   if (to === window.location.hash) return
   const previous = pathOf(hash)!
-  if (pathOf(to) !== previous && !mayLeave()) return
-  if (replace) history.replaceState(history.state, '', to)
+  if (pageOf(to) !== pageOf(hash) && !mayLeave()) return
+  if (replace) history.replaceState(listed ? { ...entry(), listed } : history.state, '', to)
   else history.pushState(null, '', to)
   at = enter(at.index + 1)
   hash = window.location.hash
   moved(previous, false)
 }
-/** Goes back if the previous page was in this app, otherwise to a sensible parent. */
+/**
+ * Goes back if the previous page was in this app, otherwise to a sensible parent.
+ * An entry chosen while the list was beside it goes to that list, as on a screen that has since narrowed.
+ */
 export function back(fallback: string) {
-  if (at.index > 0) history.back()
+  if (at.index > 0 && !at.listed) history.back()
   else navigate(fallback, { replace: true })
+}
+
+/** Goes up to the page that `home` names: back to it if it came just before, and otherwise to it. */
+export function goUp(home: string) {
+  if (at.index > 0 && at.from !== undefined && pathOf(at.from) === pathOf(home)) history.back()
+  else navigate(home, { replace: true })
+}
+/** This page was chosen in the list beside it. */
+export const chosenInList = () => at.listed === true
+/** The same page with other filters for the list beside it. */
+export function here(list: object): string {
+  const m = current()
+  if (!m) return hash
+  return link(m.name as 'work', { ...(m.params as object), ...list, ...pick(m.search, OWN[m.name]) } as never)
+}
+/** One add form is not another, though the path is the same. */
+function pageOf(h: string) {
+  const m = match(h)
+  return `${pathOf(h)} ${m ? prefillOf(m) : ''}`
 }
 
 // Unsaved entries

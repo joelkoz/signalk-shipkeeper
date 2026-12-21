@@ -15,8 +15,17 @@ const CHOICE = {
   labelWrapper: { justifyContent: 'center' },
   label: { minHeight: 44, display: 'flex', alignItems: 'center' }
 } as const
-/** Fills the field's height without painting over its border. */
-const CLEAR = { size: 44, iconSize: 18, style: { border: '1px solid transparent', backgroundClip: 'padding-box' } }
+/**
+ * Fills the field's height without painting over its border. It sits in the
+ * field's right section, which lets clicks through to open the list, so the
+ * button takes its own clicks back. Otherwise the X looks usable and isn't.
+ * It is for the mouse: Mantine hides it from screen readers, and the keyboard
+ * clears a field by deleting its text. The label names it for tests.
+ */
+const CLEAR = {
+  size: 44, iconSize: 18, 'aria-label': 'Clear selection',
+  style: { border: '1px solid transparent', backgroundClip: 'padding-box', pointerEvents: 'auto' as const }
+}
 
 export const theme = createTheme({
   primaryColor: 'sea',

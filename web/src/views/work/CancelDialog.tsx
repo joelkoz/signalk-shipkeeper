@@ -1,7 +1,7 @@
 import { Radio, Stack, Text, Textarea } from '@mantine/core'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { Schedule, WorkItem } from '../../api/types'
+import type { Schedule, TaskItem } from '../../api/types'
 import { FormDialog } from '../../components/FormDialog'
 import { SaveForm } from '../../components/SaveForm'
 import { PendingState } from '../../components/states'
@@ -20,7 +20,7 @@ const EMPTY: Values = { reason: '', action: '' }
 export function CancelDialog({ opened, onClose, item, schedule }: {
   opened: boolean
   onClose(): void
-  item: WorkItem
+  item: TaskItem
   /** The choice about the schedule cannot be offered, or left out, until this is known. */
   schedule: UseQueryResult<Schedule, Error>
 }) {
@@ -36,7 +36,7 @@ export function CancelDialog({ opened, onClose, item, schedule }: {
 }
 
 function Form({ item, schedule, onClose }: {
-  item: WorkItem
+  item: TaskItem
   /** Left out for work that no schedule waits for. */
   schedule: Schedule | undefined
   onClose(): void
@@ -75,10 +75,10 @@ function Form({ item, schedule, onClose }: {
               value="skip"
               disabled={!due}
               label="Skip this one"
-              description={due ? `The schedule moves on to its next due point${suspended ? ', and stays suspended' : ''}.` : 'Only work that is due can be skipped. Return it to the forecast instead.'}
+              description={due ? `The schedule moves on to its next due point${suspended ? ', and stays suspended' : ''}.` : 'Only a task that is due can be skipped. Return it to the forecast instead.'}
             />
             {suspended ? (
-              <Radio value="suspend" label="Keep it for later" description="The schedule stays suspended. When you resume it, this work comes back if it is still due." />
+              <Radio value="suspend" label="Keep it for later" description="The schedule stays suspended. When you resume it, this task comes back if it is still due." />
             ) : (
               <Radio value="suspend" label="Suspend the schedule" description="Nothing more is created until you resume it." />
             )}

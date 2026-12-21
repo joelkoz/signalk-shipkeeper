@@ -133,7 +133,12 @@ export function buildSteps(changes, { source, dest, copying = false }) {
         const all = change.record.info.observations
         readings = all.filter((o, i) => !all[i + 1] || counterChanges.some((c) => precedes(o, c) && !precedes(all[i + 1], c)))
       }
-      previous = add('create', change, { values: source ? { ...fields, source: { mode: 'manual', path: null } } : fields })
+      // A unit that a replacement in this plan creates isn't there yet. Its meter starts on
+      // the unit that it replaces, and each replacement hands it on (D17).
+      const chain = meterChain(fields.component)
+      const home = chain[0] ?? fields.component
+      previous = add('create', change, { values: { ...(source ? { ...fields, source: { mode: 'manual', path: null } } : fields), component: home } })
+      for (const unit of chain.slice(0, -1)) need(`retire:${recordKey('shipkeeperComponents', unit)}`, previous)
     } else {
       if (change.values.source?.to.mode === 'signalk') source = values.source
       previous = planEdit(change, ['reading', 'offsets', ...(source ? ['source'] : [])])
@@ -157,6 +162,19 @@ export function buildSteps(changes, { source, dest, copying = false }) {
     // The latest reading can make work due that a service in this plan has done already.
     if (latest) previous = addEvent(change, latest, previous, LAST)
     if (source) add('connect', change, { values: { source }, ...(change.add ? {} : { from: from(change, ['source']) }) }, { phase: LAST + 1, needs: [previous] })
+  }
+  /**
+   * The units a meter passes through on its way to `id`: the first that exists
+   * or is added on its own, then each that replaces it, ending with `id`.
+   */
+  function meterChain(id) {
+    const chain = [id]
+    while (provides.get(recordKey('shipkeeperComponents', chain[0]))?.startsWith('retire:')) {
+      const before = (proposed('shipkeeperComponents', chain[0]) ?? current('shipkeeperComponents', chain[0]))?.info.replacesId
+      if (!before || chain.includes(before)) break
+      chain.unshift(before)
+    }
+    return chain
   }
   function addEvent(change, event, previous, phase = 75) {
     // The waiting readings that the plan shows, so that no other is decided on.
@@ -313,9 +331,9 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       if (ordinary.parent && unsent(added.get(ordinary.parent))) ordinary.parent = null
       const order = { order: serviceOrder(change.record) }
       if (state === 'canceled' && info.definitionId) {
-        omit(change, `${change.name} was canceled. Canceled scheduled work has no effect on service history, so it is not copied.`)
+        omit(change, `${change.name} was canceled. A canceled scheduled task has no effect on service history, so it is not copied.`)
       } else if (isOpenOnRetired(change.record)) {
-        omit(change, `${change.name} is open work on a retired unit, so it is not sent. Finish or cancel it in the sandbox.`)
+        omit(change, `${change.name} is an open task on a retired unit, so it is not sent. Finish or cancel it in the sandbox.`)
       } else if (state === 'returned') {
         omit(change, `${change.name} is only a forecast, so it is not copied.`)
       } else if (state === 'completed' && !twoSteps(change)) {

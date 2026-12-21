@@ -3,7 +3,7 @@ import { IconChevronDown } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { useOperation, useRecord, useRecords } from '../../api/queries'
 import type { Component } from '../../api/types'
-import { link, navigate, useRoute } from '../../app/router'
+import { type Search, link, navigate } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { Facts } from '../../components/Facts'
 import { Tag } from '../../components/labels'
@@ -21,23 +21,25 @@ import { formatMoney } from '../../lib/money'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { ForecastRow } from '../dashboard/rows'
+import { UnitMeters } from './UnitMeters'
 import classes from './Equipment.module.css'
 import { ServiceRow } from './ServiceRow'
 
 const SHOWN = 10
 
-export function ComponentDetail({ id }: { id: string }) {
+type DetailSearch = Search<'component'>
+
+export function ComponentDetail({ id, search }: { id: string; search: DetailSearch }) {
   const component = useRecord('shipkeeperComponents', id)
   return (
     <QueryState query={component} what="this equipment">
-      {(unit) => <Detail unit={unit} />}
+      {(unit) => <Detail unit={unit} search={search} />}
     </QueryState>
   )
 }
 
-function Detail({ unit }: { unit: Component }) {
+function Detail({ unit, search }: { unit: Component; search: DetailSearch }) {
   const { canWrite } = useSession()
-  const { search, params } = useRoute('component')
   const { exact, ...filters } = search
   const unitList = useRecords('shipkeeperComponents')
   const units = unitList.data
@@ -54,11 +56,12 @@ function Detail({ unit }: { unit: Component }) {
           </>
         }
         back={{ label: 'Equipment', href: link('equipment', filters) }}
-        actions={canWrite && <Actions unit={unit} save={save} />}
+        actions={canWrite && <Actions unit={unit} search={search} save={save} />}
       />
       <div className={classes.sections}>
         <SaveNotice save={save} />
         <Identity unit={unit} units={units} />
+        <UnitMeters unit={unit} units={units} />
         <Panel
           title="Parts"
           count={parts?.length}
@@ -96,7 +99,7 @@ function Detail({ unit }: { unit: Component }) {
             classNames={{ body: classes.switch!, label: classes.switchLabel! }}
             label="Include subcomponents"
             checked={!exact}
-            onChange={(event) => navigate(link('component', { ...search, ...params, exact: event.currentTarget.checked ? undefined : true }), { replace: true })}
+            onChange={(event) => navigate(link('component', { ...search, id: unit.id, exact: event.currentTarget.checked ? undefined : true }), { replace: true })}
           />
           <Text c="dimmed" size="sm">
             {exact ? `Only ${unit.displayName} itself` : 'Covers the assembly as it is now'}
@@ -125,13 +128,13 @@ function Identity({ unit, units }: { unit: Component; units: Component[] | undef
         items={[
           ['Model', unit.modelId && <a href={link('model', { id: unit.modelId })}>{modelText(unit)}</a>],
           ['Serial number', unit.serialNumber],
-          ['Location', unit.locationId && <a href={link('equipment', { view: 'location', location: unit.locationId })}>{places?.get(unit.locationId) ?? '…'}</a>],
+          ['Location', unit.locationId && <a href={link('location', { id: unit.locationId })}>{places?.get(unit.locationId) ?? '…'}</a>],
           [
             unit.systemIds.length === 1 ? 'System' : 'Systems',
             unit.systemIds.length > 0 &&
               unit.systemIds.map((id) => (
                 <div key={id}>
-                  <a href={link('equipment', { system: id })}>{systemPaths?.get(id) ?? '…'}</a>
+                  <a href={link('system', { id })}>{systemPaths?.get(id) ?? '…'}</a>
                 </div>
               ))
           ],
@@ -159,7 +162,7 @@ function Identity({ unit, units }: { unit: Component; units: Component[] | undef
 function Related({ unit, exact }: { unit: Component; exact: boolean }) {
   const { canWrite } = useSession()
   const scope = { includeSubcomponents: !exact }
-  const work = useOperation('listWork', { targetKind: 'component', targetId: unit.id, ...scope, view: 'flat', sort: 'due', pageSize: SHOWN })
+  const work = useOperation('listOutstandingTasks', { targetKind: 'component', targetId: unit.id, ...scope, view: 'flat', sort: 'due', pageSize: SHOWN })
   const upcoming = useOperation('listUpcoming', { componentId: unit.id, ...scope })
   const history = useOperation('listServiceHistory', { componentId: unit.id, ...scope, pageSize: SHOWN })
   const onlyThis = exact || undefined
@@ -168,9 +171,9 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
   return (
     <>
       <Listing
-        title="Outstanding work" query={work} what="tasks" total={work.data?.total} none="Nothing outstanding."
+        title="Outstanding tasks" query={work} what="tasks" total={work.data?.total} none="Nothing outstanding."
         all={link('work', { target, exact: onlyThis })}
-        action={canWrite && installed && { short: 'Add', label: 'Add task', href: link('newTask', { target }) }}
+        action={canWrite && installed && { short: 'Add', label: 'Add task', href: link('newTask', { for: target }) }}
       >
         {work.data?.items.map((item) => <WorkRow key={item.task.id} item={item} href={link('task', { id: item.task.id })} />)}
       </Listing>
@@ -267,7 +270,7 @@ function Listing({ title, query, what, total, none, all, also, action, children 
   )
 }
 
-function Actions({ unit, save }: { unit: Component; save: ReturnType<typeof useSave> }) {
+function Actions({ unit, search, save }: { unit: Component; search: DetailSearch; save: ReturnType<typeof useSave> }) {
   const confirm = useConfirm()
   const offline = useOffline()
   const { id } = unit
@@ -291,7 +294,7 @@ function Actions({ unit, save }: { unit: Component; save: ReturnType<typeof useS
   }
   return (
     <>
-      <Button component="a" href={link('editComponent', { id })} variant="default">
+      <Button component="a" href={link('editComponent', { ...search, id })} variant="default">
         Edit
       </Button>
       <Menu position="bottom-end" width={240}>

@@ -217,7 +217,7 @@ export interface paths {
         /** Read one recommendation. */
         get: operations["getRecommendation"];
         /**
-         * Create or edit one recommendation. New terms that affect outstanding work need changeRecommendation.
+         * Create or edit one recommendation. New terms that affect outstanding tasks need changeRecommendation.
          * @description To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.
          */
         put: operations["putRecommendation"];
@@ -369,7 +369,7 @@ export interface paths {
         /** Read one task. */
         get: operations["getTask"];
         /**
-         * Create or edit one task. Creates one-off work and edits ordinary fields. It cannot complete or cancel.
+         * Create or edit one task. Creates one-off tasks and edits ordinary fields. It cannot complete or cancel.
          * @description To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.
          */
         put: operations["putTask"];
@@ -404,7 +404,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Summarize what is overdue, due, critical and coming up, with recent work and meter status. */
+        /** Summarize what is overdue, due, critical and coming up, with recent services and meter status. */
         get: operations["getDashboard"];
         put?: never;
         post?: never;
@@ -438,7 +438,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Count overdue, due, critical and uncertain work on each listed unit. */
+        /** Count overdue, due, critical and uncertain tasks on each unit. */
         get: operations["getMaintenanceSummaries"];
         put?: never;
         post?: never;
@@ -530,7 +530,7 @@ export interface paths {
         put?: never;
         /**
          * Retire a unit, optionally registering its replacement in the same step.
-         * @description The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become ordinary work on the replacement and earn no service credit on the old unit.
+         * @description The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit.
          */
         post: operations["retireComponent"];
         delete?: never;
@@ -704,7 +704,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resume a paused schedule. Work still due comes back unless service has been recorded since. */
+        /** Resume a paused schedule. A task still due comes back unless service has been recorded since. */
         post: operations["resumeSchedule"];
         delete?: never;
         options?: never;
@@ -739,7 +739,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Settle outstanding work that newer service evidence contradicts.
+         * Settle an outstanding task that newer service evidence contradicts.
          * @description reschedule keeps the task with new due points. cancelObsolete cancels it and needs a reason. completeExisting records the evidence as the completion of the task, and applies only to new evidence.
          */
         post: operations["resolveScheduleConflict"];
@@ -895,7 +895,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/plugins/signalk-shipkeeper/work": {
+    "/plugins/signalk-shipkeeper/tasks/outstanding": {
         parameters: {
             query?: never;
             header?: never;
@@ -903,7 +903,7 @@ export interface paths {
             cookie?: never;
         };
         /** List outstanding tasks that match every filter given. */
-        get: operations["listWork"];
+        get: operations["listOutstandingTasks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -912,7 +912,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/plugins/signalk-shipkeeper/work/canceled": {
+    "/plugins/signalk-shipkeeper/tasks/canceled": {
         parameters: {
             query?: never;
             header?: never;
@@ -920,7 +920,7 @@ export interface paths {
             cookie?: never;
         };
         /** List canceled tasks with their reasons, newest first. They are in no other list. */
-        get: operations["listCanceledWork"];
+        get: operations["listCanceledTasks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -937,7 +937,7 @@ export interface paths {
             cookie?: never;
         };
         /** Read one task with its current due status. */
-        get: operations["getWorkItem"];
+        get: operations["getTaskItem"];
         put?: never;
         post?: never;
         delete?: never;
@@ -973,7 +973,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a pending task. Scheduled work needs a reason and a choice of skip or suspend.
+         * Cancel a pending task. A scheduled task needs a reason and a choice of skip or suspend.
          * @description skip moves past this occurrence only, and only once it is due. suspend pauses the schedule. Neither counts as service.
          */
         post: operations["cancelTask"];
@@ -992,7 +992,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take scheduled work created early off the active list until it is due. */
+        /** Take a scheduled task created early off the active list until it is due. */
         post: operations["returnTaskToForecast"];
         delete?: never;
         options?: never;
@@ -1009,7 +1009,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create new work for a problem that a completed task did not solve. */
+        /** Create a new task for a problem that a completed task did not solve. */
         post: operations["createFollowUp"];
         delete?: never;
         options?: never;
@@ -1029,7 +1029,7 @@ export interface paths {
         put?: never;
         /**
          * Enter one past service. Search the history first, so it is not entered twice.
-         * @description Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts outstanding work, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.
+         * @description Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.
          */
         post: operations["recordService"];
         delete?: never;
@@ -1064,7 +1064,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Return a task completed by mistake to pending. If the work was done but failed, create a follow-up instead. */
+        /** Return a task completed by mistake to pending. If the task was done but failed, create a follow-up instead. */
         post: operations["undoCompletion"];
         delete?: never;
         options?: never;
@@ -1081,7 +1081,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Delete past work that was entered by mistake. Linked documents stay. */
+        /** Delete a past service that was entered by mistake. Linked documents stay. */
         post: operations["deleteServiceEntry"];
         delete?: never;
         options?: never;
@@ -1210,7 +1210,7 @@ export interface paths {
         put?: never;
         /**
          * Change generation settings. Turning generation on evaluates every schedule at once.
-         * @description Turn generation on only when the owner asks. It confirms that past work has been entered.
+         * @description Turn generation on only when the owner asks. It confirms that past services have been entered.
          */
         post: operations["updateGenerationSettings"];
         delete?: never;
@@ -1346,7 +1346,7 @@ export interface components {
             /** @description Required for custom. */
             name?: string | null;
         };
-        /** @description What the work is for. Exactly one. */
+        /** @description What the task or schedule is for. Exactly one. */
         TaskTarget: {
             /** @enum {string} */
             kind: "component" | "system" | "location" | "vessel";
@@ -1377,7 +1377,7 @@ export interface components {
             /** @description In storage units. 100 hours is 360000 seconds. */
             interval: number;
         };
-        /** @description Work instructions and how often it recurs. Give at least one interval. Whichever is reached first applies. */
+        /** @description Task instructions and how often it recurs. Give at least one interval. Whichever is reached first applies. */
         Procedure: {
             title: string;
             description?: string | null;
@@ -1603,6 +1603,11 @@ export interface components {
             /** @description Increases on each edit. Send the value you read when editing. */
             revision: number;
             displayName: string;
+            /**
+             * Format: uuid
+             * @description The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.
+             */
+            componentId: string;
             quantity: components["schemas"]["QuantityInput"];
             /**
              * @description signalk is read only.
@@ -1733,7 +1738,7 @@ export interface components {
             /** @enum {string} */
             usageQuality: "actual" | "estimated" | "unknown";
         };
-        /** @description Past work waiting for a decision. It has no service credit yet. */
+        /** @description A past service waiting for a decision. It has no service credit yet. */
         ProposedService: {
             /** @description As it was entered. */
             input: {
@@ -1750,7 +1755,7 @@ export interface components {
                 /** Format: uuid */
                 parentTaskId?: string | null;
                 /**
-                 * @description Kind of work. Null is unclassified.
+                 * @description Kind of task. Null is unclassified.
                  * @enum {string|null}
                  */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
@@ -1827,7 +1832,7 @@ export interface components {
             openOccurrenceId: string | null;
             conflict: components["schemas"]["ScheduleConflict"] | null;
         };
-        /** @description A schedule: recurring work for one target. Schedules from a model keep its procedure. */
+        /** @description A schedule: a recurring task for one target. Schedules from a model keep its procedure. */
         TaskDefinition: {
             /**
              * Format: uuid
@@ -1849,12 +1854,12 @@ export interface components {
              * @description The meter for a usage interval.
              */
             meterId: string | null;
-            /** @description Create work this many days early. */
+            /** @description Create the task this many days early. */
             calendarLeadDays: number;
-            /** @description Create work this much usage early. */
+            /** @description Create the task this much usage early. */
             usageLead: number;
             /**
-             * @description Kind of work. Null is unclassified.
+             * @description Kind of task. Null is unclassified.
              * @enum {string|null}
              */
             category: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
@@ -1883,7 +1888,7 @@ export interface components {
             reading: components["schemas"]["ServiceReading"] | null;
             /**
              * Format: uuid
-             * @description Who did the work.
+             * @description Who did the task.
              */
             performerId: string | null;
             /** Format: date-time */
@@ -1939,7 +1944,7 @@ export interface components {
             target: components["schemas"]["TaskTarget"];
             /**
              * Format: uuid
-             * @description Managed. The schedule this work belongs to.
+             * @description Managed. The schedule this task belongs to.
              */
             definitionId: string | null;
             /**
@@ -1963,7 +1968,7 @@ export interface components {
              */
             state: "pending" | "returned" | "completed" | "canceled";
             /**
-             * @description Kind of work. Null is unclassified.
+             * @description Kind of task. Null is unclassified.
              * @enum {string|null}
              */
             category: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
@@ -1984,7 +1989,7 @@ export interface components {
             assigneeId: string | null;
             notes: string | null;
             due: components["schemas"]["TaskDeadline"] | null;
-            /** @description Managed. Entered directly as past work. */
+            /** @description Managed. Entered directly as a past service. */
             backfilled: boolean;
             completion: components["schemas"]["CompletionDetails"] | null;
             cancellation: components["schemas"]["CancellationDetails"] | null;
@@ -2091,15 +2096,15 @@ export interface components {
             /** @enum {string|null} */
             taskState: "pending" | "returned" | null;
         };
-        WorkItem: {
+        TaskItem: {
             task: components["schemas"]["TaskInstance"];
             targetName: string;
             evaluation: components["schemas"]["DueEvaluation"];
             /** @description False for a job shown only to give a match its context. */
             matches: boolean;
         };
-        WorkPage: {
-            items: components["schemas"]["WorkItem"][];
+        TaskPage: {
+            items: components["schemas"]["TaskItem"][];
             /** @description Matching records on all pages. */
             total: number;
             page: number;
@@ -2160,15 +2165,15 @@ export interface components {
             outstanding: number;
             overdue: {
                 total: number;
-                items: components["schemas"]["WorkItem"][];
+                items: components["schemas"]["TaskItem"][];
             };
             due: {
                 total: number;
-                items: components["schemas"]["WorkItem"][];
+                items: components["schemas"]["TaskItem"][];
             };
             critical: {
                 total: number;
-                items: components["schemas"]["WorkItem"][];
+                items: components["schemas"]["TaskItem"][];
             };
             upcoming: {
                 total: number;
@@ -2214,6 +2219,9 @@ export interface components {
             currentProcedure: components["schemas"]["Procedure"];
             currentDue: components["schemas"]["DuePoints"];
             proposedDue: components["schemas"]["DuePoints"];
+            /** @description Whether it is due now, under the current terms. */
+            isDue: boolean;
+            /** @description Whether it would be due now, under the new terms. */
             wouldBeDue: boolean;
             losesMeter: boolean;
             task: components["schemas"]["OutstandingTask"] | null;
@@ -2264,7 +2272,7 @@ export interface components {
                  */
                 reactivates: string | null;
                 /**
-                 * @description A schedule that resumes stays suspended if it was, and creates no work until it is resumed.
+                 * @description A schedule that resumes stays suspended if it was, and creates no tasks until it is resumed.
                  * @enum {string}
                  */
                 status: "active" | "suspended";
@@ -2334,7 +2342,7 @@ export interface components {
             componentId?: string;
             includeSubcomponents?: boolean;
             /**
-             * @description Kind of work. Null is unclassified.
+             * @description Kind of task. Null is unclassified.
              * @enum {string|null}
              */
             category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
@@ -3486,6 +3494,11 @@ export interface operations {
                     /** @description Omit or send 0 to create. */
                     revision?: number;
                     displayName?: string;
+                    /**
+                     * Format: uuid
+                     * @description The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.
+                     */
+                    componentId?: string;
                     quantity?: components["schemas"]["QuantityInput"];
                     /**
                      * @description signalk is read only.
@@ -3660,12 +3673,12 @@ export interface operations {
                      * @description The meter for a usage interval.
                      */
                     meterId?: string | null;
-                    /** @description Create work this many days early. */
+                    /** @description Create the task this many days early. */
                     calendarLeadDays?: number;
-                    /** @description Create work this much usage early. */
+                    /** @description Create the task this much usage early. */
                     usageLead?: number;
                     /**
-                     * @description Kind of work. Null is unclassified.
+                     * @description Kind of task. Null is unclassified.
                      * @enum {string|null}
                      */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
@@ -3814,7 +3827,7 @@ export interface operations {
                     target?: components["schemas"]["TaskTarget"];
                     /**
                      * Format: uuid
-                     * @description Managed. The schedule this work belongs to.
+                     * @description Managed. The schedule this task belongs to.
                      */
                     definitionId?: string | null;
                     /**
@@ -3838,7 +3851,7 @@ export interface operations {
                      */
                     state?: "pending" | "returned" | "completed" | "canceled";
                     /**
-                     * @description Kind of work. Null is unclassified.
+                     * @description Kind of task. Null is unclassified.
                      * @enum {string|null}
                      */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
@@ -3859,7 +3872,7 @@ export interface operations {
                     assigneeId?: string | null;
                     notes?: string | null;
                     due?: components["schemas"]["TaskDeadline"] | null;
-                    /** @description Managed. Entered directly as past work. */
+                    /** @description Managed. Entered directly as a past service. */
                     backfilled?: boolean;
                     completion?: components["schemas"]["CompletionDetails"] | null;
                     cancellation?: components["schemas"]["CancellationDetails"] | null;
@@ -4120,8 +4133,9 @@ export interface operations {
     };
     getMaintenanceSummaries: {
         parameters: {
-            query: {
-                componentIds: string[];
+            query?: {
+                /** @description Every unit when left out. */
+                componentIds?: string[];
             };
             header?: never;
             path?: never;
@@ -6286,10 +6300,10 @@ export interface operations {
             };
         };
     };
-    listWork: {
+    listOutstandingTasks: {
         parameters: {
             query?: {
-                /** @description Kind of work. */
+                /** @description Kind of task. */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | "none";
                 /** @description Consequence of leaving it. */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | "none";
@@ -6322,7 +6336,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkPage"];
+                    "application/json": components["schemas"]["TaskPage"];
                 };
             };
             /** @description The request is not valid. */
@@ -6370,10 +6384,10 @@ export interface operations {
             };
         };
     };
-    listCanceledWork: {
+    listCanceledTasks: {
         parameters: {
             query?: {
-                /** @description Kind of work. */
+                /** @description Kind of task. */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | "none";
                 /** @description Consequence of leaving it. */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | "none";
@@ -6451,7 +6465,7 @@ export interface operations {
             };
         };
     };
-    getWorkItem: {
+    getTaskItem: {
         parameters: {
             query?: never;
             header?: never;
@@ -6468,7 +6482,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkItem"];
+                    "application/json": components["schemas"]["TaskItem"];
                 };
             };
             /** @description The request is not valid. */
@@ -6863,11 +6877,11 @@ export interface operations {
                 componentId?: string;
                 /** @description Include its current parts. */
                 includeSubcomponents?: boolean;
-                /** @description Kind of work. */
+                /** @description Kind of task. */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | "none";
                 /** @description Responsible party. Use none for records without one. */
                 assigneeId?: string;
-                /** @description Party that did the work. Use none for records without one. */
+                /** @description Party that did the task. Use none for records without one. */
                 performerId?: string;
                 /** @description Part of a title or target name. */
                 search?: string;
@@ -7092,7 +7106,7 @@ export interface operations {
                     documentIds?: string[];
                     /**
                      * Format: date
-                     * @description For past work on a fixed schedule: the date it satisfied, or null for none.
+                     * @description For a past service on a fixed schedule: the date it satisfied, or null for none.
                      */
                     fixedDate?: string | null;
                 };

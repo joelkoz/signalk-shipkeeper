@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, HOUR, expectNoSideScroll, startApp } from './app.js'
-import { choose, pick, settles } from './helpers.js'
+import { LIST, choose, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, region, question } from './records.js'
 
@@ -35,13 +35,17 @@ afterAll(() => {
   return app?.close()
 })
 
-const shown = (page: Page) => page.locator('main a[href*="#/history/"]').evaluateAll((links) => links.flatMap((a) => /#\/history\/([0-9a-f-]{36})/.exec(a.getAttribute('href')!)?.[1] ?? []))
+const shown = (page: Page) => page.locator(`${LIST} a[href*="#/history/"]`).evaluateAll((links) => links.flatMap((a) => /#\/history\/([0-9a-f-]{36})/.exec(a.getAttribute('href')!)?.[1] ?? []))
 const address = (page: Page) => new URLSearchParams(new URL(page.url()).hash.split('?')[1])
 /** Opens the filter panel where the filters are not already on the page. */
 async function withFilters(page: Page, act: () => Promise<void>) {
   const button = page.getByRole('button', { name: /^Filters/ })
   const panel = await button.isVisible()
-  if (panel) await button.click()
+  if (panel) {
+    await button.click()
+    // Opening moves the focus, which would close a list opened too soon.
+    await settles(() => page.evaluate(() => document.activeElement?.closest('[role=dialog]') !== null)).toBe(true)
+  }
   await act()
   if (panel) await page.getByRole('dialog').getByRole('button', { name: /^Show/ }).click()
 }
@@ -73,9 +77,9 @@ it.each(ALL)('D79, D42: filters by service date with undated work apart, on a %s
   // The address alone restores the list, and Back returns to it from a service.
   await page.reload()
   await settles(() => shown(page)).toEqual([ids.last, ids.first, ids.undatedPort])
-  await page.locator(`main a[href*="${ids.first}"]`).click()
+  await page.locator(`${LIST} a[href*="${ids.first}"]`).click()
   await page.getByRole('heading', { name: 'Change oil', level: 1 }).waitFor()
-  await page.locator('main header').getByRole('link', { name: 'History' }).click()
+  if (size === 'phone') await page.locator('main header').getByRole('link', { name: 'History' }).click()
   await settles(() => shown(page)).toEqual([ids.last, ids.first, ids.undatedPort])
 
   // Clearing both dates shows all four and forgets the undated choice.
@@ -90,7 +94,7 @@ it('D57: totals cover the parts on a unit until they are left out', async () => 
   const page = await app.open(`#/history?component=${ids.port}`)
   await page.getByText('€40.00 and $340.00').waitFor()
   await page.getByText('Covers this unit and the parts on it now').waitFor()
-  await page.getByLabel('Include its parts').uncheck()
+  await withFilters(page, () => page.getByLabel('Include its parts').uncheck())
   await page.getByText('€40.00 and $300.00').waitFor()
   expect(await shown(page)).not.toContain(ids.part)
   await page.context().close()
@@ -102,19 +106,21 @@ it('searches, filters by person and category, and orders by entry', async () => 
   await settles(() => shown(page)).toEqual([ids.undatedStarboard])
   await page.getByRole('searchbox').fill('')
   await settles(async () => (await shown(page)).length).toBe(6)
-  await pick(page, 'Done by', 'Harbor')
+  await withFilters(page, () => pick(page, 'Done by', 'Harbor'))
   await settles(() => shown(page)).toEqual([ids.first])
   await page.getByRole('button', { name: 'Clear filters' }).click()
-  await pick(page, 'Assigned to', 'Sam')
+  await withFilters(page, () => pick(page, 'Assigned to', 'Sam'))
   await settles(() => shown(page)).toEqual([ids.february])
   await page.getByRole('button', { name: 'Clear filters' }).click()
-  await page.getByRole('combobox', { name: 'Category' }).click()
-  await page.getByRole('option', { name: 'Unclassified' }).click()
+  await withFilters(page, async () => {
+    await page.getByRole('combobox', { name: 'Category' }).click()
+    await page.getByRole('option', { name: 'Unclassified' }).click()
+  })
   await settles(async () => (await shown(page)).length).toBe(4)
   await page.getByRole('button', { name: 'Clear filters' }).click()
-  await page.getByRole('button', { name: 'Entered' }).click()
+  await page.getByRole('combobox', { name: 'Order' }).selectOption('recorded')
   await settles(() => shown(page)).toEqual([ids.part, ids.undatedStarboard, ids.undatedPort, ids.february, ids.last, ids.first])
-  expect(await page.getByRole('columnheader', { name: 'Entered' }).getAttribute('aria-sort')).toBe('descending')
+  await page.getByRole('button', { name: /^Filters/ }).click()
   await page.getByLabel('From').fill('2026-03-01')
   await page.getByLabel('Through').fill('2026-01-01')
   await page.getByText('Must not be before the start date').first().waitFor()
@@ -132,7 +138,7 @@ it('D26: corrects a service in place, and D25: asks about the task it affects', 
   const reading = page.getByRole('textbox', { name: 'Meter reading' })
   expect(await reading.inputValue()).toBe('920')
   await reading.fill('925')
-  await pick(page, 'Done by', 'Harbor')
+  await withFilters(page, () => pick(page, 'Done by', 'Harbor'))
   await expectNoSideScroll(page)
   await page.getByRole('button', { name: 'Save corrections' }).click()
   await page.getByText('The outstanding task needs your decision').waitFor()
@@ -176,12 +182,12 @@ it.each(ALL)('D27: undoes a mistaken completion and names the occurrence it canc
   await expectNoSideScroll(page)
   await actions.getByRole('button', { name: 'Undo completion' }).click()
   const asked = question(page)
-  await asked.getByText(/The next occurrence, Service .* filters, due Feb 1, 2027, is already on the work list\. It will be canceled/).waitFor()
+  await asked.getByText(/The next occurrence, Service .* filters, due Feb 1, 2027, is already on the task list\. It will be canceled/).waitFor()
   await asked.getByRole('button', { name: 'Cancel', exact: true }).click()
   expect((await read('shipkeeperTasks', task.id)).state).toBe('completed')
   await actions.getByRole('button', { name: 'Undo completion' }).click()
   await page.getByRole('button', { name: 'Undo and cancel the next one' }).click()
-  await settles(() => new URL(page.url()).hash).toBe(`#/work/${task.id}`)
+  await settles(() => new URL(page.url()).hash).toBe(`#/tasks/${task.id}`)
   expect(await read('shipkeeperTasks', task.id)).toMatchObject({ state: 'pending', completion: null, documentIds: [], due: { date: '2026-02-01' } })
   expect((await read('shipkeeperTasks', next.id)).state).toBe('canceled')
   expect((await read('shipkeeperDocuments', ids.invoice!)).title).toBe('Yard invoice 1042')
@@ -200,7 +206,8 @@ it('D81: deletes a duplicate entry, keeping the other and the shared invoice', a
   await actions.getByRole('button', { name: 'Delete entry' }).click()
   await question(page).getByText(/the link to 1 document\. The document itself stays in Documents/).waitFor()
   await question(page).getByRole('button', { name: 'Delete entry' }).click()
-  await settles(() => new URL(page.url()).hash).toBe('#/history')
+  // Another entry opens in its place.
+  await settles(() => new URL(page.url()).hash).toMatch(new RegExp(`^#/history/(?!${duplicate})`))
   expect((await ok('listServiceHistory', { search: 'pump seals' })).items.map((i: any) => i.task.id)).toEqual([kept])
   expect((await read('shipkeeperTasks', kept)).documentIds).toEqual([ids.invoice])
   expect((await ok('getForecast', { definitionId: schedule })).due.date).toBe('2027-05-10')
@@ -209,7 +216,7 @@ it('D81: deletes a duplicate entry, keeping the other and the shared invoice', a
 
 it('D27: offers a follow-up, and a read-only account no changes', async () => {
   const page = await app.open(`#/history/${ids.first}`)
-  expect(await page.getByRole('link', { name: 'Create follow-up' }).getAttribute('href')).toBe(`#/work/new?followUp=${ids.first}`)
+  expect(await page.getByRole('link', { name: 'Create follow-up' }).getAttribute('href')).toBe(`#/tasks/new?followUp=${ids.first}`)
   await app.api.ok('createFollowUp', { taskId: ids.first, title: 'Oil still leaks' })
   await page.getByText('Other tasks refer to this entry.').waitFor()
   await page.getByRole('link', { name: 'Oil still leaks' }).waitFor()
@@ -266,13 +273,13 @@ it.each(ALL)('D43, D42: starts unknown, finds what is recorded and links evidenc
 
 it('D43, D28: enters other work with an unknown performer, keeping entries when the server refuses', async () => {
   const page = await app.open('#/history/new')
-  await choose(page, 'Kind of service', 'Other work')
+  await choose(page, 'Kind of service', 'Other task')
   await page.getByRole('button', { name: 'Record service' }).click()
   await page.getByText('Say what was done').waitFor()
-  await page.getByLabel('Work done').fill('Change oil')
+  await page.getByLabel('Task done').fill('Change oil')
   await pick(page, 'For', 'Port Engine')
   await region(page, /^Already in your records/).getByRole('link', { name: /Change oil/ }).waitFor()
-  await page.getByLabel('Work done').fill('Paint the block')
+  await page.getByLabel('Task done').fill('Paint the block')
   await page.getByLabel('Cost').fill('250')
   await page.getByRole('button', { name: 'Record service' }).click()
   await page.getByText('Choose one').waitFor()
@@ -340,5 +347,16 @@ it('D25, D43: says nothing is recorded yet when outstanding work needs a decisio
   await pick(page, 'Schedule', 'Service life raft')
   await page.getByText('Review this schedule first').waitFor()
   expect(await page.getByRole('button', { name: 'Record service' }).isDisabled()).toBe(true)
+  await page.context().close()
+})
+
+it('keeps the filters close together, one under another', async () => {
+  const page = await app.open('#/history', { size: 'desktop' })
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  const dialog = page.getByRole('dialog')
+  const box = async (label: string) => (await dialog.getByLabel(label, { exact: true }).first().boundingBox())!
+  const [from, through] = [await box('From'), await box('Through')]
+  // The field below starts about one label's height after the one above ends.
+  expect(through.y - (from.y + from.height)).toBeLessThan(48)
   await page.context().close()
 })

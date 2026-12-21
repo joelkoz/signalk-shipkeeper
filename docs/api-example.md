@@ -9,7 +9,7 @@ All IDs in the walkthrough stand for stable resource IDs. Use the vessel’s sel
 | Step | Request | Stored result and client refresh |
 |---|---|---|
 | 1 | Register a model and upload its manual. Add an oil service template with a 360,000 second interval. | One model, document, link and template. Refresh the changed catalog records. |
-| 2 | Register port and starboard under Propulsion in Engine Room. Bind each inherited definition to its own running time meter. | Two components, two linked definitions and two meter bindings. A second client sees the component and derived definition changes. |
+| 2 | Register port and starboard under Propulsion in Engine Room, and give each engine its own running time meter. | Two components, two meters, and two linked definitions that each found their own engine's meter (D84). A second client sees the component and derived definition changes. |
 | 3 | With generation off, backfill port at 920 h and starboard at 960 h. Link the same invoice to both. | Two completed tasks and one invoice. Next thresholds are 1,020 and 1,060 h. Refresh history, forecasts and evidence links. |
 | 4 | Observe both engines at 1,025 h. Preview, then explicitly enable generation. | Preview has no durable effect. Activation records the switch, run summary and one pending port task. Starboard has 35 h remaining. |
 | 5 | Query the port schedule, then complete its pending task against the observed 3,690,000 seconds. | Preserve the port task ID. Its new threshold is 4,050,000 seconds (1,125 h). Starboard remains at 1,060 h. Publish the changed task after commit. |

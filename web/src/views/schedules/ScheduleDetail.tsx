@@ -2,12 +2,14 @@ import { useAmounts } from './useAmounts'
 import { Lookups } from '../../components/Lookups'
 import { ChangedNotice, useAgreed, useOpened } from '../../components/useOpened'
 import { FormDialog, useDialogClose, useFormDialog } from '../../components/FormDialog'
+import { reflects } from '../../api/saving'
+import { ruleMeter } from '../../lib/meters-used'
 import { keyOf } from '../../api/saving'
 import { Alert, Anchor, Button, Group, Stack, Text, Textarea } from '@mantine/core'
 import { useState } from 'react'
 import { useOperation, useRecord, useRecords } from '../../api/queries'
 import type { Forecast, Schedule, Task } from '../../api/types'
-import { link, navigate, useRoute } from '../../app/router'
+import { type Search, link, navigate } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { DueText } from '../../components/DueText'
 import { Facts } from '../../components/Facts'
@@ -39,19 +41,18 @@ import { StartingPoint } from './StartingPoint'
 
 type Dialog = 'settings' | 'start' | 'next'
 
-export function ScheduleDetail({ id }: { id: string }) {
+export function ScheduleDetail({ id, search }: { id: string; search: Search<'schedules'> }) {
   const schedule = useRecord('shipkeeperDefinitions', id)
   return (
     <QueryState query={schedule} what="this schedule">
-      {(s) => <Detail schedule={s} />}
+      {(s) => <Detail schedule={s} search={search} />}
     </QueryState>
   )
 }
 
-function Detail({ schedule }: { schedule: Schedule }) {
+function Detail({ schedule, search }: { schedule: Schedule; search: Search<'schedules'> }) {
   const { id, procedure, status, schedule: state } = schedule
   const { canWrite } = useSession()
-  const { search } = useRoute('schedule')
   const targets = useTargets()
   const meters = useMeters()
   const forecast = useOperation('getForecast', { definitionId: id })
@@ -119,7 +120,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
           title="What and how often"
           actions={
             editable && (schedule.templateId === null ? (
-              <Button variant="subtle" component="a" href={link('editSchedule', { id })}>Change</Button>
+              <Button variant="subtle" component="a" href={link('editSchedule', { ...search, id })}>Change</Button>
             ) : (
               template && <Button variant="subtle" component="a" href={link('recommendation', { model: template.modelId, id: template.id })}>Change</Button>
             ))
@@ -166,7 +167,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
       </div>
       <FormDialog
         opened={dialog !== null} onClose={() => setDialog(null)}
-        title={{ settings: 'Schedule settings', start: 'Starting point', next: returned ? 'Back to the work list' : 'Create the next task' }[dialog ?? 'settings']}
+        title={{ settings: 'Schedule settings', start: 'Starting point', next: returned ? 'Back to the task list' : 'Create the next task' }[dialog ?? 'settings']}
       >
         {dialog === 'settings' && <Settings schedule={schedule} locked={task !== null && schedule.meterId !== null} onClose={() => setDialog(null)} />}
         {dialog === 'start' && <StartingPoint schedule={schedule} onClose={() => setDialog(null)} />}
@@ -219,7 +220,7 @@ function NextActions({ schedule, forecast, save, offline, onNext }: { schedule: 
     status === 'suspended'
       ? 'This schedule is suspended, so it creates no tasks.'
       : open
-        ? task?.state === 'returned' && 'Its task is back in the forecast, and returns to your work list when it is due.'
+        ? task?.state === 'returned' && 'Its task is back in the forecast, and returns to your task list when it is due.'
         : due && !conflict && (generation?.settings.enabled === false ? 'No task has been created because automatic tasks are off.' : generation && 'No task has been created yet. One is created at the next check.')
   return (
     <Stack gap="sm" mt="sm">
@@ -228,7 +229,7 @@ function NextActions({ schedule, forecast, save, offline, onNext }: { schedule: 
         {open && task?.state === 'pending' && <Button component="a" href={link('task', { id: forecast.taskId! })}>Open the task</Button>}
         {canWrite && status === 'active' && !conflict && known && (!open || task?.state === 'returned') && (
           <Button variant={due ? 'filled' : 'default'} onClick={onNext} disabled={offline}>
-            {open ? 'Put it on the work list' : 'Create the task now'}
+            {open ? 'Put it on the task list' : 'Create the task now'}
           </Button>
         )}
         {canWrite && status === 'active' && !open && (
@@ -243,7 +244,7 @@ function NextActions({ schedule, forecast, save, offline, onNext }: { schedule: 
         )}
       </Group>
       {canWrite && status === 'active' && open && <Text c="dimmed">To suspend this schedule, cancel its open task and choose to suspend.</Text>}
-      {status === 'suspended' && <Text c="dimmed">When you resume, work that is still due comes back unless it has been done since.</Text>}
+      {status === 'suspended' && <Text c="dimmed">When you resume, a task that is still due comes back unless it has been done since.</Text>}
     </Stack>
   )
 }
@@ -311,18 +312,25 @@ function SettingsForm({ schedule: latest, meters, locked, onClose }: { schedule:
   const { form } = draft
   useAgreed(draft)
   const cancel = useDialogClose()
-  const shown = unitOf(form.getValues().meterId)
+  const { data: units } = useRecords('shipkeeperComponents')
+  // The meter its equipment has for this, which it keeps when none is chosen (D84).
+  const rule = schedule.target.kind === 'component' && procedure.usage && units
+    ? ruleMeter(schedule.target.id!, units, [...meters.values()].map((i) => i.meter), procedure.usage.quantity)
+    : undefined
+  const shown = unitOf(form.getValues().meterId ?? rule?.id ?? null)
   const amounts = useAmounts(form, ['usageLead'], shown, procedure.usage?.quantity.kind ?? 'none', schedule.usageLead ? { usageLead: schedule.usageLead } : {})
   return (
     <SaveForm
       draft={draft} save={save} action="Save settings" blocked={opened.changes.length > 0} onCancel={cancel}
       onSubmit={async (v) => {
-        if (!(await save.record('shipkeeperDefinitions', schedule.id, { revision: draft.revision, ...toSettings(v, has, amounts('usageLead')) }))) return
+        const settings = toSettings(v, has, amounts('usageLead'))
+        const matches = settings.meterId === null && rule ? (stored: Schedule) => reflects(stored, { ...settings, meterId: stored.meterId }) : undefined
+        if (!(await save.record('shipkeeperDefinitions', schedule.id, { revision: draft.revision, ...settings }, matches))) return
         draft.done()
         onClose()
       }}
     >
-      <SettingsFields draft={draft} has={has} unit={shown} quantity={procedure.usage?.quantity} meterLocked={locked} />
+      <SettingsFields draft={draft} has={has} unit={shown} quantity={procedure.usage?.quantity} meterLocked={locked} ruleMeter={rule} />
       <ChangedNotice opened={opened} saving={save.busy} />
     </SaveForm>
   )
@@ -336,7 +344,7 @@ function PutBack({ schedule, task }: { schedule: Schedule; task: Task }) {
   const assignee = usePartyName(task.assigneeId)
   return (
     <Stack>
-      <Text>This task goes back on your work list as it was. It keeps its due date, and you can edit it there.</Text>
+      <Text>This task goes back on your task list as it was. It keeps its due date, and you can edit it there.</Text>
       <Facts items={[['Assigned to', task.assigneeId ? (assignee ?? '…') : UNASSIGNED], ['Notes', task.notes ?? 'None']]} />
       <SaveNotice save={save} />
       <Group justify="flex-end">
@@ -375,7 +383,7 @@ function Next({ schedule }: { schedule: Schedule }) {
         navigate(link('task', { id: done.task.id! }))
       }}
     >
-      <Text>It goes on your work list now and keeps its due date.</Text>
+      <Text>It goes on your task list now and keeps its due date.</Text>
       {existing && (
         <Alert color="yellow" title="This task already exists" role="alert">
           Someone created it first, so what you typed was not saved. Copy what you need, then add it to <Anchor inherit href={link('task', { id: existing })}>the task</Anchor>.

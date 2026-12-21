@@ -4,14 +4,14 @@ ShipKeeper keeps your boat's equipment list, maintenance schedules and service h
 
 Everything works aboard without internet access. Your records stay on your server.
 
-![The dashboard, with overdue work, upcoming maintenance and recent activity](docs/screenshots/1_dashboard.png)
+![The dashboard, with overdue tasks, upcoming maintenance and recent activity](docs/screenshots/1_dashboard.png)
 
 ## What it does
 
-- **Equipment.** Record each unit with its model, serial number, location and systems. Nest parts inside assemblies, and keep the history of a unit after you replace it.
-- **Schedules.** Enter a manufacturer's recommendations once per model, and every unit of that model gets its own schedule. Add your own for anything else. Work can be due by date, by hours or other usage, or whichever comes first.
-- **Meters.** Read engine hours from Signal K, enter them by hand, or both. Usage carries on when a counter is reset or replaced.
-- **Work.** Keep a list of repairs and jobs with steps, priorities and people. Scheduled work appears on it by itself once you turn that on.
+- **Equipment.** Record each unit with its model, serial number, location and systems. Nest parts inside assemblies, and keep the history of a unit after you replace it. Each unit's page shows where it is, its parts, its meters and its maintenance.
+- **Schedules.** Enter a manufacturer's recommendations once per equipment type, and every unit of that type gets its own schedule. Add your own for anything else. A task can be due by date, by hours or other usage, or whichever comes first. The schedules list groups them by type and recommendation, so you can fold away what you don't need to see.
+- **Meters.** Each meter belongs to the unit it measures, with one meter of each kind per unit. Read engine hours from Signal K, enter them by hand, or both. A schedule that runs on hours uses its unit's meter by itself, and finishing a task asks for the reading, starting from the meter's current value. Usage carries on when a counter is reset or replaced, and a replacement unit takes over the old one's meters.
+- **Tasks.** Keep a list of repairs and jobs with steps, priorities and people. Scheduled tasks appear on it by themselves once you turn that on.
 - **History.** Enter past service from your invoices, even if you don't know the exact date or hours. Attach documents, and export the log as CSV, PDF or a ZIP with the supporting files.
 - **AI assistants.** An assistant that supports MCP can help you enter a survey, manuals and a drawer full of invoices.
 
@@ -26,7 +26,7 @@ Everything works aboard without internet access. Your records stay on your serve
 1. Install ShipKeeper from the Signal K App Store and restart the server.
 2. Open **Webapps**, then **ShipKeeper**.
 3. Add your systems and locations, then your equipment.
-4. Add meters and schedules, and enter the past service you have records of.
+4. Add meters to the equipment they measure, add schedules, and enter the past service you have records of.
 5. In **Settings**, choose **Preview** to see what would be created. When it looks right, turn on automatic tasks.
 
 Until you turn automatic tasks on, ShipKeeper shows what is due but creates nothing.

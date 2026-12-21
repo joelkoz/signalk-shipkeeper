@@ -206,7 +206,7 @@ describe('refreshing', () => {
   ] as const)('reads a list again when %s arrives during its first load', async (_, refresh) => {
     const client = new QueryClient()
     const loads: ((value: string) => void)[] = []
-    const observer = new QueryObserver(client, { queryKey: ['op', 'listWork', {}], staleTime: 60_000, queryFn: () => new Promise<string>((done) => loads.push(done)) })
+    const observer = new QueryObserver(client, { queryKey: ['op', 'listOutstandingTasks', {}], staleTime: 60_000, queryFn: () => new Promise<string>((done) => loads.push(done)) })
     const stop = observer.subscribe(() => {})
     const refreshed = refresh(client)
     loads[0]!('before the change')

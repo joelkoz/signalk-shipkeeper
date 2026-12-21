@@ -120,7 +120,7 @@ function Control({ status }: { status: GenerationStatus }) {
               <Text c="dimmed">
                 {settings.enabled
                   ? `Schedules are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}), and when a meter reading or record changes.`
-                  : `Upcoming maintenance still shows, but nothing is added to the work list. When on, schedules are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}).`}
+                  : `Upcoming maintenance still shows, but nothing is added to the task list. When on, schedules are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}).`}
               </Text>
             </div>
             <Switch size="lg" label={settings.enabled ? 'On' : 'Off'} aria-label="Create tasks automatically" checked={settings.enabled} disabled={!canWrite || offline || busy} onChange={(e) => void change(e.currentTarget.checked)} />
@@ -160,7 +160,7 @@ function Failure({ status: { failure, retry } }: { status: GenerationStatus }) {
   return (
     <Alert color="red" title="Task generation failed" role="alert">
       <Stack gap="xs">
-        <div>{formatInstant(failure.failedAt, vessel.timeZone)}. {failure.message} Outstanding work may be incomplete.</div>
+        <div>{formatInstant(failure.failedAt, vessel.timeZone)}. {failure.message} Outstanding tasks may be incomplete.</div>
         <div>{retryText(retry, (at) => formatMoment(at, vessel)) ?? 'No automatic retry is planned before the next check.'}</div>
         {run.data && <Anchor href={link('generationRun', { id: failure.runId })} inherit>See the failed run</Anchor>}
       </Stack>

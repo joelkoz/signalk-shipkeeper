@@ -15,7 +15,7 @@ it('keeps saving and refreshing when only the live stream is blocked', async () 
   const requests: string[] = []
   page.on('request', (r) => void requests.push(new URL(r.url()).pathname))
   await page.routeWebSocket(/\/signalk\/v1\/stream/, (socket) => socket.close())
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/work`)
+  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks`)
   await page.reload()
   await page.getByText('Live updates are blocked.').waitFor()
   expect(await page.getByText('Not connected to the boat.').count()).toBe(0)
@@ -24,7 +24,7 @@ it('keeps saving and refreshing when only the live stream is blocked', async () 
   for (let i = 0; i < 20; i++) await page.clock.runFor(500)
   const count = (end: string) => requests.filter((path) => path.endsWith(end)).length
   expect(count('/loginStatus')).toBeLessThanOrEqual(4)
-  expect(count('/work')).toBeLessThanOrEqual(4)
+  expect(count('/tasks/outstanding')).toBeLessThanOrEqual(4)
 
   await page.getByRole('link', { name: 'Add task' }).click()
   await page.getByLabel('Title').fill('Saved without a stream')
@@ -33,7 +33,7 @@ it('keeps saving and refreshing when only the live stream is blocked', async () 
   await page.getByRole('heading', { name: 'Saved without a stream' }).waitFor()
 
   // Nothing announces this one. Trying again now is what brings it in.
-  await page.getByRole('link', { name: 'Work', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click()
   await app.api.create('shipkeeperTasks', { title: 'Added elsewhere', target: { kind: 'vessel' } })
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await page.getByText('Added elsewhere').waitFor()

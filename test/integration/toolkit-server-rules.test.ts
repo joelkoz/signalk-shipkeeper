@@ -26,7 +26,7 @@ async function copyOf(b: Boat) {
 describe('readings waiting aboard', () => {
   it('are shown and settled with a counter change, but never one that came later', async () => {
     const b = await newBoat({ TZ: 'Etc/UTC' })
-    const meter = await b.vessel.create('Meters', { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    const meter = await b.vessel.create('Meters', { componentId: await b.vessel.unit(), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const enter = async (api: Api, hours: number, minutes: number) => (await api.call('recordReading', { meterId: meter, physicalReading: hours * HOUR, observedAt: ago(minutes) })).observationId
     await enter(b.vessel, 1000, 90)
     const job = await b.vessel.create('Tasks', { title: 'Change oil', target: vessel })
@@ -63,7 +63,7 @@ describe('readings waiting aboard', () => {
 describe('a replaced hour meter', () => {
   it.each([['while nothing waits aboard', false], ['while a reading of the new one waits aboard', true]])('and its readings go aboard without a question, %s', async (_, waits) => {
     const b = await newBoat({ TZ: 'Etc/UTC' })
-    const meter = await b.vessel.create('Meters', { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    const meter = await b.vessel.create('Meters', { componentId: await b.vessel.unit(), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const enter = async (api: Api, hours: number, minutes: number) => api.call('recordReading', { meterId: meter, physicalReading: hours * HOUR, observedAt: ago(minutes) })
     await enter(b.vessel, 1000, 90)
     const { w, sandbox, tools } = await copyOf(b)
@@ -85,14 +85,19 @@ describe('a replaced hour meter', () => {
     ['a reading of the new counter', 3, 20, 1013]
   ])('goes from setup.json to the vessel together with %s', async (_, value, minutes, total) => {
     const b = await newBoat({ TZ: 'Etc/UTC' })
-    const meter = await b.vessel.create('Meters', { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    const [systemId, locationId] = [await b.vessel.create('Systems', { name: 'Power' }), await b.vessel.create('Locations', { name: 'Hold' })]
+    const engine = await b.vessel.create('Components', { displayName: 'Engine', systemIds: [systemId], locationId })
+    const meter = await b.vessel.create('Meters', { componentId: engine, displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     await b.vessel.call('recordReading', { meterId: meter, physicalReading: 1000 * HOUR, observedAt: ago(90) })
     const { w, tools } = await copyOf(b)
     const hours = (value: number) => ({ value, unit: 'h' })
     w.write('setup.json', {
       format: 1,
+      systems: [{ key: 's', id: systemId, name: 'Power' }],
+      locations: [{ key: 'l', id: locationId, name: 'Hold' }],
+      components: [{ key: 'e', id: engine, name: 'Engine', location: 'l', systems: ['s'] }],
       meters: [{
-        key: 'hours', id: meter, name: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual',
+        key: 'hours', id: meter, name: 'Hours', component: 'e', quantity: { kind: 'runtime' }, sourceMode: 'manual',
         currentReading: { ...hours(value), observedAt: ago(minutes) },
         changes: [{ kind: 'replacement', effectiveAt: ago(50), reason: 'New counter', finalCumulative: hours(1010), initialPhysical: hours(0) }]
       }]
@@ -110,7 +115,7 @@ describe('a replaced hour meter', () => {
 describe('a service reading without a total', () => {
   it('is copied and sent without one, and never gets an invented one', async () => {
     const b = await newBoat({ TZ: 'Etc/UTC' })
-    const meter = await b.vessel.create('Meters', { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    const meter = await b.vessel.create('Meters', { componentId: await b.vessel.unit(), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     await b.vessel.call('recordReading', { meterId: meter, physicalReading: 600 * HOUR, observedAt: ago(90) })
     const [aboard, here] = [await b.vessel.create('Tasks', { title: 'Change oil', target: vessel }), await b.vessel.create('Tasks', { title: 'Grease pump', target: vessel })]
     const wait = async (api: Api, id: string) => {
@@ -228,7 +233,7 @@ describe('a schedule that comes back with an earlier model', () => {
     const { sandbox, tools } = await copyOf(b)
     await change(sandbox, one)
     const plan = await tools.plan()
-    expect(planText(plan).match(/also brings back a paused schedule.*/g)).toEqual(['also brings back a paused schedule, which creates no work until it is resumed: Grease winch (Winch)'])
+    expect(planText(plan).match(/also brings back a paused schedule.*/g)).toEqual(['also brings back a paused schedule, which creates no tasks until it is resumed: Grease winch (Winch)'])
     expect(outcome(await tools.apply(plan.out.id))).toEqual(done)
     expect((await b.vessel.get('Definitions', id)).status).toBe('suspended')
   })

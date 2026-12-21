@@ -118,7 +118,7 @@ describe('the two-engine cycle over HTTP', () => {
       ids[side] = await create('shipkeeperComponents', {
         displayName: side, modelId: ids.model, locationId: ids.room, systemIds: [ids.system]
       })
-      ids[`${side}Meter`] = await create('shipkeeperMeters', { displayName: side, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+      ids[`${side}Meter`] = await create('shipkeeperMeters', { componentId: ids[side], displayName: side, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
       const { body } = await server.request(`${RESOURCE_BASE}/shipkeeperDefinitions?componentId=${ids[side]}`, { as: 'reader' })
       const [schedule] = Object.values<any>(body)
       ids[`${side}Schedule`] = schedule.id
@@ -140,13 +140,13 @@ describe('the two-engine cycle over HTTP', () => {
     }
     const preview = await ok('previewGeneration', {}, 'reader')
     expect([preview.createdCount, preview.forecastCount]).toEqual([1, 1])
-    expect((await ok('listWork')).total).toBe(0)
+    expect((await ok('listOutstandingTasks')).total).toBe(0)
     expect((await call('runGeneration')).body.code).toBe('generationDisabled')
     const { settings } = await ok('getGenerationStatus')
     const { run } = await ok('updateGenerationSettings', { expectedRevision: settings.revision, enabled: true })
     expect(run).toMatchObject({ trigger: 'enable', outcome: 'succeeded', createdCount: 1 })
     expect((await ok('runGeneration')).reusedCount).toBe(1)
-    const work = await ok('listWork')
+    const work = await ok('listOutstandingTasks')
     expect(work.items.map((i: any) => i.targetName)).toEqual(['port'])
     task = work.items[0].task
   })
@@ -240,7 +240,7 @@ describe('a meter fed by Signal K', () => {
     }
     const generator = await create('shipkeeperComponents', { displayName: 'Generator', ...unit })
     const meter = await create('shipkeeperMeters', {
-      displayName: 'Generator hours', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path
+      componentId: generator, displayName: 'Generator hours', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path
     })
     await feed(path, 999 * HOUR)
     await eventually(() => read('shipkeeperMeters', meter), (m) => m.physicalReading === 999 * HOUR)
@@ -249,11 +249,11 @@ describe('a meter fed by Signal K', () => {
       ownProcedure: { title: 'Generator oil', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } }
     })
     await ok('setScheduleBaseline', { definitionId: schedule, expectedRevision: 1, choice: 'baseline', cumulativeReading: 900 * HOUR })
-    expect((await ok('listWork')).items.filter((i: any) => i.targetName === 'Generator')).toEqual([])
+    expect((await ok('listOutstandingTasks')).items.filter((i: any) => i.targetName === 'Generator')).toEqual([])
     // Within a minute of the last stored sample, so only the threshold makes it count.
     await feed(path, 1000 * HOUR)
     const work = await eventually(
-      async () => (await ok('listWork')).items.filter((i: any) => i.targetName === 'Generator'),
+      async () => (await ok('listOutstandingTasks')).items.filter((i: any) => i.targetName === 'Generator'),
       (items) => items.length > 0
     )
     expect(work).toHaveLength(1)

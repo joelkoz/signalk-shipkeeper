@@ -42,15 +42,15 @@ export interface WorkCriteria {
 }
 export const WORK_SORTS = ['priority', 'due', 'severity'] as const
 export type WorkSort = (typeof WORK_SORTS)[number]
-export interface WorkItem {
+export interface TaskItem {
   task: TaskInstance
   targetName: string
   evaluation: DueEvaluation
   /** False for an ancestor shown only to give a match its context (D63). */
   matches: boolean
 }
-export interface WorkPage {
-  items: WorkItem[]
+export interface TaskPage {
+  items: TaskItem[]
   total: number
   page: number
   pageSize: number
@@ -159,7 +159,7 @@ export class Queries {
 
   // Outstanding work
 
-  workItem(id: string, now = this.schedules.now(), matches = true): WorkItem {
+  workItem(id: string, now = this.schedules.now(), matches = true): TaskItem {
     const task = this.tasks.get(id)
     const procedure = task.occurrenceId === null ? null : this.schedules.occurrence(task.occurrenceId).procedure
     return {
@@ -179,7 +179,7 @@ export class Queries {
   }
 
   /** Pending tasks that match, in order. */
-  #work(criteria: WorkCriteria, sort: WorkSort, now = this.schedules.now()): WorkItem[] {
+  #work(criteria: WorkCriteria, sort: WorkSort, now = this.schedules.now()): TaskItem[] {
     const inScope = this.#inScope(criteria)
     return this.core.db
       .all<{ id: string }>("SELECT id FROM tasks WHERE state = 'pending'")
@@ -200,7 +200,7 @@ export class Queries {
    * One page of matches. In the hierarchy, matches follow their jobs, siblings
    * are sorted together, and each page adds the ancestors its rows need.
    */
-  work(criteria: WorkCriteria = {}, options: Page & { sort?: WorkSort; view?: 'hierarchy' | 'flat' } = {}): WorkPage {
+  work(criteria: WorkCriteria = {}, options: Page & { sort?: WorkSort; view?: 'hierarchy' | 'flat' } = {}): TaskPage {
     const { page, pageSize, skip } = this.#page(options)
     const sort = options.sort ?? 'priority'
     const now = this.schedules.now()
@@ -214,12 +214,12 @@ export class Queries {
         nodes.set(id, this.workItem(id, now, false))
       }
     }
-    const children = new Map<string | null, WorkItem[]>()
+    const children = new Map<string | null, TaskItem[]>()
     for (const item of nodes.values()) {
       const parent = item.task.parentTaskId
       children.set(parent, [...(children.get(parent) ?? []), item])
     }
-    const ordered: WorkItem[] = []
+    const ordered: TaskItem[] = []
     const visit = (parent: string | null) => {
       for (const item of (children.get(parent) ?? []).sort(compareWork(sort))) {
         ordered.push(item)
@@ -340,7 +340,7 @@ export class Queries {
 
   historyItem(id: string): HistoryItem {
     const task = this.tasks.get(id)
-    if (!task.completion) throw invalid('taskIds', 'Only completed work is in the history')
+    if (!task.completion) throw invalid('taskIds', 'Only completed tasks are in the history')
     return { task: task as HistoryItem['task'], targetName: this.targetName(task.target) }
   }
 
@@ -378,9 +378,10 @@ export class Queries {
 
   // Summaries
 
-  /** Maintenance indicators for equipment rows, for each unit on its own. */
-  componentSummaries(componentIds: string[]): MaintenanceSummary[] {
-    return this.schedules.reading(() => this.#componentSummaries(componentIds))
+  /** Maintenance indicators for equipment rows, for each unit on its own. Covers every unit when none is named. */
+  componentSummaries(componentIds?: string[]): MaintenanceSummary[] {
+    const ids = componentIds ?? this.core.db.all<{ id: string }>('SELECT id FROM components ORDER BY id').map((c) => c.id)
+    return this.schedules.reading(() => this.#componentSummaries(ids))
   }
 
   #componentSummaries(componentIds: string[]): MaintenanceSummary[] {
@@ -410,7 +411,7 @@ export class Queries {
   #dashboard(limit: number) {
     const now = this.schedules.now()
     const work = this.#work({}, 'priority', now)
-    const section = (items: WorkItem[]) => ({ total: items.length, items: items.slice(0, limit) })
+    const section = (items: TaskItem[]) => ({ total: items.length, items: items.slice(0, limit) })
     const forecasts = this.#upcoming({}, now)
     const future = forecasts.filter((i) => i.forecast.status === 'upcoming')
     const forecastList = (items: UpcomingItem[]) => ({ total: items.length, items: items.slice(0, limit) })
@@ -440,15 +441,15 @@ export class Queries {
 }
 
 function compareWork(sort: WorkSort) {
-  const priority = (i: WorkItem) => -PRIORITIES.indexOf(i.task.priority)
-  const due = (i: WorkItem) => STATUS_ORDER.indexOf(i.evaluation.status)
-  const severity = (i: WorkItem) => (i.task.severity === null ? 1 : -SEVERITIES.indexOf(i.task.severity))
+  const priority = (i: TaskItem) => -PRIORITIES.indexOf(i.task.priority)
+  const due = (i: TaskItem) => STATUS_ORDER.indexOf(i.evaluation.status)
+  const severity = (i: TaskItem) => (i.task.severity === null ? 1 : -SEVERITIES.indexOf(i.task.severity))
   const keys = {
     priority: [priority, due],
     due: [due, priority],
     severity: [severity, priority, due]
   }[sort]
-  return (a: WorkItem, b: WorkItem) => {
+  return (a: TaskItem, b: TaskItem) => {
     for (const key of keys) {
       const difference = key(a) - key(b)
       if (difference) return difference

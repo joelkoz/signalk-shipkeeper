@@ -14,91 +14,94 @@ beforeAll(async () => {
 })
 afterAll(() => app?.close())
 
-const units = (page: Page) => page.getByRole('list', { name: 'Equipment' })
-/** Component IDs in the results, in order. */
-const found = (page: Page) =>
-  units(page).locator('a[href*="#/equipment/"]').evaluateAll((links) => links.map((a) => /#\/equipment\/([0-9a-f-]{36})/.exec(a.getAttribute('href')!)![1]!))
-const finds = (page: Page, ids: string[]) => settles(async () => (await found(page)).sort()).toEqual([...ids].sort())
-const filter = (page: Page, text: string) => page.getByRole('button', { name: `Remove filter: ${text}` })
+const tree = (page: Page) => page.getByRole('list', { name: 'Equipment', exact: true })
+/** The rows of the tree by name, without what they say about work. */
+const rows = async (page: Page) => (await tree(page).getByRole('link').allTextContents()).map((t) => t.split(',')[0])
+const shows = (page: Page, names: string[]) => settles(() => rows(page)).toEqual(names)
+const unfold = (page: Page, name: string) => tree(page).getByRole('button', { name: `Within ${name}`, exact: true }).first().click()
+const units = (page: Page, count: string) => page.getByRole('status').filter({ hasText: new RegExp(`^${count}$`) }).waitFor()
+const status = (page: Page) => page.getByRole('combobox', { name: 'Status' })
+const search = (page: Page) => page.getByRole('searchbox', { name: 'Search equipment' })
 
-describe('D56: finding equipment', () => {
+describe('D56, D83: finding equipment', () => {
   it('counts a unit in two systems once, over three pages', async () => {
-    // The alternator is also in DC here, so leave the engine room parts out by location.
-    const page = await openAt(app, `#/equipment?system=${e.systems.ac}`, 'desktop')
-    await finds(page, e.inverters)
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment?system=${e.systems.electrical}&size=3`)
     const seen: string[] = []
-    for (let n = 1; n <= 3; n++) {
-      await page.getByText(`Page ${n} of 3`).waitFor()
-      await settles(async () => (await found(page)).length).toBe(n === 3 ? 1 : 3)
-      seen.push(...(await found(page)))
-      if (n < 3) await page.getByRole('link', { name: 'Next' }).click()
+    for (let page = 1; page <= 3; page++) {
+      const { items, total } = await app.api.ok('exploreEquipment', { systemId: e.systems.electrical, page, pageSize: 3 })
+      expect(total).toBe(7)
+      seen.push(...items.map((u: { id: string }) => u.id))
     }
-    expect([...new Set(seen)]).toHaveLength(7)
     expect(seen.sort()).toEqual([...e.inverters, ...e.converters, ...e.batteries, e.alternator].sort())
+
+    // The details of a system list the same units, each once.
+    const page = await openAt(app, `#/equipment/systems/${e.systems.electrical}`, 'desktop')
+    const listed = page.getByRole('list', { name: 'Its equipment' }).locator('a[href*="#/equipment/"]')
+    await settles(() => listed.evaluateAll((links) => links.map((a) => /#\/equipment\/([0-9a-f-]{36})/.exec(a.getAttribute('href')!)![1]!).sort())).toEqual(seen)
+    await unfold(page, 'Electrical')
+    await unfold(page, 'AC')
+    await unfold(page, 'DC')
+    expect((await rows(page)).filter((name) => name === 'Inverter')).toHaveLength(4)
+    await units(page, '12 units')
     await page.context().close()
   })
 
-  it.each(['phone', 'tablet', 'desktop'] as Size[])('combines filters and restores them with Back (%s)', async (size) => {
+  it.each(['phone', 'tablet', 'desktop'] as Size[])('searches the tree, and finds it as it was with Back (%s)', async (size) => {
     const page = await openAt(app, '#/equipment', size)
-    if (size !== 'phone') await page.getByRole('button', { name: 'Within Electrical' }).click()
-    else await page.getByRole('link', { name: 'Electrical' }).click()
-    await page.getByRole('link', { name: 'DC', exact: true }).click()
-    await filter(page, 'System: Electrical › DC').waitFor()
     await choose(page, 'Browse by', 'Location')
-    await page.getByRole('link', { name: 'Engine Room', exact: true }).click()
-    if (size === 'phone') await page.getByRole('link', { name: 'All locations' }).waitFor()
-    await page.getByRole('link', { name: 'Forward', exact: true }).click()
-    await finds(page, e.converters)
-    await page.getByRole('searchbox', { name: 'Search equipment' }).fill('con-2')
-    await finds(page, [e.converters[1]!])
-
-    await units(page).getByRole('link', { name: 'DC converter' }).click()
+    await search(page).fill('con-2')
+    await shows(page, ['Engine Room', 'Forward', 'DC converter'])
+    await units(page, '1 unit')
+    await tree(page).getByRole('link', { name: 'DC converter' }).click()
     await page.getByRole('heading', { name: 'DC converter' }).waitFor()
+    if (size !== 'phone') await block(page, 'Outstanding tasks').getByRole('link', { name: 'Add task' }).click()
+    if (size !== 'phone') await page.getByRole('heading', { name: 'Add task' }).waitFor()
     await page.goBack()
-    await filter(page, 'Location: Engine Room › Forward').waitFor()
-    await filter(page, 'System: Electrical › DC').waitFor()
-    await finds(page, [e.converters[1]!])
-    expect(await page.getByRole('searchbox', { name: 'Search equipment' }).inputValue()).toBe('con-2')
+    await shows(page, ['Engine Room', 'Forward', 'DC converter'])
+    expect(await search(page).inputValue()).toBe('con-2')
     expect(await page.getByRole('radio', { name: 'Location' }).isChecked()).toBe(true)
-
-    await filter(page, 'Search: con-2').click()
-    await finds(page, e.converters)
-    await filter(page, 'Location: Engine Room › Forward').click()
-    await finds(page, [...e.inverters, ...e.converters, ...e.batteries, e.alternator])
-    if (size !== 'phone') {
-      await choose(page, 'Browse by', 'System')
-      expect(await page.getByRole('button', { name: 'Within Electrical' }).getAttribute('aria-expanded')).toBe('true')
-    }
-    await page.getByRole('button', { name: 'Clear filters' }).click()
-    await page.getByText('12 units').waitFor()
+    await search(page).fill('')
+    await units(page, '12 units')
     await expectNoSideScroll(page)
     await page.context().close()
   })
 
   it('browses an assembly and opens the same record from everywhere', async () => {
-    const page = await openAt(app, '#/equipment?view=assembly', 'desktop')
-    await page.getByRole('link', { name: 'Port engine', exact: true }).first().click()
-    await finds(page, [e.port, e.pump, e.pumpImpeller, e.alternator, e.starter])
-    await page.getByRole('searchbox', { name: 'Search equipment' }).fill('IM-7')
-    await finds(page, [e.pumpImpeller])
-    await page.getByRole('link', { name: 'Open Raw water pump' }).or(page.getByRole('button', { name: 'Within Port engine' })).first().waitFor()
-    await page.getByRole('link', { name: 'Open Port engine' }).click()
-    await settles(() => page.url()).toContain(`#/equipment/${e.port}`)
+    const page = await openAt(app, '#/equipment?view=system', 'desktop')
+    await unfold(page, 'Propulsion')
+    await unfold(page, 'Port engine')
+    await unfold(page, 'Raw water pump')
+    await shows(page, ['Electrical', 'Propulsion', 'Port engine', 'Alternator', 'Raw water pump', 'Impeller', 'Starter motor', 'Starboard engine'])
+    await search(page).fill('AL-9')
+    // It is also in DC, which its engine is not.
+    await shows(page, ['Electrical', 'DC', 'Alternator', 'Propulsion', 'Port engine', 'Alternator'])
+    for (const n of [0, 1]) {
+      await tree(page).getByRole('link', { name: 'Alternator' }).nth(n).click()
+      await page.getByRole('heading', { name: 'Alternator', level: 1 }).waitFor()
+      expect(page.url()).toContain(`#/equipment/${e.alternator}`)
+    }
     await page.context().close()
   })
 
   it('links each indicator to the work or schedules behind it', async () => {
     const { create, day } = app.api
-    const unit = await create('shipkeeperComponents', { displayName: 'Windlass', locationId: e.locations.forward, systemIds: [e.systems.dc] })
+    const bow = await create('shipkeeperLocations', { name: 'Bow' })
+    const unit = await create('shipkeeperComponents', { displayName: 'Windlass', locationId: bow, systemIds: [e.systems.dc] })
     const task = await create('shipkeeperTasks', { title: 'Tighten the clutch', target: { kind: 'component', id: unit }, severity: 'critical', due: { date: day(-2) } })
     const greasing = await create('shipkeeperDefinitions', { target: { kind: 'component', id: unit }, ownProcedure: every(null, 6, 'Grease the windlass') })
-    const page = await openAt(app, '#/equipment?search=windlass', 'phone')
+    const list = await openAt(app, '#/equipment?view=location', 'phone')
+    // A folded row speaks for what is in it.
+    await tree(list).getByRole('link', { name: /^Bow ?, 1 overdue within$/ }).waitFor()
+    await unfold(list, 'Bow')
+    await tree(list).getByRole('link', { name: /^Windlass ?, 1 overdue$/ }).waitFor()
+    expect(await tree(list).getByRole('link', { name: 'Bow', exact: true }).count()).toBe(1)
+    await list.context().close()
+
+    const page = await openAt(app, `#/equipment/locations/${bow}`, 'phone')
     await page.getByRole('link', { name: '1 uncertain' }).click()
     await page.getByRole('heading', { name: 'Upcoming' }).waitFor()
     await block(page, 'Not clear when due').getByRole('link', { name: /Grease the windlass/ }).waitFor()
     await page.goBack()
-    expect(await page.getByRole('link', { name: '1 overdue' }).getAttribute('href')).toContain('#/work?status=overdue&target=component')
+    expect(await page.getByRole('link', { name: '1 overdue' }).getAttribute('href')).toContain('#/tasks?status=overdue&target=component')
     expect(await page.getByRole('link', { name: '1 critical' }).getAttribute('href')).toContain('severity=critical')
 
     // Due, but with no task: the work list would be empty, so the link goes to the schedule's side.
@@ -113,39 +116,26 @@ describe('D56: finding equipment', () => {
   it('shows retired units only when asked', async () => {
     const id = await app.api.create('shipkeeperComponents', { displayName: 'Old radio', locationId: e.locations.salon, systemIds: [e.systems.dc] })
     await app.api.ok('retireComponent', { componentId: id, expectedRevision: 1 })
-    const page = await openAt(app, '#/equipment?search=old+radio', 'phone')
+    const page = await openAt(app, '#/equipment?view=location&search=old+radio', 'phone')
     await page.getByText('No equipment matches').waitFor()
-    await page.getByRole('combobox', { name: 'Status' }).selectOption({ label: 'Retired' })
-    await finds(page, [id])
-    await filter(page, 'Retired only').waitFor()
+    await status(page).selectOption({ label: 'Retired' })
+    await tree(page).getByRole('link', { name: /^Old radio/ }).click()
+    await settles(() => page.url()).toContain(`#/equipment/${id}`)
     await page.context().close()
   })
 })
 
 describe('when something cannot be loaded', () => {
   it('says so instead of showing no equipment, no attention marks or an endless loader', async () => {
-    const page = await openAt(app, '#/people', 'phone')
-    await page.route('**/equipment/summaries*', (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Refused for this test.' } }))
-    await page.route('**/resources/shipkeeperSystems', (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Refused for this test.' } }))
-    await page.evaluate(() => void (location.hash = '#/equipment'))
+    const page = await openAt(app, '#/settings', 'phone')
+    const refuse = (path: string) => page.route(path, (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Refused for this test.' } }))
+    await refuse('**/equipment/summaries*')
+    await refuse('**/resources/shipkeeperSystems')
+    await page.evaluate(() => void (location.hash = '#/equipment?view=system'))
+    await page.getByText('Could not load equipment').waitFor()
+    await choose(page, 'Browse by', 'Location')
     await page.getByText('Could not load what needs attention').waitFor()
-    await page.getByText('Could not load systems').waitFor()
-    await units(page).getByRole('link', { name: 'Port engine' }).waitFor()
-    await page.context().close()
-  })
-
-  it('never lists old results under a new filter', async () => {
-    const page = await openAt(app, '#/equipment', 'desktop')
-    await units(page).getByRole('link', { name: 'Port engine' }).waitFor()
-    let release = () => {}
-    const held = new Promise<void>((done) => (release = done))
-    await page.route('**/signalk-shipkeeper/equipment?*search=salon-only*', async (route) => (await held, route.continue()))
-    await page.getByRole('searchbox', { name: 'Search equipment' }).fill('salon-only')
-    await filter(page, 'Search: salon-only').waitFor()
-    await page.getByRole('status', { name: 'Loading equipment' }).waitFor()
-    expect(await units(page).count()).toBe(0)
-    release()
-    await page.getByText('No equipment matches').waitFor()
+    await tree(page).getByRole('link', { name: 'Engine Room' }).waitFor()
     await page.context().close()
   })
 })
@@ -173,7 +163,7 @@ describe('D57 and D58: one component', () => {
       await block(page, 'Service history').getByRole('link', { name: /Fit impeller.*Wing impeller/ }).waitFor()
       await block(page, 'Service history').getByRole('link', { name: /Adjust valves.*Wing engine/ }).waitFor()
       await block(page, 'Costs').getByText('$340.00').waitFor()
-      await block(page, 'Outstanding work').getByRole('link', { name: /Repair the wing pump/ }).waitFor()
+      await block(page, 'Outstanding tasks').getByRole('link', { name: /Repair the wing pump/ }).waitFor()
       await block(page, 'Upcoming maintenance').getByRole('link', { name: /Replace the wing impeller/ }).waitFor()
     }
     expect(await toggle.isChecked()).toBe(true)
@@ -269,21 +259,21 @@ describe('D05 and D08: adding and editing equipment', () => {
 
   it('explains why a system or location cannot be removed, and removes one that is free', async () => {
     const spare = await app.api.create('shipkeeperSystems', { name: 'Spare system' })
-    const page = await openAt(app, '#/equipment/places', 'phone')
-    await page.getByRole('button', { name: 'Edit DC' }).click()
-    await page.getByRole('button', { name: 'Remove this system' }).click()
-    await page.getByRole('button', { name: 'Remove system', exact: true }).click()
+    const page = await openAt(app, `#/equipment/systems/${e.systems.dc}`, 'phone')
+    const remove = async () => {
+      await page.getByRole('button', { name: 'More', exact: true }).first().click()
+      await page.getByRole('menuitem', { name: 'Remove this system…' }).click()
+      await page.getByRole('button', { name: 'Remove system', exact: true }).click()
+    }
+    await remove()
     await page.getByRole('alert').getByText(/cannot be removed while it has \d+ components/).waitFor()
-    await page.getByRole('dialog', { name: 'Edit system' }).getByRole('button', { name: 'Cancel' }).click()
-    await page.getByRole('button', { name: 'Edit Spare system' }).click()
-    await page.getByRole('button', { name: 'Remove this system' }).click()
-    await page.getByRole('button', { name: 'Remove system', exact: true }).click()
+    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/systems/${spare}`)
+    await page.getByRole('heading', { name: 'Spare system', level: 1 }).waitFor()
+    await remove()
     await page.getByText('Spare system was removed.').waitFor()
     expect(await app.api.list('shipkeeperSystems')).not.toHaveProperty(spare)
-    await page.getByRole('button', { name: 'Add location' }).click()
-    await page.getByRole('dialog').getByLabel('Name').fill('Flybridge')
-    await page.getByRole('dialog').getByRole('button', { name: 'Add location' }).click()
-    await page.getByRole('link', { name: 'Flybridge' }).waitFor()
+    await tree(page).getByRole('link', { name: 'Propulsion' }).waitFor()
+    expect(await tree(page).getByRole('link', { name: 'Spare system' }).count()).toBe(0)
     await page.context().close()
   })
 
@@ -303,9 +293,11 @@ async function pair(name: string) {
   const { create, ok, day } = api
   const model = await create('shipkeeperModels', { manufacturer: 'Testwell', modelNumber: name })
   const template = await create('shipkeeperTemplates', { modelId: model, procedure: every(100, null, 'Change oil') })
-  const hours = await create('shipkeeperMeters', { displayName: `${name} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+  // One meter on the first engine, which the second engine's schedule also uses.
+  let hours = ''
   const unit = async (side: string, at: number) => {
     const id = await create('shipkeeperComponents', { displayName: `${name} ${side}`, modelId: model, locationId: e.locations.engineRoom, systemIds: [e.systems.propulsion] })
+    hours ||= await create('shipkeeperMeters', { componentId: id, displayName: `${name} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const { id: schedule } = await inherited(api, id, template)
     await api.edit('shipkeeperDefinitions', schedule, { meterId: hours })
     await serviced(api, schedule, day(-90), hours, at)
@@ -324,7 +316,7 @@ describe('D32 to D35: models and recommendations', () => {
     const page = await openAt(app, `#/equipment/models/${model}`, 'phone')
     await page.getByRole('link', { name: 'Add recommendation' }).click()
     await page.getByText('Each of the 2 installed units').waitFor()
-    await page.getByLabel('Work to be done').fill('Replace coolant')
+    await page.getByLabel('Task to be done').fill('Replace coolant')
     await select(page, 'Repeats by date', 'A set time after each service')
     await page.getByRole('button', { name: 'Add recommendation' }).click()
     await page.getByText('Enter a whole number').waitFor()
@@ -360,7 +352,7 @@ describe('D32 to D35: models and recommendations', () => {
     expect(await page.getByRole('button', { name: 'Save changes' }).isDisabled()).toBe(true)
     // Abandoning the review changes nothing.
     page.once('dialog', (d) => void d.accept())
-    await page.getByRole('link', { name: `Testwell V${expected}` }).click()
+    await page.getByRole('link', { name: `Testwell V${expected}`, exact: true }).click()
     expect(await dueAt(starboard.schedule)).toBe(1060)
 
     await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/models/${model}/recommendations/${template}`)

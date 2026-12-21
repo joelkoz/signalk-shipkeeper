@@ -5,7 +5,6 @@ import { CATEGORY, UNASSIGNED, UNCLASSIFIED, options } from '../../lib/words'
 import controls from '../records/Controls.module.css'
 import { FormDialog } from '../../components/FormDialog'
 import { type Filters, settle } from './criteria'
-import classes from './History.module.css'
 import { services } from './ServiceText'
 
 interface FilterProps {
@@ -21,18 +20,18 @@ export function FilterFields({ value, onChange, errors = {} }: FilterProps) {
   const dated = Boolean(value.from || value.through)
   return (
     <>
-      <LateInput type="date" label="From" className={classes.filter} value={value.from ?? ''} onCommit={(from) => set({ from: from || undefined })} error={errors.from} />
-      <LateInput type="date" label="Through" className={classes.filter} value={value.through ?? ''} onCommit={(through) => set({ through: through || undefined })} error={errors.through} />
+      <LateInput type="date" label="From" value={value.from ?? ''} onCommit={(from) => set({ from: from || undefined })} error={errors.from} />
+      <LateInput type="date" label="Through" value={value.through ?? ''} onCommit={(through) => set({ through: through || undefined })} error={errors.through} />
       <ComponentPicker
-        label="Equipment" className={classes.filter} placeholder="Any" includeRetired
+        label="Equipment" placeholder="Any" includeRetired
         value={value.component ?? null} onChange={(component) => set({ component: component ?? undefined, exact: undefined })}
       />
       <Select
-        label="Category" className={classes.filter} placeholder="Any" clearable data={options(CATEGORY, [{ value: 'none', label: UNCLASSIFIED }])}
+        label="Category" placeholder="Any" clearable data={options(CATEGORY, [{ value: 'none', label: UNCLASSIFIED }])}
         value={value.category ?? null} onChange={(category) => set({ category: (category ?? undefined) as Filters['category'] })}
       />
-      <PartyPicker label="Done by" className={classes.filter} placeholder="Anyone" none="Nobody recorded" value={value.performer ?? null} onChange={(v) => set({ performer: v ?? undefined })} />
-      <PartyPicker label="Assigned to" className={classes.filter} placeholder="Anyone" none={UNASSIGNED} value={value.assignee ?? null} onChange={(v) => set({ assignee: v ?? undefined })} />
+      <PartyPicker label="Done by" placeholder="Anyone" none="Nobody recorded" value={value.performer ?? null} onChange={(v) => set({ performer: v ?? undefined })} />
+      <PartyPicker label="Assigned to" placeholder="Anyone" none={UNASSIGNED} value={value.assignee ?? null} onChange={(v) => set({ assignee: v ?? undefined })} />
       {dated && <Checkbox className={controls.row} label="Include undated records" checked={value.undated ?? false} onChange={(e) => set({ undated: e.currentTarget.checked || undefined })} />}
       {value.component && <Checkbox className={controls.row} label="Include its parts" checked={!value.exact} onChange={(e) => set({ exact: e.currentTarget.checked ? undefined : true })} />}
     </>

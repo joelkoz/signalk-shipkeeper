@@ -201,7 +201,7 @@ describe('dashboard and forecasts', () => {
   it('never compares hours with dates when ordering', () => {
     const engine = unit('Engine')
     const meter = s.id()
-    s.meters.put(meter, { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    s.meters.put(meter, { componentId: engine, displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     s.meters.observeManually(me, meter, { physicalReading: hours(10), observedAt: '2027-01-15T12:00:00Z' })
     for (const [title, left] of [['far', 90], ['near', 20]] as const) {
       const id = s.id()

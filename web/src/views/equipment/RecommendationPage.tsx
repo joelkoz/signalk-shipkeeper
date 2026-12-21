@@ -9,7 +9,7 @@ import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useOperation, useRecord, useRecords } from '../../api/queries'
 import type { Model, Recommendation, Result } from '../../api/types'
-import { back, link, useRoute } from '../../app/router'
+import { back, link } from '../../app/router'
 import { modelText, targetValue, useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
@@ -33,31 +33,31 @@ import classes from './Equipment.module.css'
 import forms from './Form.module.css'
 
 /** Adds, edits or removes one recommendation of a model (D32 to D34, D80). */
-export default function RecommendationView() {
-  const route = useRoute('newRecommendation', 'recommendation')
-  const model = useRecord('shipkeeperModels', route.params.model)
-  const existing = useRecord('shipkeeperTemplates', route.name === 'recommendation' ? route.params.id : null)
+export function RecommendationPage({ model: modelId, id, search }: { model: string; id: string | null; search?: string }) {
+  const model = useRecord('shipkeeperModels', modelId)
+  const existing = useRecord('shipkeeperTemplates', id)
+  const home = link('model', { id: modelId, search })
   return (
     <div className={forms.form}>
       <QueryState query={model} what="this model">
         {(m) =>
-          route.name === 'newRecommendation' ? <New model={m} /> : <QueryState query={existing} what="this recommendation">{(t) => <Existing model={m} template={t} />}</QueryState>
+          id === null ? <New model={m} home={home} /> : <QueryState query={existing} what="this recommendation">{(t) => <Existing model={m} template={t} home={home} />}</QueryState>
         }
       </QueryState>
     </div>
   )
 }
 
-function New({ model }: { model: Model }) {
+function New({ model, home }: { model: Model; home: string }) {
   const [id] = useState(uuid)
   const save = useSave()
   const { data: units } = useRecords('shipkeeperComponents')
   const aboard = units?.filter((u) => u.modelId === model.id && u.status === 'installed').length ?? 0
   const draft = useDraft({ values: toValues(null), revision: 0, validate: checkTerms })
-  const leave = () => back(link('model', { id: model.id }))
+  const leave = () => back(home)
   return (
     <>
-      <PageHeader title="Add a recommendation" subtitle={modelText(model)} back={{ label: modelText(model), href: link('model', { id: model.id }) }} />
+      <PageHeader title="Add maintenance recommendation" subtitle={modelText(model)} back={{ label: modelText(model), href: home, within: true }} />
       <ViewOnly />
       <Panel>
         <SaveForm
@@ -81,13 +81,12 @@ function New({ model }: { model: Model }) {
   )
 }
 
-function Existing({ model, template }: { model: Model; template: Recommendation }) {
+function Existing({ model, template, home }: { model: Model; template: Recommendation; home: string }) {
   const { canWrite } = useSession()
   // Once open for editing it stays, so a draft survives signing in again.
   const editable = useRef(canWrite)
   editable.current ||= canWrite
   const [step, setStep] = useState<'edit' | 'remove' | 'removed'>('edit')
-  const home = link('model', { id: model.id })
   const removed = () => {
     // The recommendation is gone, and edits to it with it, so leaving must not ask about them.
     flushSync(() => setStep('removed'))
@@ -95,7 +94,7 @@ function Existing({ model, template }: { model: Model; template: Recommendation 
   }
   return (
     <>
-      <PageHeader title={step === 'edit' ? 'Recommended maintenance' : 'Remove a recommendation'} subtitle={modelText(model)} back={{ label: modelText(model), href: home }} />
+      <PageHeader title={step === 'edit' ? 'Recommended maintenance' : 'Remove a recommendation'} subtitle={modelText(model)} back={{ label: modelText(model), href: home, within: true }} />
       {step === 'remove' && <Removal template={template} onCancel={() => setStep('edit')} onDone={removed} />}
       {step !== 'removed' && (
         // Hidden, not removed, while a removal is reviewed. Edits are still there afterwards.

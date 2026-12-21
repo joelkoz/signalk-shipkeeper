@@ -3,7 +3,7 @@
   "info": {
     "title": "ShipKeeper",
     "version": "0.1.0",
-    "description": "Equipment, maintenance schedules, work and service history for this vessel. Ordinary records use the Signal K resources API. Everything else is a plugin route. The resources API also accepts POST, which assigns the ID itself. It is left out on purpose, because a lost response cannot be retried safely. Values are in storage units: running time in seconds, distance in metres, volume in m3. Dates are in the server time zone.",
+    "description": "Equipment, maintenance schedules, tasks and service history for this vessel. Ordinary records use the Signal K resources API. Everything else is a plugin route. The resources API also accepts POST, which assigns the ID itself. It is left out on purpose, because a lost response cannot be retried safely. Values are in storage units: running time in seconds, distance in metres, volume in m3. Dates are in the server time zone.",
     "license": {
       "name": "Apache-2.0"
     }
@@ -27,7 +27,7 @@
       "name": "Meters"
     },
     {
-      "name": "Work"
+      "name": "Tasks"
     },
     {
       "name": "History"
@@ -975,7 +975,7 @@
         "tags": [
           "Schedules"
         ],
-        "summary": "Create or edit one recommendation. New terms that affect outstanding work need changeRecommendation.",
+        "summary": "Create or edit one recommendation. New terms that affect outstanding tasks need changeRecommendation.",
         "description": "To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.",
         "x-mcp": {
           "name": "put_recommendation",
@@ -1364,6 +1364,11 @@
                     "type": "string",
                     "maxLength": 20000
                   },
+                  "componentId": {
+                    "type": "string",
+                    "description": "The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.",
+                    "format": "uuid"
+                  },
                   "quantity": {
                     "$ref": "#/components/schemas/QuantityInput"
                   },
@@ -1590,7 +1595,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "A schedule: recurring work for one target. Schedules from a model keep its procedure.",
+                "description": "A schedule: a recurring task for one target. Schedules from a model keep its procedure.",
                 "properties": {
                   "id": {
                     "type": "string",
@@ -1631,17 +1636,17 @@
                   },
                   "calendarLeadDays": {
                     "type": "integer",
-                    "description": "Create work this many days early.",
+                    "description": "Create the task this many days early.",
                     "minimum": 0
                   },
                   "usageLead": {
                     "type": "number",
-                    "description": "Create work this much usage early.",
+                    "description": "Create the task this much usage early.",
                     "minimum": 0
                   },
                   "category": {
                     "type": "string",
-                    "description": "Kind of work. Null is unclassified.",
+                    "description": "Kind of task. Null is unclassified.",
                     "enum": [
                       "maintenance",
                       "repair",
@@ -1719,7 +1724,7 @@
       "get": {
         "operationId": "listTasks",
         "tags": [
-          "Work"
+          "Tasks"
         ],
         "summary": "List tasks, keyed by ID.",
         "x-mcp": {
@@ -1784,7 +1789,7 @@
       "get": {
         "operationId": "getTask",
         "tags": [
-          "Work"
+          "Tasks"
         ],
         "summary": "Read one task.",
         "x-mcp": {
@@ -1824,9 +1829,9 @@
       "put": {
         "operationId": "putTask",
         "tags": [
-          "Work"
+          "Tasks"
         ],
-        "summary": "Create or edit one task. Creates one-off work and edits ordinary fields. It cannot complete or cancel.",
+        "summary": "Create or edit one task. Creates one-off tasks and edits ordinary fields. It cannot complete or cancel.",
         "description": "To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.",
         "x-mcp": {
           "name": "put_task",
@@ -1874,7 +1879,7 @@
                   },
                   "definitionId": {
                     "type": "string",
-                    "description": "Managed. The schedule this work belongs to.",
+                    "description": "Managed. The schedule this task belongs to.",
                     "format": "uuid",
                     "nullable": true
                   },
@@ -1908,7 +1913,7 @@
                   },
                   "category": {
                     "type": "string",
-                    "description": "Kind of work. Null is unclassified.",
+                    "description": "Kind of task. Null is unclassified.",
                     "enum": [
                       "maintenance",
                       "repair",
@@ -1963,7 +1968,7 @@
                   },
                   "backfilled": {
                     "type": "boolean",
-                    "description": "Managed. Entered directly as past work."
+                    "description": "Managed. Entered directly as a past service."
                   },
                   "completion": {
                     "type": "object",
@@ -2129,7 +2134,7 @@
         "tags": [
           "Overview"
         ],
-        "summary": "Summarize what is overdue, due, critical and coming up, with recent work and meter status.",
+        "summary": "Summarize what is overdue, due, critical and coming up, with recent services and meter status.",
         "x-mcp": {
           "name": "get_dashboard",
           "access": "read"
@@ -2357,7 +2362,7 @@
         "tags": [
           "Equipment"
         ],
-        "summary": "Count overdue, due, critical and uncertain work on each listed unit.",
+        "summary": "Count overdue, due, critical and uncertain tasks on each unit.",
         "x-mcp": {
           "name": "get_maintenance_summaries",
           "access": "read"
@@ -2366,7 +2371,8 @@
           {
             "name": "componentIds",
             "in": "query",
-            "required": true,
+            "required": false,
+            "description": "Every unit when left out.",
             "schema": {
               "type": "array",
               "items": {
@@ -2961,7 +2967,7 @@
           "Equipment"
         ],
         "summary": "Retire a unit, optionally registering its replacement in the same step.",
-        "description": "The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become ordinary work on the replacement and earn no service credit on the old unit.",
+        "description": "The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit.",
         "x-mcp": {
           "name": "retire_component",
           "access": "write"
@@ -4225,7 +4231,7 @@
         "tags": [
           "Schedules"
         ],
-        "summary": "Resume a paused schedule. Work still due comes back unless service has been recorded since.",
+        "summary": "Resume a paused schedule. A task still due comes back unless service has been recorded since.",
         "x-mcp": {
           "name": "resume_schedule",
           "access": "write"
@@ -4460,7 +4466,7 @@
         "tags": [
           "Schedules"
         ],
-        "summary": "Settle outstanding work that newer service evidence contradicts.",
+        "summary": "Settle an outstanding task that newer service evidence contradicts.",
         "description": "reschedule keeps the task with new due points. cancelObsolete cancels it and needs a reason. completeExisting records the evidence as the completion of the task, and applies only to new evidence.",
         "x-mcp": {
           "name": "resolve_schedule_conflict",
@@ -5622,15 +5628,15 @@
         }
       }
     },
-    "/plugins/signalk-shipkeeper/work": {
+    "/plugins/signalk-shipkeeper/tasks/outstanding": {
       "get": {
-        "operationId": "listWork",
+        "operationId": "listOutstandingTasks",
         "tags": [
-          "Work"
+          "Tasks"
         ],
         "summary": "List outstanding tasks that match every filter given.",
         "x-mcp": {
-          "name": "list_work",
+          "name": "list_outstanding_tasks",
           "access": "read"
         },
         "parameters": [
@@ -5638,7 +5644,7 @@
             "name": "category",
             "in": "query",
             "required": false,
-            "description": "Kind of work.",
+            "description": "Kind of task.",
             "schema": {
               "type": "string",
               "enum": [
@@ -5796,7 +5802,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkPage"
+                  "$ref": "#/components/schemas/TaskPage"
                 }
               }
             }
@@ -5847,15 +5853,15 @@
         }
       }
     },
-    "/plugins/signalk-shipkeeper/work/canceled": {
+    "/plugins/signalk-shipkeeper/tasks/canceled": {
       "get": {
-        "operationId": "listCanceledWork",
+        "operationId": "listCanceledTasks",
         "tags": [
-          "Work"
+          "Tasks"
         ],
         "summary": "List canceled tasks with their reasons, newest first. They are in no other list.",
         "x-mcp": {
-          "name": "list_canceled_work",
+          "name": "list_canceled_tasks",
           "access": "read"
         },
         "parameters": [
@@ -5863,7 +5869,7 @@
             "name": "category",
             "in": "query",
             "required": false,
-            "description": "Kind of work.",
+            "description": "Kind of task.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6042,13 +6048,13 @@
     },
     "/plugins/signalk-shipkeeper/tasks/{taskId}/evaluation": {
       "get": {
-        "operationId": "getWorkItem",
+        "operationId": "getTaskItem",
         "tags": [
-          "Work"
+          "Tasks"
         ],
         "summary": "Read one task with its current due status.",
         "x-mcp": {
-          "name": "get_work_item",
+          "name": "get_task_item",
           "access": "read"
         },
         "parameters": [
@@ -6068,7 +6074,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkItem"
+                  "$ref": "#/components/schemas/TaskItem"
                 }
               }
             }
@@ -6123,7 +6129,7 @@
       "post": {
         "operationId": "completeTask",
         "tags": [
-          "Work"
+          "Tasks"
         ],
         "summary": "Record that an outstanding task was done. A job with open steps cannot be completed.",
         "x-mcp": {
@@ -6270,9 +6276,9 @@
       "post": {
         "operationId": "cancelTask",
         "tags": [
-          "Work"
+          "Tasks"
         ],
-        "summary": "Cancel a pending task. Scheduled work needs a reason and a choice of skip or suspend.",
+        "summary": "Cancel a pending task. A scheduled task needs a reason and a choice of skip or suspend.",
         "description": "skip moves past this occurrence only, and only once it is due. suspend pauses the schedule. Neither counts as service.",
         "x-mcp": {
           "name": "cancel_task",
@@ -6389,9 +6395,9 @@
       "post": {
         "operationId": "returnTaskToForecast",
         "tags": [
-          "Work"
+          "Tasks"
         ],
-        "summary": "Take scheduled work created early off the active list until it is due.",
+        "summary": "Take a scheduled task created early off the active list until it is due.",
         "x-mcp": {
           "name": "return_task_to_forecast",
           "access": "write"
@@ -6495,9 +6501,9 @@
       "post": {
         "operationId": "createFollowUp",
         "tags": [
-          "Work"
+          "Tasks"
         ],
-        "summary": "Create new work for a problem that a completed task did not solve.",
+        "summary": "Create a new task for a problem that a completed task did not solve.",
         "x-mcp": {
           "name": "create_follow_up",
           "access": "write"
@@ -6702,7 +6708,7 @@
             "name": "category",
             "in": "query",
             "required": false,
-            "description": "Kind of work.",
+            "description": "Kind of task.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6729,7 +6735,7 @@
             "name": "performerId",
             "in": "query",
             "required": false,
-            "description": "Party that did the work. Use none for records without one.",
+            "description": "Party that did the task. Use none for records without one.",
             "schema": {
               "type": "string",
               "maxLength": 20000
@@ -6873,7 +6879,7 @@
           "History"
         ],
         "summary": "Enter one past service. Search the history first, so it is not entered twice.",
-        "description": "Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts outstanding work, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.",
+        "description": "Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.",
         "x-mcp": {
           "name": "record_service",
           "access": "write"
@@ -7160,7 +7166,7 @@
                   },
                   "fixedDate": {
                     "type": "string",
-                    "description": "For past work on a fixed schedule: the date it satisfied, or null for none.",
+                    "description": "For a past service on a fixed schedule: the date it satisfied, or null for none.",
                     "format": "date",
                     "nullable": true
                   }
@@ -7237,7 +7243,7 @@
         "tags": [
           "History"
         ],
-        "summary": "Return a task completed by mistake to pending. If the work was done but failed, create a follow-up instead.",
+        "summary": "Return a task completed by mistake to pending. If the task was done but failed, create a follow-up instead.",
         "x-mcp": {
           "name": "undo_completion",
           "access": "write"
@@ -7361,7 +7367,7 @@
         "tags": [
           "History"
         ],
-        "summary": "Delete past work that was entered by mistake. Linked documents stay.",
+        "summary": "Delete a past service that was entered by mistake. Linked documents stay.",
         "x-mcp": {
           "name": "delete_service_entry",
           "access": "write"
@@ -8318,7 +8324,7 @@
           "Generation"
         ],
         "summary": "Change generation settings. Turning generation on evaluates every schedule at once.",
-        "description": "Turn generation on only when the owner asks. It confirms that past work has been entered.",
+        "description": "Turn generation on only when the owner asks. It confirms that past services have been entered.",
         "x-mcp": {
           "name": "update_generation_settings",
           "access": "write"
@@ -9002,7 +9008,7 @@
       },
       "TaskTarget": {
         "type": "object",
-        "description": "What the work is for. Exactly one.",
+        "description": "What the task or schedule is for. Exactly one.",
         "properties": {
           "kind": {
             "type": "string",
@@ -9086,7 +9092,7 @@
       },
       "Procedure": {
         "type": "object",
-        "description": "Work instructions and how often it recurs. Give at least one interval. Whichever is reached first applies.",
+        "description": "Task instructions and how often it recurs. Give at least one interval. Whichever is reached first applies.",
         "properties": {
           "title": {
             "type": "string",
@@ -9700,6 +9706,11 @@
             "type": "string",
             "maxLength": 20000
           },
+          "componentId": {
+            "type": "string",
+            "description": "The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it.",
+            "format": "uuid"
+          },
           "quantity": {
             "$ref": "#/components/schemas/QuantityInput"
           },
@@ -9778,6 +9789,7 @@
           "id",
           "revision",
           "displayName",
+          "componentId",
           "quantity",
           "sourceMode",
           "path",
@@ -10093,7 +10105,7 @@
       },
       "ProposedService": {
         "type": "object",
-        "description": "Past work waiting for a decision. It has no service credit yet.",
+        "description": "A past service waiting for a decision. It has no service credit yet.",
         "properties": {
           "input": {
             "type": "object",
@@ -10128,7 +10140,7 @@
               },
               "category": {
                 "type": "string",
-                "description": "Kind of work. Null is unclassified.",
+                "description": "Kind of task. Null is unclassified.",
                 "enum": [
                   "maintenance",
                   "repair",
@@ -10382,7 +10394,7 @@
       },
       "TaskDefinition": {
         "type": "object",
-        "description": "A schedule: recurring work for one target. Schedules from a model keep its procedure.",
+        "description": "A schedule: a recurring task for one target. Schedules from a model keep its procedure.",
         "properties": {
           "id": {
             "type": "string",
@@ -10423,17 +10435,17 @@
           },
           "calendarLeadDays": {
             "type": "integer",
-            "description": "Create work this many days early.",
+            "description": "Create the task this many days early.",
             "minimum": 0
           },
           "usageLead": {
             "type": "number",
-            "description": "Create work this much usage early.",
+            "description": "Create the task this much usage early.",
             "minimum": 0
           },
           "category": {
             "type": "string",
-            "description": "Kind of work. Null is unclassified.",
+            "description": "Kind of task. Null is unclassified.",
             "enum": [
               "maintenance",
               "repair",
@@ -10524,7 +10536,7 @@
           },
           "performerId": {
             "type": "string",
-            "description": "Who did the work.",
+            "description": "Who did the task.",
             "format": "uuid",
             "nullable": true
           },
@@ -10706,7 +10718,7 @@
           },
           "definitionId": {
             "type": "string",
-            "description": "Managed. The schedule this work belongs to.",
+            "description": "Managed. The schedule this task belongs to.",
             "format": "uuid",
             "nullable": true
           },
@@ -10740,7 +10752,7 @@
           },
           "category": {
             "type": "string",
-            "description": "Kind of work. Null is unclassified.",
+            "description": "Kind of task. Null is unclassified.",
             "enum": [
               "maintenance",
               "repair",
@@ -10795,7 +10807,7 @@
           },
           "backfilled": {
             "type": "boolean",
-            "description": "Managed. Entered directly as past work."
+            "description": "Managed. Entered directly as a past service."
           },
           "completion": {
             "type": "object",
@@ -11180,7 +11192,7 @@
         ],
         "additionalProperties": false
       },
-      "WorkItem": {
+      "TaskItem": {
         "type": "object",
         "properties": {
           "task": {
@@ -11206,13 +11218,13 @@
         ],
         "additionalProperties": false
       },
-      "WorkPage": {
+      "TaskPage": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/WorkItem"
+              "$ref": "#/components/schemas/TaskItem"
             }
           },
           "total": {
@@ -11441,7 +11453,7 @@
               "items": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/WorkItem"
+                  "$ref": "#/components/schemas/TaskItem"
                 }
               }
             },
@@ -11461,7 +11473,7 @@
               "items": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/WorkItem"
+                  "$ref": "#/components/schemas/TaskItem"
                 }
               }
             },
@@ -11481,7 +11493,7 @@
               "items": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/WorkItem"
+                  "$ref": "#/components/schemas/TaskItem"
                 }
               }
             },
@@ -11688,8 +11700,13 @@
           "proposedDue": {
             "$ref": "#/components/schemas/DuePoints"
           },
+          "isDue": {
+            "type": "boolean",
+            "description": "Whether it is due now, under the current terms."
+          },
           "wouldBeDue": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether it would be due now, under the new terms."
           },
           "losesMeter": {
             "type": "boolean"
@@ -11710,6 +11727,7 @@
           "currentProcedure",
           "currentDue",
           "proposedDue",
+          "isDue",
           "wouldBeDue",
           "losesMeter",
           "task"
@@ -11847,7 +11865,7 @@
                 },
                 "status": {
                   "type": "string",
-                  "description": "A schedule that resumes stays suspended if it was, and creates no work until it is resumed.",
+                  "description": "A schedule that resumes stays suspended if it was, and creates no tasks until it is resumed.",
                   "enum": [
                     "active",
                     "suspended"
@@ -12116,7 +12134,7 @@
           },
           "category": {
             "type": "string",
-            "description": "Kind of work. Null is unclassified.",
+            "description": "Kind of task. Null is unclassified.",
             "enum": [
               "maintenance",
               "repair",

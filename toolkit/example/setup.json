@@ -47,6 +47,7 @@
     {
       "key": "meter-port",
       "name": "Port engine hours",
+      "component": "engine-port",
       "quantity": { "kind": "runtime" },
       "sourceMode": "manual",
       "currentReading": { "value": 1025, "unit": "h", "observedAt": "2026-07-04T15:00:00Z" }
@@ -54,6 +55,7 @@
     {
       "key": "meter-starboard",
       "name": "Starboard engine hours",
+      "component": "engine-starboard",
       "quantity": { "kind": "runtime" },
       "sourceMode": "manual",
       "currentReading": { "value": 1025, "unit": "h", "observedAt": "2026-07-04T15:00:00Z" }
@@ -186,9 +188,9 @@
       "documents": ["doc-raft-certificate"]
     }
   ],
-  "work": [
+  "tasks": [
     {
-      "key": "work-alternator-plate",
+      "key": "task-alternator-plate",
       "title": "Read the alternator nameplate",
       "target": { "kind": "component", "key": "alternator-port" },
       "assignee": "owner",

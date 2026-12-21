@@ -18,7 +18,7 @@ import type { Core, ResourceVersion } from './core.js'
 import { ServiceError, conflict, invalid, notFound } from './errors.js'
 import { rejectManaged, requireDate, requireText } from './input.js'
 import { sameQuantity } from './meters.js'
-import { type ProcedureInput, type Schedules, checkProcedure, sameProcedure, targetOf } from './schedules.js'
+import { type ProcedureInput, type Schedules, checkProcedure, sameProcedure, sameTerms, targetOf } from './schedules.js'
 import type { Tasks } from './tasks.js'
 
 export interface TemplateInput {
@@ -46,9 +46,11 @@ export interface ProcedureImpact {
   currentProcedure: Procedure
   currentDue: DuePoints
   proposedDue: DuePoints
-  /** The new terms would make work due immediately. */
+  /** The schedule is due now, under its current terms. */
+  isDue: boolean
+  /** The new terms would make it due immediately. */
   wouldBeDue: boolean
-  /** The bound meter no longer fits, so the binding would be cleared. */
+  /** The bound meter no longer fits and the equipment has none of the new kind, so the binding would be cleared. */
   losesMeter: boolean
   task: OutstandingTask | null
 }
@@ -168,14 +170,14 @@ export class Lifecycle {
         if (input.procedure) {
           const procedure = checkProcedure(input.procedure)
           if (!sameProcedure(procedure, current.procedure) && this.reviewProcedure({ templateId: id }, procedure).some((i) => i.task)) {
-            throw conflict('needsImpactReview', 'Outstanding work uses these terms. Review how the change affects it.')
+            throw conflict('needsImpactReview', 'Outstanding tasks use these terms. Review how the change affects them.')
           }
           if (!sameProcedure(procedure, current.procedure)) this.#applyProcedure({ templateId: id }, procedure)
         }
         return this.core.bump('shipkeeperTemplates', id)
       }
       if (!input.modelId || !this.core.exists('shipkeeperModels', input.modelId)) throw invalid('modelId', 'Choose a model')
-      if (!input.procedure) throw invalid('procedure', 'Describe the work and how often it recurs')
+      if (!input.procedure) throw invalid('procedure', 'Describe the task and how often it recurs')
       this.core.db.run(
         'INSERT INTO templates (id, model_id, procedure) VALUES (?, ?, ?)',
         id,
@@ -255,8 +257,12 @@ export class Lifecycle {
     return this.#linked(owner).map((definitionId) => {
       const row = this.schedules.row(definitionId)
       const currentProcedure = this.schedules.procedure(row)
-      const losesMeter = row.meter_id !== null && !this.#keepsMeter(currentProcedure, procedure)
-      const computed = this.schedules.schedule(definitionId, { procedure }).due
+      // A meter that no longer fits is cleared, and the save binds the equipment's meter of the new kind (D84).
+      const kept = row.meter_id === null || this.#keepsMeter(currentProcedure, procedure) ? row : { ...row, meter_id: null }
+      const binds = this.schedules.meterToBind(kept, procedure)
+      const losesMeter = row.meter_id !== null && kept.meter_id === null && binds === null
+      const computed = this.schedules.schedule(definitionId, { procedure, meterId: binds ?? (kept.meter_id as string | null) }).due
+      const currentDue = this.schedules.forecast(definitionId).due
       const proposedDue: DuePoints = losesMeter
         ? { ...computed, meterId: null, usage: null, usageQuality: 'unknown' }
         : computed
@@ -264,11 +270,13 @@ export class Lifecycle {
         definitionId,
         target: targetOf(row),
         currentProcedure,
-        currentDue: this.schedules.forecast(definitionId).due,
+        currentDue,
+        isDue: row.status === 'active' && isDue(this.schedules.compare(currentDue, currentProcedure)),
         proposedDue,
         wouldBeDue: row.status === 'active' && isDue(this.schedules.compare(proposedDue, procedure)),
         losesMeter,
-        task: this.#outstandingOf(definitionId)
+        // New wording alone moves no due point, so its open work needs no decision. It takes the new wording.
+        task: sameTerms(currentProcedure, procedure) ? null : this.#outstandingOf(definitionId)
       }
     })
   }
@@ -317,7 +325,9 @@ export class Lifecycle {
 
   #applyProcedure(owner: ProcedureOwner, procedure: Procedure) {
     for (const id of this.#linked(owner)) {
-      const keeps = this.#keepsMeter(this.schedules.procedure(this.schedules.row(id)), procedure)
+      const before = this.schedules.procedure(this.schedules.row(id))
+      const keeps = this.#keepsMeter(before, procedure)
+      this.schedules.rewordOpen(id, before, procedure)
       this.core.db.run(
         `UPDATE definitions SET meter_id = iif(?1, meter_id, NULL), usage_lead = iif(?1, usage_lead, 0),
          calendar_lead_days = iif(?2, calendar_lead_days, 0) WHERE id = ?3`,
@@ -326,6 +336,8 @@ export class Lifecycle {
         id
       )
       this.core.bump('shipkeeperDefinitions', id)
+      // Bound now, so the due points of tasks given these terms count its usage too.
+      this.schedules.bind(id, procedure)
       this.#reevaluate(id)
     }
     if ('definitionId' in owner) this.schedules.setOwnProcedure(owner.definitionId, procedure)
@@ -337,7 +349,7 @@ export class Lifecycle {
     const choices = new Map(given.map((d) => [d.taskId, d]))
     const current = outstanding.every((t) => choices.get(t.taskId)?.revision === t.revision)
     if (!current || choices.size !== outstanding.length || given.length !== choices.size) {
-      throw conflict('reviewOutdated', 'The outstanding work needs review before this change', { tasks: outstanding })
+      throw conflict('reviewOutdated', 'The outstanding tasks need review before this change', { tasks: outstanding })
     }
     return new Map(given.map((d) => [d.taskId, d.action]))
   }
@@ -618,11 +630,21 @@ export class Lifecycle {
       const actions = this.#decisions(outstanding, input.tasks ?? [])
       const transfers = outstanding.filter((t) => actions.get(t.taskId) === 'transfer')
       if (transfers.length && !input.replacement) {
-        throw invalid('tasks', 'Work can only be transferred to a replacement')
+        throw invalid('tasks', 'Tasks can only be transferred to a replacement')
       }
 
       const replacementId = input.replacement ? this.#register(original, input.replacement) : null
       for (const task of transfers) this.tasks.transfer(task.taskId, replacementId!)
+      // Its meters go with it to the replacement: the logical meter carries on, and a
+      // new counter is a counter replacement (D17, D20). The new unit's schedules find them.
+      if (replacementId !== null) {
+        for (const { id } of this.core.db.all<{ id: string }>('SELECT id FROM meters WHERE component_id = ?', componentId)) {
+          this.core.db.run('UPDATE meters SET component_id = ? WHERE id = ?', replacementId, id)
+          this.core.bump('shipkeeperMeters', id)
+        }
+        // Its schedules were bound before its own meters arrived, maybe to a parent's.
+        this.schedules.rebindNew(replacementId)
+      }
       this.#cancelAll(
         outstanding.filter((t) => actions.get(t.taskId) === 'cancel').map((t) => t.taskId),
         'Component retired'

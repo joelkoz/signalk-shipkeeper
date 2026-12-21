@@ -28,6 +28,7 @@ erDiagram
     LOCATION ||--o{ COMPONENT : locates
     SYSTEM }|--o{ COMPONENT : classifies
     TEMPLATE |o--o{ DEFINITION : supplies
+    COMPONENT ||--o{ METER : "measured by"
     METER |o--o{ DEFINITION : measures
     METER ||--o{ OBSERVATION : records
 ```
@@ -35,6 +36,8 @@ erDiagram
 Location and system cardinalities apply to installed units. Locations and systems have separate acyclic parent links. Neither determines physical parentage. A model variant is its own model record.
 
 The containment link represents only the current physical parent (D58). Moving a component changes its `parentComponentId`. The provider uses that same tree for past and present service queries without storing parent snapshots on tasks.
+
+A meter measures exactly one component. A component has at most one meter of each quantity. A definition for a component with a usage interval and no meter is bound to the meter of that quantity on the component, or else on the closest unit it is part of (D84).
 
 Every installed unit with a known model receives one definition per model template. For an inherited definition, the target is that unit. A definition without a template is owner-authored. Each definition and each task has one target chosen from component, system, location or vessel. A vessel target represents self without a separate equipment record.
 
@@ -62,7 +65,7 @@ Completion details belong to the task. History selects by completed state, inclu
 
 A [TaskDefinition](data-dictionary.md#taskdefinition) can generate many [occurrences](data-dictionary.md#occurrence) over time. A suspended cycle can have a canceled attempt followed by a new attempt on resumption. Only one pending or returned attempt may exist at once. A one-off task needs neither a definition nor an occurrence.
 
-For example, two engines can share an oil service template and still have separate definitions and meters. Servicing one engine at 920 h with a 100 h interval sets its next threshold to 1,020 h. The [service reading](data-dictionary.md#servicereading) stays at 920 h when the live meter advances. The other engine’s history stays unchanged.
+For example, two engines can share an oil service template and still have separate definitions and meters. Each engine's definition finds its own engine's hours meter. Servicing one engine at 920 h with a 100 h interval sets its next threshold to 1,020 h. The [service reading](data-dictionary.md#servicereading) stays at 920 h when the live meter advances. The other engine’s history stays unchanged.
 
 ## Task lifecycle
 

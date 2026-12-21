@@ -69,11 +69,11 @@ const SCREENS: [name: string, path: (ids: Record<string, string>) => string, rea
   }, true],
   ['documents', () => '#/documents', (p) => p.getByText('3 documents').waitFor()],
   ['document', (i) => `#/documents/${i.report}`, (p) => p.getByRole('heading', { name: 'Remove this document' }).waitFor()],
-  ['people', () => '#/people', (p) => p.getByRole('link', { name: /^Did/ }).first().waitFor()],
-  ['person', () => '#/people', async (p) => {
-    await p.getByRole('button', { name: 'Edit Harbor Yard' }).click()
-    await p.getByText(/Cannot be removed/).waitFor()
-  }, true],
+  ['people', (i) => `#/people/${i.yard}`, (p) => p.getByText(/Cannot be removed/).waitFor()],
+  ['person', (i) => `#/people/${i.yard}`, async (p) => {
+    await p.getByRole('button', { name: 'Edit', exact: true }).click()
+    await p.getByRole('button', { name: 'Save', exact: true }).waitFor()
+  }],
   ['settings', () => '#/settings', (p) => p.getByText('Address for the agent').waitFor()],
   ['generation', () => '#/settings/generation', async (p) => {
     await p.getByRole('button', { name: 'Preview' }).click()

@@ -140,6 +140,9 @@ export function checkProcedure(input: ProcedureInput): Procedure {
 }
 
 export const sameProcedure = (a: Procedure, b: Procedure) => JSON.stringify(a) === JSON.stringify(b)
+/** Whether two procedures recur alike, whatever they are called. Only then can new wording skip a review (D34). */
+export const sameTerms = (a: Procedure, b: Procedure) =>
+  JSON.stringify([a.calendar ?? null, a.usage ?? null]) === JSON.stringify([b.calendar ?? null, b.usage ?? null])
 
 export class Schedules {
   /** Results shared by the parts of one read. Null outside `reading`. */
@@ -153,6 +156,61 @@ export class Schedules {
     core.registerReader('shipkeeperDefinitions', (id) =>
       core.exists('shipkeeperDefinitions', id) ? this.get(id) : null
     )
+    core.beforeCommit(() => this.#bindMeters())
+  }
+
+  /**
+   * Gives each unbound schedule of a component with a usage interval the meter
+   * its equipment uses (D84). A meter already bound is never replaced. Runs at the
+   * end of every write, so a new meter, link, move, model or recommendation
+   * takes effect in the same commit.
+   */
+  #bindMeters() {
+    // Only schedules that count usage, so an ordinary write reads next to nothing.
+    const unbound = this.core.db.all(
+      `SELECT d.* FROM definitions d LEFT JOIN templates t ON t.id = d.template_id
+       WHERE d.meter_id IS NULL AND d.status <> 'retired' AND d.target_kind = 'component'
+       AND coalesce(d.own_procedure, t.procedure) ->> '$.usage' IS NOT NULL`
+    )
+    for (const row of unbound) this.#bind(row)
+  }
+
+  /**
+   * Binds one schedule now, under terms that may not be stored yet, if it is
+   * unbound and its equipment has a meter of their kind (D84).
+   */
+  bind(id: string, procedure: Procedure) {
+    this.#bind(this.row(id), procedure)
+  }
+
+  #bind(row: Row, procedure = this.procedure(row)) {
+    const meterId = this.meterToBind(row, procedure)
+    if (meterId === null) return
+    this.core.db.run('UPDATE definitions SET meter_id = ? WHERE id = ?', meterId, row.id as string)
+    this.core.bump('shipkeeperDefinitions', row.id as string)
+    this.#changed(row.id as string)
+  }
+
+  /** The meter a component's unbound schedule would take under these terms (D84). */
+  meterToBind(row: Row, procedure: Procedure): string | null {
+    if (row.meter_id !== null || !procedure.usage || row.target_kind !== 'component') return null
+    return this.meters.meterFor(row.target_component_id as string, procedure.usage.quantity)
+  }
+
+  /**
+   * Binds a new unit's schedules again, after its own meters arrived in the same
+   * write. They have no history yet, so the closest meter is the right one.
+   */
+  rebindNew(componentId: string) {
+    for (const row of this.core.db.all("SELECT * FROM definitions WHERE target_component_id = ? AND status <> 'retired'", componentId)) {
+      const usage = this.procedure(row).usage
+      if (!usage) continue
+      const meterId = this.meters.meterFor(componentId, usage.quantity)
+      if (meterId === null || meterId === row.meter_id) continue
+      this.core.db.run('UPDATE definitions SET meter_id = ? WHERE id = ?', meterId, row.id as string)
+      this.core.bump('shipkeeperDefinitions', row.id as string)
+      this.#changed(row.id as string)
+    }
   }
 
   /** Asks for an evaluation once the current write commits. */
@@ -277,7 +335,7 @@ export class Schedules {
   }
 
   /** The schedule from current terms and history, or from a proposed change to either. */
-  schedule(id: string, change: { procedure?: Procedure; services?: CreditedService[]; initial?: InitialBaseline } = {}): Schedule {
+  schedule(id: string, change: { procedure?: Procedure; services?: CreditedService[]; initial?: InitialBaseline; meterId?: string | null } = {}): Schedule {
     const plain = Object.keys(change).length === 0
     const known = plain ? this.#memo?.schedules.get(id) : undefined
     if (known) return known
@@ -285,7 +343,7 @@ export class Schedules {
     const initial = change.initial ?? (JSON.parse(row.initial as string) as InitialBaseline)
     const schedule = computeSchedule({
       procedure: change.procedure ?? this.procedure(row),
-      meterId: row.meter_id as string | null,
+      meterId: change.meterId === undefined ? (row.meter_id as string | null) : change.meterId,
       initial,
       services: change.services ?? this.services(id),
       skip: JSON.parse(row.skip as string),
@@ -402,9 +460,9 @@ export class Schedules {
   }
 
   #create(id: string, input: DefinitionInput): ResourceVersion {
-    if (!input.target) throw invalid('target', 'Choose what this work is for')
+    if (!input.target) throw invalid('target', 'Choose what this schedule is for')
     this.checkTarget(input.target)
-    if (!input.ownProcedure) throw invalid('ownProcedure', 'Describe the work and how often it recurs')
+    if (!input.ownProcedure) throw invalid('ownProcedure', 'Describe the task and how often it recurs')
     this.insert(id, { ...input, target: input.target, templateId: null, own: checkProcedure(input.ownProcedure) })
     return { type: 'shipkeeperDefinitions', id, revision: 1 }
   }
@@ -451,18 +509,23 @@ export class Schedules {
   #settings(procedure: Procedure, input: DefinitionInput, current: TaskDefinition | null) {
     const pick = <K extends keyof DefinitionInput & keyof TaskDefinition>(key: K, fallback: TaskDefinition[K]) =>
       (input[key] === undefined ? (current?.[key] ?? fallback) : input[key]) as TaskDefinition[K]
-    const meterId = pick('meterId', null)
+    let meterId = pick('meterId', null)
+    // Found here too, so the write that adds or edits a schedule returns its final revision.
+    const target = input.target ?? current?.target
+    if (meterId === null && procedure.usage && target?.kind === 'component') {
+      meterId = this.meters.meterFor(target.id, procedure.usage.quantity)
+    }
     if (meterId !== null) {
-      if (!procedure.usage) throw invalid('meterId', 'This work has no usage interval')
+      if (!procedure.usage) throw invalid('meterId', 'This schedule has no usage interval')
       if (!this.core.exists('shipkeeperMeters', meterId)) throw invalid('meterId', 'No meter with this ID')
       if (!sameQuantity(this.meters.quantity(meterId), procedure.usage.quantity)) {
         throw invalid('meterId', 'This meter measures something else')
       }
     }
     const leadDays = requireAmount(pick('calendarLeadDays', 0), 'calendarLeadDays', { whole: true })
-    if (leadDays && !procedure.calendar) throw invalid('calendarLeadDays', 'This work has no calendar interval')
+    if (leadDays && !procedure.calendar) throw invalid('calendarLeadDays', 'This schedule has no calendar interval')
     const usageLead = requireAmount(pick('usageLead', 0), 'usageLead', { whole: procedure.usage?.quantity.kind === 'cycles' })
-    if (usageLead && !procedure.usage) throw invalid('usageLead', 'This work has no usage interval')
+    if (usageLead && !procedure.usage) throw invalid('usageLead', 'This schedule has no usage interval')
     return [meterId, leadDays, usageLead, pick('category', null), pick('severity', null), pick('priority', 'normal')] as const
   }
 
@@ -470,7 +533,7 @@ export class Schedules {
     const { id } = current
     if (current.status === 'retired') throw conflict('definitionRetired', 'A retired schedule cannot be changed')
     if (input.target && !sameTarget(input.target, current.target)) {
-      throw invalid('target', 'Create a new schedule to change what the work is for')
+      throw invalid('target', 'Create a new schedule to change what it is for')
     }
     let { procedure } = current
     if (input.ownProcedure !== undefined) {
@@ -481,16 +544,19 @@ export class Schedules {
       } else {
         if (input.ownProcedure === null) throw invalid('ownProcedure', 'This is required')
         procedure = checkProcedure(input.ownProcedure)
-        if (!sameProcedure(procedure, current.procedure) && this.outstanding(id)) {
-          throw conflict('needsImpactReview', 'This schedule has outstanding work. Review how the change affects it.')
+        if (!sameTerms(procedure, current.procedure) && this.outstanding(id)) {
+          throw conflict('needsImpactReview', 'This schedule has an outstanding task. Review how the change affects it.')
         }
       }
     }
     const settings = this.#settings(procedure, input, current)
     if (settings[0] !== current.meterId && current.meterId !== null && this.outstanding(id)) {
-      throw conflict('outstandingWork', 'Finish or cancel the outstanding work before changing its meter')
+      throw conflict('outstandingTask', 'Finish or cancel the outstanding task before changing its meter')
     }
-    if (current.templateId === null) this.setOwnProcedure(id, procedure)
+    if (current.templateId === null) {
+      this.setOwnProcedure(id, procedure)
+      this.rewordOpen(id, current.procedure, procedure)
+    }
     this.core.db.run(
       `UPDATE definitions SET meter_id = ?, calendar_lead_days = ?, usage_lead = ?, category = ?, severity = ?,
        priority = ? WHERE id = ?`,
@@ -520,7 +586,7 @@ export class Schedules {
         throw conflict('historyExists', 'Service history already sets the starting point. Correct that service instead.')
       }
       if (this.outstanding(id) && !sameDue(before, after)) {
-        throw conflict('outstandingWork', 'Finish or cancel the outstanding work before changing its starting point')
+        throw conflict('outstandingTask', 'Finish or cancel the outstanding task before changing its starting point')
       }
       return this.storeInitial(id, initial)
     })
@@ -547,13 +613,13 @@ export class Schedules {
     }
     const result: InitialBaseline = { ...UNRESOLVED, choice: 'baseline', decidedAt: this.core.instant() }
     if (input.date != null) {
-      if (procedure.calendar?.kind !== 'elapsed') throw invalid('date', 'This work has no elapsed calendar interval')
+      if (procedure.calendar?.kind !== 'elapsed') throw invalid('date', 'This schedule has no elapsed calendar interval')
       result.date = requireDate(input.date, 'date')
       if (result.date > this.core.vesselDate()) throw invalid('date', 'Cannot be in the future')
       result.dateQuality = quality(input.dateQuality, 'dateQuality')
     }
     if (input.cumulativeReading != null) {
-      if (!procedure.usage || meterId === null) throw invalid('cumulativeReading', 'Choose a meter for this work first')
+      if (!procedure.usage || meterId === null) throw invalid('cumulativeReading', 'Choose a meter for this schedule first')
       result.cumulativeReading = requireAmount(input.cumulativeReading, 'cumulativeReading', {
         whole: procedure.usage.quantity.kind === 'cycles'
       })
@@ -581,7 +647,7 @@ export class Schedules {
   requireNoPendingEvidence(id: string) {
     const review = this.row(id).conflict
     if (review !== null && (JSON.parse(review as string) as ScheduleConflict).proposedService) {
-      throw conflict('conflictUnresolved', 'Past work entered for this schedule is waiting for review. Settle it first.', {
+      throw conflict('conflictUnresolved', 'A past service entered for this schedule is waiting for review. Settle it first.', {
         definitionId: id
       })
     }
@@ -590,6 +656,29 @@ export class Schedules {
     this.core.db.run('UPDATE definitions SET conflict = ? WHERE id = ?', value && JSON.stringify(value), id)
     return this.core.bump('shipkeeperDefinitions', id)
   }
+  /**
+   * New wording for terms that recur alike reaches the open tasks. A task whose
+   * wording differs from the terms it replaces, because it was edited or kept
+   * earlier terms (D34), keeps its own. Due points stay.
+   */
+  rewordOpen(definitionId: string, before: Procedure, after: Procedure) {
+    if (!sameTerms(before, after)) return
+    const open = this.core.db.all<{ id: string; occurrence_id: string | null; title: string; description: string | null }>(
+      "SELECT id, occurrence_id, title, description FROM tasks WHERE definition_id = ? AND state IN ('pending','returned')",
+      definitionId
+    )
+    for (const t of open) {
+      if (t.title !== before.title || (t.description ?? null) !== (before.description ?? null)) continue
+      if (t.title === after.title && (t.description ?? null) === (after.description ?? null)) continue
+      this.core.db.run('UPDATE tasks SET title = ?, description = ? WHERE id = ?', after.title, after.description ?? null, t.id)
+      this.core.bump('shipkeeperTasks', t.id)
+      if (t.occurrence_id) {
+        const { procedure } = this.occurrence(t.occurrence_id)
+        this.setOccurrence(t.occurrence_id, { procedure: { ...procedure, title: after.title, description: after.description ?? null } })
+      }
+    }
+  }
+
   setOccurrence(id: string, change: Partial<Pick<Occurrence, 'due' | 'procedure' | 'state'>>) {
     const next = { ...this.occurrence(id), ...change }
     this.core.db.run(

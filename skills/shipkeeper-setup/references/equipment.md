@@ -1,6 +1,6 @@
 # Equipment
 
-Create records in this order, because each needs the ones before it: systems and locations, models, components, meters.
+Create records in this order, because each needs the ones before it: systems and locations, models, components, meters. Give each meter the `componentId` of the equipment it measures. Every meter has one. Put distance run on the hull or on the log that measures it. A component has one meter of each kind at most, for example one for hours and one for volume.
 
 - **Systems** group equipment by what it does, and can be nested. A unit can be in several.
 - **Locations** are places aboard, and can be nested. A unit is in one. Use the most specific place you are sure of.

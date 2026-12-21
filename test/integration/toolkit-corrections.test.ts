@@ -21,11 +21,14 @@ beforeEach(async () => {
     format: 1,
     systems: [{ key: 'deck', name: 'Deck' }],
     locations: [{ key: 'bow', name: 'Bow' }],
-    meters: ['port', 'starboard'].map((key) => ({ key, name: key, quantity: runtime, sourceMode: 'manual' }))
+    components: ['port', 'starboard'].map((key) => ({ key: `${key}-engine`, name: `${key} engine`, location: 'bow', systems: ['deck'] })),
+    meters: ['port', 'starboard'].map((key) => ({ key, name: key, component: `${key}-engine`, quantity: runtime, sourceMode: 'manual' }))
   }
 })
 
 const vessel = { kind: 'vessel' }
+/** The entry for a unit. The list starts with the engines that the meters measure. */
+const unitIn = (key: string) => input.components.find((c: any) => c.key === key)
 const runtime = { kind: 'runtime' }
 const hours = (value: number) => ({ value, unit: 'h' })
 const monthly = { kind: 'elapsed', interval: 1, unit: 'month' }
@@ -120,7 +123,7 @@ describe('terms that lose an interval', () => {
   })
   it('leave a retired unit, its replacement and their history in order', async () => {
     const [, terms] = inherited()
-    Object.assign(input.components[0], { retired: { on: '2025-06-01' } })
+    Object.assign(unitIn('engine'), { retired: { on: '2025-06-01' } })
     add('components', { key: 'engine-2', name: 'Engine 2', location: 'bow', systems: ['deck'], model: 'm', replaces: 'engine' })
     add('schedules', { key: 'oil-2', component: 'engine-2', recommendation: 'advice', meter: 'starboard' })
     for (const key of ['oil', 'oil-2']) add('services', { key: `did-${key}`, schedule: key, ...on('2025-03-03') })
@@ -291,11 +294,11 @@ describe('jobs that are finished, or not', () => {
   const due = { date: '2027-01-01', meter: 'port', usage: hours(500) }
   const deadline = () => ({ date: '2027-01-01', meterId: id('port'), usage: 500 * HOUR })
   it('keep their deadline', async () => {
-    add('work', { key: 'webapp', target: vessel, title: 'Paint', due })
-    add('work', { key: 'moved', target: vessel, title: 'Varnish', due })
+    add('tasks', { key: 'webapp', target: vessel, title: 'Paint', due })
+    add('tasks', { key: 'moved', target: vessel, title: 'Varnish', due })
     await fine()
     await act('completeTask', 'taskId', 'Tasks', id('webapp'), { completion: { serviceDate: '2026-05-05', dateQuality: 'actual' } })
-    const { due: _, ...job } = input.work.pop()
+    const { due: _, ...job } = input.tasks.pop()
     add('services', { ...job, ...on('2026-05-06') })
     await fine()
     expect((await transfer()).limits).toEqual([])
@@ -303,31 +306,31 @@ describe('jobs that are finished, or not', () => {
   })
   it('are undone in the webapp, or entered as another job', async () => {
     // One was work first, and the others were entered as services.
-    add('work', { key: 'wrong', target: vessel, title: 'wrong' })
+    add('tasks', { key: 'wrong', target: vessel, title: 'wrong' })
     await fine()
-    input.work = []
+    input.tasks = []
     for (const key of ['wrong', 'again', 'never']) add('services', { key, target: vessel, title: key, ...on('2025-05-05', { cost: '10', currency: 'EUR' }) })
     await fine()
     input.services = []
-    for (const key of ['wrong', 'again', 'never']) add('work', { key, target: vessel, title: key, due: { date: '2027-02-02' } })
+    for (const key of ['wrong', 'again', 'never']) add('tasks', { key, target: vessel, title: key, due: { date: '2027-02-02' } })
     const { conflicts } = await populate()
     expect(conflicts.map((c: any) => [c.key, c.reason])).toEqual([['wrong', 'undo its completion'], ['again', 'delete that service'], ['never', 'delete that service']].map(([key, advice]) => [key, expect.stringMatching(`${advice}.*give this entry a new key`)]))
     await act('undoCompletion', 'taskId', 'Tasks', id('wrong'))
-    Object.assign(input.work[1], { key: 'again-2', title: 'another' })
+    Object.assign(input.tasks[1], { key: 'again-2', title: 'another' })
     await act('deleteServiceEntry', 'taskId', 'Tasks', id('never'))
-    input.work[2].key = 'never-2'
+    input.tasks[2].key = 'never-2'
     await fine()
     expect(await s.api.get('Tasks', id('wrong'))).toMatchObject({ state: 'pending', due: { date: '2027-02-02' } })
     expect((await s.api.get('Tasks', id('again'))).state).toBe('completed')
     // Finished for real, it counts as that.
-    input.work.shift()
+    input.tasks.shift()
     add('services', { key: 'wrong', target: vessel, title: 'wrong', ...on('2026-06-06') })
     await fine()
     expect(await s.api.get('Tasks', id('wrong'))).toMatchObject({ state: 'completed', completion: { serviceDate: '2026-06-06' } })
     await transfer()
   })
   it('take no new deadline once they are finished', async () => {
-    const paint = add('work', { key: 'paint', target: vessel, title: 'Paint' })
+    const paint = add('tasks', { key: 'paint', target: vessel, title: 'Paint' })
     await fine()
     await act('completeTask', 'taskId', 'Tasks', id('paint'), { completion: { serviceDate: '2026-05-05', dateQuality: 'actual' } })
     await fine()
@@ -486,8 +489,8 @@ describe('what the sandbox can no longer take', () => {
     Object.assign(service, { target: { kind: 'component', key: 'pump' }, title: 'Late' })
     await fine()
     delete pump.retired
-    const job = add('work', { key: 'job', target: { kind: 'component', key: 'pump' }, title: 'Job' })
-    await told('job', 'Give this work another target')
+    const job = add('tasks', { key: 'job', target: { kind: 'component', key: 'pump' }, title: 'Job' })
+    await told('job', 'Give this task another target')
     job.target = vessel
     await fine()
     await transfer()
@@ -502,12 +505,12 @@ describe('what the sandbox can no longer take', () => {
   })
   it('a unit whose part has work of its own retires without it', async () => {
     for (const key of ['engine', 'pump']) add('components', { key, name: key, location: 'bow', systems: ['deck'], ...(key === 'pump' ? { parent: 'engine' } : {}) })
-    add('work', { key: 'hose', target: { kind: 'component', key: 'pump' }, title: 'Hose' })
-    add('work', { key: 'mount', target: { kind: 'component', key: 'engine' }, title: 'Mount' })
+    add('tasks', { key: 'hose', target: { kind: 'component', key: 'pump' }, title: 'Hose' })
+    add('tasks', { key: 'mount', target: { kind: 'component', key: 'engine' }, title: 'Mount' })
     await fine()
-    input.components[0].retired = {}
-    delete input.components[1].parent
-    input.work.pop()
+    unitIn('engine').retired = {}
+    delete unitIn('pump').parent
+    input.tasks.pop()
     await fine()
     const states = async (api: Api) => Promise.all(['hose', 'mount'].map(async (key) => (await api.get('Tasks', id(key))).state))
     expect(await states(s.api)).toEqual(['pending', 'canceled'])
@@ -517,14 +520,14 @@ describe('what the sandbox can no longer take', () => {
   })
   it('work that was reopened on a retired unit', async () => {
     add('components', { key: 'pump', name: 'Pump', location: 'bow', systems: ['deck'] })
-    add('work', { key: 'hose', target: { kind: 'component', key: 'pump' }, title: 'Hose' })
+    add('tasks', { key: 'hose', target: { kind: 'component', key: 'pump' }, title: 'Hose' })
     await fine()
     await act('completeTask', 'taskId', 'Tasks', id('hose'), { completion: { serviceDate: '2026-05-05', dateQuality: 'actual' } })
-    input.work = []
-    input.components[0].retired = {}
+    input.tasks = []
+    unitIn('pump').retired = {}
     await fine()
     await act('undoCompletion', 'taskId', 'Tasks', id('hose'))
-    expect((await transfer()).limits).toEqual([expect.stringContaining('open work on a retired unit')])
+    expect((await transfer()).limits).toEqual([expect.stringContaining('an open task on a retired unit')])
     expect(await aboard().list('Tasks')).toEqual({})
   })
   it('a job that is a step of the one it follows', async () => {
@@ -566,11 +569,11 @@ describe('private documents', () => {
   for (const [kind, make] of [['a file', file], ['a place', note]] as const) {
     it(`stay private when the entry of ${kind} is taken out`, async () => {
       const paper = make()
-      add('work', { key: 'job', target: vessel, title: 'Job', documents: ['paper'] })
+      add('tasks', { key: 'job', target: vessel, title: 'Job', documents: ['paper'] })
       await fine()
       const before = await plan()
       paper.private = true
-      delete input.work[0].documents
+      delete input.tasks[0].documents
       expect((await told('paper', "Delete it in the sandbox's webapp")).reason).toContain('It stays private when its entry is taken out')
       await refused(before)
       input.documents = []
@@ -588,13 +591,13 @@ describe('private documents', () => {
   }
   it('are remembered from a populate that refused the file', async () => {
     const paper = file()
-    add('work', { key: 'job', target: vessel, title: 'Job', documents: ['paper'] })
+    add('tasks', { key: 'job', target: vessel, title: 'Job', documents: ['paper'] })
     await fine()
     const before = await plan()
     paper.private = true
     await expect(s.populate(input)).rejects.toMatchObject({ details: [expect.stringContaining("private, so it can't be linked")] })
     input.documents = []
-    delete input.work[0].documents
+    delete input.tasks[0].documents
     await populate()
     await refused(before)
   })
@@ -779,7 +782,7 @@ describe('in a copy of the vessel', () => {
     await fine()
 
     input.services = []
-    const job = add('work', { key: 'wrong', target: vessel, title: 'Wrong' })
+    const job = add('tasks', { key: 'wrong', target: vessel, title: 'Wrong' })
     await told('wrong', 'delete it on the vessel, which has it already, give this entry a new key, and start a new round with pull')
     await onBoat('deleteServiceEntry', 'taskId', 'Tasks', id('wrong'))
     job.key = 'right'

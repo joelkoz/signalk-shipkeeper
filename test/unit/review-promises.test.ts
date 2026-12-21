@@ -1,7 +1,7 @@
 // What a review says must be what confirming it does.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { previewMeterReview } from '../../src/service/meter-preview.js'
-import { type Services, createServices, hours } from './harness.js'
+import { type Services, createServices, hours, unitFor } from './harness.js'
 
 let s: Services
 beforeEach(() => {
@@ -31,7 +31,7 @@ describe('D80: what a match carries over', () => {
     lifecycle.putTemplate(from, { modelId: a, procedure: { title: 'Service', ...TERMS[old] } as never })
     lifecycle.putTemplate(to, { modelId: b, procedure: { title: 'Service', ...TERMS[next] } as never })
     catalog.components.put(unit, { displayName: 'Engine', modelId: a, locationId: location, systemIds: [system] })
-    meters.put(meter, { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    meters.put(meter, { componentId: unitFor(s.db), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     const schedule = schedules.list({ componentId: unit })[0]!
     if (schedule.procedure.usage?.quantity.kind === 'runtime') schedules.put(schedule.id, { revision: schedule.revision, meterId: meter })
     if (service) {
@@ -91,7 +91,7 @@ describe('D80: what a match carries over', () => {
 describe('D20: what settling a meter does to the waiting readings', () => {
   const meter = (...readings: [hours: number, minute: number][]) => {
     const id = s.id()
-    s.meters.put(id, { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    s.meters.put(id, { componentId: unitFor(s.db), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
     for (const [h, m] of readings) {
       s.meters.observeManually(caller, id, { physicalReading: hours(h), observedAt: `2027-01-15T16:${String(m).padStart(2, '0')}:00Z` })
     }

@@ -17,7 +17,7 @@ export interface NamedTarget {
 
 /** The equipment page for a target, where there is one. */
 export const targetHref = (t: TaskTarget) =>
-  t.kind === 'component' && t.id ? link('component', { id: t.id }) : t.kind === 'system' ? link('equipment', { view: 'system', system: t.id }) : t.kind === 'location' ? link('equipment', { view: 'location', location: t.id }) : null
+  t.kind === 'component' && t.id ? link('component', { id: t.id }) : t.kind === 'system' && t.id ? link('system', { id: t.id }) : t.kind === 'location' && t.id ? link('location', { id: t.id }) : null
 
 /** "Salon" within "Deck" reads "Deck › Salon". */
 export function pathNames<T extends { id: string; name: string }>(items: T[], parentOf: (item: T) => string | null): Map<string, string> {

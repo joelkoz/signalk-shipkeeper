@@ -102,11 +102,12 @@ describe('on a secured server', () => {
       ids[side] = await create(agent, 'component', {
         displayName: side, modelId: ids.model, locationId: ids.room, systemIds: [ids.propulsion]
       })
-      ids[`${side}Meter`] = await create(agent, 'meter', { displayName: `${side} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+      ids[`${side}Meter`] = await create(agent, 'meter', { componentId: ids[side], displayName: `${side} hours`, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+      // The engine's schedule finds the engine's meter itself (D84).
       const { items } = await agent.call('list_schedules', { componentId: ids[side] })
       expect(items).toHaveLength(1)
+      expect(items[0].meterId).toBe(ids[`${side}Meter`])
       ids[`${side}Schedule`] = items[0].id
-      await agent.call('put_schedule', { id: items[0].id, record: { revision: 1, meterId: ids[`${side}Meter`] } })
     }
     ids.alternator = await create(agent, 'component', {
       displayName: 'Alternator', parentComponentId: ids.port, locationId: ids.forward, systemIds: [ids.propulsion, ids.electrical]
@@ -131,7 +132,7 @@ describe('on a secured server', () => {
     }
     expect((await agent.call('list_service_history')).total).toBe(2)
     expect((await agent.call('list_documents')).items).toHaveLength(2)
-    expect((await agent.call('list_work')).total).toBe(0)
+    expect((await agent.call('list_outstanding_tasks')).total).toBe(0)
   })
 
   it('renames a unit on a rerun, keeping its ID and links, and surfaces an edit made in between', async () => {
@@ -152,15 +153,15 @@ describe('on a secured server', () => {
     expect((await agent.call('get_forecast', { definitionId: ids.portSchedule })).due.usage).toBe(1020 * HOUR)
     expect((await agent.call('get_forecast', { definitionId: ids.starboardSchedule })).due.usage).toBe(1060 * HOUR)
     expect(await agent.call('preview_generation')).toMatchObject({ createdCount: 1, forecastCount: 1 })
-    expect((await agent.call('list_work')).total).toBe(0)
+    expect((await agent.call('list_outstanding_tasks')).total).toBe(0)
     expect((await agent.refusal('run_generation')).code).toBe('generationDisabled')
     const { settings } = await agent.call('get_generation_status')
     await agent.call('update_generation_settings', { expectedRevision: settings.revision, enabled: true })
-    const { items } = await agent.call('list_work')
+    const { items } = await agent.call('list_outstanding_tasks')
     expect(items.map((i: any) => i.targetName)).toEqual(['Port Engine'])
     ids.task = items[0].task.id
     await agent.call('run_generation')
-    expect((await agent.call('list_work')).items.map((i: any) => i.task.id)).toEqual([ids.task])
+    expect((await agent.call('list_outstanding_tasks')).items.map((i: any) => i.task.id)).toEqual([ids.task])
   })
 
   it('refuses a known write tool from a read-only account, and attributes the same call from a writer', async () => {

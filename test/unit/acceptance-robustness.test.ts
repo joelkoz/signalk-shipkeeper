@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { RetirementInput } from '../../src/service/lifecycle.js'
 import type { DefinitionInput, ProcedureInput } from '../../src/service/schedules.js'
 import type { CompletionInput, Resolution } from '../../src/service/tasks.js'
-import { type Services, createServices, hours } from './harness.js'
+import { type Services, createServices, hours, unitFor } from './harness.js'
 
 const ann = { principal: 'ann' }
 const bob = { principal: 'bob' }
@@ -87,7 +87,7 @@ const invoice = () => {
 }
 const meter = (displayName = 'Port hours') => {
   const id = s.id()
-  s.meters.put(id, { displayName, quantity: runtime, sourceMode: 'manual' })
+  s.meters.put(id, { componentId: unitFor(s.db, displayName), displayName, quantity: runtime, sourceMode: 'manual' })
   return id
 }
 const read = (meterId: string, h: number) => {

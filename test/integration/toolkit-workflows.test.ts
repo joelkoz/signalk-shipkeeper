@@ -42,20 +42,22 @@ describe('an installation with a long history', () => {
         { key: 'gen-1-fan', name: 'Generator Fan', parent: 'gen-1', location: 'engine-room', systems: ['electrical'], retired: { on: '2021-03-01' } },
         { key: 'gen-2', name: 'Generator', location: 'engine-room', systems: ['electrical'], serialNumber: 'G2', installedOn: '2022-05-01', replaces: 'gen-1', retired: {} },
         { key: 'gen-3', name: 'New Generator', parent: 'engine-port', location: 'engine-room', systems: ['electrical', 'hull'], serialNumber: 'G3', replaces: 'gen-2' },
-        { key: 'gen-3-fan', name: 'Generator Fan', parent: 'gen-3', location: 'engine-room', systems: ['electrical'] }
+        { key: 'gen-3-fan', name: 'Generator Fan', parent: 'gen-3', location: 'engine-room', systems: ['electrical'] },
+        { key: 'head', name: 'Head', location: 'engine-room', systems: ['hull'] },
+        { key: 'hoist', name: 'Dinghy hoist', location: 'engine-room', systems: ['hull'] }
       )
       i.meters.push(
         {
-          key: 'meter-gen', name: 'Generator hours', quantity: { kind: 'runtime' }, sourceMode: 'manual',
+          key: 'meter-gen', name: 'Generator hours', component: 'gen-3', quantity: { kind: 'runtime' }, sourceMode: 'manual',
           changes: [
             { kind: 'replacement', effectiveAt: '2024-01-10T12:00:00Z', reason: 'New hour meter', finalCumulative: { value: 1200, unit: 'h' }, initialPhysical: { value: 0, unit: 'h' } },
             { kind: 'adjustment', effectiveAt: '2025-01-10T12:00:00Z', reason: 'Hours run while disconnected', offset: { value: 1210, unit: 'h' } }
           ],
           currentReading: { value: 340, unit: 'h', observedAt: '2026-06-01T08:00:00Z' }
         },
-        { key: 'meter-old-log', name: 'Paper log', quantity: { kind: 'runtime' }, sourceMode: 'manual' },
-        { key: 'meter-flush', name: 'Head flushes', quantity: { kind: 'cycles' }, sourceMode: 'signalk', path: 'sanitation.head.flushes', maxAge: 3600 },
-        { key: 'meter-hoist', name: 'Hoist lifts', quantity: { kind: 'custom', name: 'lifts', unit: 'lift' }, sourceMode: 'signalkWithFallback', path: 'deck.hoist.lifts' }
+        { key: 'meter-old-log', name: 'Paper log', component: 'gen-1-fan', quantity: { kind: 'runtime' }, sourceMode: 'manual' },
+        { key: 'meter-flush', name: 'Head flushes', component: 'head', quantity: { kind: 'cycles' }, sourceMode: 'signalk', path: 'sanitation.head.flushes', maxAge: 3600 },
+        { key: 'meter-hoist', name: 'Hoist lifts', component: 'hoist', quantity: { kind: 'custom', name: 'lifts', unit: 'lift' }, sourceMode: 'signalkWithFallback', path: 'deck.hoist.lifts' }
       )
       i.schedules.push(
         { key: 'sched-gen-oil', target: { kind: 'component', key: 'gen-3' }, title: 'Generator oil', usage: { quantity: { kind: 'runtime' }, interval: { value: 150, unit: 'h' } }, usageLead: { value: 10, unit: 'h' }, meter: 'meter-gen' },
@@ -81,7 +83,7 @@ describe('an installation with a long history', () => {
         { key: 'job-1', target: { kind: 'system', key: 'hull' }, title: 'Antifouling', serviceDate: '2026-04-10', ...known, partOf: 'job', severity: 'minor' },
         { key: 'job-2', target: { kind: 'system', key: 'hull' }, title: 'Antifouling touch-up', serviceDate: '2026-04-20', ...known, partOf: 'job', followUpOf: 'job-1' }
       )
-      i.work.push(
+      i.tasks.push(
         { key: 'todo', title: 'Plan winter work', target: { kind: 'vessel' }, due: { date: '2027-01-15' } },
         { key: 'todo-1', title: 'Quote for canvas', target: { kind: 'location', key: 'saloon' }, partOf: 'todo', documents: ['doc-raft-certificate'], due: { meter: 'meter-gen', usage: { value: 2000, unit: 'h' } } }
       )

@@ -266,6 +266,6 @@ const verified = (v) => [
   v.ok ? `Verified: every planned value, ${plural(v.forecasts, 'forecast')} and ${plural(v.files, 'file')} match.` : `${plural(v.problems.length, 'difference')}:`,
   ...v.problems.map((p) => `  ${p}`),
   ...(v.keptAboard.length ? [`Kept as the vessel has it: ${v.keptAboard.join('; ')}`] : []),
-  ...(v.changedAboard.length ? [`Not compared, because work or history differs aboard: the forecasts of ${v.changedAboard.join('; ')}`] : []),
+  ...(v.changedAboard.length ? [`Not compared, because tasks or history differ aboard: the forecasts of ${v.changedAboard.join('; ')}`] : []),
   `Automatic generation aboard is ${v.generation ? 'on' : 'off'}.`
 ]

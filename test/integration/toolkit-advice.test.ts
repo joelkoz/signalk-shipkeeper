@@ -122,11 +122,16 @@ describe('what populate says about a difference', () => {
     expect((await sandbox.get('Tasks', id('job-2'))).followUpOfTaskId).toBe(id('first'))
   })
   it('hour meters: list the change, leave it out, or settle what waits', async () => {
-    const meter = (key: string) => add('meters', { key, name: key, quantity: runtime, sourceMode: 'manual', currentReading: { ...hours(1000), observedAt: ago(900) } })
+    const meter = (key: string) => add('meters', { key, name: key, component: unit(`${key}-unit`).key, quantity: runtime, sourceMode: 'manual', currentReading: { ...hours(1000), observedAt: ago(900) } })
     const change = (at: string, final: number) => ({ kind: 'replacement', effectiveAt: at, reason: 'New', finalCumulative: hours(final), initialPhysical: hours(0) })
     const [low, listed, left, waiting, order] = ['low', 'listed', 'left', 'waiting', 'order'].map(meter)
     const at = ago(800)
     for (const m of [listed, left]) m.changes = [change(ago(850), 1000)]
+    await fine()
+    // A meter stays with its equipment (D17).
+    low.component = unit('spare').key
+    await told('only a replacement moves it')
+    low.component = 'low-unit'
     await fine()
 
     low.currentReading = { ...hours(5), observedAt: ago(700) }
@@ -158,13 +163,15 @@ describe('what populate says about a difference', () => {
     await fine()
   })
   it('a reading without a total: settle it, or leave it out', async () => {
-    add('meters', { key: 'gen', name: 'gen', quantity: runtime, sourceMode: 'manual', currentReading: { ...hours(600), observedAt: ago(90) } })
-    const job = add('work', { key: 'gen-job', title: 'Change filter', target: vessel })
+    add('meters', { key: 'gen', name: 'gen', component: unit('gen-unit').key, quantity: runtime, sourceMode: 'manual', currentReading: { ...hours(600), observedAt: ago(90) } })
+    const job = add('tasks', { key: 'gen-job', title: 'Change filter', target: vessel })
     await fine()
     const at = ago(10)
-    await act(sandbox, 'completeTask', 'taskId', 'Tasks', id('gen-job'), { completion: { serviceDate: at.slice(0, 10), dateQuality: 'actual', reading: { meterId: id('gen'), quality: 'actual', physicalReading: 5 * HOUR, observedAt: at }, updateCurrentMeter: true } })
-    drop('work', 'gen-job')
-    const service = add('services', { key: 'gen-done', id: id('gen-job'), title: job.title, target: vessel, serviceDate: at.slice(0, 10), dateQuality: 'actual', reading: { meter: 'gen', quality: 'actual', ...hours(5) } })
+    // The sandbox keeps this machine's calendar, so the date is a local one.
+    const day = new Date(at).toLocaleDateString('sv')
+    await act(sandbox, 'completeTask', 'taskId', 'Tasks', id('gen-job'), { completion: { serviceDate: day, dateQuality: 'actual', reading: { meterId: id('gen'), quality: 'actual', physicalReading: 5 * HOUR, observedAt: at }, updateCurrentMeter: true } })
+    drop('tasks', 'gen-job')
+    const service = add('services', { key: 'gen-done', id: id('gen-job'), title: job.title, target: vessel, serviceDate: day, dateQuality: 'actual', reading: { meter: 'gen', quality: 'actual', ...hours(5) } })
     await told('leave the reading out')
     delete service.reading
     await fine()
@@ -176,11 +183,17 @@ describe('what populate says about a difference', () => {
     await fine()
     for (const key of ['terms', 'paused', 'evidence', 'bound']) await next(key)
 
+    // New wording alone needs no decision about the open task, which takes the new wording (D34).
     entry('schedules', 'terms').title = 'New terms'
+    await fine()
+    expect((await sandbox.get('Definitions', id('terms'))).procedure.title).toBe('New terms')
+    // A new interval does.
+    const every2 = { kind: 'elapsed', interval: 2, unit: 'month' }
+    entry('schedules', 'terms').calendar = every2
     await told('Make this change in the sandbox')
     const { procedure, revision: at } = await sandbox.get('Definitions', id('terms'))
-    const [affected] = await sandbox.call('reviewScheduleChange', { definitionId: id('terms'), procedure: { ...procedure, title: 'New terms' } })
-    await sandbox.call('changeSchedule', { definitionId: id('terms'), expectedRevision: at, procedure: { ...procedure, title: 'New terms' }, tasks: [{ taskId: affected.task.taskId, revision: affected.task.revision, action: 'keep' }] })
+    const [affected] = await sandbox.call('reviewScheduleChange', { definitionId: id('terms'), procedure: { ...procedure, calendar: every2 } })
+    await sandbox.call('changeSchedule', { definitionId: id('terms'), expectedRevision: at, procedure: { ...procedure, calendar: every2 }, tasks: [{ taskId: affected.task.taskId, revision: affected.task.revision, action: 'keep' }] })
     await fine()
 
     entry('schedules', 'paused').paused = true
@@ -316,7 +329,7 @@ describe('what populate says about a copy of the vessel', () => {
     const usage = { quantity: runtime, interval: 100 * HOUR }
     const advice = await v.create('Templates', { modelId: m1, procedure: { title: 'Oil', calendar: monthly, usage } })
     await v.call('linkDocument', { ownerKind: 'template', ownerId: advice, documentId: manual, section: '4.2' })
-    const meter = await v.create('Meters', { displayName: 'Hours', quantity: runtime, sourceMode: 'manual' })
+    const meter = await v.create('Meters', { componentId: replacementId, displayName: 'Hours', quantity: runtime, sourceMode: 'manual' })
     await enter(v, meter, 1000, ago(90))
     await replaced(v, meter, ago(60), 1000)
     const own = await v.create('Definitions', { target: vessel, meterId: meter, ownProcedure: { title: 'Filter', calendar: monthly, usage } })
@@ -339,11 +352,11 @@ describe('what populate says about a copy of the vessel', () => {
       documents: [{ key: 'doc', id: manual, title: 'Manual', type: 'manual', locator: 'Shelf' }],
       models: [{ key: 'm1', id: m1, manufacturer: 'Acme', modelNumber: 'M1' }, { key: 'm2', id: m2, manufacturer: 'Acme', modelNumber: 'M2' }],
       recommendations: [{ key: 'rec', id: advice, model: 'm1', title: 'Oil', calendar: monthly, sources: [{ document: 'doc' }] }],
-      meters: [{ key: 'm', id: meter, name: 'Hours', quantity: runtime, sourceMode: 'manual' }],
+      meters: [{ key: 'm', id: meter, name: 'Hours', component: 'pump', quantity: runtime, sourceMode: 'manual' }],
       components: [{ key: 'pump', id: replacementId, name: 'Pump', location: 'l', systems: ['s'] }, { key: 'heater', id: gone, name: 'Heater', location: 'l', systems: ['s'], retired: {} }],
       schedules: [{ key: 'own', id: own, target: vessel, title: 'Filter', usage: { quantity: runtime, interval: hours(100) }, baseline: { choice: 'baseline', date: '2026-01-01' } }],
       services: [{ key: 'filter', id: task.id, title: 'Filter', target: vessel, serviceDate: today, dateQuality: 'actual', reading: { meter: 'm', quality: 'actual', ...hours(2) } }],
-      work: [{ key: 'job', id: job, title: 'Repaint', target: vessel, due: { date: '2027-01-01' } }]
+      tasks: [{ key: 'job', id: job, title: 'Repaint', target: vessel, due: { date: '2027-01-01' } }]
     }
     const populate = async () => (w.write('setup.json', input), w.run('populate'))
     const first = await populate()
@@ -351,7 +364,7 @@ describe('what populate says about a copy of the vessel', () => {
     expect(await sandbox.everything()).toEqual(before)
     // An edit changes only what it names, and null clears.
     input.components[0].name = 'Raw water pump'
-    input.work[0].due = { date: null }
+    input.tasks[0].due = { date: null }
     input.components[1].retired = { on: null }
     expect((await populate()).out).toMatchObject({ conflicts: [], failed: [], written: 3 })
     expect((await sandbox.get('Tasks', job)).due).toMatchObject({ usage: 2000 * HOUR })
@@ -392,7 +405,9 @@ describe('what populate says about a copy of the vessel', () => {
 
   it('asks for the counter of a service if the date leaves it open, and takes the answer', async () => {
     const b = await newBoat({ TZ: 'Etc/UTC' })
-    const meter = await b.vessel.create('Meters', { displayName: 'Hours', quantity: runtime, sourceMode: 'manual' })
+    const [systemId, locationId] = [await b.vessel.create('Systems', { name: 'Power' }), await b.vessel.create('Locations', { name: 'Hold' })]
+    const engine = await b.vessel.create('Components', { displayName: 'Engine', systemIds: [systemId], locationId })
+    const meter = await b.vessel.create('Meters', { componentId: engine, displayName: 'Hours', quantity: runtime, sourceMode: 'manual' })
     await enter(b.vessel, meter, 1000, ago(90))
     const at = ago(60)
     await replaced(b.vessel, meter, at, 1000)
@@ -401,7 +416,11 @@ describe('what populate says about a copy of the vessel', () => {
     const sandbox = await sandboxOf(w)
     await w.ok('populate', '--baseline')
     const service: any = { key: 'x', title: 'Filter', target: vessel, serviceDate: at.slice(0, 10), dateQuality: 'actual', reading: { meter: 'm', quality: 'actual', ...hours(3) } }
-    const input = { format: 1, meters: [{ key: 'm', id: meter, name: 'Hours', quantity: runtime, sourceMode: 'manual' }], services: [service] }
+    const input = {
+      format: 1, systems: [{ key: 's', id: systemId, name: 'Power' }], locations: [{ key: 'l', id: locationId, name: 'Hold' }],
+      components: [{ key: 'e', id: engine, name: 'Engine', location: 'l', systems: ['s'] }],
+      meters: [{ key: 'm', id: meter, name: 'Hours', component: 'e', quantity: runtime, sourceMode: 'manual' }], services: [service]
+    }
     w.write('setup.json', input)
     const asked = await w.run('populate')
     expect([asked.code, asked.out.details]).toEqual([1, [expect.stringMatching(/x · reading\.counter: .*Use one of: original, /)]])

@@ -27,6 +27,12 @@ async function post(s: TestServer, path: string, body: object) {
   return result.body
 }
 const get = async (s: TestServer, path: string) => (await s.request(path, { as: 'reader' })).body
+/** A unit of its own, for a meter whose equipment the test leaves open (D17). */
+async function unitOn(s: TestServer) {
+  const locationId = await create(s, 'shipkeeperLocations', { name: 'Metered' })
+  const systemIds = [await create(s, 'shipkeeperSystems', { name: 'Metered' })]
+  return create(s, 'shipkeeperComponents', { displayName: 'Metered unit', locationId, systemIds })
+}
 async function create(s: TestServer, type: string, record: object) {
   const id = randomUUID()
   const { status } = await s.request(`${RESOURCE_BASE}/${type}/${id}`, { as: 'writer', method: 'PUT', body: record })
@@ -61,8 +67,8 @@ const sample = (ws: WebSocket, path: string, value: number, context?: string) =>
 
 it('D02: takes readings from this vessel only', async () => {
   const s = await start()
-  const meter = (path: string) =>
-    create(s, 'shipkeeperMeters', { displayName: path, quantity: { kind: 'runtime' }, sourceMode: 'signalk', path })
+  const meter = async (path: string) =>
+    create(s, 'shipkeeperMeters', { componentId: await unitOn(s), displayName: path, quantity: { kind: 'runtime' }, sourceMode: 'signalk', path })
   const [port, marker] = [await meter('propulsion.port.runTime'), await meter('propulsion.starboard.runTime')]
   const feed = await socket(s, 'admin')
   sample(feed, 'propulsion.port.runTime', 5000 * HOUR, 'vessels.urn:mrn:imo:mmsi:366000001')
@@ -81,10 +87,10 @@ it('D19, D20: keeps three live meters and a manual one independent', async () =>
   const ids: Record<string, string> = {}
   for (const [name, path] of Object.entries(paths)) {
     ids[name] = await create(s, 'shipkeeperMeters', {
-      displayName: name, quantity: { kind: 'runtime' }, sourceMode: 'signalk', path, maxAgeSeconds: name === 'generator' ? 1 : null
+      componentId: await unitOn(s), displayName: name, quantity: { kind: 'runtime' }, sourceMode: 'signalk', path, maxAgeSeconds: name === 'generator' ? 1 : null
     })
   }
-  ids.dinghy = await create(s, 'shipkeeperMeters', { displayName: 'dinghy', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+  ids.dinghy = await create(s, 'shipkeeperMeters', { componentId: await unitOn(s), displayName: 'dinghy', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
   const feed = await socket(s, 'admin')
   Object.values(paths).forEach((path, i) => sample(feed, path, (100 + i) * HOUR))
   for (const [i, name] of Object.keys(paths).entries()) {
@@ -110,7 +116,7 @@ it('D19, D20: keeps three live meters and a manual one independent', async () =>
 
 it('D30, D31: runs from a copy of the data directory, without repeating work', async () => {
   const [a, b] = await Promise.all([start(), start()])
-  const meter = await create(a, 'shipkeeperMeters', { displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+  const meter = await create(a, 'shipkeeperMeters', { componentId: await unitOn(a), displayName: 'Hours', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
   const reading = (h: number) =>
     post(a, `/meters/${meter}/readings`, { physicalReading: h * HOUR, observedAt: new Date().toISOString() })
   await reading(2450)
@@ -131,7 +137,7 @@ it('D30, D31: runs from a copy of the data directory, without repeating work', a
     settings: await settings(s),
     meter: await meterOf(s, meter),
     documents: await get(s, `${RESOURCE_BASE}/shipkeeperDocuments`),
-    work: (await get(s, `${PLUGIN_BASE}/work`)).items.map((i: any) => i.task)
+    work: (await get(s, `${PLUGIN_BASE}/tasks/outstanding`)).items.map((i: any) => i.task)
   })
   const before = await snapshot(a)
   expect(before.work).toHaveLength(1)

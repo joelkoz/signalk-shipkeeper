@@ -19,7 +19,7 @@ import { termsText, unitOn } from '../../lib/procedure'
 import type { DisplayUnit } from '../../lib/units'
 import { useOffline } from '../../session/live'
 import { type Decisions, type Impact, ImpactList, decide, decided, dispositions } from './ImpactReview'
-import { TERM_FIELDS, checkTerms, intervalOf, toProcedure, toValues } from './terms'
+import { TERM_FIELDS, checkTerms, intervalOf, recursAlike, toProcedure, toValues } from './terms'
 import { TermsFields } from './TermsFields'
 
 export function TermsEditor({ owner, revision, procedure, meter: current, children, onSaved, onCancel }: {
@@ -49,6 +49,9 @@ export function TermsEditor({ owner, revision, procedure, meter: current, childr
     draft.done()
     onSaved()
   }
+  // New wording alone moves no due point, so it is saved without a review.
+  const proposed = (v: typeof draft.form.values) => toProcedure(v, intervalOf(v, meter, procedure))
+  const wordingOnly = (v: typeof draft.form.values) => Object.keys(checkTerms(v)).length === 0 && recursAlike(proposed(v), procedure)
   if (reviewing) {
     return (
       <Review
@@ -61,8 +64,8 @@ export function TermsEditor({ owner, revision, procedure, meter: current, childr
   }
   return (
     <SaveForm
-      draft={draft} save={check} sticky action="Review the change" fieldNames={TERM_FIELDS} onCancel={onCancel}
-      onSubmit={(v) => (reviewed.current++, setReviewing(toProcedure(v, intervalOf(v, meter, procedure))))}
+      draft={draft} save={wordingOnly(draft.form.values) ? save : check} sticky action={wordingOnly(draft.form.values) ? 'Save' : 'Review the change'} fieldNames={TERM_FIELDS} onCancel={onCancel}
+      onSubmit={(v) => (wordingOnly(v) ? finish(proposed(v), []) : (reviewed.current++, setReviewing(proposed(v))))}
     >
       <TermsFields draft={draft} meter={meter} />
       {current?.meter.id !== meter?.meter.id && (
