@@ -3,14 +3,14 @@
 //   ['op', operationId, args]   anything derived
 //   ['records', type, query]    a whole collection
 //   ['record', type, id]        one record
-//   ['file', documentId]        the text of an uploaded file, which never changes
+//   ['file', documentId]        an uploaded file, which never changes
 //   ['code', name]              a part of the app that loads on first use
 import { type Query, type QueryClient, type UseQueryOptions, type UseQueryResult, keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import type { Changes } from '../session/live'
 import { useSession } from '../session/session'
 import { call, listRecords, readRecord } from './client'
 import { ApiError } from './errors'
-import { readText } from './files'
+import { readFile, readText } from './files'
 import type { Args, Collection, QueryFor, ReadId, Records, Result } from './types'
 
 type Extra<T> = Pick<UseQueryOptions<T, Error>, 'enabled'> & {
@@ -74,6 +74,18 @@ export function useFileText(documentId: string): UseQueryResult<string, Error> {
     ...settings({}, canRead)
   })
 }
+/** An uploaded file, as the type given. */
+export function useFile(documentId: string, type: string): UseQueryResult<Blob, Error> {
+  const { canRead } = useSession()
+  return useQuery<Blob, Error>({
+    queryKey: ['file', documentId, type],
+    queryFn: ({ signal }) => readFile(documentId, type, signal),
+    staleTime: Infinity,
+    // Photos are large, so they are let go soon after closing.
+    gcTime: 60_000,
+    ...settings({}, canRead)
+  })
+}
 
 /**
  * Reads the matching queries again. A query still on its first load keeps that
@@ -81,7 +93,7 @@ export function useFileText(documentId: string): UseQueryResult<string, Error> {
  */
 async function refresh(client: QueryClient, matches: (key: readonly unknown[], loaded: boolean) => boolean): Promise<void> {
   const predicate = (query: Query) => matches(query.queryKey, query.state.data !== undefined)
-  const loading = client.getQueryCache().findAll({ predicate, fetchStatus: 'fetching' }).filter((q) => q.state.data === undefined)
+  const loading = client.getQueryCache().findAll({ predicate, fetchStatus: 'fetching' }).filter((q) => q.state.data === undefined && !FIXED.includes(q.queryKey[0]))
   await Promise.all([
     client.invalidateQueries({ predicate }),
     ...loading.map(async ({ promise, queryKey }) => {
@@ -98,7 +110,7 @@ export const applyChanges = (client: QueryClient, { records, notification }: Cha
     if (!ids) return false
     return kind === 'records' || (kind === 'record' && ids.has(id as string))
   })
-/** What stays as it was once loaded: the text of a file, and code loaded on first use. */
+/** What stays as it was once loaded: a file, and code loaded on first use. */
 const FIXED: unknown[] = ['file', 'code']
 /** Refreshes everything from the server that can have changed, as after a reconnect. */
 export const refreshAll = (client: QueryClient) => refresh(client, ([kind], loaded) => !(loaded && FIXED.includes(kind)))

@@ -219,6 +219,19 @@ describe('refreshing', () => {
   })
 })
 
+it('does not read a file twice when a reconnect arrives while it loads', async () => {
+  const client = new QueryClient()
+  const loads: ((value: string) => void)[] = []
+  const observer = new QueryObserver(client, { queryKey: ['file', 'photo'], queryFn: () => new Promise<string>((done) => loads.push(done)) })
+  const stop = observer.subscribe(() => {})
+  const refreshed = refreshAll(client)
+  loads[0]!('all of it')
+  await refreshed
+  expect(loads).toHaveLength(1)
+  expect(observer.getCurrentResult()).toMatchObject({ data: 'all of it', isFetching: false })
+  stop()
+})
+
 it('reads everything again after a reconnect, except a file that is already here', async () => {
   const client = new QueryClient()
   client.setQueryData(['records', 'shipkeeperDocuments', {}], [])
