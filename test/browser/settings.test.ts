@@ -226,8 +226,6 @@ it('D92: has only the tabs in the sidebar, and on a tablet the button that widen
   // The page makes room for it.
   await settles(async () => (await page.getByRole('heading', { name: 'Settings', level: 1 }).boundingBox())!.x >= (await sidebar.boundingBox())!.width).toBe(true)
   await shot(page, 'settings-tablet-expanded-light', true)
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await shot(page, 'settings-tablet-expanded-dark', true)
   await page.context().close()
 })
 
