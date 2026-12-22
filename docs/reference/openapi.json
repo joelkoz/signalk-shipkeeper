@@ -5196,6 +5196,86 @@
         }
       }
     },
+    "/plugins/signalk-shipkeeper/meters/{meterId}/current": {
+      "get": {
+        "operationId": "getCurrentReading",
+        "tags": [
+          "Meters"
+        ],
+        "summary": "Suggest the reading of a meter now. Use it for work done today, before you complete a task or ask for a reading.",
+        "description": "For a meter with a Signal K path, this is the last value in the Signal K history, or else the current value of the path. If neither answers within a few seconds, or the meter is read by hand, it is the latest stored reading. Show the value and its time, then send its observationId with the service. The service and the meter then store that same reading, even if the counter has moved on. This operation itself stores nothing.",
+        "x-mcp": {
+          "name": "get_current_reading",
+          "access": "read"
+        },
+        "parameters": [
+          {
+            "name": "meterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentReading"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state. Refresh and review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/plugins/signalk-shipkeeper/meters/{meterId}/offsets": {
       "get": {
         "operationId": "listMeterOffsets",
@@ -6321,6 +6401,7 @@
           "Tasks"
         ],
         "summary": "Record that an outstanding task was done. A job with open steps cannot be completed.",
+        "description": "For work done today, get the reading to suggest from getCurrentReading, and send its observationId.",
         "x-mcp": {
           "name": "complete_task",
           "access": "write"
@@ -6390,7 +6471,7 @@
                     },
                     "observation": {
                       "type": "object",
-                      "description": "The meter update, if there was one.",
+                      "description": "The reading recorded on the meter, if there was one.",
                       "properties": {
                         "observationId": {
                           "type": "string",
@@ -6420,7 +6501,7 @@
                     },
                     "secondObservation": {
                       "type": "object",
-                      "description": "The same for secondReading, if a number was sent.",
+                      "description": "The same for secondReading.",
                       "properties": {
                         "observationId": {
                           "type": "string",
@@ -7406,7 +7487,7 @@
                   },
                   "observationId": {
                     "type": "string",
-                    "description": "An existing accepted reading, instead of reading.",
+                    "description": "An accepted reading, or the one that getCurrentReading suggested, instead of reading.",
                     "format": "uuid",
                     "nullable": true
                   },
@@ -10287,6 +10368,64 @@
         ],
         "additionalProperties": false
       },
+      "CurrentReading": {
+        "type": "object",
+        "description": "The reading to suggest for a meter now.",
+        "properties": {
+          "meterId": {
+            "type": "string",
+            "description": "The meter.",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "description": "history is the last value in the Signal K history, and live the current value of the path. stored is the latest reading known to ShipKeeper, because Signal K did not answer, has nothing as recent, or is not connected to this meter. Null without any reading.",
+            "enum": [
+              "history",
+              "live",
+              "stored",
+              null
+            ],
+            "nullable": true
+          },
+          "physicalReading": {
+            "type": "number",
+            "description": "The number on the counter, in the meter unit.",
+            "nullable": true
+          },
+          "cumulativeReading": {
+            "type": "number",
+            "description": "Physical reading plus offset. Null if there is no reading or it needs review.",
+            "nullable": true
+          },
+          "observedAt": {
+            "type": "string",
+            "description": "When the counter showed it. Null if there is no reading.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "observationId": {
+            "type": "string",
+            "description": "Send this as observationId with the service. A value that is new to the meter is stored then, so this ID is not listed before. It is forgotten when the server restarts. If the meter already has the same number, the service refers to that reading instead. Null if there is nothing to refer to: no reading, one that needs review, or only the first number of a new counter.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "needsReview": {
+            "type": "boolean",
+            "description": "Do not use it without asking. The number is lower than the last reading, or another one waits for review."
+          }
+        },
+        "required": [
+          "meterId",
+          "source",
+          "physicalReading",
+          "cumulativeReading",
+          "observedAt",
+          "observationId",
+          "needsReview"
+        ],
+        "additionalProperties": false
+      },
       "MeterOffset": {
         "type": "object",
         "description": "A change of offset on a meter. It applies until the next one. Each reading keeps the offset of its own time.",
@@ -11471,7 +11610,7 @@
           },
           "observationId": {
             "type": "string",
-            "description": "An existing accepted reading, instead of reading.",
+            "description": "An accepted reading, or the one that getCurrentReading suggested, instead of reading.",
             "format": "uuid",
             "nullable": true
           },
@@ -11549,7 +11688,7 @@
         "properties": {
           "observationId": {
             "type": "string",
-            "description": "An existing accepted reading of that meter, instead of a number.",
+            "description": "An accepted reading of that meter, or the one that getCurrentReading suggested, instead of a number.",
             "format": "uuid",
             "nullable": true
           },

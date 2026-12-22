@@ -4,7 +4,7 @@ Every row of the [acceptance table](../REQUIREMENTS.md#acceptance-scenarios), in
 
 | Verdict | Rows |
 |---|---|
-| Proven | 91 |
+| Proven | 94 |
 | Needs something else | 2 |
 
 Files are in `test/` and end in `.test.ts`, except those that start with `web/`. Each browser file also fails if a page has a script error or asks for anything outside its server.
@@ -108,3 +108,4 @@ These were never tested: a Raspberry Pi, Safari, an iPhone, iPad or Android devi
 | 93 | D12, D15, D36, D42 | Undated service at 920 h | Proven | `unit/acceptance-tasks`: D12, D15, D36, D42: an undated service with a reading drives usage alone | None |
 | 94 | D14, D36, D37 | Annual appointment without history | Proven | `unit/acceptance-tasks`: D14, D36, D37: a fixed first date is enough, without inventing a completion | None |
 | 95 | D25, D26 | Cancel the successor of a corrected service | Proven | `unit/acceptance-tasks`: D25, D26: canceling the obsolete successor earns no second credit, even on retry | None |
+| 96 | D88 | The current value of a connected meter | Proven | `browser/current-value`: D88: completes a task with what a read-only meter shows now, on a %s<br>`browser/current-value`: D88: leaves out a lower number, and says so<br>`browser/current-value`: D88: opens with the stored reading when the current one cannot be had<br>`unit/telemetry`: is the last value in the history, with its own time, and stores nothing<br>`unit/telemetry`: stays the number that was shown when the counter moves on meanwhile<br>`unit/telemetry`: counts an old reading as current while the history has nothing newer<br>`integration/nightly-readings`: reads the meters from the history at 00:05, then creates the work that has come due (D19, D22, D69) | None |

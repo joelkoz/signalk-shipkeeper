@@ -8,11 +8,14 @@ import { parseMoney } from '../../lib/money'
 import { fromLocal } from '../../lib/moment'
 import { numberProblem, unclear } from '../../lib/numbers'
 import { type DisplayUnit, amountText, parseAmount } from '../../lib/units'
+import { type CurrentReading, shownBySignalK } from '../../components/useCurrentReadings'
 import { type Offset, type Period, possiblePeriods } from '../history/service-values'
 
-/** The meter's reading when the dialog opened. It stays as it was while the dialog is open. */
+/** The reading to start with, as it was when the dialog opened. It stays that way while the dialog is open. */
 export interface Prefill {
   text: string
+  /** Signal K showed it just now. Otherwise it is the latest one stored (D88). */
+  live: boolean
   /** Null right after a counter change, when the meter shows the confirmed first number and not a reading. */
   observationId: string | null
   physical: number
@@ -46,14 +49,27 @@ export interface CompletionValues extends Record<string, unknown> {
   documentIds: string[]
 }
 
-/** The latest accepted reading, if it is current and has nothing waiting for review. */
-export function prefillFrom({ meter, unit }: MeterInfo, offsets: Offset[], now: Date): Prefill | null {
+/**
+ * What Signal K shows now, however long ago that was, because equipment that has
+ * not run reports nothing (D88). Without it, the latest accepted reading, if it is
+ * current and has nothing waiting for review.
+ */
+export function prefillFrom({ meter, unit }: MeterInfo, offsets: Offset[], now: Date, current?: CurrentReading): Prefill | null {
+  const shown = shownBySignalK(current)
+  if (shown) {
+    return {
+      text: amountText(shown.physicalReading, unit), live: true, observationId: shown.observationId, physical: shown.physicalReading,
+      // With the offset as this page knows it, rounded as the server does, so the totals can be compared.
+      cumulative: Number((shown.physicalReading + meter.currentOffset).toPrecision(15)), observedAt: shown.observedAt, offeredAt: now.toISOString()
+    }
+  }
+  if (current?.needsReview) return null
   const { physicalReading, currentObservationId, freshness, reviewPending } = meter
   if (freshness !== 'current' || reviewPending || physicalReading === null || currentObservationId === null) return null
   const fitted = offsets.filter((o) => o.kind !== 'adjustment').at(-1)
   const isReading = !fitted || meter.observedAt === null || fitted.effectiveAt <= meter.observedAt
   return {
-    text: amountText(physicalReading, unit), observationId: isReading ? currentObservationId : null, physical: physicalReading,
+    text: amountText(physicalReading, unit), live: false, observationId: isReading ? currentObservationId : null, physical: physicalReading,
     cumulative: meter.cumulativeReading, observedAt: meter.observedAt, offeredAt: now.toISOString()
   }
 }
@@ -103,7 +119,7 @@ export interface Asked {
 export const NOT_ASKED: Asked = { first: false, second: null, only: false }
 
 /** A meter read by hand starts empty, so that a number always means someone looked. */
-export const prefillAsked = (info: MeterInfo, offsets: Offset[], now: Date): Prefill | null => (info.meter.path === null ? null : prefillFrom(info, offsets, now))
+export const prefillAsked = (info: MeterInfo, offsets: Offset[], now: Date, current?: CurrentReading): Prefill | null => (info.meter.path === null ? null : prefillFrom(info, offsets, now, current))
 
 /** A reading from an earlier day goes to the meter with its time, which only a person can say. */
 export const needsTime = (values: CompletionValues, info: MeterInfo | null, today: string, { first, second }: Asked): boolean =>

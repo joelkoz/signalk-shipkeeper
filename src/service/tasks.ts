@@ -443,9 +443,10 @@ export class Tasks {
   #readSecond(caller: Caller, meterId: string, input: SecondReadingInput, details: ResolvedCompletion): ObserveResult | null {
     if (input.observationId) {
       if (input.physicalReading != null) throw invalid('secondReading', 'Give either a reading or an existing observation, not both')
-      this.meters.readingFromObservation(input.observationId, meterId)
-      details.secondObservationId = input.observationId
-      return null
+      const stored = this.meters.storeSuggested(input.observationId, 'secondReading.observationId')
+      details.secondObservationId = stored?.observationId ?? input.observationId
+      this.meters.readingFromObservation(details.secondObservationId, meterId)
+      return stored
     }
     if (details.serviceDate === null || details.dateQuality !== 'actual') throw invalid('secondReading', 'Give the exact service date to record this reading')
     const physicalReading = requireAmount(input.physicalReading, 'secondReading.physicalReading')
@@ -512,7 +513,10 @@ export class Tasks {
     if (input.reading && input.observationId) {
       throw invalid('reading', 'Give either a reading or an existing observation, not both')
     }
-    const measuredBy = input.reading?.meterId ?? (input.observationId ? this.#observationMeter(input.observationId) : boundMeter)
+    // What Signal K showed when the form was opened goes into the meter's history with the service (D88).
+    let observation: ObserveResult | null = input.observationId ? this.meters.storeSuggested(input.observationId) : null
+    const observationId = observation?.observationId ?? input.observationId
+    const measuredBy = input.reading?.meterId ?? (observationId ? this.#observationMeter(observationId) : boundMeter)
     if (boundMeter !== null && measuredBy !== null && measuredBy !== boundMeter) {
       const field = input.reading ? 'reading.meterId' : 'observationId'
       if (!past) throw invalid(field, 'This schedule uses a different meter')
@@ -525,9 +529,8 @@ export class Tasks {
     let reading: ServiceReading | null = null
     // The meter the task asks for is always updated, where a person may enter readings (D86).
     const taken = input.reading?.meterId === asked && input.dateQuality === 'actual' && this.meters.get(asked!).sourceMode !== 'signalk'
-    let observation: ObserveResult | null = null
-    if (input.observationId) {
-      reading = this.meters.readingFromObservation(input.observationId, measuredBy!)
+    if (observationId) {
+      reading = this.meters.readingFromObservation(observationId, measuredBy!)
       if (input.observationTotal !== undefined && input.observationTotal !== reading.cumulativeReading) {
         throw conflict('totalChanged', 'The offset of this meter has changed. Check the total before you save.', { cumulativeReading: reading.cumulativeReading })
       }

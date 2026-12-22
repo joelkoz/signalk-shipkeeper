@@ -804,6 +804,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/signalk-shipkeeper/meters/{meterId}/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest the reading of a meter now. Use it for work done today, before you complete a task or ask for a reading.
+         * @description For a meter with a Signal K path, this is the last value in the Signal K history, or else the current value of the path. If neither answers within a few seconds, or the meter is read by hand, it is the latest stored reading. Show the value and its time, then send its observationId with the service. The service and the meter then store that same reading, even if the counter has moved on. This operation itself stores nothing.
+         */
+        get: operations["getCurrentReading"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/signalk-shipkeeper/meters/{meterId}/offsets": {
         parameters: {
             query?: never;
@@ -955,7 +975,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record that an outstanding task was done. A job with open steps cannot be completed. */
+        /**
+         * Record that an outstanding task was done. A job with open steps cannot be completed.
+         * @description For work done today, get the reading to suggest from getCurrentReading, and send its observationId.
+         */
         post: operations["completeTask"];
         delete?: never;
         options?: never;
@@ -1798,6 +1821,35 @@ export interface components {
             /** @description Accepted readings only. Physical reading plus that offset. A later offset change never alters it. */
             cumulativeReading: number | null;
         };
+        /** @description The reading to suggest for a meter now. */
+        CurrentReading: {
+            /**
+             * Format: uuid
+             * @description The meter.
+             */
+            meterId: string;
+            /**
+             * @description history is the last value in the Signal K history, and live the current value of the path. stored is the latest reading known to ShipKeeper, because Signal K did not answer, has nothing as recent, or is not connected to this meter. Null without any reading.
+             * @enum {string|null}
+             */
+            source: "history" | "live" | "stored" | null;
+            /** @description The number on the counter, in the meter unit. */
+            physicalReading: number | null;
+            /** @description Physical reading plus offset. Null if there is no reading or it needs review. */
+            cumulativeReading: number | null;
+            /**
+             * Format: date-time
+             * @description When the counter showed it. Null if there is no reading.
+             */
+            observedAt: string | null;
+            /**
+             * Format: uuid
+             * @description Send this as observationId with the service. A value that is new to the meter is stored then, so this ID is not listed before. It is forgotten when the server restarts. If the meter already has the same number, the service refers to that reading instead. Null if there is nothing to refer to: no reading, one that needs review, or only the first number of a new counter.
+             */
+            observationId: string | null;
+            /** @description Do not use it without asking. The number is lower than the last reading, or another one waits for review. */
+            needsReview: boolean;
+        };
         /** @description A change of offset on a meter. It applies until the next one. Each reading keeps the offset of its own time. */
         MeterOffset: {
             /**
@@ -2327,7 +2379,7 @@ export interface components {
             dateQuality: "actual" | "estimated" | "unknown";
             /**
              * Format: uuid
-             * @description An existing accepted reading, instead of reading.
+             * @description An accepted reading, or the one that getCurrentReading suggested, instead of reading.
              */
             observationId?: string | null;
             /** @description The cumulative usage you showed with that reading. Refused if the offset has changed since. */
@@ -2356,7 +2408,7 @@ export interface components {
         SecondReadingInput: {
             /**
              * Format: uuid
-             * @description An existing accepted reading of that meter, instead of a number.
+             * @description An accepted reading of that meter, or the one that getCurrentReading suggested, instead of a number.
              */
             observationId?: string | null;
             /** @description The number on the counter, in the meter unit. It is recorded on the meter. Whole numbers for cycles. */
@@ -6712,6 +6764,71 @@ export interface operations {
             };
         };
     };
+    getCurrentReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentReading"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not have permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A record does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request conflicts with the current state. Refresh and review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listMeterOffsets: {
         parameters: {
             query?: never;
@@ -7404,7 +7521,7 @@ export interface operations {
                     "application/json": {
                         /** @description The completed task. */
                         task: components["schemas"]["ResourceVersion"];
-                        /** @description The meter update, if there was one. */
+                        /** @description The reading recorded on the meter, if there was one. */
                         observation: {
                             /**
                              * Format: uuid
@@ -7419,7 +7536,7 @@ export interface operations {
                             /** @description Whether this is now the current reading. */
                             current: boolean;
                         } | null;
-                        /** @description The same for secondReading, if a number was sent. */
+                        /** @description The same for secondReading. */
                         secondObservation: {
                             /**
                              * Format: uuid
@@ -8023,7 +8140,7 @@ export interface operations {
                     dateQuality?: "actual" | "estimated" | "unknown";
                     /**
                      * Format: uuid
-                     * @description An existing accepted reading, instead of reading.
+                     * @description An accepted reading, or the one that getCurrentReading suggested, instead of reading.
                      */
                     observationId?: string | null;
                     /** @description A reading entered by hand. It never updates the meter. Null makes the reading unknown. */

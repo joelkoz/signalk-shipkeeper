@@ -91,6 +91,25 @@ describe('completion (D64 to D66)', () => {
     expect(sent).not.toHaveProperty('updateCurrentMeter')
     expect(sent).not.toHaveProperty('reading')
   })
+  const shown = (over: object = {}) => ({
+    meterId: ID, source: 'history', physicalReading: 921.5 * HOUR, cumulativeReading: 921.5 * HOUR, observedAt: '2027-01-10T10:58:00.000Z', observationId: 'new', needsReview: false, ...over
+  }) as never
+  it('starts with what Signal K shows now, even when the last reading is too old to use (D88)', () => {
+    for (const over of [{}, { freshness: 'stale' }, { sourceMode: 'signalk', freshness: 'missing', physicalReading: null, currentObservationId: null }]) {
+      const i = info({ path: 'a.b', currentOffset: 10 * HOUR, ...over })
+      const prefill = completion.prefillAsked(i, [], OPENED, shown())
+      const values = completion.startingValues(TODAY, prefill, 'USD')
+      expect(values.reading).toBe('921.5')
+      expect(completion.toCompletion(values, i, prefill, TODAY)).toMatchObject({ observationId: 'new', observationTotal: 931.5 * HOUR })
+    }
+  })
+  it('falls back to the stored reading when Signal K does not answer, and to nothing when its number needs review (D88)', () => {
+    const i = info({ path: 'a.b' })
+    expect(completion.prefillFrom(i, [], OPENED, shown({ source: 'stored' }))).toMatchObject({ text: '920', observationId: 'obs', live: false })
+    expect(completion.prefillFrom(i, [], OPENED, undefined)).toMatchObject({ text: '920' })
+    expect(completion.prefillFrom(info({ path: 'a.b', freshness: 'stale' }), [], OPENED, undefined)).toBeNull()
+    expect(completion.prefillFrom(i, [], OPENED, shown({ needsReview: true, physicalReading: 3 * HOUR }))).toBeNull()
+  })
   it('treats the original value typed back in as unchanged', () => {
     const { i, prefill, values } = setup()
     const edited = completion.changeReading(values, '935', TODAY, prefill, UNIT, now, [])

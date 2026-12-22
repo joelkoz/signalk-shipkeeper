@@ -55,6 +55,7 @@ export = (app: ServerAPI): Plugin => {
           onGenerationChange: () => publishGenerationChange(app, PLUGIN_ID, new Date().toISOString()),
           unitsOf: (path) => unitsOf(app, path),
           readMeters: () => telemetry.readAll(),
+          latestSample: (meterId) => telemetry.latest(meterId),
           files: new FileStore(
             app.getDataDirPath(),
             (key) => db.get('SELECT 1 AS found FROM documents WHERE file_key = ?', key) !== undefined

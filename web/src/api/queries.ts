@@ -4,6 +4,7 @@
 //   ['records', type, query]    a whole collection
 //   ['record', type, id]        one record
 //   ['file', documentId]        the text of an uploaded file, which never changes
+//   ['current', meterId, path, opening]  what Signal K shows for a meter, once for each form
 //   ['code', name]              a part of the app that loads on first use
 import { type Query, type QueryClient, type UseQueryOptions, type UseQueryResult, keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import type { Changes } from '../session/live'

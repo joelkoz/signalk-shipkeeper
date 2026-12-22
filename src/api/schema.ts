@@ -368,6 +368,18 @@ export const SCHEMAS: Record<string, Schema> = {
     },
     'One reading of a meter. A reading lower than the one before is held for review, with any after it.'
   ),
+  CurrentReading: obj(
+    {
+      meterId: uuid('The meter.'),
+      source: nullable(oneOf(['history', 'live', 'stored'], 'history is the last value in the Signal K history, and live the current value of the path. stored is the latest reading known to ShipKeeper, because Signal K did not answer, has nothing as recent, or is not connected to this meter. Null without any reading.')),
+      physicalReading: nNum('The number on the counter, in the meter unit.'),
+      cumulativeReading: nNum('Physical reading plus offset. Null if there is no reading or it needs review.'),
+      observedAt: nInstant('When the counter showed it. Null if there is no reading.'),
+      observationId: nUuid('Send this as observationId with the service. A value that is new to the meter is stored then, so this ID is not listed before. It is forgotten when the server restarts. If the meter already has the same number, the service refers to that reading instead. Null if there is nothing to refer to: no reading, one that needs review, or only the first number of a new counter.'),
+      needsReview: bool('Do not use it without asking. The number is lower than the last reading, or another one waits for review.')
+    },
+    'The reading to suggest for a meter now.'
+  ),
   MeterOffset: obj(
     {
       id,
@@ -594,7 +606,7 @@ export const SCHEMAS: Record<string, Schema> = {
     {
       serviceDate: opt(nDate('Required unless the date is unknown.')),
       dateQuality: oneOf(QUALITIES, 'Never guess. Use unknown if the evidence gives no date.'),
-      observationId: opt(nUuid('An existing accepted reading, instead of reading.')),
+      observationId: opt(nUuid('An accepted reading, or the one that getCurrentReading suggested, instead of reading.')),
       observationTotal: opt(num('The cumulative usage you showed with that reading. Refused if the offset has changed since.', { minimum: 0 })),
       reading: opt(nullable(refTo('ReadingInput', 'A reading entered by hand, instead of observationId. With neither, the reading is unknown.'))),
       performerId: opt(nUuid('Who did the work, if known.')),
@@ -609,7 +621,7 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   SecondReadingInput: obj(
     {
-      observationId: opt(nUuid('An existing accepted reading of that meter, instead of a number.')),
+      observationId: opt(nUuid('An accepted reading of that meter, or the one that getCurrentReading suggested, instead of a number.')),
       physicalReading: opt(nullable(num('The number on the counter, in the meter unit. It is recorded on the meter. Whole numbers for cycles.', { minimum: 0 }))),
       observedAt: opt(nInstant('When it was read, on the service date. Required with a number.')),
       offsetId: opt(nUuid('Which counter it came from, if the meter was changed. Null means the original counter. Leave it out to go by observedAt.'))

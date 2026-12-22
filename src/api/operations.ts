@@ -379,6 +379,14 @@ export const OPERATIONS: Operation[] = [
     run: ({ services, caller }, a) => services.meters.observeManually(caller, a.meterId, a as never)
   },
   {
+    id: 'getCurrentReading', method: 'get', path: '/meters/{meterId}/current', access: 'read', tag: 'Meters',
+    summary: 'Suggest the reading of a meter now. Use it for work done today, before you complete a task or ask for a reading.',
+    description:
+      'For a meter with a Signal K path, this is the last value in the Signal K history, or else the current value of the path. If neither answers within a few seconds, or the meter is read by hand, it is the latest stored reading. Show the value and its time, then send its observationId with the service. The service and the meter then store that same reading, even if the counter has moved on. This operation itself stores nothing.',
+    response: ref('CurrentReading'),
+    run: ({ services }, a) => services.currentReading(a.meterId)
+  },
+  {
     id: 'listReadings', method: 'get', path: '/meters/{meterId}/readings', access: 'read', tag: 'Meters',
     summary: 'List stored readings, newest first, including any held for review.',
     query: { limit: opt(int('How many to list.', { minimum: 1, maximum: 1000, default: 100 })) },
@@ -498,6 +506,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'completeTask', method: 'post', path: '/tasks/{taskId}/complete', access: 'write', tag: 'Tasks', once: true,
     summary: 'Record that an outstanding task was done. A job with open steps cannot be completed.',
+    description: 'For work done today, get the reading to suggest from getCurrentReading, and send its observationId.',
     body: { expectedRevision, completion: refTo('CompletionInput', 'The service.') },
     response: obj({
       task: refTo('ResourceVersion', 'The completed task.'),
@@ -508,7 +517,7 @@ export const OPERATIONS: Operation[] = [
             status: oneOf(['accepted', 'held'], 'held means it is lower than the last one and waits for review.'),
             current: bool('Whether this is now the current reading.')
           },
-          'The meter update, if there was one.'
+          'The reading recorded on the meter, if there was one.'
         )
       ),
       secondObservation: nullable(
@@ -518,7 +527,7 @@ export const OPERATIONS: Operation[] = [
             status: oneOf(['accepted', 'held'], 'held means it is lower than the last one and waits for review.'),
             current: bool('Whether this is now the current reading.')
           },
-          'The same for secondReading, if a number was sent.'
+          'The same for secondReading.'
         )
       )
     }),
@@ -580,7 +589,7 @@ export const OPERATIONS: Operation[] = [
       expectedRevision,
       serviceDate: opt(nullable(date('When the work was done. Null only with an unknown date.'))),
       dateQuality: opt(oneOf(['actual', 'estimated', 'unknown'], 'Never guess. unknown clears the date.')),
-      observationId: opt(nullable(uuid('An existing accepted reading, instead of reading.'))),
+      observationId: opt(nullable(uuid('An accepted reading, or the one that getCurrentReading suggested, instead of reading.'))),
       reading: opt(nullable(refTo('ReadingInput', 'A reading entered by hand. It never updates the meter. Null makes the reading unknown.'))),
       performerId: opt(nullable(uuid('Who did the work. Null if unknown.'))),
       notes: opt(nullable(str('Notes on the service.'))),

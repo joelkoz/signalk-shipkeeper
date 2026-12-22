@@ -756,7 +756,7 @@ The owner identified the original purchase survey as an initial equipment source
 
 **Decision.** The owner selected B. In Hierarchy, show matching tasks beneath their parents. Include nonmatching ancestors only for context, visually distinguish them and exclude them from the match count. Omit unrelated branches. See [filtered task hierarchy](webapp.md#filtered-task-hierarchy-d63).
 
-## D64 · Completing outstanding tasks (accepted)
+## D64 · Completing outstanding tasks (accepted, amended)
 
 **Question.** After changing the oil, how much information should the owner have to enter to close the job?
 
@@ -768,7 +768,9 @@ The owner identified the original purchase survey as an initial equipment source
 
 **Decision.** The owner selected C. Open a [compact confirmation dialog](webapp.md#completion-dialog-d64) with editable defaults for the service date and applicable meter reading. Expand it for cost, performer, notes and documents. Require explicit confirmation.
 
-## D65 · Updating the current meter at completion (accepted)
+Amended by D88: a meter with a Signal K path starts with what Signal K shows at that moment.
+
+## D65 · Updating the current meter at completion (accepted, amended)
 
 **Question.** The stored reading is 920 hours. While recording today's oil change the owner enters 935 hours. Should that also update the current meter?
 
@@ -779,6 +781,8 @@ The owner identified the original purchase survey as an initial equipment source
 **From the interview.** **Default clarified by the owner.** Start with the pre-existing reading of 920. Leaving it unchanged preserves both the meter value and its observation time. Disable the update for historical or estimated entries. A read-only Signal K meter stays read-only under D19.
 
 **Decision.** The owner selected C. Prefill the service field with the existing reading on the bound meter under D64. Only for meters that allow manual updates, default [Update current meter reading](webapp.md#meter-update-at-completion-d65) to checked for a newly observed actual reading entered manually for service performed today. Disable it for historical, estimated or unknown values. Accepting a prefilled value creates no new observation.
+
+Amended by D88: a value that Signal K showed and the meter does not have yet goes into its history with the service, as a reading from Signal K.
 
 ## D66 · Physical meter input (accepted)
 
@@ -995,6 +999,14 @@ A current reading of the meter completes its reminder, wherever it is entered: o
 
 A new reminder counts from the last reading, and is due now if there is none. It moves with its meter to a replacement unit, and the meter can't be deleted before it.
 
+## D88 · The current value of a connected meter (accepted)
+
+Settled with the owner on December 22, 2026. With one reading a night (D19), the last stored one can be a day old when work is done. A form that asks for the reading of a meter with a Signal K path now always starts with the current value: the most recent entry in the Signal K History API, with the current value of the path as the fallback. While the engine runs, both are the same.
+
+This applies to every reading of today's service in the completion dialog, to **Enter reading**, and to the last number before a counter change. If neither source answers within a few seconds, the form starts as it did before. A meter read by hand does not change (D86).
+
+The provider chooses the value, so that the webapp, REST and MCP suggest the same one. It gives the value an ID. Sending that ID back with the service stores the value in the meter's history, with the time that Signal K reported it. The service and the meter then agree even if the engine ran on while the form was open. Opening a form stores nothing. An owner's own number is still stored as a reading by hand, and a read-only meter still takes none. A value lower than the last reading is not filled in, because someone has to look at the counter first (D20).
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

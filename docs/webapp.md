@@ -258,7 +258,7 @@ The meter's page has **Reminder to read it**, with the schedule and when it is d
 
 ## Completion dialog (D64)
 
-**Complete** opens a compact dialog showing the task, target and editable service date. Default to the server’s vessel date under D68. For a metered task, show the bound meter, reading, units and observation time. Prefill its latest accepted physical reading when current and free of unresolved meter issues. Show cumulative usage alongside under D66. In read-only mode, present the current observation as a fixed value. Historical service entry remains available without changing the meter. Keep the displayed value stable during editing. A task on equipment whose due point no meter sets, such as a one-off repair, shows the meter the equipment uses (D84). Choose among them with **Meter** when it has several, hours first. Its reading starts at that meter's current value by the same rules, and choosing another meter starts again at that one's. Omit the meter field for work with no meter.
+**Complete** opens a compact dialog showing the task, target and editable service date. Default to the server’s vessel date under D68. For a metered task, show the bound meter, reading, units and observation time. Prefill the [current value](#the-current-value-d88) of a meter with a Signal K path. Otherwise prefill its latest accepted physical reading when current and free of unresolved meter issues. Show cumulative usage alongside under D66. In read-only mode, present the current observation as a fixed value. Historical service entry remains available without changing the meter. Keep the displayed value stable during editing. A task on equipment whose due point no meter sets, such as a one-off repair, shows the meter the equipment uses (D84). Choose among them with **Meter** when it has several, hours first. Its reading starts at that meter's current value by the same rules, and choosing another meter starts again at that one's. Omit the meter field for work with no meter.
 
 - If the reading is stale or under review, show the last accepted observation for reference only. Leave the service reading blank when no usable reading exists. Allow an actual reading, an explicit estimate or unknown under D15.
 - Clear the automatic meter suggestion if the user changes the service date to an earlier, estimated or unknown date. Preserve manually entered values. Never infer historical service data from today's observations.
@@ -278,6 +278,15 @@ A task or schedule can name a **Meter to read**. Its picker lists the meters tha
 
 A meter with a Signal K path starts with its current value. One read by hand starts empty, with the last accepted reading and its time beside it. For an earlier service date, ask for the time it was read. The service shows a second reading as **Also read**.
 
+### The current value (D88)
+
+A box for a meter with a Signal K path starts with what Signal K shows when the dialog opens, and says **From Signal K** with the time. This holds for the meter of the equipment, for a meter to read and for both boxes when there are two. It applies to today's service only. **Enter reading** starts the same way, and so does the last number before a counter change.
+
+- While the value is fetched, the dialog shows that it is loading, for a few seconds at most. Without an answer it opens with the stored reading and its time, as above.
+- The number stays as it is while the dialog is open. Confirmed unchanged, it goes into both the service and the meter's history. A number typed over it is one entered by hand (D65).
+- If Signal K shows a lower number than the last reading, leave the box empty and say what Signal K shows.
+- If the server no longer knows the value, or the meter has a newer one that contradicts it, read the meter again. Show what changes before anything is saved.
+
 ### Completion acceptance
 
 Open a metered task, change the date to last week and verify the automatic reading clears. Enter an estimated reading and add a performer and invoice. Collapse and reopen the details, then save. Verify the same task ID, estimated reading, selected performer and a single invoice link in history. Repeat on another task with a stale reading. Confirm without a reading and verify the usage forecast remains unknown.
@@ -290,7 +299,7 @@ Clear and disable the checkbox if the service date differs from the server’s v
 
 ### Meter update acceptance
 
-1. Test Manual and Signal K with manual fallback. Verify the field initially shows the existing reading. Accept it unchanged, then repeat on a separate task after editing and restoring the original value. Verify neither action creates a meter observation or changes its timestamp or source.
+1. Test Manual and Signal K with manual fallback. Verify the field initially shows the existing reading. Accept it unchanged, then repeat on a separate task after editing and restoring the original value. Verify neither action creates a meter observation entered by hand, and that the stored reading keeps its timestamp and source. A value new from Signal K is added as such (D88).
 2. Manually enter an actual reading for today. Verify the box starts checked. Change the date to yesterday or mark the reading estimated. Verify the box clears and is disabled in each case. Saving preserves the current meter.
 3. With the box checked, receive a newer observation before submission. Verify the older manual observation cannot replace it. Canceling the dialog must never submit a meter update.
 

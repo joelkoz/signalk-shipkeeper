@@ -3,6 +3,7 @@
 import { dateAt } from '../domain/dates.js'
 import type { MeterView } from '../domain/schedule.js'
 import type {
+  CurrentReading,
   Instant,
   LocalDate,
   Meter,
@@ -11,6 +12,7 @@ import type {
   Quality,
   Quantity,
   ServiceReading,
+  SignalKSample,
   SourceMode
 } from '../domain/types.js'
 import type { Row } from '../storage/database.js'
@@ -56,6 +58,13 @@ export interface TakenReading extends Pick<ObserveResult, 'observationId' | 'sta
   physicalReading: number
   observedAt: Instant
 }
+/** A sample that was suggested, and is stored only if someone uses it. */
+interface Offer {
+  meterId: string
+  path: string
+  value: number
+  at: number
+}
 interface OffsetRow extends Row {
   id: string
   kind: MeterOffset['kind']
@@ -70,11 +79,15 @@ interface OffsetRow extends Row {
 const MANAGED = ['id', 'currentOffset'] as const
 /** A history provider dates a value to the second, so the same one can come back that much later. */
 const SAME_SAMPLE_MS = 1000
+/** Suggested readings that were not used yet. Forms that were closed leave theirs behind. */
+const MAX_OFFERS = 1000
 
 /** Removes floating point noise from a sum of decimal readings. */
 const tidy = (value: number) => Number(value.toPrecision(15))
 
 export class Meters {
+  #offers = new Map<string, Offer>()
+
   /** `changed` runs after commit when a reading or offset may affect schedules. */
   constructor(
     private readonly core: Core,
@@ -410,6 +423,79 @@ export class Meters {
     })
   }
 
+  /**
+   * What to suggest as the reading now, given what Signal K shows (D88). Stores
+   * nothing. A new sample gets the ID it is stored under once a service uses it.
+   */
+  currentReading(meterId: string, sample: SignalKSample | null): CurrentReading {
+    const row = this.core.row('shipkeeperMeters', meterId)
+    const { observation, reset, physical, cumulative, offset } = this.#state(row)
+    const whole = row.quantity_kind === 'cycles'
+    const seen = observation === undefined ? null : seenAt(observation)
+    if (sample && row.path !== null && !(whole && !Number.isInteger(sample.value))) {
+      const { source, value } = sample
+      const observedAt = new Date(sample.at).toISOString()
+      // One from before the latest reading or counter change says nothing about now.
+      if (this.isNewSample(meterId, sample.at) && !(seen !== null && observedAt <= seen) && !(reset && observedAt < reset.effective_at)) {
+        const total = tidy(value + offset)
+        const needsReview = this.#held(meterId, 'signalk') !== undefined || (physical !== null && value < physical) || total < 0
+        return {
+          meterId, source, physicalReading: value, observedAt, needsReview,
+          cumulativeReading: needsReview ? null : total,
+          observationId: needsReview ? null : this.#offer({ meterId, path: row.path as string, value, at: sample.at })
+        }
+      }
+      // Signal K has nothing newer than the latest reading, which came from there.
+      if (observation && !reset && this.newestSample(meterId) === seen) {
+        return { meterId, source, physicalReading: physical, cumulativeReading: cumulative, observedAt: seen, observationId: observation.id as string, needsReview: false }
+      }
+    }
+    return {
+      meterId, source: physical === null ? null : 'stored', physicalReading: physical, cumulativeReading: cumulative,
+      observedAt: seen, observationId: reset ? null : ((observation?.id as string | undefined) ?? null), needsReview: this.#held(meterId) !== undefined
+    }
+  }
+
+  #offer(offer: Offer): string {
+    for (const [id, o] of this.#offers) if (o.meterId === offer.meterId && o.path === offer.path && o.at === offer.at && o.value === offer.value) return id
+    if (this.#offers.size >= MAX_OFFERS) this.#offers.delete(this.#offers.keys().next().value!)
+    const id = this.core.newId()
+    this.#offers.set(id, offer)
+    return id
+  }
+
+  /**
+   * Stores the sample that was suggested under this ID, unless it is stored
+   * already. Null if the ID is that of a stored reading. A newer reading may have
+   * arrived since. The sample is then kept as an earlier one.
+   */
+  storeSuggested(observationId: string, field = 'observationId'): ObserveResult | null {
+    if (this.core.db.get('SELECT 1 FROM observations WHERE id = ?', observationId)) return null
+    const offer = this.#offers.get(observationId)
+    const gone = 'This reading is not available any more. Read the meter again.'
+    if (!offer) throw new ServiceError(404, 'notFound', gone, { [field]: gone })
+    return this.core.write(() => {
+      const { meterId, path, value, at } = offer
+      const row = this.core.row('shipkeeperMeters', meterId)
+      if (row.path !== path) throw invalid(field, 'The Signal K path of this meter has changed. Read the meter again.')
+      const observedAt = new Date(at).toISOString()
+      const known = this.core.db.get(
+        `SELECT * FROM observations WHERE meter_id = ? AND source_path = ? AND physical_reading = ?
+         AND observed_at <= ? AND ifnull(confirmed_at, observed_at) >= ? ORDER BY observed_at DESC LIMIT 1`,
+        meterId, path, value, new Date(at + SAME_SAMPLE_MS).toISOString(), new Date(at - SAME_SAMPLE_MS).toISOString()
+      )
+      if (known) {
+        return {
+          observationId: known.id as string, status: known.status === 'held' ? 'held' : 'accepted', current: known.id === row.current_observation_id,
+          offsetId: known.offset_id as string | null, meter: this.#version(row)
+        }
+      }
+      const result = this.#observe(row, { physicalReading: value, observedAt, source: 'signalk', path, recorder: null, suggestedId: observationId })!
+      if (result.status === 'held') throw invalid(field, 'The meter has a higher reading now, or one that waits for review. Read the meter again.')
+      return result
+    })
+  }
+
   #observe(
     row: Row,
     sample: {
@@ -419,6 +505,8 @@ export class Meters {
       path: string | null
       recorder: string | null
       offsetId?: string | null
+      /** Someone was shown this Signal K sample and used it, so it is stored under this ID even if a newer one is known. */
+      suggestedId?: string
     }
   ): ObserveResult | null {
     const meterId = row.id as string
@@ -431,7 +519,7 @@ export class Meters {
     )
     const late = newest !== undefined && sample.observedAt < newest
     if (sample.source === 'signalk') {
-      if (late || (observation && seenAt(observation) === sample.observedAt)) return null
+      if (!sample.suggestedId && (late || (observation && seenAt(observation) === sample.observedAt))) return null
     } else if (observation?.source === 'manual' && observation.observed_at === sample.observedAt && observation.physical_reading === value) {
       const offsetId = this.currentPeriod(meterId)
       return { observationId: observation.id as string, status: 'accepted', current: true, offsetId, meter: this.#version(row) }
@@ -441,7 +529,7 @@ export class Meters {
     if (sample.source === 'signalk') {
       // After a reset, the current reading is still one of the old counter.
       const last = held ? this.#heldReadings(meterId).findLast((o) => o.source === 'signalk') : reset ? undefined : observation
-      if (last?.physical_reading === value && sample.observedAt > seenAt(last)) return this.#confirm(row, last, sample.observedAt)
+      if (!late && last?.physical_reading === value && sample.observedAt > seenAt(last)) return this.#confirm(row, last, sample.observedAt)
     }
     const named = sample.offsetId === undefined ? undefined : this.periodOf(meterId, sample.observedAt, sample.offsetId)
     if (named && !late && sample.offsetId !== this.currentPeriod(meterId)) throw offsetChanged()
@@ -450,7 +538,7 @@ export class Meters {
     if (!held && value + (offset?.offset_value ?? 0) < 0) {
       throw invalid('physicalReading', 'With this offset, cumulative usage would be negative. Correct the offset first.')
     }
-    const id = this.core.newId()
+    const id = sample.suggestedId ?? this.core.newId()
     this.core.db.run(
       `INSERT INTO observations (id, meter_id, physical_reading, source, source_path, observed_at, recorded_at,
        recorder_id, status, offset_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

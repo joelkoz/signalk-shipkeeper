@@ -48,7 +48,7 @@ For plugin routes, the inspected server supports `router.access('readonly')` and
 3. Switch users in the Admin UI while a draft is open. Verify the stream reconnects and the earlier draft is not silently submitted under the new account.
 4. With security disabled, verify shared access without creating a fictitious named recorder. With two authenticated clients, verify each attributed write uses its own request principal.
 
-## Reading meters (D19, D21)
+## Reading meters (D19, D21, D88)
 
 Connected meters are read once a day, as the first step of the nightly run at 00:05 (D69). `src/api/telemetry.ts` reads them one after another. A new reading then evaluates the schedules that use the meter, and the nightly run evaluates all of them.
 
@@ -63,6 +63,14 @@ A meter is also read when it is added or given another path.
 If a meter had nothing new when it was read, the next value received is recorded when it arrives. Without this, a server that is off at night and has no history provider would never record the hours run during the day. The next value is usually the number already known, so it adds no reading. For the same reason, the last values received are recorded when the plugin stops.
 
 If the server was off at 00:05, or stopped before the readings were finished, the startup evaluation uses the stored readings. The meters are read two minutes later, so that history plugins have started, and new readings evaluate their schedules. Several missed nights are made up for once. Readings already made that day are not repeated.
+
+### The current value (D88)
+
+A form that asks for a reading calls `getCurrentReading`. For a meter with a path it asks the same two sources in the same way, with these differences:
+
+- It waits at most 3 seconds for the history, and does not wait for a nightly reading that is under way. A failure goes to the debug log only.
+- It starts looking a day before the newest sample known. If the history or the path has nothing newer, the latest stored reading is still the current value, whatever its age.
+- It stores nothing. It keeps the sample in memory under a new observation ID. `completeTask`, `recordService` and `correctService` accept that ID as `observationId`, and store the sample with the service. The IDs are forgotten when the plugin stops.
 
 ## Write boundary (D44)
 

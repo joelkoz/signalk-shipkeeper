@@ -71,4 +71,14 @@ it('reads the meters from the history at 00:05, then creates the work that has c
   await expect.poll(async () => (await get(`${PLUGIN_BASE}/generation/runs`)).items.map((r: any) => r.trigger)).toContain('nightly')
   const readings = await get(`${PLUGIN_BASE}/meters/${meterId}/readings`)
   expect(readings.map((r: any) => r.physicalReading / HOUR)).toEqual([1001, 999])
+
+  // The engine runs on, and the work is done with what the history shows then (D88).
+  record({ [PATH]: [['2027-03-01T21:30:12.000Z', 1001 * HOUR], ['2027-03-02T00:04:46.000Z', 1003 * HOUR]] })
+  const current = await get(`${PLUGIN_BASE}/meters/${meterId}/current`)
+  expect(current).toMatchObject({ source: 'history', physicalReading: 1003 * HOUR, observedAt: '2027-03-02T00:04:46.000Z', needsReview: false })
+  const [{ task }] = await work()
+  const done = await post(`/tasks/${task.id}/complete`, { expectedRevision: task.revision, completion: { serviceDate: '2027-03-02', dateQuality: 'actual', observationId: current.observationId } })
+  expect(done.observation).toMatchObject({ observationId: current.observationId, current: true })
+  expect(await meter()).toMatchObject({ physicalReading: 1003 * HOUR, observedAt: '2027-03-02T00:04:46.000Z' })
+  expect((await get(`${RESOURCE_BASE}/shipkeeperTasks/${task.id}`)).completion.reading.physicalReading).toBe(1003 * HOUR)
 })

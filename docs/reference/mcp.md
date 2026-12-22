@@ -358,6 +358,18 @@ Access: write. REST operation: recordReading.
 
 Returns { observationId: string (uuid); status: `accepted`, `held`; current: boolean; offsetId: string (uuid) or null; meter: [ResourceVersion](#resourceversion) }
 
+### get_current_reading
+
+Suggest the reading of a meter now. Use it for work done today, before you complete a task or ask for a reading. For a meter with a Signal K path, this is the last value in the Signal K history, or else the current value of the path. If neither answers within a few seconds, or the meter is read by hand, it is the latest stored reading. Show the value and its time, then send its observationId with the service. The service and the meter then store that same reading, even if the counter has moved on. This operation itself stores nothing.
+
+Access: read. REST operation: getCurrentReading.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `meterId` | string (uuid) | Yes |  |
+
+Returns [CurrentReading](#currentreading)
+
 ### list_readings
 
 List stored readings, newest first, including any held for review.
@@ -512,7 +524,7 @@ Returns [TaskItem](#taskitem)
 
 ### complete_task
 
-Record that an outstanding task was done. A job with open steps cannot be completed.
+Record that an outstanding task was done. A job with open steps cannot be completed. For work done today, get the reading to suggest from get_current_reading, and send its observationId.
 
 Access: write. REST operation: completeTask.
 
@@ -641,7 +653,7 @@ Access: write. REST operation: correctService.
 | `expectedRevision` | integer | Yes | The revision you read. |
 | `serviceDate` | string (date) or null |  | When the work was done. Null only with an unknown date. |
 | `dateQuality` | `actual`, `estimated`, `unknown` |  | Never guess. unknown clears the date. |
-| `observationId` | string (uuid) or null |  | An existing accepted reading, instead of reading. |
+| `observationId` | string (uuid) or null |  | An accepted reading, or the one that getCurrentReading suggested, instead of reading. |
 | `reading` | [ReadingInput](#readinginput) or null |  | A reading entered by hand. It never updates the meter. Null makes the reading unknown. |
 | `performerId` | string (uuid) or null |  | Who did the work. Null if unknown. |
 | `notes` | string or null |  | Notes on the service. |
@@ -1498,6 +1510,20 @@ One reading of a meter. A reading lower than the one before is held for review, 
 | `offsetId` | string (uuid) or null | Yes | The offset in effect when it was accepted. Null is the original counter. |
 | `cumulativeReading` | number or null | Yes | Accepted readings only. Physical reading plus that offset. A later offset change never alters it. |
 
+### CurrentReading
+
+The reading to suggest for a meter now.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `meterId` | string (uuid) | Yes | The meter. |
+| `source` | `history`, `live`, `stored` or null | Yes | history is the last value in the Signal K history, and live the current value of the path. stored is the latest reading known to ShipKeeper, because Signal K did not answer, has nothing as recent, or is not connected to this meter. Null without any reading. |
+| `physicalReading` | number or null | Yes | The number on the counter, in the meter unit. |
+| `cumulativeReading` | number or null | Yes | Physical reading plus offset. Null if there is no reading or it needs review. |
+| `observedAt` | string (date-time) or null | Yes | When the counter showed it. Null if there is no reading. |
+| `observationId` | string (uuid) or null | Yes | Send this as observationId with the service. A value that is new to the meter is stored then, so this ID is not listed before. It is forgotten when the server restarts. If the meter already has the same number, the service refers to that reading instead. Null if there is nothing to refer to: no reading, one that needs review, or only the first number of a new counter. |
+| `needsReview` | boolean | Yes | Do not use it without asking. The number is lower than the last reading, or another one waits for review. |
+
 ### MeterOffset
 
 A change of offset on a meter. It applies until the next one. Each reading keeps the offset of its own time.
@@ -1701,7 +1727,7 @@ A service as it is entered.
 |---|---|---|---|
 | `serviceDate` | string (date) or null |  | Required unless the date is unknown. |
 | `dateQuality` | `actual`, `estimated`, `unknown` | Yes | Never guess. Use unknown if the evidence gives no date. |
-| `observationId` | string (uuid) or null |  | An existing accepted reading, instead of reading. |
+| `observationId` | string (uuid) or null |  | An accepted reading, or the one that getCurrentReading suggested, instead of reading. |
 | `observationTotal` | number |  | The cumulative usage you showed with that reading. Refused if the offset has changed since. |
 | `reading` | [ReadingInput](#readinginput) or null |  | A reading entered by hand, instead of observationId. With neither, the reading is unknown. |
 | `performerId` | string (uuid) or null |  | Who did the work, if known. |
@@ -1718,7 +1744,7 @@ A reading of the meter that a task asks for, beside the reading of the meter tha
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `observationId` | string (uuid) or null |  | An existing accepted reading of that meter, instead of a number. |
+| `observationId` | string (uuid) or null |  | An accepted reading of that meter, or the one that getCurrentReading suggested, instead of a number. |
 | `physicalReading` | number or null |  | The number on the counter, in the meter unit. It is recorded on the meter. Whole numbers for cycles. |
 | `observedAt` | string (date-time) or null |  | When it was read, on the service date. Required with a number. |
 | `offsetId` | string (uuid) or null |  | Which counter it came from, if the meter was changed. Null means the original counter. Leave it out to go by observedAt. |

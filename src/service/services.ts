@@ -1,5 +1,5 @@
 // Wires the services together. Both the plugin and the tests build them here.
-import type { Document } from '../domain/types.js'
+import type { CurrentReading, Document, SignalKSample } from '../domain/types.js'
 import { type FileStore, fileMissing } from '../files/store.js'
 import type { Database } from '../storage/database.js'
 import { Catalog, type CatalogType } from './catalog.js'
@@ -21,6 +21,8 @@ export interface ServiceOptions {
   unitsOf?(path: string): string | undefined
   /** Reads every meter connected to Signal K. Each night starts with it (D22). */
   readMeters?(): Promise<void>
+  /** What Signal K shows for a connected meter now, or null. Answers within a few seconds (D88). */
+  latestSample?(meterId: string): Promise<SignalKSample | null>
   /** Where uploads are kept. Without it, only external documents work. */
   files?: FileStore
   vesselName?(): string | null
@@ -43,6 +45,7 @@ export class Services {
   readonly #stores: Record<ResourceType, Store>
   readonly files: FileStore | null
   readonly vesselName: () => string | null
+  readonly #latestSample: NonNullable<ServiceOptions['latestSample']>
 
   constructor(db: Database, options: ServiceOptions = {}) {
     const core = new Core(db, options.clock ?? systemClock)
@@ -71,6 +74,7 @@ export class Services {
     })
     this.files = options.files ?? null
     this.vesselName = options.vesselName ?? (() => null)
+    this.#latestSample = options.latestSample ?? (async () => null)
     const { catalog, meters, schedules, tasks, lifecycle } = this
     this.#stores = {
       shipkeeperSystems: catalog.systems,
@@ -111,6 +115,12 @@ export class Services {
       if (!(error instanceof ServiceError)) throw error
       return { valid: false, error: errorBody(error) }
     }
+  }
+
+  /** The reading to suggest for a meter now, by the same rules for every client (D88). */
+  async currentReading(meterId: string): Promise<CurrentReading> {
+    const { path } = this.meters.get(meterId)
+    return this.meters.currentReading(meterId, path === null ? null : await this.#latestSample(meterId))
   }
 
   // Uploads

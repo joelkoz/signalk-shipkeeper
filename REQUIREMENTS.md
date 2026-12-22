@@ -420,13 +420,19 @@ Apply filters to each task independently. In [Hierarchy](docs/webapp.md#filtered
 
 ## Completing outstanding tasks (D64)
 
-Open a [compact completion dialog](docs/webapp.md#completion-dialog-d64) with today's vessel-local date and the current usable reading for the task's meter, if applicable. Keep an authoritative Signal K reading read-only. Allow edits to the service date, quality and separately recorded historical evidence. Expand the form for cost, currency, performer, notes and documents. Confirmation completes the existing task once. Dismissing the dialog leaves the task and schedule unchanged.
+Open a [compact completion dialog](docs/webapp.md#completion-dialog-d64) with today's vessel-local date and the current reading for the task's meter, if applicable (D88). Keep an authoritative Signal K reading read-only. Allow edits to the service date, quality and separately recorded historical evidence. Expand the form for cost, currency, performer, notes and documents. Confirmation completes the existing task once. Dismissing the dialog leaves the task and schedule unchanged.
 
 ## Meter update at completion (D65)
 
-Default the service reading to the existing accepted value on the bound meter under D64, regardless of whether its source is manual or Signal K. Never substitute the due threshold or previous service baseline. Offer [Update current meter reading](docs/webapp.md#meter-update-at-completion-d65) only when D19 permits a manual observation on the task’s meter. Default it on only for an actual reading entered for an actual service date of today aboard the vessel. Disable and clear it for historical, estimated or unknown dates or readings. An unchanged prefill is a reference to an existing observation and must not refresh its timestamp.
+Default the service reading to the current value of a meter with a Signal K path (D88), and otherwise to the existing accepted value on the bound meter under D64. Never substitute the due threshold or previous service baseline. Offer [Update current meter reading](docs/webapp.md#meter-update-at-completion-d65) only when D19 permits a manual observation on the task’s meter. Default it on only for an actual reading entered for an actual service date of today aboard the vessel. Disable and clear it for historical, estimated or unknown dates or readings. An unchanged prefill of a stored reading is a reference to that observation and must not refresh its timestamp.
 
 The provider requires an explicit update request and validates eligibility at submission. When requested, process the manual observation and completion in one retry-safe transaction. Apply D19–D22 observation ordering, offset, review and scheduling rules. Preserve any configured Signal K source. With the option off, record the service reading and recalculate its schedule without changing the current meter.
+
+## Current value of a connected meter (D88)
+
+Provide one operation that suggests the reading of a meter now, for every client. For a meter with a Signal K path, take the most recent entry of the History API, or else the current value of the path, by the rules of the nightly reading (D19). Answer within a few seconds, and fall back to the latest stored reading. Say which source it is from, when it was observed, and whether it needs review. Store nothing until a service uses it.
+
+A form that asks for a reading of today starts with this value, whatever the age of the last stored reading. Keep it stable while the form is open. When it is confirmed unchanged, store the sample as a Signal K observation, with its own time, in the same transaction as the service. If a newer observation has arrived, keep it as an earlier one, so that the service has the number that was shown. If the meter already has the same number, refer to that observation. Refuse a suggestion that is unknown, as after a restart, or that no longer fits the meter, and let the person check the new value. Never suggest a value below the last reading. Say that Signal K shows it.
 
 ## Physical meter input (D66)
 
@@ -600,6 +606,7 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D12, D15, D36, D42 | Backfill an undated service with a usable reading of 920 h on a 100 h interval and no other baseline. | Retain the undated service. Forecast 1,020 h, leave elapsed calendar timing unknown and never substitute the entry date. |
 | D14, D36, D37 | Configure a fixed annual appointment with a first date but no completion history. Enable generation on that date. | The fixed date supplies the first due point. Create one pending instance without inventing a prior completion. |
 | D25, D26 | Correct a completed service with a pending successor. Choose cancellation of obsolete work and retry. | The original completion keeps its ID, the obsolete successor is canceled and the correction earns no second service credit. |
+| D88 | Last night the port meter read 900 h. The engine now shows 908 h in Signal K. Open the completion dialog of a port task, let the engine reach 908.5 h, then confirm. Repeat with the engine off, without a history provider, and with a counter that shows 4 h. | The dialog shows 908 h and its time. The service and the meter both get 908 h. With the engine off, the history still gives 908.5 h. With neither source, the last stored reading is offered. The 4 h is pointed out, not filled in. |
 
 ## Boundary cases
 

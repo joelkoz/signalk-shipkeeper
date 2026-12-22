@@ -1,13 +1,16 @@
 // Reads connected meters: from Signal K's history if there is one, or else the
-// last value received.
+// last value received. Every night, and when someone is about to use a reading.
 import type { ServerAPI } from '@signalk/server-api'
+import type { SignalKSample } from '../domain/types.js'
 import type { Services } from '../service/services.js'
 import { type Sample, lastRecorded, unlessAborted } from './history.js'
 
 /** A provider this far behind the live value isn't recording the path. */
 const HISTORY_LAG_MS = 10 * 60_000
-/** How long to wait for the history of one meter, and of all of them on one night. */
-const LIMITS = { meter: 30_000, pass: 5 * 60_000 }
+/** How long to wait for the history of one meter, of all of them on one night, and of one while someone waits for a form. */
+const LIMITS = { meter: 30_000, pass: 5 * 60_000, form: 3_000 }
+/** The live value of the latest reading may have come between two samples of the history, so look a little further back. */
+const LOOK_BACK_MS = 24 * 60 * 60_000
 
 export class Telemetry {
   #unsubscribes: Array<() => void> = []
@@ -26,7 +29,7 @@ export class Telemetry {
   #refused = new Set<string>()
   /** Meters are read one at a time. */
   #queue: Promise<void> = Promise.resolve()
-  #reading: AbortController | null = null
+  #reading = new Set<AbortController>()
   #stopped = false
 
   constructor(
@@ -57,7 +60,7 @@ export class Telemetry {
       if (live && !this.#refused.has(id)) this.#record(id, path, live)
     }
     this.#stopped = true
-    this.#reading?.abort()
+    for (const reading of this.#reading) reading.abort()
     this.#stopListening()
     this.#unsubscribes.forEach((u) => u())
     this.#unsubscribes = []
@@ -72,6 +75,21 @@ export class Telemetry {
         await this.#read(id, end - performance.now())
       }
     })
+  }
+
+  /**
+   * What Signal K shows for a meter now. It records nothing, and doesn't wait
+   * for a nightly reading that is under way. Null if neither source knows (D88).
+   */
+  async latest(id: string): Promise<SignalKSample | null> {
+    const path = this.#paths.get(id)
+    if (path === undefined) return null
+    const { meters } = this.services
+    const newest = meters.newestSample(id)
+    const recorded = await this.#fromHistory(path, newest === null ? null : Date.parse(newest) - LOOK_BACK_MS, this.limits.form, () => {})
+    // Stopped, or connected to another path meanwhile.
+    if (this.#stopped || this.#paths.get(id) !== path || !this.#unitFits(id, path)) return null
+    return this.#choose(id, path, recorded)
   }
 
   #enqueue(work: () => Promise<void>): Promise<void> {
@@ -121,47 +139,56 @@ export class Telemetry {
   async #read(id: string, remaining = Infinity) {
     const path = this.#paths.get(id)
     if (path === undefined) return
-    const recorded = remaining > 0 ? await this.#fromHistory(id, path, Math.min(remaining, this.limits.meter)) : null
+    const newest = this.services.meters.newestSample(id)
+    const recorded = remaining > 0 ? await this.#fromHistory(path, newest === null ? null : Date.parse(newest), Math.min(remaining, this.limits.meter)) : null
     // The meter may have been removed or connected to another path meanwhile.
     if (this.#stopped || this.#paths.get(id) !== path) return
-    const isNew = (sample: Sample | null | undefined): sample is Sample => !!sample && this.services.meters.isNewSample(id, sample.at)
-    const live = this.#live.get(path)
-    const useHistory = isNew(recorded) && !(live && live.at - recorded.at > HISTORY_LAG_MS)
-    const sample = useHistory ? recorded : live
-    if (isNew(sample)) this.#record(id, path, sample)
+    const sample = this.#choose(id, path, recorded)
+    if (sample && this.services.meters.isNewSample(id, sample.at)) this.#record(id, path, sample)
     else this.#waiting.add(id)
   }
 
+  /** The history goes first, unless only the live value is new or the history is far behind it. */
+  #choose(id: string, path: string, recorded: Sample | null): SignalKSample | null {
+    const live = this.#live.get(path)
+    const isNew = (sample: Sample) => this.services.meters.isNewSample(id, sample.at)
+    const useHistory = recorded && (isNew(recorded) ? !(live && live.at - recorded.at > HISTORY_LAG_MS) : !(live && isNew(live)))
+    if (useHistory) return { ...recorded, source: 'history' }
+    return live ? { ...live, source: 'live' } : null
+  }
+
+  #unitFits(id: string, path: string): boolean {
+    const units = unitsOf(this.app, path)
+    return units === undefined || units === this.services.meters.quantity(id).unit
+  }
+
   /** Null if there is no provider, or it has nothing new or doesn't answer in time. */
-  async #fromHistory(id: string, path: string, limit: number): Promise<Sample | null> {
+  async #fromHistory(path: string, since: number | null, limit: number, report = (problem: string) => this.app.error(problem)): Promise<Sample | null> {
     if (!this.app.getHistoryApi) return null
-    const { meters, core } = this.services
-    const reading = (this.#reading = new AbortController())
+    const reading = new AbortController()
+    this.#reading.add(reading)
     const timer = setTimeout(() => reading.abort(new Error('It did not answer in time')), limit)
     try {
       // Rejects if no provider is installed, which is nothing to report.
       const history = await unlessAborted(reading.signal, () => this.app.getHistoryApi!()).catch(() => null)
       if (!history) return null
-      const newest = meters.newestSample(id)
-      const since = newest === null ? null : Date.parse(newest)
-      return await lastRecorded(history, path, { since, now: core.clock.now().getTime(), signal: reading.signal })
+      return await lastRecorded(history, path, { since, now: this.services.core.clock.now().getTime(), signal: reading.signal })
     } catch (error) {
       if (this.#stopped) return null
-      this.app.error(`Signal K history could not be read for ${path}. ShipKeeper uses the last value received instead.`)
+      report(`Signal K history could not be read for ${path}. ShipKeeper uses the last value received instead.`)
       // What a provider reports may name its server or account.
       this.app.debug(messageOf(error))
       return null
     } finally {
       clearTimeout(timer)
-      this.#reading = null
+      this.#reading.delete(reading)
     }
   }
 
   #record(id: string, path: string, { value, at }: Sample) {
     try {
       const { meters } = this.services
-      const units = unitsOf(this.app, path)
-      if (units !== undefined && units !== meters.quantity(id).unit) return
+      if (!this.#unitFits(id, path)) return
       meters.observeSignalK(id, value, new Date(at).toISOString())
       this.#waiting.delete(id)
     } catch (error) {

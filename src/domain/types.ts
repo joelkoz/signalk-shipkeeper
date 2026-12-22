@@ -166,6 +166,24 @@ export interface DocumentLink {
 
 export type SourceMode = 'manual' | 'signalk' | 'signalkWithFallback'
 /** A counter on one piece of equipment, shared by its schedules (D17–D21, D65–D67, D84). */
+/** A value of a meter's Signal K path, and which of the two sources had it. */
+export interface SignalKSample {
+  value: number
+  /** Milliseconds since 1970. */
+  at: number
+  source: 'history' | 'live'
+}
+/** What to suggest as the reading of a meter now (D88). */
+export interface CurrentReading {
+  meterId: string
+  source: 'history' | 'live' | 'stored' | null
+  physicalReading: number | null
+  cumulativeReading: number | null
+  observedAt: Instant | null
+  observationId: string | null
+  needsReview: boolean
+}
+
 export interface Meter {
   id: string
   revision: number

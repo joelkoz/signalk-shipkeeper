@@ -26,6 +26,7 @@ export const ROUTES = {
   listUpcoming: { method: 'get', path: '/upcoming', access: 'read', once: false },
   recordReading: { method: 'post', path: '/meters/{meterId}/readings', access: 'write', once: true },
   listReadings: { method: 'get', path: '/meters/{meterId}/readings', access: 'read', once: false },
+  getCurrentReading: { method: 'get', path: '/meters/{meterId}/current', access: 'read', once: false },
   listMeterOffsets: { method: 'get', path: '/meters/{meterId}/offsets', access: 'read', once: false },
   adjustMeterOffset: { method: 'post', path: '/meters/{meterId}/offset', access: 'write', once: true },
   confirmMeterReset: { method: 'post', path: '/meters/{meterId}/reset', access: 'write', once: true },

@@ -30,7 +30,7 @@ beforeEach(() => {
   provider = 'missing'
   history = new FakeHistory()
   db = new Database(':memory:')
-  s = new Services(db, { clock: { now: () => new Date(now), timeZone: () => 'UTC' } })
+  s = new Services(db, { clock: { now: () => new Date(now), timeZone: () => 'UTC' }, latestSample: (id) => telemetry.latest(id) })
   app = {
     error: (m: string) => problems.push(m),
     debug: () => {},
@@ -248,7 +248,7 @@ describe('with a history provider', () => {
 
   it('does not wait for one that never answers', async () => {
     telemetry.stop()
-    telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30 })
+    telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30, form: 20 })
     telemetry.start()
     const paths = [PATH, 'a.runTime', 'b.runTime', 'c.runTime']
     history.fail = () => new Promise<never>(() => {})
@@ -372,4 +372,160 @@ it('logs once when a feed cannot be used with the offset, and works again after 
   now += MINUTE
   feed(101)
   expect(recorded(id)).toEqual([101])
+})
+
+describe('the reading to suggest now (D88)', () => {
+  const caller = { principal: 'owner', source: 'webapp' } as never
+  const suggest = (id: string) => s.currentReading(id)
+  const at = (ms: number) => new Date(ms).toISOString()
+  /** A one-off task that asks for the reading of this meter, completed with a suggestion. */
+  const complete = (meterId: string, observationId: string | null) => {
+    const id = s.core.newId()
+    s.put('shipkeeperTasks', id, { title: 'Look it over', target: { kind: 'vessel' }, readingMeterId: meterId })
+    return s.tasks.complete(caller, id, 1, { serviceDate: at(now).slice(0, 10), dateQuality: 'actual', observationId } as never)
+  }
+  const reading = (result: ReturnType<typeof complete>) => (s.get('shipkeeperTasks', result.task.id!) as any).completion.reading
+  const known = async (extra: object = {}) => {
+    provider = 'installed'
+    history.add(PATH, now - DAY, 100 * H)
+    return add(PATH, extra)
+  }
+
+  it('is the last value in the history, with its own time, and stores nothing', async () => {
+    const id = await known()
+    history.add(PATH, now - MINUTE, 108 * H)
+    feed(109)
+    expect(await suggest(id)).toMatchObject({ source: 'history', physicalReading: 108 * H, cumulativeReading: 108 * H, observedAt: at(now - MINUTE), needsReview: false })
+    expect(recorded(id)).toEqual([100])
+  })
+
+  it.each(['none', 'missing', 'failing'])('is the live value when the history is %s', async (state) => {
+    const id = await known()
+    if (state === 'failing') history.fail = () => { throw new Error('http://ann:secret@influx refused') }
+    else provider = state as never
+    feed(109)
+    expect(await suggest(id)).toMatchObject({ source: 'live', physicalReading: 109 * H, observedAt: at(now) })
+  })
+
+  it('falls back to the latest stored reading when neither answers, without waiting long', async () => {
+    const id = await known()
+    telemetry.stop()
+    telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30, form: 20 })
+    telemetry.start()
+    history.fail = () => new Promise<never>(() => {})
+    expect(await suggest(id)).toMatchObject({ source: 'stored', physicalReading: 100 * H, observedAt: at(now - DAY), observationId: s.meters.get(id).currentObservationId })
+  })
+
+  it('counts an old reading as current while the history has nothing newer', async () => {
+    const id = await known({ maxAgeSeconds: 3600 })
+    now += 40 * DAY
+    expect(s.meters.get(id).freshness).toBe('stale')
+    expect(await suggest(id)).toMatchObject({ source: 'history', physicalReading: 100 * H, observationId: s.meters.get(id).currentObservationId })
+  })
+
+  it('goes into the meter with the service, under the ID it was suggested with', async () => {
+    const id = await known()
+    feed(108.25)
+    now += 11 * MINUTE
+    const { observationId } = await suggest(id)
+    const result = complete(id, observationId)
+    expect(result.observation).toMatchObject({ observationId, status: 'accepted', current: true })
+    expect(reading(result)).toMatchObject({ physicalReading: 108.25 * H, cumulativeReading: 108.25 * H, quality: 'actual', observationId })
+    expect(s.meters.observations(id)[0]).toMatchObject({ id: observationId, source: 'signalk', observedAt: at(now - 11 * MINUTE) })
+    // The same reading serves another task, and the next night adds nothing.
+    expect(reading(complete(id, observationId)).observationId).toBe(observationId)
+    await telemetry.readAll()
+    expect(recorded(id)).toEqual([108.25, 100])
+  })
+
+  it('stays the number that was shown when the counter moves on meanwhile', async () => {
+    const id = await known()
+    feed(108)
+    const { observationId } = await suggest(id)
+    now += 30 * MINUTE
+    feed(108.5)
+    await telemetry.readAll()
+    const result = complete(id, observationId)
+    expect(reading(result)).toMatchObject({ physicalReading: 108 * H, cumulativeReading: 108 * H })
+    expect(result.observation).toMatchObject({ current: false })
+    expect(s.meters.get(id).physicalReading).toBe(108.5 * H)
+  })
+
+  it('refers to the reading that the night recorded from the same sample', async () => {
+    const id = await known()
+    feed(108)
+    const { observationId } = await suggest(id)
+    await telemetry.readAll()
+    expect(reading(complete(id, observationId)).observationId).toBe(s.meters.get(id).currentObservationId)
+    expect(recorded(id)).toEqual([108, 100])
+  })
+
+  it('adds no reading for a number that has not changed, but notes when it was seen', async () => {
+    const id = await known()
+    feed(100)
+    const { observationId, observedAt } = await suggest(id)
+    expect(observedAt).toBe(at(now))
+    const current = s.meters.get(id).currentObservationId
+    expect(reading(complete(id, observationId)).observationId).toBe(current)
+    expect(s.meters.get(id)).toMatchObject({ currentObservationId: current, observedAt })
+    expect(recorded(id)).toEqual([100])
+  })
+
+  it('applies the offset, and points out a number that needs review', async () => {
+    const id = await known()
+    s.meters.adjustOffset(caller, id, { expectedRevision: 1, offset: 50 * H, reason: 'Hours on the old counter' })
+    feed(108)
+    expect(await suggest(id)).toMatchObject({ physicalReading: 108 * H, cumulativeReading: 158 * H })
+    now += MINUTE
+    feed(3)
+    provider = 'missing'
+    expect(await suggest(id)).toMatchObject({ source: 'live', physicalReading: 3 * H, cumulativeReading: null, observationId: null, needsReview: true })
+    expect(recorded(id)).toEqual([100])
+  })
+
+  it('refuses a suggestion that no longer holds, and records nothing', async () => {
+    const id = await known({ sourceMode: 'signalkWithFallback' })
+    feed(108)
+    const { observationId } = await suggest(id)
+    s.meters.observeManually(caller, id, { physicalReading: 120 * H, observedAt: at(now - 1000) })
+    expect(() => complete(id, observationId)).toThrow(/Read the meter again/)
+    expect(recorded(id)).toEqual([120, 100])
+    s.put('shipkeeperMeters', id, { ...(s.get('shipkeeperMeters', id) as object), path: 'propulsion.other.runTime' })
+    expect(() => complete(id, observationId)).toThrow(/path of this meter has changed/)
+    // Forgotten, as after a restart.
+    expect(() => complete(id, s.core.newId())).toThrow(/not available any more/)
+    await settled()
+  })
+
+  it('leaves a meter that is read by hand as it is, and ignores a path in another unit', async () => {
+    const manual = s.core.newId()
+    s.put('shipkeeperMeters', manual, { componentId: unitFor(db), displayName: 'Pump', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    expect(await suggest(manual)).toMatchObject({ source: null, physicalReading: null, observationId: null })
+    const id = await known()
+    units = 'm'
+    feed(500)
+    expect(await suggest(id)).toMatchObject({ source: 'stored', physicalReading: 100 * H })
+    await expect(suggest(s.core.newId())).rejects.toThrow(/No meter/)
+  })
+
+  it('gives the second reading of a service too', async () => {
+    const counted = s.core.newId()
+    s.put('shipkeeperMeters', counted, { componentId: unitFor(db), displayName: 'Main engine', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+    s.meters.observeManually(caller, counted, { physicalReading: 900 * H, observedAt: at(now - DAY) })
+    const id = await known()
+    feed(108)
+    const definition = s.core.newId()
+    s.put('shipkeeperDefinitions', definition, {
+      target: { kind: 'component', id: s.meters.get(counted).componentId }, meterId: counted, readingMeterId: id,
+      ownProcedure: { title: 'Oil change', usage: { quantity: { kind: 'runtime' }, interval: 100 * H } }
+    })
+    s.schedules.setBaseline(definition, 1, { choice: 'baseline', cumulativeReading: 800 * H, usageQuality: 'actual' } as never)
+    const { task } = s.tasks.createNext(definition) as any
+    const { observationId } = await suggest(id)
+    const result = s.tasks.complete(caller, task.id, 1, {
+      serviceDate: at(now).slice(0, 10), dateQuality: 'actual', observationId: s.meters.get(counted).currentObservationId, secondReading: { observationId }
+    })
+    expect(result.secondObservation).toMatchObject({ observationId, status: 'accepted', current: true })
+    expect((s.get('shipkeeperTasks', task.id) as any).completion.secondReading).toMatchObject({ id: observationId, physicalReading: 108 * H })
+  })
 })
