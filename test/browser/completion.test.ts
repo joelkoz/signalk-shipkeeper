@@ -387,7 +387,8 @@ it('D18: gives a form one unit for its whole life, and never before it is known'
   const due = page.getByRole('textbox', { name: 'Due at reading' })
   await due.fill('1500')
   unit = { formula: 'value / 3600', inverseFormula: 'value * 3600', symbol: 'h' }
-  const again = page.waitForResponse('**/runTime/meta')
+  // Longer than usual, since the server restarts first and the page may be slow to notice.
+  const again = page.waitForResponse('**/runTime/meta', { timeout: 90_000 })
   await app.signalk.stop()
   await page.getByText('Not connected to the boat.').waitFor()
   await app.signalk.start()

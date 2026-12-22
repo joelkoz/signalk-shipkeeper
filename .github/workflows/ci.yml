@@ -15,7 +15,11 @@ jobs:
 
   # The shared workflow runs `npm test`, which needs no server. These start a real one.
   server:
-    name: Signal K server and browser tests
+    name: Signal K ${{ matrix.tests }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [integration, browser --shard=1/2, browser --shard=2/2]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,6 +36,5 @@ jobs:
           npm install --global --prefix "$RUNNER_TEMP/signalk" signalk-server@latest
           echo "SIGNALK_SERVER_DIR=$RUNNER_TEMP/signalk/lib/node_modules/signalk-server" >> "$GITHUB_ENV"
       - run: npm run build
-      - run: npx vitest run --project integration
-      # The runner image has the Chrome that these tests use.
-      - run: npx vitest run --project browser
+      # The runner image has the Chrome that the browser tests use.
+      - run: npx vitest run --project ${{ matrix.tests }}

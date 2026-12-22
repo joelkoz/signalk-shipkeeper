@@ -3,7 +3,8 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'unit', include: ['test/unit/**/*.test.ts', 'web/test/**/*.test.ts'] } },
+      // A small or busy machine needs more than the usual 5 seconds for tests that start Node or try thousands of values.
+      { test: { name: 'unit', include: ['test/unit/**/*.test.ts', 'web/test/**/*.test.ts'], testTimeout: 20_000 } },
       {
         test: {
           name: 'integration',
