@@ -528,6 +528,20 @@ describe('the reading to suggest now (D88)', () => {
     expect(recorded(other)).toEqual([50])
   })
 
+  it('is judged by the current reading, whatever else was entered for an earlier day', async () => {
+    const id = await known({ sourceMode: 'signalkWithFallback' })
+    now += 4 * DAY
+    feed(100)
+    await telemetry.readAll()
+    s.meters.observeManually(caller, id, { physicalReading: 130 * H, observedAt: at(now - 2 * DAY) })
+    now += MINUTE
+    feed(101)
+    const { observationId, needsReview } = await suggest(id)
+    expect(needsReview).toBe(false)
+    expect(reading(complete(id, observationId)).physicalReading).toBe(101 * H)
+    expect(s.meters.get(id).physicalReading).toBe(101 * H)
+  })
+
   it('has the total that was shown, also when the offset changed after the sample', async () => {
     const id = await known({ sourceMode: 'signalkWithFallback' })
     feed(108)

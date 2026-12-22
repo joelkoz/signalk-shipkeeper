@@ -12,12 +12,13 @@ let openings = 0
  * few seconds at most. A form that is open already stays as it is meanwhile. One that is missing did not answer, or is read by hand.
  * Pass undefined while it is not known yet which meters those are.
  */
-export function useCurrentReadings(meters: Pick<Meter, 'id' | 'path'>[] | undefined): Map<string, CurrentReading> | undefined {
+export function useCurrentReadings(meters: Pick<Meter, 'id' | 'path' | 'currentOffset'>[] | undefined): Map<string, CurrentReading> | undefined {
   const [opening] = useState(() => ++openings)
   const connected = (meters ?? []).filter((m) => m.path !== null)
   const answers = useQueries({
-    queries: connected.map(({ id, path }) => ({
-      queryKey: ['current', id, path, opening],
+    queries: connected.map(({ id, path, currentOffset }) => ({
+      // Read again after a counter change, because the number of the old one says nothing about the new one.
+      queryKey: ['current', id, path, currentOffset, opening],
       queryFn: ({ signal }: { signal: AbortSignal }) => call('getCurrentReading', { meterId: id }, { signal }),
       staleTime: Infinity,
       gcTime: 0,

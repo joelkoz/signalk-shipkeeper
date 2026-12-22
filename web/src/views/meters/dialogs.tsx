@@ -75,7 +75,8 @@ function EnterReadingForm({ info: latest, vessel, uses, onClose, current }: Ente
   /** What Signal K shows now says nothing about an earlier day. */
   const changeTime = (observedAt: string) => {
     form.setFieldValue('observedAt', observedAt)
-    if (suggested && (v.physicalReading === '' || v.physicalReading === suggested.text)) form.setFieldValue('physicalReading', isToday(observedAt) ? suggested.text : '')
+    if (!suggested || isToday(observedAt) === isToday(v.observedAt)) return
+    if (v.physicalReading === '' || v.physicalReading === suggested.text) form.setFieldValue('physicalReading', isToday(observedAt) ? suggested.text : '')
   }
   const reminders = useReminders(info.meter.id)
   const saved = (current: boolean) => toast.success(current ? 'Reading saved.' : 'Reading saved. A newer one is already in use.')

@@ -143,6 +143,25 @@ it('D88: reads the meter again if the server restarted meanwhile', async () => {
   await page.context().close()
 })
 
+it.each(['a replaced counter', 'an adjusted offset'])('D88: goes on with %s while the form is open, and saves', async (change) => {
+  const u = await unit(`Pump with ${change}`, 100, 108)
+  const id = await app.api.create('shipkeeperTasks', { title: 'Grease it', target: u.target })
+  const page = await completing(id)
+  await page.getByRole('dialog').getByText('108 h', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'More details' }).click()
+  await page.getByRole('textbox', { name: 'Notes' }).fill('Two shots')
+  const { revision: expectedRevision } = await meter(u.meterId)
+  if (change === 'a replaced counter') {
+    await app.api.ok('confirmMeterReset', { meterId: u.meterId, expectedRevision, kind: 'replacement', effectiveAt: new Date().toISOString(), reason: 'New counter', finalCumulative: 108 * HOUR, initialPhysical: 0, reviewedIds: [] })
+  } else await app.api.ok('adjustMeterOffset', { meterId: u.meterId, expectedRevision, offset: 50 * HOUR, reason: 'Hours before' })
+  await page.getByRole('button', { name: 'Use the current details' }).click()
+  await confirm(page)
+  const { reading: saved, notes } = (await task(id)).completion
+  expect([saved.physicalReading / HOUR, saved.cumulativeReading / HOUR]).toEqual(change === 'a replaced counter' ? [0, 108] : [108, 158])
+  expect(notes).toBe('Two shots')
+  await page.context().close()
+})
+
 it('D88: opens with the stored reading when the current one cannot be had', async () => {
   const u = await unit('Bow thruster', 10, 12, 'signalkWithFallback')
   const id = await app.api.create('shipkeeperTasks', { title: 'Check it', target: u.target })
@@ -166,6 +185,10 @@ it('D88: starts Enter reading with it, for today only', async () => {
   const opened = await at.inputValue()
   await at.fill(`${app.api.day(-2)}T10:00`)
   expect(await reading(page).inputValue()).toBe('')
+  await reading(page).fill('66')
+  await at.fill(`${app.api.day(-2)}T10:30`)
+  expect(await reading(page).inputValue()).toBe('66')
+  await reading(page).fill('')
   await at.fill(opened)
   expect(await reading(page).inputValue()).toBe('66')
   await page.getByRole('button', { name: 'Save reading' }).click()

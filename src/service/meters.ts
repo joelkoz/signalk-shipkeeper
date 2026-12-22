@@ -497,6 +497,8 @@ export class Meters {
       if (discarded || this.#held(meterId)) throw contradicted()
 
       const offsets = this.#offsets(meterId)
+      const { observation } = this.#state(row)
+      const late = (observation !== undefined && observedAt < seenAt(observation)) || offsets.some((o) => o.kind !== 'adjustment' && o.effective_at > observedAt)
       /** The counter that an offset belongs to. Adjustments recalibrate the same one. */
       const counter = (index: number) => offsets.slice(0, index + 1).findLastIndex((o) => o.kind !== 'adjustment')
       const own = counter(offsets.findLastIndex((o) => o.effective_at <= observedAt))
@@ -504,11 +506,13 @@ export class Meters {
         const o = this.core.db.get(`SELECT * FROM observations WHERE meter_id = ? AND status = 'accepted' AND ${where} LIMIT 1`, meterId, until)
         return o && counter(offsets.findIndex((f) => f.id === o.offset_id)) === own ? o : undefined
       }
-      const before = near('observed_at <= ? ORDER BY observed_at DESC')
-      const after = near('observed_at > ? ORDER BY observed_at')
+      // A new one is judged by the current reading, as when it was suggested. An earlier one has to fit between those around it.
+      const before = late ? near('observed_at <= ? ORDER BY observed_at DESC') : undefined
+      const after = late ? near('observed_at > ? ORDER BY observed_at') : undefined
       const number = (o: Row) => o.physical_reading as number
-      if ((after && number(after) < value) || (before && (number(before) > value || (number(before) < value && seenAt(before) > until)))) throw contradicted()
-      const known = before && number(before) === value && (after || seenAt(before) >= from) ? before : after && number(after) === value ? after : undefined
+      const isCurrent = observation !== undefined && number(observation) === value && (observation.observed_at as string) <= until && seenAt(observation) >= from
+      if (!isCurrent && (after && number(after) < value) || (before && (number(before) > value || (number(before) < value && seenAt(before) > until)))) throw contradicted()
+      const known = isCurrent ? observation : before && number(before) === value && (after || seenAt(before) >= from) ? before : after && number(after) === value ? after : undefined
       if (known) {
         return {
           observationId: known.id as string, status: 'accepted', current: known.id === row.current_observation_id,

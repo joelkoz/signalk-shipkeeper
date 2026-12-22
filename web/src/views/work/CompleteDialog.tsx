@@ -82,7 +82,7 @@ function Loaded({ item, onClose }: { item: TaskItem; onClose(): void }) {
         onChoose={setChosen}
       />
     )
-  } else if (!form.current || needed.some((q) => q.isError)) return <PendingState queries={needed} what="the form" />
+  } else if (!form.current || needed.some((q) => q.isError && q.data === undefined)) return <PendingState queries={needed} what="the form" />
   return form.current
 }
 
@@ -158,13 +158,14 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   const [refusedReading, setRefusedReading] = useState(false)
   useEffect(() => {
     const { error } = save
+    const readAgain = () => Promise.all([refreshAll(client), client.resetQueries({ queryKey: ['current'] })])
     if (error instanceof ApiError && ('observationId' in error.fields || 'secondReading.observationId' in error.fields)) {
-      void Promise.all([refreshAll(client), client.resetQueries({ queryKey: ['current'] })]).then(() => setRefusedReading(true))
+      void readAgain().then(() => setRefusedReading(true))
       return
     }
     if (!(error instanceof ApiError) || !(error.code === 'totalChanged' || 'reading.offsetId' in error.fields)) return
-    if (error.code === 'totalChanged') setRefusedTotal(error.details.cumulativeReading as number)
-    void refreshAll(client)
+    const { code, details } = error
+    void readAgain().then(() => code === 'totalChanged' && setRefusedTotal(details.cumulativeReading as number))
   }, [save.error])
 
   /** How it goes on with the meter as it is now. A suggestion follows the meter, and a typed number stays. */
@@ -219,10 +220,10 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   }
 
   const counter = latest && countersFor(followed, latestOffsets, vessel)
-  const total = {
-    before: info && totalOf(values, info, prefill, vessel.today, counters(values)),
-    after: opened.changes.length || refusedReading ? latest && totalOf(followed, latest, suggestion, vessel.today, counter!) : refusedTotal
-  }
+  const before = info && totalOf(values, info, prefill, vessel.today, counters(values))
+  const next = latest && totalOf(followed, latest, suggestion, vessel.today, counter!)
+  // The server's own total counts while this page knows of no change.
+  const total = { before, after: opened.changes.length || refusedReading || next !== before ? next : refusedTotal }
   const totals = info && total.before !== null && total.after !== null ? [formatAmount(total.before, info.unit), formatAmount(total.after, info.unit)] : []
   const secondTexts = [secondPrefill, secondSuggestion].map((p) => (p && secondInfo ? formatAmount(p.physical, secondInfo.unit) : 'no reading'))
   const changes = opened.changes.length || refusedTotal !== null || refusedReading
