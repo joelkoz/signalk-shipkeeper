@@ -247,7 +247,7 @@ export const FIELDS: Record<string, Record<string, string[]>> = {
 }
 const EFFECTS: Record<string, string[]> = {
   cancel: ['state', 'cancellation'], transfer: ['target', 'definitionId', 'occurrenceId', 'parentComponentId', 'due'], detach: ['parentComponentId'], erase: ['completion', 'documentIds', 'state'],
-  retireSchedule: ['status'], returnPaused: ['status'], settleTotal: ['completion.reading'], unbind: ['meterId', 'usageLead'], clearNotice: ['usageLead', 'calendarLeadDays']
+  completeReminder: ['state', 'completion'], retireSchedule: ['status'], returnPaused: ['status'], settleTotal: ['completion.reading'], unbind: ['meterId', 'usageLead'], clearNotice: ['usageLead', 'calendarLeadDays']
 }
 /** Follows from other records, or from the moment it is read. */
 const DERIVED: Record<string, RegExp> = {

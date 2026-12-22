@@ -39,12 +39,14 @@ export function buildSteps(changes, { source, dest, copying = false }) {
   const steps = new Map()
   const limits = []
   const omitted = new Map()
-  const omit = (change, reason, group) => {
+  const omit = (change, reason, ...groups) => {
     limits.push(reason)
-    omitted.set(change.key, group ? [...(omitted.get(change.key) ?? []), group] : null)
+    omitted.set(change.key, groups.length ? [...(omitted.get(change.key) ?? []), ...groups] : null)
   }
   /** The step after which a record exists. */
   const provides = new Map()
+  /** The readings that go to a meter aboard before a counter change, each with the step before it. */
+  const early = []
   /** By unit, the step after which it has each of its models. */
   const unitModels = new Map()
   const byKey = new Map(changes.map((c) => [c.key, c]))
@@ -156,7 +158,11 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       if (event.offset) known = [...known, event.offset]
     }
     const latest = events.at(-1)?.reading ? events.pop() : null
-    for (const event of events) previous = addEvent(change, event, previous)
+    for (const event of events) {
+      const before = previous
+      previous = addEvent(change, event, previous)
+      if (event.reading && !change.add) early.push({ meter: change.id, key: previous, before })
+    }
     // Schedules and services need to know its counters.
     if (change.add) provides.set(change.key, previous)
     // The latest reading can make work due that a service in this plan has done already.
@@ -367,7 +373,8 @@ export function buildSteps(changes, { source, dest, copying = false }) {
         const { state, action, reason } = lifecycle.to
         if (state === 'completed' && before.values.readMeter) {
           // That would need the time of the reading, which a service does not have.
-          omit(change, `${change.name} asks for a meter reading, so it can only be completed in the webapp there. Complete it there, or remove the meter to read first.`, 'lifecycle')
+          const reminds = proposed('shipkeeperDefinitions', before.info.definitionId)?.values.reminder
+          omit(change, `${change.name} asks for a meter reading, so it can only be completed in the webapp there. ${reminds ? 'A newer reading of that meter completes it too.' : 'Complete it there, or remove the meter to read first.'}`, 'lifecycle', ...SERVICE_GROUPS)
         } else if (state === 'completed') {
           // Only what the plan shows. New evidence is linked by steps of its own.
           const completion = Object.fromEntries(SERVICE_GROUPS.filter((g) => change.values[g]).map((g) => [g, change.values[g].to]))
@@ -386,6 +393,17 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       }
     }
 
+    // A reading aboard completes the reminders to read its meter. The service that it
+    // was goes first, or it would be there twice. The latest reading comes after all services.
+    for (const { meter, key, before } of early) {
+      for (const change of changes) {
+        const service = `service:${change.key}`
+        const definition = proposed('shipkeeperDefinitions', change.record.info?.definitionId)
+        if (!steps.has(service) || !current('shipkeeperDefinitions', definition?.id)?.values.reminder || definition.values.readMeter !== meter) continue
+        need(key, service)
+        need(service, before)
+      }
+    }
     // A job can only close after its steps.
     for (const [id, key] of closing) {
       for (const child of changes) if (child.type === 'shipkeeperTasks' && child.record.values.parent === id) need(key, provides.get(child.key), closing.get(child.id))

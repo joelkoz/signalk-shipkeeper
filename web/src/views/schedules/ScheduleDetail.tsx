@@ -75,7 +75,9 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
   async function remove() {
     const sure = await confirm({
       title: 'Delete this schedule?',
-      body: 'This works only for a schedule with no tasks or past services. To stop one that has been used, suspend it.',
+      body: schedule.completedByReading
+        ? 'This works only while no reading has completed it. Its open and canceled tasks are deleted too. To stop one that has been used, suspend it.'
+        : 'This works only for a schedule with no tasks or past services. To stop one that has been used, suspend it.',
       action: 'Delete schedule', danger: true
     })
     if (sure && (await save.operation('removeRecord', { type: 'schedules', id, expectedRevision: schedule.revision }))) {

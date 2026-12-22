@@ -164,6 +164,7 @@ However a command ends, it says how much was written by then.
 - The reading of a service while it waits for review, or after it was discarded. It has no total yet. Settle the review in the sandbox and plan again, or enter the reading aboard.
 - Scheduled tasks that were canceled, and skipped occurrences. They are not service history.
 - The link between a service and its second meter reading. The latest reading of that meter is sent with the meter.
-- The completion of a task aboard that asks for a meter reading. Complete it aboard.
+- The completion of a task aboard that asks for a meter reading. Complete it aboard. A newer reading of the meter completes a reminder too.
+- An open reminder to read a meter, if the meter's latest reading aboard is newer than its last service, for example after you set it to **Due now**. The sandbox then shows it as done. The boat's stays open.
 - Who entered a record, and when. The boat records the account that applied the plan.
 - A schedule whose recommendation was deleted. Its services are kept without it.

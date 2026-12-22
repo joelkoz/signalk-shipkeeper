@@ -238,6 +238,47 @@ describe('completion (D64 to D66)', () => {
   })
 })
 
+describe('a reading that the task asks for (D86)', () => {
+  const vessel = { today: '2027-01-10', timeZone: 'America/New_York' }
+  const now = new Date('2027-01-10T17:00:00Z')
+  const meter = (over: object = {}) => ({
+    unit: displayUnit({ kind: 'runtime', unit: 's' }),
+    meter: { id: ID, displayName: 'Hours', sourceMode: 'manual', path: null, freshness: 'current', reviewPending: false, physicalReading: 920 * HOUR, currentObservationId: 'obs', observedAt: '2027-01-10T06:00:00Z', ...over }
+  }) as never
+  const fed = { sourceMode: 'signalkWithManualFallback', path: 'propulsion.port.runTime' }
+  const first = { first: true, second: null }
+  const values = (over: object) => ({ ...completion.startingValues(vessel.today, null, null), ...over })
+  const date = (d: string, quality: 'actual' | 'estimated' | 'unknown' = 'actual') => ({ date: d, quality })
+
+  it('starts with what Signal K reported today, and with nothing for a meter read by hand', () => {
+    expect(completion.prefillAsked(meter(), [], now, vessel)).toBeNull()
+    expect(completion.prefillAsked(meter(fed), [], now, vessel)).toMatchObject({ text: '920', observationId: 'obs' })
+    // 11 PM the day before, aboard.
+    expect(completion.prefillAsked(meter({ ...fed, observedAt: '2027-01-10T04:00:00Z' }), [], now, vessel)).toBeNull()
+  })
+  it('is needed, on an exact date, whatever was chosen before the task asked for it', () => {
+    const check = (v: object) => completion.checkCompletion(completion.askedValues(values(v), first), meter(), null, vessel.today, [], first)
+    expect(check({})).toEqual({ reading: 'Enter the reading' })
+    expect(check({ reading: '5', typed: true, readingQuality: 'unknown' })).toEqual({})
+    expect(Object.keys(check({ reading: '5', typed: true, service: date(vessel.today, 'estimated') }))).toEqual(['service'])
+  })
+  it('goes to the meter with the time it was read', () => {
+    const send = (v: object) => completion.toCompletion(values(v), meter(), null, vessel.today, [], first, vessel.timeZone, now)
+    expect(send({ reading: '921', typed: true, typedAt: now.toISOString() }).reading).toMatchObject({ quality: 'actual', physicalReading: 921 * HOUR, observedAt: now.toISOString() })
+    const earlier = { reading: '921', typed: true, service: date('2027-01-08') }
+    expect(completion.checkCompletion(values(earlier), meter(), null, vessel.today, [], first)).toEqual({ readAt: 'Enter the time' })
+    expect(send({ ...earlier, readAt: '09:30' }).reading).toMatchObject({ observedAt: '2027-01-08T14:30:00.000Z' })
+  })
+  it('refers to the reading of a second meter as it stands, or sends the number typed', () => {
+    const info = meter(fed)
+    const asked = { first: false, second: { info, prefill: completion.prefillAsked(info, [], now, vessel) } }
+    const send = (second: string) => completion.toCompletion(values({ second }), null, null, vessel.today, [], asked, vessel.timeZone, now).secondReading
+    expect(send('920')).toEqual({ observationId: 'obs' })
+    expect(send('925')).toEqual({ physicalReading: 925 * HOUR, observedAt: now.toISOString() })
+    expect(completion.checkCompletion(values({ second: '' }), null, null, vessel.today, [], asked)).toEqual({ second: 'Enter the reading' })
+  })
+})
+
 describe('a deadline by reading', () => {
   const unit = displayUnit({ kind: 'runtime', unit: 's' })
   const meters = new Map([['m', { unit, meter: { id: 'm', currentOffset: 2450 * HOUR } }]]) as never

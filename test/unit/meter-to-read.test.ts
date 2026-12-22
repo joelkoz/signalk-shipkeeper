@@ -126,6 +126,41 @@ describe('a task with a meter to read (D86)', () => {
   })
 })
 
+describe('a reading that a task asks for (D86)', () => {
+  const reading = (h: number, observedAt = now) => ({ meterId: own, quality: 'actual', physicalReading: hours(h), observedAt })
+  /** The meter shows 100 h more than its counter from January 14, though nothing was read since January 1. */
+  const adjusted = () => {
+    read(own, 50, '2027-01-01T12:00:00Z')
+    s.meters.adjustOffset(caller, own, { expectedRevision: s.meters.get(own).revision, offset: hours(100), reason: 'Older counter', effectiveAt: '2027-01-14T12:00:00Z' })
+  }
+
+  it('is accepted from before an adjustment, with the total that the meter shows', () => {
+    adjusted()
+    const id = oneOff(own)
+    complete(id, { serviceDate: '2027-01-13', reading: reading(60, '2027-01-13T12:00:00Z') })
+    expect(s.tasks.get(id).completion?.reading).toMatchObject({ physicalReading: hours(60), cumulativeReading: hours(160) })
+    expect(s.meters.get(own)).toMatchObject({ physicalReading: hours(60), cumulativeReading: hours(160) })
+  })
+
+  it('needs an exact date, or it would never reach the meter', () => {
+    const id = oneOff(own)
+    for (const date of [{ dateQuality: 'estimated' }, { serviceDate: null, dateQuality: 'unknown' }]) {
+      expect(code(() => complete(id, { ...date, reading: reading(5) }))?.fields).toEqual(['dateQuality'])
+    }
+    expect(s.meters.observations(own)).toHaveLength(0)
+  })
+
+  it('is never one from another day, on either meter', () => {
+    const { observationId } = read(own, 5, '2027-01-10T12:00:00Z')
+    expect(code(() => complete(oneOff(own), { observationId }))?.fields).toEqual(['observationId'])
+    const old = read(other, 5, '2027-01-10T12:00:00Z').observationId
+    const id = schedule({ ownProcedure: { title: 'Change oil', usage: { quantity: { kind: 'runtime' }, interval: hours(100) } }, readingMeterId: other })
+    s.schedules.setBaseline(id, s.schedules.get(id).revision, { choice: 'dueNow' })
+    const taskId = s.tasks.createNext(id).task.id!
+    expect(code(() => complete(taskId, { reading: reading(6), secondReading: { observationId: old } }))?.fields).toEqual(['secondReading.observationId'])
+  })
+})
+
 describe('a second meter to read (D86)', () => {
   const counted = (readingMeterId: string) => {
     const id = schedule({ ownProcedure: { title: 'Change oil', usage: { quantity: { kind: 'runtime' }, interval: hours(100) } }, readingMeterId })
@@ -164,6 +199,20 @@ describe('a second meter to read (D86)', () => {
     const next = counted(other)
     complete(next, service)
     expect(s.tasks.get(next).completion?.secondReading).toBeNull()
+  })
+
+  it('stays on its meter when the service is undone or corrected', () => {
+    const id = counted(other)
+    complete(id, { ...service, secondReading: { physicalReading: hours(900), observedAt: now } })
+    s.tasks.correct(caller, id, s.tasks.get(id).revision, { notes: 'Two filters' })
+    expect(s.tasks.get(id).completion).toMatchObject({ notes: 'Two filters', secondReading: { physicalReading: hours(900) } })
+    s.tasks.undo(id, s.tasks.get(id).revision)
+    expect(s.tasks.get(id)).toMatchObject({ state: 'pending', readingMeterId: other })
+    expect(s.meters.get(other).physicalReading).toBe(hours(900))
+    // The same reading can be given again.
+    const observationId = s.meters.observations(other)[0]!.id!
+    complete(id, { ...service, secondReading: { observationId } })
+    expect(s.meters.observations(other)).toHaveLength(1)
   })
 
   it('shows what a review of it decides, and keeps its meter from being deleted', () => {
@@ -298,6 +347,57 @@ describe('a reminder to read a meter (D87)', () => {
     s.tasks.put(s.id(), { title: 'Open the hatch', target: { kind: 'component', id: pump }, parentTaskId: taskId })
     expect(read(own, 3, now).status).toBe('accepted')
     expect(s.tasks.get(taskId).state).toBe('pending')
+  })
+
+  it('is completed by a reading from before an adjustment', () => {
+    read(own, 50, '2027-01-01T12:00:00Z')
+    const id = reminder()
+    s.meters.adjustOffset(caller, own, { expectedRevision: s.meters.get(own).revision, offset: hours(100), reason: 'Older counter', effectiveAt: '2027-01-14T12:00:00Z' })
+    expect(read(own, 60, '2027-01-12T12:00:00Z').status).toBe('accepted')
+    expect(services(id)).toEqual(['2027-01-12'])
+    expect(s.schedules.services(id)[0]!.reading).toMatchObject({ cumulativeReading: hours(160) })
+  })
+
+  it('can be deleted with its tasks until it was done, so that a meter on the wrong unit can be too', () => {
+    const remove = (id: string) => s.tasks.removeDefinition(id, s.schedules.get(id).revision)
+    const id = reminder()
+    const taskId = s.tasks.createNext(id).task.id!
+    s.tasks.cancel(taskId, s.tasks.get(taskId).revision, { action: 'suspend', reason: 'Wrong pump' })
+    remove(id)
+    expect(code(() => s.tasks.get(taskId))?.code).toBe('notFound')
+    s.meters.remove(own, s.meters.get(own).revision)
+
+    const kept = reminder(other)
+    const open = s.tasks.createNext(kept).task.id!
+    s.tasks.put(open, { revision: s.tasks.get(open).revision, notes: 'Bring a torch' })
+    expect(code(() => remove(kept))?.code).toBe('inUse')
+    s.tasks.put(open, { revision: s.tasks.get(open).revision, notes: null })
+    read(other, 3, now)
+    expect(code(() => remove(kept))?.code).toBe('inUse')
+  })
+
+  it('does not hold on to its meter once it is retired with its unit', () => {
+    const id = reminder()
+    s.lifecycle.retire(pump, { expectedRevision: s.catalog.components.get(pump).revision, removedOn: '2027-01-15' } as never)
+    s.meters.remove(own, s.meters.get(own).revision)
+    expect(s.schedules.get(id)).toMatchObject({ status: 'retired', readingMeterId: null, completedByReading: false })
+  })
+
+  it('leaves its review behind when a replacement cancels the work that it is about', () => {
+    const id = reminder()
+    s.schedules.setBaseline(id, s.schedules.get(id).revision, { choice: 'baseline', date: '2026-11-01', dateQuality: 'actual' })
+    const past = s.id()
+    s.tasks.backfill(caller, { id: past, definitionId: id, completion: { serviceDate: '2026-12-10', dateQuality: 'actual' } })
+    const taskId = s.tasks.createNext(id).task.id!
+    s.tasks.deleteEntry(past, s.tasks.get(past).revision)
+    expect(s.schedules.get(id).schedule.conflict).toMatchObject({ taskId })
+    s.lifecycle.retire(pump, {
+      expectedRevision: s.catalog.components.get(pump).revision, removedOn: '2027-01-15', replacement: { displayName: 'New pump' },
+      tasks: [{ taskId, revision: s.tasks.get(taskId).revision, action: 'cancel' }]
+    } as never)
+    expect(s.schedules.get(id)).toMatchObject({ status: 'active', schedule: { conflict: null } })
+    read(own, 3, now)
+    expect(services(id)).toEqual(['2027-01-15'])
   })
 
   it('needs the day of the reading, and keeps its meter', () => {

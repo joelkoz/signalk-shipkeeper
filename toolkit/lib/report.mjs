@@ -179,6 +179,7 @@ const EFFECTS = {
   unbind: 'takes the meter from', clearNotice: 'clears the notice of',
   discardReading: 'discards the waiting reading, taken before the counter change', countReading: 'moves to the new counter, if it fits, the waiting reading',
   settleFeed: 'settles the waiting readings from Signal K', settleTotal: 'settles the reading, and so the total, of the service',
+  completeReminder: 'completes the open reminder',
   returnPaused: 'brings back a paused schedule, which creates no tasks until it is resumed'
 }
 export const NOTES = {

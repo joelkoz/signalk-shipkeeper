@@ -700,7 +700,14 @@ export class Lifecycle {
       this.core.bump('shipkeeperDefinitions', id)
       this.#reevaluate(id)
       const task = this.schedules.outstanding(id)
-      if (!task || !transfers.includes(task.id)) continue
+      if (!task || !transfers.includes(task.id)) {
+        // A review of work that is canceled now has nothing left to decide.
+        if (this.schedules.row(id).conflict !== null) {
+          this.schedules.requireNoPendingEvidence(id)
+          this.schedules.storeConflict(id, null)
+        }
+        continue
+      }
       this.core.db.run('UPDATE tasks SET target_component_id = ? WHERE id = ?', replacementId, task.id)
       this.core.bump('shipkeeperTasks', task.id)
       moved.add(task.id)

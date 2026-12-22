@@ -1,6 +1,6 @@
 // Rare combinations in later rounds: reviews raised by the crew, decisions cut
 // short, restored backups, and edits made aboard while the toolkit writes.
-import { cpSync, readdirSync, rmSync } from 'node:fs'
+import { cpSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { type Boat, cleanUpBoats, correct, done, killOn, newBoat, open, outcome, sandboxOf, toolsFor } from './toolkit-boat.js'
@@ -570,6 +570,58 @@ describe('meters to read', () => {
     expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [] })
     expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
     expect((await b.vessel.get('Tasks', id('log'))).readingMeterId).toBeNull()
+  })
+
+  /** A boat with a reminder that was last done ten days ago, and a copy of it. */
+  const reminded = async () => {
+    const b = await newBoat({ TZ: 'Etc/UTC' })
+    const meter = await meterOn(b.vessel)
+    await enter(b.vessel, meter, 100, ago(10 * 24 * 60))
+    const reminder = await b.vessel.create('Definitions', monthly('Read Hours', { readingMeterId: meter, completedByReading: true }))
+    return { b, meter, reminder }
+  }
+
+  it('get a service once, although the reading goes there before a counter change', async () => {
+    const { b, meter } = await reminded()
+    const { w, sandbox, tools } = await copyOf(b)
+    await enter(sandbox, meter, 120, ago(30))
+    await replace(sandbox, meter, ago(5), 120)
+    expect(await services(sandbox)).toHaveLength(1)
+    const { out } = await confirmReading(w, tools, meter)
+    expect(outcome(await tools.apply(out.id))).toEqual(done)
+    expect(await services(b.vessel)).toEqual(await services(sandbox))
+    expect((await b.vessel.get('Meters', meter)).cumulativeReading).toBe(120 * HOUR)
+    expect((await tools.plan()).out).toMatchObject({ steps: 0, conflicts: [] })
+  })
+
+  it('let a reading complete the reminder that is open aboard', async () => {
+    const { b, meter, reminder } = await reminded()
+    const { task } = await b.vessel.call('createNextOccurrence', { definitionId: reminder })
+    const { w, sandbox, tools } = await copyOf(b)
+    await enter(sandbox, meter, 120, ago(5))
+    const { out } = await confirmReading(w, tools, meter)
+    expect(readFileSync(out.path, 'utf8')).toMatch(/also completes the open reminder: Read Hours/)
+    expect(outcome(await tools.apply(out.id))).toEqual(done)
+    expect((await b.vessel.get('Tasks', task.id)).completion).toMatchObject({ reading: { physicalReading: 120 * HOUR } })
+    expect(await services(b.vessel)).toEqual(await services(sandbox))
+    expect((await tools.plan()).out).toMatchObject({ steps: 0, conflicts: [] })
+  })
+
+  it('ask about a reminder that is open aboard and was done twice in the sandbox', async () => {
+    const { b, meter, reminder } = await reminded()
+    const { task } = await b.vessel.call('createNextOccurrence', { definitionId: reminder })
+    const { w, sandbox, tools } = await copyOf(b)
+    await enter(sandbox, meter, 110, ago(2 * 24 * 60))
+    await enter(sandbox, meter, 120, ago(5))
+    expect(await services(sandbox)).toHaveLength(2)
+    const first = await confirmReading(w, tools, meter)
+    expect(open(first).map((c: any) => c.id)).toEqual([`shipkeeperDefinitions/${reminder}/outstanding`])
+    w.decide({ [`shipkeeperDefinitions/${reminder}/outstanding`]: { choose: 'reschedule' } })
+    const { out } = await tools.plan()
+    expect(out.limits.join()).toContain('A newer reading of that meter completes it too')
+    expect(outcome(await tools.apply(out.id))).toEqual(done)
+    expect(await services(b.vessel)).toEqual([['Read Hours', ago(5).slice(0, 10), 120 * HOUR]])
+    expect((await b.vessel.get('Tasks', task.id)).state).toBe('pending')
   })
 
   it('are copied from a boat, where work that asks for a reading can only be completed in its webapp', async () => {

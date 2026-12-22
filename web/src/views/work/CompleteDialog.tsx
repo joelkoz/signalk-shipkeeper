@@ -23,7 +23,7 @@ import { formatInstant, formatMoment } from '../../lib/dates'
 import { metersUsed } from '../../lib/meters-used'
 import { formatAmount } from '../../lib/units'
 import {
-  type Asked, type CompletionValues, type Prefill, allowsManual, changeReading, changeService, checkCompletion, counterOf, countersFor, isToday, mayUpdateMeter, prefillFrom, readingOf,
+  type Asked, type CompletionValues, type Prefill, allowsManual, askedValues, changeReading, changeService, checkCompletion, counterOf, countersFor, isToday, mayUpdateMeter, prefillFrom, readingOf,
   needsTime, prefillAsked, startingValues, toCompletion, totalOf
 } from './completion'
 import { EvidenceField } from '../documents/EvidenceField'
@@ -70,7 +70,7 @@ function Loaded({ item, onClose }: { item: TaskItem; onClose(): void }) {
   return (
     <Form
       item={item} vessel={vessel} info={(meterId && meters.get(meterId)) || null} offsets={offsetsOf(meterId)!} onClose={onClose} bound={bound !== null}
-      asks={task.readingMeterId !== null && second === null} second={secondInfo} only={schedule.data?.completedByReading ?? false}
+      asks={task.readingMeterId !== null && second === null} second={secondInfo}
       choices={bound === null && usable.length > 1 ? usable.filter((id) => offsetsOf(id)).map((id) => meters.get(id)!).filter(Boolean) : []}
       onChoose={setChosen}
     />
@@ -102,7 +102,7 @@ const meterDifferences = (before: Measured, now: Measured): string[] => {
   return found.length ? found : ['Its counter was adjusted or changed.']
 }
 
-function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bound, choices, onChoose, asks, second: secondInfo, only }: Measured & {
+function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bound, choices, onChoose, asks, second: secondInfo }: Measured & {
   item: TaskItem
   vessel: Vessel
   onClose(): void
@@ -114,8 +114,6 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   asks: boolean
   /** Another meter that the task asks to have read. */
   second: MeterInfo | null
-  /** Whether reading the meter is all there is to do. */
-  only: boolean
   onChoose(meterId: string): void
 }) {
   const { task, targetName } = item
@@ -124,20 +122,21 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   const opened = useOpened({ info: latest, offsets: latestOffsets }, meterDifferences, measuredBy)
   const { info, offsets } = opened.value
   // Fixed when the dialog opens, so a new sample cannot change a value being reviewed.
-  const suggest = asks ? prefillAsked : prefillFrom
-  const [prefill, setPrefill] = useState(() => info && suggest(info, offsets, serverNow()))
-  const [secondPrefill] = useState(() => secondInfo && prefillAsked(secondInfo, [], serverNow()))
-  const asked: Asked = { first: asks, second: secondInfo && { info: secondInfo, prefill: secondPrefill }, only }
+  const suggest = (i: MeterInfo, o: Measured['offsets']) => (asks ? prefillAsked(i, o, serverNow(), vessel) : prefillFrom(i, o, serverNow()))
+  const [prefill, setPrefill] = useState(() => info && suggest(info, offsets))
+  const suggestSecond = () => secondInfo && prefillAsked(secondInfo, [], serverNow(), vessel)
+  const [secondPrefill, setSecondPrefill] = useState(suggestSecond)
+  const asked: Asked = { first: asks, second: secondInfo && { info: secondInfo, prefill: secondPrefill } }
   const counters = (v: CompletionValues) => (info ? countersFor(v, offsets, vessel) : [])
   const [initial] = useState(() => ({ ...startingValues(vessel.today, prefill, lastCurrency()), second: secondPrefill?.text ?? '' }))
   const draft = useDraft<CompletionValues>({
     values: initial,
     revision: task.revision,
     subject: useTaskSubject(item),
-    validate: (v) => checkCompletion(v, info, prefill, vessel.today, counters(v), asked)
+    validate: (v) => checkCompletion(askedValues(v, asked), info, prefill, vessel.today, counters(v), asked)
   })
   const { form } = draft
-  const values = form.values
+  const values = askedValues(form.values, asked)
   const set = (next: CompletionValues) => form.setValues(next)
 
   // The server can hear of a new offset before this page does, and then refuses the old total.
@@ -151,7 +150,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   }, [save.error])
 
   /** How it goes on with the meter as it is now. A suggestion follows the meter, and a typed number stays. */
-  const suggestion = latest && suggest(latest, latestOffsets, serverNow())
+  const suggestion = latest && suggest(latest, latestOffsets)
   const followed = values.typed ? values : { ...values, reading: isToday(values.service, vessel.today) ? (suggestion?.text ?? '') : '' }
   function accept() {
     setPrefill(suggestion)
@@ -165,7 +164,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   useLayoutEffect(() => {
     if (!switching.current) return
     switching.current = false
-    const fresh = latest && suggest(latest, latestOffsets, serverNow())
+    const fresh = latest && suggest(latest, latestOffsets)
     setPrefill(fresh)
     set({
       ...values, reading: isToday(values.service, vessel.today) ? (fresh?.text ?? '') : '', readingQuality: values.readingQuality === 'unknown' ? 'actual' : values.readingQuality,
@@ -173,6 +172,24 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
     })
     opened.accept()
   }, [latest?.meter.id])
+  // What the task asks for changed elsewhere. A number for one meter is never sent as that of another.
+  const asking = useRef({ asks, second: secondInfo?.meter.id })
+  useLayoutEffect(() => {
+    const before = asking.current
+    asking.current = { asks, second: secondInfo?.meter.id }
+    const next = { ...form.values }
+    if (before.second !== secondInfo?.meter.id) {
+      const fresh = suggestSecond()
+      setSecondPrefill(fresh)
+      next.second = isToday(values.service, vessel.today) ? (fresh?.text ?? '') : ''
+    }
+    if (before.asks !== asks && !values.typed) {
+      const fresh = info && suggest(info, offsets)
+      setPrefill(fresh)
+      next.reading = isToday(values.service, vessel.today) ? (fresh?.text ?? '') : ''
+    }
+    if (before.second !== secondInfo?.meter.id || before.asks !== asks) set(next)
+  }, [asks, secondInfo?.meter.id])
   const choose = (id: string | null) => {
     if (!id || id === info?.meter.id) return
     switching.current = true
@@ -196,7 +213,8 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
     if (problems) setDetails(true)
   }, [problems])
 
-  async function submit(v: CompletionValues) {
+  async function submit(entered: CompletionValues) {
+    const v = askedValues(entered, asked)
     const completion = toCompletion(v, info, prefill, vessel.today, counters(v), asked, vessel.timeZone, serverNow())
     const result = await save.operation('completeTask', { taskId: task.id, expectedRevision: draft.revision, completion }, {
       late(done) {

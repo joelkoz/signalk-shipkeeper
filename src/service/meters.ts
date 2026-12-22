@@ -291,7 +291,7 @@ export class Meters {
     const second = Number(
       this.core.db.get('SELECT count(*) AS n FROM completions c JOIN observations o ON o.id = c.second_observation_id WHERE o.meter_id = ?', id)!.n
     )
-    const reminders = Number(this.core.db.get('SELECT count(*) AS n FROM definitions WHERE reading_meter_id = ? AND completed_by_reading = 1', id)!.n)
+    const reminders = Number(this.core.db.get("SELECT count(*) AS n FROM definitions WHERE reading_meter_id = ? AND completed_by_reading = 1 AND status <> 'retired'", id)!.n)
     // A starting point the owner gave as a reading on this meter is evidence too.
     const startingPoints = Number(this.core.db.get("SELECT count(*) AS n FROM definitions WHERE initial ->> '$.meterId' = ?", id)!.n)
     return {
@@ -326,7 +326,7 @@ export class Meters {
       }
       if (reminders) throw conflict('inUse', 'Delete the reminder to read this meter first', { reminders })
       for (const { id: definitionId } of this.core.db.all<{ id: string }>('SELECT id FROM definitions WHERE reading_meter_id = ?', id)) {
-        this.core.db.run('UPDATE definitions SET reading_meter_id = NULL WHERE id = ?', definitionId)
+        this.core.db.run('UPDATE definitions SET reading_meter_id = NULL, completed_by_reading = 0 WHERE id = ?', definitionId)
         this.core.bump('shipkeeperDefinitions', definitionId)
       }
       for (const { id: taskId } of this.core.db.all<{ id: string }>('SELECT id FROM tasks WHERE reading_meter_id = ?', id)) {
@@ -889,6 +889,23 @@ export class Meters {
       { 'reading.offsetId': 'Choose the counter in use, or record the reading as unknown' },
       { periods: possible }
     )
+  }
+
+  /**
+   * The service's own copy of a reading just recorded on the meter. Its counter
+   * was settled there. One taken before an adjustment has the adjusted total.
+   */
+  recordedReading(meterId: string, physicalReading: number, observed: Pick<ObserveResult, 'observationId' | 'status'>): ServiceReading {
+    return observed.status === 'held'
+      ? this.serviceReading({ meterId, physicalReading, quality: 'actual' }, null, observed)
+      : this.readingFromObservation(observed.observationId, meterId)
+  }
+
+  /** Whether the counter showed this reading on a day. Signal K can confirm the same number for days. */
+  wasSeenOn(observationId: string, day: LocalDate): boolean {
+    const o = this.core.db.get('SELECT * FROM observations WHERE id = ?', observationId)
+    const zone = this.core.clock.timeZone()
+    return !o || (dateAt(o.observed_at as Instant, zone) <= day && day <= dateAt(seenAt(o), zone))
   }
 
   /** Snapshots an existing observation for a service, without creating a new one (D64). */
