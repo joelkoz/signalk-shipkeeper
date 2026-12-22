@@ -188,6 +188,9 @@ export const serviceUnderReview = (conflict) =>
 
 const dueOf = (due) => due && { date: due.date ?? null, meterId: due.meterId ?? null, usage: due.usage ?? null, dueNow: Boolean(due.dueNowAt) }
 
+/** When Signal K last showed the same number, if that was later. */
+const confirmed = ({ confirmedAt }) => (confirmedAt ? { confirmedAt } : {})
+
 const PARSERS = {
   shipkeeperSystems: (f) => ({ values: { name: f('name'), parent: f('parentSystemId') } }),
   shipkeeperLocations: (f) => ({ values: { name: f('name'), parent: f('parentLocationId') } }),
@@ -234,12 +237,12 @@ const PARSERS = {
         periods: offsets.map((o) => ({ id: o.id, offset: o.offset, effectiveAt: o.effectiveAt })),
         observations: observations
           .filter((o) => o.status === 'accepted')
-          .map((o) => ({ physical: o.physicalReading, observedAt: o.observedAt, source: o.source, period: o.offsetId, total: o.cumulativeReading }))
+          .map((o) => ({ physical: o.physicalReading, observedAt: o.observedAt, source: o.source, period: o.offsetId, total: o.cumulativeReading, ...confirmed(o) }))
           .reverse(),
         /** Readings that wait for someone to say which counter they came from. */
         waiting: observations
           .filter((o) => o.status === 'held')
-          .map((o) => ({ id: o.id, physical: o.physicalReading, observedAt: o.observedAt, source: o.source }))
+          .map((o) => ({ id: o.id, physical: o.physicalReading, observedAt: o.observedAt, source: o.source, ...confirmed(o) }))
           .reverse(),
         physical: f('physicalReading'),
         observedAt: f('observedAt'),

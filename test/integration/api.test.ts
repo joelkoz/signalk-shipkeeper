@@ -232,7 +232,7 @@ describe('the two-engine cycle over HTTP', () => {
 })
 
 describe('a meter fed by Signal K', () => {
-  it('takes readings from this vessel, creates due work at once and refuses manual entry', async () => {
+  it('takes the first reading from this vessel, reads a new path at once and refuses manual entry', async () => {
     const path = 'electrical.generators.0.runTime'
     const unit = {
       locationId: await create('shipkeeperLocations', { name: 'Lazarette' }),
@@ -250,8 +250,16 @@ describe('a meter fed by Signal K', () => {
     })
     await ok('setScheduleBaseline', { definitionId: schedule, expectedRevision: 1, choice: 'baseline', cumulativeReading: 900 * HOUR })
     expect((await ok('listOutstandingTasks')).items.filter((i: any) => i.targetName === 'Generator')).toEqual([])
-    // Within a minute of the last stored sample, so only the threshold makes it count.
+    // Kept for the night, but another path is read as soon as the meter has it.
     await feed(path, 1000 * HOUR)
+    await feed(`${path}2`, 1001 * HOUR)
+    const connect = async (to: string) => {
+      const { revision } = await read('shipkeeperMeters', meter)
+      const { status } = await server.request(`${RESOURCE_BASE}/shipkeeperMeters/${meter}`, { as: 'writer', method: 'PUT', body: { revision, path: to } })
+      expect(status).toBe(200)
+    }
+    expect(await read('shipkeeperMeters', meter)).toMatchObject({ physicalReading: 999 * HOUR })
+    await connect(`${path}2`)
     const work = await eventually(
       async () => (await ok('listOutstandingTasks')).items.filter((i: any) => i.targetName === 'Generator'),
       (items) => items.length > 0
@@ -259,7 +267,8 @@ describe('a meter fed by Signal K', () => {
     expect(work).toHaveLength(1)
     expect((await call('recordReading', { meterId: meter, physicalReading: 1, observedAt: new Date().toISOString() })).body.code).toBe('readOnlyMeter')
     await feed(path, 5 * HOUR)
+    await connect(path)
     const held = await eventually(() => read('shipkeeperMeters', meter), (m) => m.reviewPending)
-    expect(held.physicalReading).toBe(1000 * HOUR)
+    expect(held.physicalReading).toBe(1001 * HOUR)
   })
 })

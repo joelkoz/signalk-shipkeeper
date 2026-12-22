@@ -672,6 +672,13 @@ describe('readings', () => {
     expect(three(none, none, trial, { realReading: () => null, decisions: { [decisionId]: { choose: 'vessel', about } } })).toMatchObject({ changes: [], notes: [{ declined: true }] })
     expect(changed(three(none, none, trial, { realReading: () => at(4, '03') }))).toEqual({ m: { reading: at(4, '03') } })
   })
+  it('asks about a counter change from before Signal K last showed the old counter (D20, D21)', () => {
+    const change = { kind: 'reset', effectiveAt: '2026-01-05T00:00:00.000Z', reason: 'r', finalCumulative: 900, initialPhysical: 0 }
+    const aboard = (more: object) => data(meter(null, 'signalk', { observations: [{ ...at(900, '01'), source: 'signalk', total: 900, ...more }] }))
+    const sandbox = data(['Meters', 'm', { ...(meter(null, 'signalk')[2] as object), offsets: [change] }, meter(null)[3]])
+    expect(three(none, aboard({ confirmedAt: '2026-01-04T00:00:00.000Z' }), sandbox).conflicts).toEqual([])
+    expect(three(none, aboard({ confirmedAt: '2026-01-10T00:00:00.000Z' }), sandbox).conflicts).toMatchObject([{ kind: 'late' }])
+  })
   it('never sends one to a read-only meter, over a newer one, or below the current one', () => {
     const sandbox = data(meter(at(9, '05')))
     expect(three(none, data(meter(null, 'signalk')), data(meter(at(9, '05'), 'signalk'))).changes).toEqual([])

@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Database, DATABASE_FILE, openDatabase } from '../../src/storage/database.js'
 import { MIGRATIONS } from '../../src/storage/migrations.js'
+import { unitFor } from './harness.js'
 
 let dir: string
 let file: string
@@ -39,6 +40,36 @@ describe('migrations', () => {
     expect(systems(after)).toEqual(['kept'])
     expect(after.get("SELECT name FROM sqlite_master WHERE name = 'extra'")).toBeUndefined()
     after.close()
+  })
+
+  it('leaves one reading a day of the samples that earlier versions stored each minute', () => {
+    const old = new Database(file, MIGRATIONS.slice(0, 2))
+    const unit = unitFor(old)
+    old.transaction(() => {
+      old.run("INSERT INTO meters (id, display_name, quantity_kind, unit, source_mode, path, component_id) VALUES ('m', 'Hours', 'runtime', 's', 'signalk', 'a.runTime', ?)", unit)
+      const add = (id: string, observedAt: string, source = 'signalk', status = 'accepted') =>
+        old.run(
+          'INSERT INTO observations (id, meter_id, physical_reading, source, source_path, observed_at, recorded_at, status) VALUES (?, ?, 1, ?, ?, ?, ?, ?)',
+          id, 'm', source, source === 'signalk' ? 'a.runTime' : null, observedAt, observedAt, status
+        )
+      add('first', '2027-01-01T10:00:00.000Z')
+      add('service', '2027-01-01T10:01:00.000Z')
+      add('typed', '2027-01-01T10:02:00.000Z', 'manual')
+      add('waiting', '2027-01-01T10:03:00.000Z', 'signalk', 'held')
+      add('last', '2027-01-01T10:04:00.000Z')
+      add('earlier', '2027-01-02T10:00:00.000Z')
+      add('current', '2027-01-02T10:01:00.000Z')
+      old.run("UPDATE meters SET current_observation_id = 'current'")
+      old.run(
+        `INSERT INTO meter_offsets (id, meter_id, kind, effective_at, reason, recorded_at, previous_offset, offset_value, observation_id)
+         VALUES ('o', 'm', 'adjustment', '2027-01-01T10:01:30.000Z', 'Test', '2027-01-01T10:01:30.000Z', 0, 5, 'service')`
+      )
+    })
+    old.close()
+    const db = new Database(file)
+    expect(db.all('SELECT id FROM observations ORDER BY observed_at').map((r) => r.id)).toEqual(['service', 'typed', 'waiting', 'last', 'current'])
+    expect(db.get('SELECT last_reading_date FROM scheduler')).toEqual({ last_reading_date: null })
+    db.close()
   })
 
   it('keeps service history when a later migration rebuilds the tasks table', () => {

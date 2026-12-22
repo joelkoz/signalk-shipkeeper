@@ -1,0 +1,9 @@
+{
+  "name": "shipkeeper-test-history",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serves recorded values from history.json in the configuration directory, for tests",
+  "main": "index.cjs",
+  "keywords": ["signalk-node-server-plugin"],
+  "signalk-plugin-enabled-by-default": true
+}

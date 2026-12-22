@@ -339,5 +339,25 @@ ALTER TABLE definitions ADD COLUMN meter_chosen INTEGER NOT NULL DEFAULT 0
   CHECK (meter_chosen IN (0, 1) AND (meter_chosen = 0 OR meter_id IS NOT NULL));
 `
 
+/**
+ * Meters connected to Signal K are read once a day (D21), and an unchanged
+ * number only moves confirmed_at. Earlier versions stored a sample a minute and
+ * kept the last hour of them, so this leaves the last one of each day.
+ */
+const DAILY_READINGS = `
+ALTER TABLE observations ADD COLUMN confirmed_at TEXT CHECK (confirmed_at > observed_at);
+ALTER TABLE scheduler ADD COLUMN last_reading_date TEXT;
+
+DELETE FROM observations WHERE source = 'signalk' AND status = 'accepted'
+  AND EXISTS (SELECT 1 FROM observations later WHERE later.meter_id = observations.meter_id
+    AND later.source = 'signalk' AND later.status = 'accepted' AND later.observed_at > observations.observed_at
+    AND substr(later.observed_at, 1, 10) = substr(observations.observed_at, 1, 10))
+  AND NOT EXISTS (SELECT 1 FROM meters WHERE current_observation_id = observations.id)
+  AND NOT EXISTS (SELECT 1 FROM completions WHERE observation_id = observations.id)
+  AND NOT EXISTS (SELECT 1 FROM meter_offsets WHERE observation_id = observations.id)
+  AND NOT EXISTS (SELECT 1 FROM definitions
+    WHERE conflict ->> '$.proposedService.details.reading.observationId' = observations.id);
+`
+
 /** Index n holds the migration to schema version n + 1. */
-export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN]
+export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS]

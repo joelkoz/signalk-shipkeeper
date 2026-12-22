@@ -430,13 +430,13 @@ Body, `application/json`
 | `componentId` | string (uuid) |  | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it. |
 | `quantity` | [QuantityInput](#quantityinput) |  | What it counts, and the unit its readings are stored in. |
 | `sourceMode` | `manual`, `signalk`, `signalkWithFallback` |  | Where readings come from. signalk is read only. The other two take readings entered by hand. |
-| `path` | string or null |  | Signal K path on this vessel, for connected modes. Required for them. |
-| `maxAgeSeconds` | integer or null |  | Readings older than this are stale. Null means no limit. |
+| `path` | string or null |  | Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received. |
+| `maxAgeSeconds` | integer or null |  | Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. |
 | `currentObservationId` | string (uuid) or null |  | Derived. The latest accepted reading. |
 | `currentOffset` | number |  | Derived. The offset in effect now. Zero until changed. Change it with the offset operations. |
 | `physicalReading` | number or null |  | Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either. |
 | `cumulativeReading` | number or null |  | Derived. Physical reading plus offset. |
-| `observedAt` | string (date-time) or null |  | Derived. When the latest accepted reading was taken. |
+| `observedAt` | string (date-time) or null |  | Derived. When the counter last showed the latest accepted reading. For a counter that stands still this keeps moving, as long as Signal K reports the same number. |
 | `source` | `manual`, `signalk` or null |  | Derived. Where the latest accepted reading came from. |
 | `freshness` | `missing`, `stale`, `current` |  | Derived. missing without a reading, stale past the age limit, otherwise current. |
 | `reviewPending` | boolean |  | Derived. A lower reading is waiting for review. |
@@ -2045,13 +2045,13 @@ A counter on one piece of equipment, such as engine hours. Cumulative usage is t
 | `componentId` | string (uuid) | Yes | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it. |
 | `quantity` | [QuantityInput](#quantityinput) | Yes | What it counts, and the unit its readings are stored in. |
 | `sourceMode` | `manual`, `signalk`, `signalkWithFallback` | Yes | Where readings come from. signalk is read only. The other two take readings entered by hand. |
-| `path` | string or null | Yes | Signal K path on this vessel, for connected modes. Required for them. |
-| `maxAgeSeconds` | integer or null | Yes | Readings older than this are stale. Null means no limit. |
+| `path` | string or null | Yes | Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received. |
+| `maxAgeSeconds` | integer or null | Yes | Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. |
 | `currentObservationId` | string (uuid) or null | Yes | Derived. The latest accepted reading. |
 | `currentOffset` | number | Yes | Derived. The offset in effect now. Zero until changed. Change it with the offset operations. |
 | `physicalReading` | number or null | Yes | Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either. |
 | `cumulativeReading` | number or null | Yes | Derived. Physical reading plus offset. |
-| `observedAt` | string (date-time) or null | Yes | Derived. When the latest accepted reading was taken. |
+| `observedAt` | string (date-time) or null | Yes | Derived. When the counter last showed the latest accepted reading. For a counter that stands still this keeps moving, as long as Signal K reports the same number. |
 | `source` | `manual`, `signalk` or null | Yes | Derived. Where the latest accepted reading came from. |
 | `freshness` | `missing`, `stale`, `current` | Yes | Derived. missing without a reading, stale past the age limit, otherwise current. |
 | `reviewPending` | boolean | Yes | Derived. A lower reading is waiting for review. |
@@ -2068,6 +2068,7 @@ One reading of a meter. A reading lower than the one before is held for review, 
 | `source` | `manual`, `signalk` | Yes | Entered by hand, or from Signal K. |
 | `sourcePath` | string or null | Yes | Signal K readings only. The path it came from. |
 | `observedAt` | string (date-time) | Yes | When it was read. |
+| `confirmedAt` | string (date-time) or null | Yes | When Signal K last showed the same number, if that was later. A number that has not changed adds no reading. |
 | `recordedAt` | string (date-time) | Yes | When the server received it. |
 | `recorderId` | string or null | Yes | Signed-in user who entered it, for a reading entered by hand. |
 | `status` | `accepted`, `held`, `dismissed` | Yes | held is waiting for review. Only accepted readings count. |
@@ -2294,7 +2295,7 @@ How due points compare with the vessel date and the meter now.
 | `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` | Yes | Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due. |
 | `remainingUsage` | number or null | Yes | Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading. |
 | `physicalDue` | number or null | Yes | The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown. |
-| `observedAt` | string (date-time) or null | Yes | When the meter was last read. It explains a stale result. |
+| `observedAt` | string (date-time) or null | Yes | When the counter last showed the current reading. It explains a stale result. |
 | `stale` | boolean | Yes | The latest reading is older than the meter's age limit. Whether it was estimated makes no difference. |
 | `missedCount` | integer | Yes | Further fixed dates that have passed since the first one due. The task itself counts once. |
 
@@ -2309,7 +2310,7 @@ Where the next cycle of a schedule stands. The dashboard, the scheduler and prev
 | `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` | Yes | Overall status. overdue outranks due, then uncertain, upcoming and undated. A decision to make it due now counts as due. |
 | `remainingUsage` | number or null | Yes | Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading. |
 | `physicalDue` | number or null | Yes | The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown. |
-| `observedAt` | string (date-time) or null | Yes | When the meter was last read. It explains a stale result. |
+| `observedAt` | string (date-time) or null | Yes | When the counter last showed the current reading. It explains a stale result. |
 | `stale` | boolean | Yes | The latest reading is older than the meter's age limit. Whether it was estimated makes no difference. |
 | `missedCount` | integer | Yes | Further fixed dates that have passed since the first one due. The task itself counts once. |
 | `definitionId` | string (uuid) | Yes | The schedule. |
@@ -2584,7 +2585,7 @@ Settings for the whole vessel.
 | `retentionDays` | integer | Yes | Days to keep run summaries. Starts at 30. |
 | `serverTimeZone` | string | Yes | The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server. |
 | `vesselDate` | string (date) | Yes | Today in that time zone. |
-| `nightlyTime` | string | Yes | When the nightly run starts, in that time zone. |
+| `nightlyTime` | string | Yes | When the nightly run starts, in that time zone. It first reads the meters connected to Signal K, even if generation is off. |
 | `mcpEnabled` | boolean | Yes | The MCP endpoint. On at first. Independent of generation. |
 
 ### RunDetail
@@ -2606,7 +2607,7 @@ One evaluation of the schedules. Summaries are kept for the configured number of
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | Stable ID. |
-| `trigger` | `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change` | Yes | What started it. change follows an edit to a schedule, to its service history or to its meter's offset. |
+| `trigger` | `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change` | Yes | What started it. meter follows a new reading, including those that each night starts with. change follows an edit to a schedule, to its service history or to its meter's offset. |
 | `startedAt` | string (date-time) | Yes | When it started. |
 | `finishedAt` | string (date-time) or null | Yes | When it finished. Null while running. |
 | `outcome` | `running`, `succeeded`, `partial`, `failed` | Yes | Schedules skipped for ordinary reasons still succeed. |

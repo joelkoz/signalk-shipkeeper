@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type App, HOUR, type Size, expectNoSideScroll, startApp } from './app.js'
 import { choose, pick, settles } from './helpers.js'
@@ -225,9 +226,6 @@ it('D19: shows a Signal K feed as a fixed value', async () => {
   const schedule = await create('shipkeeperDefinitions', { target: vessel, meterId, ownProcedure: { title: 'Port oil', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } } })
   await ok('setScheduleBaseline', { definitionId: schedule, expectedRevision: 1, choice: 'baseline', cumulativeReading: 800 * HOUR })
   const { task } = await ok('createNextOccurrence', { definitionId: schedule })
-  // Due at 921 h, so the server stores that sample at once instead of once a minute.
-  const next = await create('shipkeeperDefinitions', { target: vessel, meterId, ownProcedure: { title: 'Port filter', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } } })
-  await ok('setScheduleBaseline', { definitionId: next, expectedRevision: 1, choice: 'baseline', cumulativeReading: 821 * HOUR })
   const page = await openDialog(task.id)
   await page.getByText(/From Signal K/).waitFor()
   await page.getByRole('dialog').getByText('920 h', { exact: true }).waitFor()
@@ -238,9 +236,14 @@ it('D19: shows a Signal K feed as a fixed value', async () => {
   await date.fill(app.api.day(-1))
   await reading(page).fill('850')
   await date.fill(app.api.day())
-  // Nor may the number under review move while the engine runs.
-  await feed(921, 0)
-  await settles(async () => (await meterOf(meterId)).physicalReading).toBe(921 * HOUR)
+  // Nor may the number under review move when the nightly reading comes in.
+  await page.route('**/shipkeeperMeters', async (route) => {
+    const response = await route.fetch()
+    const meters = await response.json()
+    Object.assign(meters[meterId], { physicalReading: 921 * HOUR, cumulativeReading: 921 * HOUR, currentObservationId: randomUUID() })
+    await route.fulfill({ response, json: meters })
+  })
+  await create('shipkeeperMeters', { displayName: 'Another', quantity: { kind: 'runtime' }, sourceMode: 'manual' })
   await settles(() => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('/shipkeeperMeters')).length)).toBeGreaterThan(1)
   await page.getByRole('dialog').getByText('920 h', { exact: true }).waitFor()
   expect(await page.getByText('921 h').count()).toBe(0)

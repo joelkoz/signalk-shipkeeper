@@ -119,7 +119,7 @@ function Control({ status }: { status: GenerationStatus }) {
               <Text fw={600}>Create tasks automatically</Text>
               <Text c="dimmed">
                 {settings.enabled
-                  ? `Schedules are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}), and when a meter reading or record changes.`
+                  ? `Schedules are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}), after reading the meters connected to Signal K. They are also checked when a reading or record is entered.`
                   : `Upcoming maintenance still shows, but nothing is added to the task list. When on, schedules are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}).`}
               </Text>
             </div>

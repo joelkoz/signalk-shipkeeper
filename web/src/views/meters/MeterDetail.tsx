@@ -37,9 +37,10 @@ export type Reading = Result<'listReadings'>[number]
 type Dialog = 'reading' | 'offset' | 'reset' | 'edit'
 export const MODES: Record<Meter['sourceMode'], { label: string; description: string }> = {
   manual: { label: 'Entered by hand', description: 'You type in each reading.' },
-  signalk: { label: 'Signal K only', description: 'Readings come from the boat’s network and cannot be typed in.' },
-  signalkWithFallback: { label: 'Signal K, or by hand', description: 'Readings come from the boat’s network, and you can also type one in when it is down.' }
+  signalk: { label: 'Signal K only', description: 'Read from the boat’s network once a day. Readings cannot be typed in.' },
+  signalkWithFallback: { label: 'Signal K, or by hand', description: 'Read from the boat’s network once a day. You can also type one in when it is down.' }
 }
+const DAY = 86_400
 const sourceText = (source: 'manual' | 'signalk') => (source === 'signalk' ? 'Signal K' : 'entered by hand')
 
 /** A meter's own page, within the equipment it measures (D17). */
@@ -206,7 +207,7 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
             </>
           )}
           {meter.freshness === 'stale' && (
-            <Text c="dimmed">It is older than {ageText(meter.maxAgeSeconds!)}, so what is left before the next service is uncertain.</Text>
+            <Text c="dimmed">It is older than {ageText(meter.maxAgeSeconds!)}, so what is left before the next service is uncertain.{meter.path !== null && (meter.maxAgeSeconds! <= DAY ? ' ShipKeeper reads Signal K once a day, so choose a limit of more than a day.' : ' ShipKeeper reads Signal K once a day, and equipment that has not run reports nothing.')}</Text>
           )}
           {!manual && <Text c="dimmed" mt="xs">This meter is read only from Signal K. If its total is wrong, adjust the offset.</Text>}
         </Panel>
@@ -252,7 +253,7 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
                     <li key={r.id} className={classes.entry}>
                       <span>{r.status === 'dismissed' ? <s>{formatAmount(r.physicalReading, unit)}</s> : <ReadingText info={info} physical={r.physicalReading} cumulative={r.cumulativeReading} />}</span>
                       <span>
-                        {formatInstant(r.observedAt, vessel.timeZone)}, {r.recorderId ? `entered by ${r.recorderId}` : sourceText(r.source)} {r.status === 'dismissed' && <Tag>Discarded</Tag>}
+                        {formatInstant(r.observedAt, vessel.timeZone)}, {r.recorderId ? `entered by ${r.recorderId}` : sourceText(r.source)}{r.confirmedAt && `, still the same ${formatInstant(r.confirmedAt, vessel.timeZone)}`} {r.status === 'dismissed' && <Tag>Discarded</Tag>}
                       </span>
                     </li>
                   ))}

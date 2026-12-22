@@ -63,8 +63,8 @@ const evaluate = (id: string): EvaluationResult => {
 }
 const stub = { evaluate: vi.fn(evaluate) }
 
-const create = (schedules: Pick<Schedules, 'evaluate'> = stub) =>
-  new Generation(core, schedules, { timers, onWarning: (w) => warnings.push(w) })
+const create = (schedules: Pick<Schedules, 'evaluate'> = stub, readMeters?: () => Promise<void>) =>
+  new Generation(core, schedules, { timers, onWarning: (w) => warnings.push(w), readMeters })
 
 const define = (id: string, meterId: string | null = null) =>
   core.write(() =>
@@ -757,6 +757,131 @@ describe('run history (D71)', () => {
     restart()
     expect(generation.runs().total).toBe(0)
     expect(generation.status().lastSuccessAt).toBe('2027-01-01T12:00:00.000Z')
+  })
+})
+
+describe('reading the meters first (D19, D69)', () => {
+  /** When each reading started. */
+  let reads: string[]
+  let finish: Array<(error?: Error) => void>
+  const readMeters = () => {
+    reads.push(new Date(now).toISOString().slice(0, 16))
+    return new Promise<void>((done, fail) => finish.push((error) => (error ? fail(error) : done())))
+  }
+  /** Ends the reading in progress, and lets what follows it run. */
+  const finishReading = async (error?: Error) => {
+    finish.shift()!(error)
+    await new Promise((done) => setImmediate(done))
+  }
+  const begin = () => {
+    generation = create(stub, readMeters)
+    generation.start()
+  }
+  const readToday = () => core.write(() => db.run('UPDATE scheduler SET last_reading_date = ?', core.vesselDate()))
+  beforeEach(() => {
+    reads = []
+    finish = []
+  })
+
+  it('checks the schedules only once the readings are in', async () => {
+    alreadyEnabled()
+    readToday()
+    begin()
+    timers.advanceTo('2027-01-02T00:05:00Z')
+    expect(reads).toEqual(['2027-01-02T00:05'])
+    now += 3 * 60_000
+    expect(history()).toEqual(['12:00 startup succeeded'])
+    await finishReading()
+    expect(history()).toEqual(['12:00 startup succeeded', '00:08 nightly succeeded'])
+    timers.advanceTo('2027-01-03T00:05:00Z')
+    expect(reads).toHaveLength(2)
+    await finishReading()
+    expect(history()).toHaveLength(3)
+  })
+
+  it('reads them every night although generation is off (D36)', async () => {
+    readToday()
+    begin()
+    for (const day of ['02', '03', '04']) {
+      timers.advanceTo(`2027-01-${day}T00:05:00Z`)
+      await finishReading()
+    }
+    expect(reads).toEqual(['2027-01-02T00:05', '2027-01-03T00:05', '2027-01-04T00:05'])
+    expect(history()).toEqual([])
+  })
+
+  it('checks the schedules even if the readings failed', async () => {
+    alreadyEnabled()
+    readToday()
+    begin()
+    timers.advanceTo('2027-01-02T00:05:00Z')
+    await finishReading(new Error('No luck'))
+    expect(errors.splice(0)).toHaveLength(1)
+    expect(history().at(-1)).toBe('00:05 nightly succeeded')
+  })
+
+  it('makes up for a missed night once, shortly after startup', async () => {
+    alreadyEnabled()
+    begin()
+    expect(history()).toEqual(['12:00 startup succeeded'])
+    timers.advanceTo('2027-01-01T12:01:59Z')
+    expect(reads).toEqual([])
+    timers.advanceTo('2027-01-01T12:02:00Z')
+    await finishReading()
+    generation.stop()
+    begin()
+    timers.advanceTo('2027-01-01T23:00:00Z')
+    expect(reads).toEqual(['2027-01-01T12:02'])
+  })
+
+  it('reads again after a restart that cut the readings short', async () => {
+    readToday()
+    begin()
+    timers.advanceTo('2027-01-02T00:05:00Z')
+    generation.stop()
+    now += 60_000
+    begin()
+    timers.advanceTo('2027-01-02T00:08:00Z')
+    expect(reads).toEqual(['2027-01-02T00:05', '2027-01-02T00:08'])
+  })
+
+  it('does nothing after it was stopped, or stopped and started again', async () => {
+    alreadyEnabled()
+    readToday()
+    begin()
+    timers.advanceTo('2027-01-02T00:05:00Z')
+    generation.stop()
+    const before = history()
+    await finishReading()
+    expect(history()).toEqual(before)
+    expect(timers.pending.size).toBe(0)
+    expect(db.get('SELECT last_reading_date AS d FROM scheduler')!.d).toBe('2027-01-01')
+  })
+
+  it('does the nightly run right after a late reading that ran past 00:05', async () => {
+    alreadyEnabled()
+    now = Date.parse('2027-01-02T00:02:30Z')
+    begin()
+    timers.advanceTo('2027-01-02T00:04:30Z')
+    now = Date.parse('2027-01-02T00:06:00Z')
+    await finishReading()
+    expect(reads).toHaveLength(1)
+    expect(history()).toEqual(['00:02 startup succeeded', '00:06 nightly succeeded'])
+  })
+
+  it.each([
+    ['spring', '2027-03-13T12:00:00Z', ['2027-03-14T05:05', '2027-03-15T04:05']],
+    ['autumn', '2027-11-06T12:00:00Z', ['2027-11-07T04:05', '2027-11-08T05:05']]
+  ])('reads once a night when the clocks change in %s (D68)', async (_season, from, expected) => {
+    zone = 'America/New_York'
+    now = Date.parse(from)
+    readToday()
+    begin()
+    for (const time of expected) {
+      timers.advanceTo(`${time}:00Z`)
+      await finishReading()
+    }
+    expect(reads).toEqual(expected)
   })
 })
 

@@ -81,6 +81,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
+    "@js-temporal/polyfill": "^0.5.1",
     "@modelcontextprotocol/server": "^2.6.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",

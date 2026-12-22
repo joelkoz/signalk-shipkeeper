@@ -19,6 +19,8 @@ export interface ServiceOptions {
   onWarning?(warning: GenerationWarning | null): void
   onGenerationChange?(): void
   unitsOf?(path: string): string | undefined
+  /** Reads every meter connected to Signal K. Each night starts with it (D22). */
+  readMeters?(): Promise<void>
   /** Where uploads are kept. Without it, only external documents work. */
   files?: FileStore
   vesselName?(): string | null
@@ -63,7 +65,8 @@ export class Services {
     this.generation = new Generation(core, this.schedules, {
       timers: options.timers,
       onWarning: options.onWarning ?? (() => {}),
-      onChange: options.onGenerationChange
+      onChange: options.onGenerationChange,
+      readMeters: options.readMeters
     })
     this.files = options.files ?? null
     this.vesselName = options.vesselName ?? (() => null)
