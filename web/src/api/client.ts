@@ -36,7 +36,14 @@ export interface Reply {
   status: number
   body: unknown
 }
-export async function request(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Reply> {
+interface Init {
+  method?: string
+  body?: unknown
+  signal?: AbortSignal
+  /** Leaves a successful answer as text, for a file that may happen to look like JSON. */
+  asText?: boolean
+}
+export async function request(path: string, init: Init = {}): Promise<Reply> {
   // AbortSignal.any would do this, but the oldest supported browsers lack it.
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -68,6 +75,7 @@ export async function request(path: string, init: { method?: string; body?: unkn
   if (!Number.isNaN(date)) clockOffset = Math.abs(date - Date.now()) < 5000 ? 0 : date - Date.now()
   if (response.status === 401 || response.status === 403) tell('denied')
   let body: unknown = text
+  if (init.asText && response.ok) return { status: response.status, body }
   try {
     body = JSON.parse(text)
   } catch {

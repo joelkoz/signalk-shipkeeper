@@ -1,7 +1,7 @@
 // Files travel outside the JSON client: uploads report their progress, and
 // exports arrive as downloads.
 import { checkSession } from '../session/session'
-import { readRecord, refusal } from './client'
+import { readRecord, refusal, request } from './client'
 import { ApiError, ConnectionError, UnverifiedError } from './errors'
 import { type Intent, keyOf } from './saving'
 import type { Document, ExportRequest } from './types'
@@ -11,6 +11,13 @@ const PLUGIN = '/plugins/signalk-shipkeeper'
 export const MAX_UPLOAD_BYTES = 250 * 1024 * 1024
 
 export const fileUrl = (documentId: string) => `${PLUGIN}/documents/${documentId}/content`
+
+/** The content of an uploaded text file. */
+export async function readText(documentId: string, signal?: AbortSignal): Promise<string> {
+  const reply = await request(fileUrl(documentId), { signal, asText: true })
+  if (reply.status !== 200) throw refusal(reply)
+  return reply.body as string
+}
 
 export interface Upload {
   /** New for each file, so sending the same file again finds the same document. */

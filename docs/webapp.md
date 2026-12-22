@@ -331,6 +331,17 @@ Offer **Include supporting documents (ZIP)** when exporting CSV or PDF. Leave th
 
 Include a readable index with the service IDs, document titles and relative file paths inside the archive. Distinguish reference-only documents from missing uploads. Verify that the report and included files open without a connection to the vessel.
 
+## Reading documents (D29)
+
+An uploaded Markdown document has a **View Document** button wherever another file has **Open file**. It opens the document, formatted, in a dialog with a link to download the original. An upload is Markdown if its media type says so or its file name ends in `.md` or `.markdown`, because browsers often upload Markdown as plain text or without a type. Web links keep **Open link**, whatever they lead to.
+
+- The dialog fills the screen on a compact layout. Long documents scroll inside it. Wide tables and code scroll by themselves.
+- Treat the file as untrusted. HTML in it is shown as text, except that line breaks work. Comments are hidden, except in code or when they never end. Only web, email and telephone addresses become links, and they open in a new tab. Links to headings and footnotes move within the dialog.
+- Never fetch an image. Show its description instead.
+- Offer only the original when the file is larger than 1 MB.
+
+The formatter is `markdown-to-jsx`. It makes React elements, never HTML strings, has no dependencies of its own, and is fast enough for long manuals on a phone. It loads when the first document is viewed, so it adds nothing to the start of the app.
+
 ## Document selection (D76)
 
 Show one checked row per distinct eligible document, with or without a ZIP, because the report names them too. Identify the linked services so that the effect of excluding a shared invoice is clear. Recalculate file and reference counts as the selection changes. Keep the selection for this export only.
