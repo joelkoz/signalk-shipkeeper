@@ -511,7 +511,8 @@ export class Meters {
       const after = late ? near('observed_at > ? ORDER BY observed_at') : undefined
       const number = (o: Row) => o.physical_reading as number
       const isCurrent = observation !== undefined && number(observation) === value && (observation.observed_at as string) <= until && seenAt(observation) >= from
-      if (!isCurrent && (after && number(after) < value) || (before && (number(before) > value || (number(before) < value && seenAt(before) > until)))) throw contradicted()
+      const contradicts = (after && number(after) < value) || (before && (number(before) > value || (number(before) < value && seenAt(before) > until)))
+      if (!isCurrent && contradicts) throw contradicted()
       const known = isCurrent ? observation : before && number(before) === value && (after || seenAt(before) >= from) ? before : after && number(after) === value ? after : undefined
       if (known) {
         return {

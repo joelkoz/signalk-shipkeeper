@@ -540,6 +540,17 @@ describe('the reading to suggest now (D88)', () => {
     expect(needsReview).toBe(false)
     expect(reading(complete(id, observationId)).physicalReading).toBe(101 * H)
     expect(s.meters.get(id).physicalReading).toBe(101 * H)
+    // Also when the night has confirmed the same number since.
+    now += DAY
+    feed(101)
+    const again = await suggest(id)
+    await telemetry.readAll()
+    s.meters.observeManually(caller, id, { physicalReading: 140 * H, observedAt: at(now - 60 * MINUTE) })
+    now += DAY
+    feed(101)
+    await telemetry.readAll()
+    now -= DAY
+    expect(reading(complete(id, again.observationId)).physicalReading).toBe(101 * H)
   })
 
   it('has the total that was shown, also when the offset changed after the sample', async () => {
