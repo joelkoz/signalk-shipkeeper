@@ -614,6 +614,7 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D89, D27 | Add a photo of a leak to an open engine task. Complete the task with an invoice, then undo the completion. | The photo shows on the task and on the engine from the start. After completion both documents are in the history and on the engine. After the undo only the photo is left on both, and the invoice is still in the index. |
 | D90 | On a phone and with a mouse, open the explanation of severity in the task form. Press Escape. | It names each level by where the boat could still go. Escape closes only the explanation, and the entries stay. The task page, the schedule and the filters explain both too. |
 | D91 | Scroll a long list on every tab to its end, change the sort, then make the window very low. | The heading, buttons and filters do not move, and the last entry can be read. The new order starts at its first entry. In the low window everything scrolls, and all of it can be reached. |
+| D92 | On a computer that lets guests look, open Settings while its server settings cannot be loaded. Choose Dark, reload, then sign in. | The sidebar has only the tabs. Settings says that this is a guest and offers **Sign in**, which comes back to Settings. The dark theme stays after the reload. |
 
 ## Boundary cases
 

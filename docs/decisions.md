@@ -23,7 +23,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D59–D67 | Work lists and completion |
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
-| D80–D91 | Settled during implementation |
+| D80–D92 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1029,6 +1029,12 @@ Settled with the owner on December 22, 2026. In a long list the heading, the **A
 
 A phone, and a window too low for both, still scroll everything. A fixed heading would take most of the screen there.
 
+## D92 · The account and the theme in Settings (accepted)
+
+Settled with the owner on December 22, 2026. The account link at the foot of the sidebar was used only to choose the theme, so the theme moved to [Settings](webapp.md#adaptive-layouts-d53) and the link is gone. The link also said who is signed in and what that allows, and had the sign-in button. Those moved along, because a guest on a computer would otherwise have no way to sign in from the menu.
+
+On a phone, More still shows all of it too. The theme is remembered by the browser, not by the account.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, and D92 moves the account and the theme to Settings. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

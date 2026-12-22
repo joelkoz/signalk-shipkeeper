@@ -7,7 +7,6 @@ import { SignInButton } from '../components/SignInButton'
 import { LoadingState } from '../components/states'
 import { live, useConnection } from '../session/live'
 import { checkSession, useSession } from '../session/session'
-import { Account } from './Account'
 import { DESTINATIONS, type Destination } from './destinations'
 import { formatMoment } from '../lib/dates'
 import { useLayout } from './layout'
@@ -72,15 +71,14 @@ export function Shell() {
             </a>
           ))}
         </div>
-        <div className={classes.foot}>
-          <Account open={open} />
-          {layout === 'medium' && (
+        {layout === 'medium' && (
+          <div className={classes.foot}>
             <UnstyledButton className={classes.link} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
               {expanded ? <IconLayoutSidebarLeftCollapse size={22} stroke={1.6} aria-hidden /> : <IconLayoutSidebarLeftExpand size={22} stroke={1.6} aria-hidden />}
               <span>{expanded ? 'Collapse' : 'Expand'}</span>
             </UnstyledButton>
-          )}
-        </div>
+          </div>
+        )}
       </AppShell.Navbar>}
 
       <AppShell.Main className={classes.main} ref={main} tabIndex={-1} id="main">

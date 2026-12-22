@@ -1,8 +1,7 @@
-import { Menu, SegmentedControl, Stack, Text, UnstyledButton, useMantineColorScheme } from '@mantine/core'
-import { IconUserCircle } from '@tabler/icons-react'
+// The account and the theme, which Settings shows at every width and More on a phone (D92).
+import { SegmentedControl, useMantineColorScheme } from '@mantine/core'
 import { SignInButton } from '../components/SignInButton'
 import { useSession } from '../session/session'
-import classes from './Shell.module.css'
 
 /** Who is signed in and what that allows, in plain words. */
 export function useAccountText(): { name: string; access: string } {
@@ -12,6 +11,7 @@ export function useAccountText(): { name: string; access: string } {
   return { name: user, access: canWrite ? 'You can make changes.' : 'This account can view but not change records.' }
 }
 
+/** The theme, which this browser remembers. */
 export function Appearance() {
   const { colorScheme, setColorScheme } = useMantineColorScheme()
   return (
@@ -33,29 +33,4 @@ export function SignInLink() {
   const { secured, user } = useSession()
   if (!secured) return null
   return <SignInButton variant="default" label={user === null ? 'Sign in' : 'Switch account'} />
-}
-
-/** Account and appearance, at the foot of the sidebar. */
-export function Account({ open }: { open: boolean }) {
-  const { name, access } = useAccountText()
-  return (
-    <Menu position="right-end" width={280} withinPortal>
-      <Menu.Target>
-        <UnstyledButton className={classes.link} aria-label={`Account: ${name}`}>
-          <IconUserCircle size={22} stroke={1.6} aria-hidden />
-          <span>{open ? name : 'Account'}</span>
-        </UnstyledButton>
-      </Menu.Target>
-      <Menu.Dropdown p="md">
-        <Stack gap="sm">
-          <div>
-            <Text fw={600}>{name}</Text>
-            <Text c="dimmed">{access}</Text>
-          </div>
-          <Appearance />
-          <SignInLink />
-        </Stack>
-      </Menu.Dropdown>
-    </Menu>
-  )
 }

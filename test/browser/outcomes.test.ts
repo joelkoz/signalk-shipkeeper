@@ -2,7 +2,7 @@
 // a promise, and nothing may leave after the person has.
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { type App, HOUR, startApp } from './app.js'
-import { pick, settles } from './helpers.js'
+import { changeAccount, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 
 let app: App
@@ -203,7 +203,7 @@ it('13: asks again when a third account signs in while the question is open', as
   const ask = question(page, 'Save under a different account?')
   await ask.getByText('It will be saved as second.').waitFor()
   await app.signIn(page.context(), 'admin')
-  await page.getByRole('button', { name: 'Account: admin', includeHidden: true }).waitFor({ state: 'attached' })
+  await dialog(page).getByText('admin is signed in now').waitFor()
   await ask.getByRole('button', { name: 'Save as second' }).click()
   await ask.getByText('It will be saved as admin.').waitFor()
   expect(sent).toEqual([])
@@ -229,8 +229,7 @@ it('8: checks first when an unconfirmed new record is saved again', async () => 
   await page.getByRole('button', { name: 'Add task' }).click()
   await page.getByRole('alert').filter({ hasText: 'Not confirmed' }).waitFor()
   expect(await page.getByText('Not saved').count()).toBe(0)
-  await app.signIn(page.context(), 'writer')
-  await page.getByRole('button', { name: 'Account: writer' }).waitFor()
+  await changeAccount(app, page, 'writer')
   await page.getByRole('button', { name: 'Add task' }).click()
   await page.getByRole('heading', { name: 'Saved the first time' }).waitFor()
   expect(puts).toBe(1)
@@ -293,8 +292,7 @@ it('1: never repeats an unknown completion as someone else, and settles it as th
   expect(await page.getByText('Not saved').count()).toBe(0)
   expect(sent).toHaveLength(1)
 
-  await app.signIn(page.context(), 'writer')
-  await page.getByRole('button', { name: 'Account: writer', includeHidden: true }).waitFor({ state: 'attached' })
+  await changeAccount(app, page, 'writer')
   await confirm(page)
   await page.getByText('Service recorded.').waitFor()
   // The same request again, which the server answers from its receipt.
@@ -419,8 +417,7 @@ it('saves at once what was agreed to, when an earlier try turns out never to hav
   })
   await confirm(page)
   await dialog(page).getByRole('alert').filter({ hasText: 'Not confirmed' }).waitFor()
-  await app.signIn(page.context(), 'writer')
-  await page.getByRole('button', { name: 'Account: writer', includeHidden: true }).waitFor({ state: 'attached' })
+  await changeAccount(app, page, 'writer')
   await app.api.edit('shipkeeperTasks', id, { title: 'Grease the steering', target: { kind: 'vessel' }, notes: 'Both ends' })
   await dialog(page).getByText('Both ends').waitFor()
   await dialog(page).getByRole('button', { name: 'Continue' }).click()

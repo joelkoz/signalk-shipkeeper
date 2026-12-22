@@ -300,6 +300,11 @@ describe('with security off', () => {
     const other = await app.open('#/tasks?all=true')
     await settles(() => other.getByRole('combobox', { name: 'Sort' }).inputValue()).toBe('priority')
     await other.context().close()
+    // There is nobody to sign in as.
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/settings`)
+    const account = page.getByRole('region', { name: 'Account' })
+    await account.getByText('Signal K security is off, so anyone aboard can make changes.').waitFor()
+    expect(await account.getByRole('link').count()).toBe(0)
     await page.context().close()
   })
 })

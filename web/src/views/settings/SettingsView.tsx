@@ -1,7 +1,8 @@
-import { Alert, Button, Stack, Switch, Text } from '@mantine/core'
+import { Alert, Button, SimpleGrid, Stack, Switch, Text } from '@mantine/core'
 import { useRef, useState } from 'react'
 import { useOperation } from '../../api/queries'
 import type { GenerationStatus } from '../../api/types'
+import { Appearance, SignInLink, useAccountText } from '../../app/Account'
 import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { Facts } from '../../components/Facts'
@@ -24,16 +25,49 @@ export default function SettingsView() {
       <PageTop>
         <PageHeader title="Settings" />
       </PageTop>
-      <QueryState query={status} what="the settings">
-        {(data) => (
-          <Stack>
-            <Generation status={data} />
-            <Agents status={data} />
-            <About status={data} />
-          </Stack>
-        )}
-      </QueryState>
+      <Stack>
+        {/* Needs nothing from the server's settings, so it is there while they load and if they cannot be. */}
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <Account />
+          <Theme />
+        </SimpleGrid>
+        <QueryState query={status} what="the settings">
+          {(data) => (
+            <>
+              <Generation status={data} />
+              <Agents status={data} />
+              <About status={data} />
+            </>
+          )}
+        </QueryState>
+      </Stack>
     </div>
+  )
+}
+
+function Account() {
+  const { name, access } = useAccountText()
+  return (
+    <Panel title="Account">
+      <Stack gap="sm" align="flex-start">
+        <div>
+          <Text fw={600}>{name}</Text>
+          <Text>{access}</Text>
+        </div>
+        <SignInLink />
+      </Stack>
+    </Panel>
+  )
+}
+
+function Theme() {
+  return (
+    <Panel title="Appearance">
+      <Stack gap="sm">
+        <Text>Auto follows this device. Your choice applies to this browser only.</Text>
+        <Appearance />
+      </Stack>
+    </Panel>
   )
 }
 

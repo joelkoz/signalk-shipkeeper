@@ -1,4 +1,6 @@
 import { join } from 'node:path'
+import type { User } from '../integration/server.js'
+import type { App } from './app.js'
 import { type Page, expect } from './playwright.js'
 
 /** Keeps a picture when SHOTS_DIR is set. */
@@ -19,6 +21,13 @@ export const taskIds = (page: Page, scope = LIST) =>
   ])
 /** Waits until a value settles on what is expected. */
 export const settles = (read: () => unknown) => expect.poll(read, { timeout: 10_000 })
+/** Signs in as someone else, and waits until the page knows. It then opens a new change stream, so its current one must be open already. */
+export async function changeAccount(app: App, page: Page, user: User) {
+  const stream = page.waitForEvent('websocket')
+  const told = page.waitForResponse(async (r) => r.url().endsWith('/skServer/loginStatus') && (await r.json()).username === user)
+  await app.signIn(page.context(), user)
+  await Promise.all([told, stream])
+}
 /** Picks from one of the searchable fields by typing. */
 export async function pick(page: Page, label: string, search: string, option = search) {
   await page.getByRole('combobox', { name: label }).or(page.getByRole('textbox', { name: label })).first().fill(search)

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { block, pick, settles, taskIds } from './helpers.js'
+import { block, changeAccount, pick, settles, taskIds } from './helpers.js'
 import type { Page } from './playwright.js'
 
 let app: App
@@ -111,9 +111,8 @@ describe('D59 to D61: sorting and saved filters', () => {
       await held
       await route.fulfill({ response })
     })
-    await page.reload()
-    await app.signIn(page.context(), 'reader')
-    await page.getByRole('button', { name: 'Account: reader' }).waitFor()
+    await Promise.all([page.waitForEvent('websocket'), page.reload()])
+    await changeAccount(app, page, 'reader')
     release()
     await page.getByText('outstanding tasks').waitFor()
     await settles(() => page.getByRole('combobox', { name: 'Sort' }).inputValue()).toBe('priority')

@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
-import { type App, expectNoSideScroll, startApp } from './app.js'
-import { settles } from './helpers.js'
+import { type App, SIZES, expectNoSideScroll, startApp } from './app.js'
+import { settles, shot } from './helpers.js'
 import { ALL, region, question } from './records.js'
 
 let app: App
@@ -183,5 +183,93 @@ it('D71: goes to the last page left when older runs have gone', async () => {
   await page.getByRole('button', { name: 'Older' }).click()
   // Both at once, because neither shows while a page loads.
   await settles(async () => [(await region(page, /^Past runs/).getByRole('link').count()) > 0, await page.getByText(/^Page \d/).count()]).toEqual([true, 0])
+  await page.context().close()
+})
+
+it.each(ALL)('D92: chooses the theme, which stays after a reload, on a %s', async (size) => {
+  const page = await app.open('#/settings', { size })
+  const theme = region(page, 'Appearance')
+  const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
+  await region(page, 'About').waitFor()
+  await expectNoSideScroll(page)
+  await shot(page, `settings-${size}-light`, true)
+  // Large enough for a finger.
+  for (const control of [region(page, 'Account').getByRole('link', { name: 'Switch account' }), ...(await theme.locator('label').all())]) {
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+  }
+  expect([await theme.getByRole('radio', { name: 'Auto' }).isChecked(), await scheme()]).toEqual([true, 'light'])
+  await theme.getByText('Dark', { exact: true }).click()
+  await settles(scheme).toBe('dark')
+  await page.reload()
+  await settles(() => theme.getByRole('radio', { name: 'Dark' }).isChecked()).toBe(true)
+  expect(await scheme()).toBe('dark')
+  await region(page, 'About').waitFor()
+  await shot(page, `settings-${size}-dark`, true)
+  // Auto follows the device again.
+  await theme.getByText('Auto', { exact: true }).click()
+  await settles(scheme).toBe('light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await settles(scheme).toBe('dark')
+  await page.context().close()
+})
+
+it('D92: has only the tabs in the sidebar, and on a tablet the button that widens it', async () => {
+  const page = await app.open('#/settings')
+  const sidebar = page.getByRole('navigation', { name: 'Main' })
+  await region(page, 'Account').getByText('writer', { exact: true }).waitFor()
+  const inside = async () => [await sidebar.getByRole('link').count(), await sidebar.getByRole('button').allInnerTexts()]
+  expect(await inside()).toEqual([9, []])
+  await page.setViewportSize(SIZES.tablet)
+  await settles(inside).toEqual([9, ['Expand']])
+  await sidebar.getByRole('button', { name: 'Expand' }).click()
+  await settles(inside).toEqual([9, ['Collapse']])
+  // The page makes room for it.
+  await settles(async () => (await page.getByRole('heading', { name: 'Settings', level: 1 }).boundingBox())!.x >= (await sidebar.boundingBox())!.width).toBe(true)
+  await shot(page, 'settings-tablet-expanded-light', true)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await shot(page, 'settings-tablet-expanded-dark', true)
+  await page.context().close()
+})
+
+// Last, since it lets people read without signing in.
+it('D92: lets a guest sign in from Settings, even when the other settings cannot be loaded', async () => {
+  const file = join(app.signalk.configDir, 'security.json')
+  await app.signalk.stop()
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), allow_readonly: true }))
+  await app.signalk.start()
+  const page = await app.open('#/more', { as: null })
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route(`**${PLUGIN_BASE}/generation`, async (route) => {
+    await held
+    await route.fulfill({ status: 403, body: '{}' })
+  })
+  // Every page asks for these, so the first answer may be in already.
+  await page.reload()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' }).click()
+  const account = region(page, 'Account')
+  const expectSignIn = async () => {
+    await account.getByText('You can view records. Sign in to make changes.').waitFor()
+    expect(await account.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(`/admin/#/login?redirect=${encodeURIComponent('/signalk-shipkeeper/#/settings')}`)
+    expect(await region(page, 'Appearance').getByRole('radio').count()).toBe(3)
+  }
+  await page.getByRole('status', { name: 'Loading the settings' }).waitFor()
+  await expectSignIn()
+  release()
+  await page.getByText('Could not load the settings').waitFor()
+  await expectSignIn()
+  await shot(page, 'settings-desktop-guest', true)
+  // The theme needs neither an account nor the server's settings.
+  const dark = region(page, 'Appearance').getByRole('radio', { name: 'Dark' })
+  await region(page, 'Appearance').getByText('Dark', { exact: true }).click()
+  await settles(() => dark.isChecked()).toBe(true)
+  await page.reload()
+  await page.getByText('Could not load the settings').waitFor()
+  expect(await dark.isChecked()).toBe(true)
+  await expectSignIn()
+  // Once signed in, it says so and offers another account.
+  await app.signIn(page.context(), 'reader')
+  await account.getByText('This account can view but not change records.').waitFor()
+  await account.getByRole('link', { name: 'Switch account' }).waitFor()
   await page.context().close()
 })

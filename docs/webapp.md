@@ -78,6 +78,8 @@ Use one application with shared routes, form state and provider operations. Choo
 
 More and its larger-layout equivalents must expose all remaining views, including forecasts, definitions, parties, documents and settings. Meters are reached through their equipment. Use the same record URLs and filter parameters at all widths. Preserve selected IDs, scroll position, form edits and filters when rotating or resizing. A layout change never submits a form or discards work.
 
+Settings starts with who is signed in, what that allows, the sign-in button and the theme: Auto, Light or Dark (D92). They need nothing from the server's settings, so show them while those load and when they cannot be loaded. The browser remembers the theme. On a phone, More shows the same. The sidebar holds only the tabs, and on the medium layout the button that expands or collapses it.
+
 ### List and details (D82)
 
 Tasks, Canceled tasks, Schedules, History, Documents, People, Models and Equipment share one layout wherever two panes of at least 320 px fit. The list is on the left and the selected record is on the right. Below that width they are separate pages.
