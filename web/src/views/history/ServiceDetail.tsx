@@ -23,7 +23,7 @@ import { CorrectForm } from './CorrectForm'
 import { DeleteDialog, UndoDialog } from './DecisionDialogs'
 import type { HistorySearch } from './criteria'
 import classes from './History.module.css'
-import { ServiceReading, costText } from './ServiceText'
+import { SecondReading, ServiceReading, costText } from './ServiceText'
 
 const RELATED = [...NAMES, 'shipkeeperTasks', 'shipkeeperDefinitions'] as const
 type Service = Task & { completion: Completion }
@@ -126,6 +126,7 @@ function Done({ task: { completion: done } }: { task: Service }) {
           ['Service date', <DateText key="d" date={done.serviceDate} quality={done.dateQuality} />],
           ['Meter reading', done.reading && <ServiceReading reading={done.reading} />],
           ['Meter', done.reading && info?.meter.displayName],
+          ['Also read', done.secondReading && <SecondReading reading={done.secondReading} />],
           ['Done by', done.performerId ? (performer ?? '…') : 'Not recorded'],
           ['Cost', costText(done) ?? 'Not recorded'],
           ['Scheduled date it was for', done.fixedDate && formatDate(done.fixedDate)],

@@ -133,6 +133,27 @@ describe('reports (D74)', () => {
     }
   })
 
+  it('has the second reading that a task asked for, and nothing where there was none', async () => {
+    const meter = (displayName: string) => {
+      const id = s.core.newId()
+      s.put('shipkeeperMeters', id, { componentId: unitFor(db), displayName, quantity: { kind: 'runtime' }, sourceMode: 'manual' })
+      return id
+    }
+    const [port, genset] = [meter('Port hours'), meter('Genset hours')]
+    const id = s.core.newId()
+    s.put('shipkeeperDefinitions', id, { target: { kind: 'vessel' }, meterId: port, readingMeterId: genset, ownProcedure: { title: 'Oil', usage: { quantity: { kind: 'runtime' }, interval: 3600 } } })
+    s.tasks.backfill(me, { definitionId: id, completion: { serviceDate: '2026-01-05', dateQuality: 'actual', reading: { meterId: port, quality: 'actual', physicalReading: 3600 } } })
+    const { task } = s.tasks.createNext(id)
+    s.tasks.complete(me, task.id!, task.revision!, {
+      serviceDate: at.now.slice(0, 10), dateQuality: 'actual', reading: { meterId: port, quality: 'actual', physicalReading: 7200 },
+      secondReading: { physicalReading: 90 * 3600, observedAt: s.core.clock.now().toISOString() }
+    })
+    const rows = await csv()
+    const pick = (r: Record<string, string>) => [r['Meter'], r['Meter reading'], r['Second meter'], r['Second meter reading'], r['Second cumulative usage'], r['Second meter unit']]
+    expect(rows.map(pick).sort()).toEqual([['Port hours', '1', '', '', '', ''], ['Port hours', '2', 'Genset hours', '90', '90', 'h']])
+    expect(await pdfText(await run({ format: 'pdf' }))).toContain('Genset hours: 90 h')
+  })
+
   it('round-trips commas, quotes, line breaks and non-ASCII text', async () => {
     const notes = 'Replaced 2", "marine" hose,\nthen tested. Größe ½ 海'
     service('Hose', '2027-01-05', [], { notes })
@@ -371,12 +392,13 @@ describe('stored files (D29)', () => {
 })
 
 describe('exports under hostile or unlucky input', () => {
+  const none = { secondMeter: null, secondPhysicalReading: null, secondCumulativeReading: null, secondReadingUnit: null }
   it('prints a very long unbroken word without exhausting memory', async () => {
     const word = 'x'.repeat(200_000)
     const row = {
       taskId: 'id', title: word, description: word, target: word, targetKind: 'vessel', serviceDate: null, dateQuality: 'unknown',
       recordedAt: '', category: null, meter: null, physicalReading: null, cumulativeReading: null, readingUnit: null, readingQuality: null,
-      documents: []
+      ...none, documents: []
     }
     const pdf = await reportPdf({ servicesVersion: '', rows: [row], documents: [], has: () => true }, { vessel: word, generatedOn: '' })
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
@@ -385,7 +407,7 @@ describe('exports under hostile or unlucky input', () => {
   it('prints no total for a reading that is still under review', async () => {
     const row = {
       taskId: 'id', title: 'Change oil', description: null, target: 'Engine', targetKind: 'component', serviceDate: '2027-01-01', dateQuality: 'actual',
-      recordedAt: '', category: null, meter: 'Hours', physicalReading: 5, cumulativeReading: null, readingUnit: 'h', readingQuality: 'actual', documents: []
+      recordedAt: '', category: null, meter: 'Hours', physicalReading: 5, cumulativeReading: null, readingUnit: 'h', readingQuality: 'actual', ...none, documents: []
     } as const
     const text = await pdfText(await reportPdf({ servicesVersion: '', rows: [{ ...row, documents: [] }], documents: [], has: () => false }, { vessel: null, generatedOn: '' }))
     expect(text).toContain('Hours: 5 h, total unknown')

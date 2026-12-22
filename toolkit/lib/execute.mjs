@@ -468,10 +468,10 @@ export class Executor {
         displayName: v.name, modelId: v.model, parentComponentId: v.parent, locationId: v.location, systemIds: v.systems,
         serialNumber: v.serialNumber, installedOn: v.installedOn, removedOn: v.lifecycle?.removedOn
       },
-      shipkeeperDefinitions: { meterId: v.meter, ...pick(v, ['calendarLeadDays', 'usageLead', 'category', 'severity', 'priority']) },
+      shipkeeperDefinitions: { meterId: v.meter, readingMeterId: v.readMeter, completedByReading: v.reminder, ...pick(v, ['calendarLeadDays', 'usageLead', 'category', 'severity', 'priority']) },
       shipkeeperTasks: {
         ...pick(v, ['title', 'description', 'target', 'category', 'severity', 'priority', 'notes']),
-        parentTaskId: v.parent, assigneeId: v.assignee, due: v.deadline
+        parentTaskId: v.parent, assigneeId: v.assignee, readingMeterId: v.readMeter, due: v.deadline
       }
     }[type]
     if (type === 'shipkeeperTemplates') return { modelId: this.wire('shipkeeperModels', modelId), procedure: this.procedure(v, current) }
@@ -834,7 +834,7 @@ export class Executor {
     this.#alias(step.type, step.id, result.task.id, { creates: [key], names: { [key]: step.name } })
     await this.refresh('shipkeeperDefinitions', definitionId)
     const task = await this.refresh(step.type, result.task.id)
-    const rest = pick(values, ['priority', 'category', 'severity'])
+    const rest = pick(values, ['priority', 'category', 'severity', 'readMeter'])
     if (this.#holds(step.type, task, rest)) return
     if (!this.#isOurs(task)) throw new Outdated(`${step.name} changed on ${this.client.name} just after it was created`)
     await this.put(step, step.type, step.id, this.fields(step.type, rest), { values: rest })

@@ -364,7 +364,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'recordReading', method: 'post', path: '/meters/{meterId}/readings', access: 'write', tag: 'Meters', once: true,
     summary: 'Enter a current reading by hand. A lower reading is held for review.',
-    description: 'Refused for a meter that is read only from Signal K. For a past service, give the reading with the service instead.',
+    description: 'Refused for a meter that is read only from Signal K. For a past service, give the reading with the service instead. It also completes the reminders to read this meter, if it is newer than the last reading and than the last time each was done.',
     body: {
       physicalReading: num('The number on the counter, in the meter unit. Running time is in seconds.', { minimum: 0 }),
       observedAt: instant('When it was read.')
@@ -508,7 +508,17 @@ export const OPERATIONS: Operation[] = [
             status: oneOf(['accepted', 'held'], 'held means it is lower than the last one and waits for review.'),
             current: bool('Whether this is now the current reading.')
           },
-          'The meter update, if one was asked for.'
+          'The meter update, if there was one.'
+        )
+      ),
+      secondObservation: nullable(
+        obj(
+          {
+            observationId: uuid('The stored reading.'),
+            status: oneOf(['accepted', 'held'], 'held means it is lower than the last one and waits for review.'),
+            current: bool('Whether this is now the current reading.')
+          },
+          'The same for secondReading, if a number was sent.'
         )
       )
     }),
@@ -532,7 +542,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'createFollowUp', method: 'post', path: '/tasks/{taskId}/follow-up', access: 'write', tag: 'Tasks', once: true,
     summary: 'Create a new task for a problem that a completed task did not solve.',
-    body: { ...newTask, title: str('Name of the work.', { minLength: 1 }), due: opt(nullable(refTo('TaskDeadline', 'When it is due, if anything.'))) },
+    body: { ...newTask, title: str('Name of the work.', { minLength: 1 }), readingMeterId: opt(nullable(uuid('A meter to read when it is done, if any.'))), due: opt(nullable(refTo('TaskDeadline', 'When it is due, if anything.'))) },
     response: version,
     run: ({ services }, a) => services.tasks.followUp(a.taskId, a)
   },

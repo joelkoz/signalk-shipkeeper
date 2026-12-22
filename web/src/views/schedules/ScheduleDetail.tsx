@@ -128,6 +128,7 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
         >
           <Text>{termsText(procedure, meter?.unit)}</Text>
           {procedure.description && <Text className={classes.prose} mt="xs">{procedure.description}</Text>}
+          {schedule.completedByReading && <Text c="dimmed" mt="xs">A newer reading of the meter also completes it, wherever it is entered.</Text>}
           {schedule.templateId && <Text c="dimmed" mt="xs">Recommended for the model. A change applies to every unit of it.</Text>}
         </Panel>
         {status !== 'retired' && (
@@ -139,6 +140,7 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
           <Facts
             items={[
               ['Meter', procedure.usage && (meter ? <a href={link('meter', { id: meter.meter.id })}>{meter.meter.displayName}</a> : 'None chosen')],
+              ['Meter to read', schedule.readingMeterId && <a href={link('meter', { id: schedule.readingMeterId })}>{meters?.get(schedule.readingMeterId)?.meter.displayName ?? 'Meter'}</a>],
               ['Days of notice', procedure.calendar && String(schedule.calendarLeadDays)],
               ['Usage notice', procedure.usage && unit && formatAmount(schedule.usageLead, unit)],
               ['Category', schedule.category ? CATEGORY[schedule.category] : UNCLASSIFIED],
@@ -287,6 +289,7 @@ export const scheduleChanges = (before: Schedule, now: Schedule): string[] => [
   ...(keyOf(before.procedure) === keyOf(now.procedure) ? [] : ['What it asks for, or how often, was changed.']),
   ...(before.meterId === now.meterId ? [] : ['Its meter was changed.']),
   ...(keyOf(before.schedule.initial) === keyOf(now.schedule.initial) ? [] : ['Its starting point was changed.']),
+  ...(before.readingMeterId === now.readingMeterId ? [] : ['Its meter to read was changed.']),
   ...(keyOf([before.calendarLeadDays, before.usageLead, before.category, before.severity, before.priority]) ===
   keyOf([now.calendarLeadDays, now.usageLead, now.category, now.severity, now.priority])
     ? []
@@ -294,8 +297,8 @@ export const scheduleChanges = (before: Schedule, now: Schedule): string[] => [
 ]
 
 /** The same, as what to compare. Anything else about a schedule does not show in those forms. */
-export const scheduleFacts = ({ revision, status, procedure, meterId, schedule, calendarLeadDays, usageLead, category, severity, priority }: Schedule) => ({
-  revision, status, procedure, meterId, initial: schedule.initial, calendarLeadDays, usageLead, category, severity, priority
+export const scheduleFacts = ({ revision, status, procedure, meterId, readingMeterId, schedule, calendarLeadDays, usageLead, category, severity, priority }: Schedule) => ({
+  revision, status, procedure, meterId, readingMeterId, initial: schedule.initial, calendarLeadDays, usageLead, category, severity, priority
 })
 
 /** Opens once the meters and their units are known, so amounts can be shown. */
@@ -330,7 +333,7 @@ function SettingsForm({ schedule: latest, meters, locked, onClose }: { schedule:
         onClose()
       }}
     >
-      <SettingsFields draft={draft} has={has} unit={shown} quantity={procedure.usage?.quantity} meterLocked={locked} ruleMeter={rule} />
+      <SettingsFields draft={draft} has={has} unit={shown} quantity={procedure.usage?.quantity} meterLocked={locked} ruleMeter={rule} target={schedule.target} reminder={schedule.completedByReading} />
       <ChangedNotice opened={opened} saving={save.busy} />
     </SaveForm>
   )

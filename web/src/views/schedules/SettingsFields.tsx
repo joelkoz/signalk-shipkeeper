@@ -1,6 +1,6 @@
 import { Select, TextInput } from '@mantine/core'
 import type { FormErrors } from '@mantine/form'
-import type { Category, Priority, Schedule, Severity } from '../../api/types'
+import type { Category, Priority, Schedule, Severity, TaskTarget } from '../../api/types'
 import { field } from '../../components/field'
 import { MeterPicker } from '../../components/pickers'
 import type { Draft } from '../../components/useDraft'
@@ -11,6 +11,7 @@ import classes from './Schedules.module.css'
 
 export interface SettingValues extends Record<string, unknown> {
   meterId: string | null
+  readingMeterId: string | null
   calendarLeadDays: string
   usageLead: string
   category: string
@@ -19,6 +20,7 @@ export interface SettingValues extends Record<string, unknown> {
 }
 export const settingsOf = (s: Schedule | null, unit: DisplayUnit | null): SettingValues => ({
   meterId: s?.meterId ?? null,
+  readingMeterId: s?.readingMeterId ?? null,
   calendarLeadDays: s?.calendarLeadDays ? String(s.calendarLeadDays) : '',
   usageLead: s?.usageLead && unit ? amountText(s.usageLead, unit) : '',
   category: s?.category ?? (s ? 'none' : 'maintenance'),
@@ -37,6 +39,7 @@ export function checkSettings(v: SettingValues): FormErrors {
 export function toSettings(v: SettingValues, has: { calendar: boolean; usage: boolean }, usageLead: number | null) {
   return {
     meterId: has.usage ? v.meterId : null,
+    readingMeterId: v.readingMeterId,
     calendarLeadDays: has.calendar ? (parseDecimal(v.calendarLeadDays) ?? 0) : 0,
     usageLead: has.usage ? (usageLead ?? 0) : 0,
     category: v.category === 'none' ? null : (v.category as Category),
@@ -46,7 +49,7 @@ export function toSettings(v: SettingValues, has: { calendar: boolean; usage: bo
 }
 
 /** What belongs to one schedule, wherever its terms come from: its meter, early notice and defaults. */
-export function SettingsFields<V extends SettingValues>({ draft, has, unit, quantity, meterLocked = false, ruleMeter }: {
+export function SettingsFields<V extends SettingValues>({ draft, has, unit, quantity, meterLocked = false, ruleMeter, target, reminder = false }: {
   draft: Draft<V>
   has: { calendar: boolean; usage: boolean }
   unit: DisplayUnit | null
@@ -55,6 +58,10 @@ export function SettingsFields<V extends SettingValues>({ draft, has, unit, quan
   meterLocked?: boolean
   /** The meter its equipment has for this, which it takes when none is chosen (D84). */
   ruleMeter?: { id: string; displayName: string }
+  /** What the work is for, whose meters are offered first. */
+  target: TaskTarget | null
+  /** All it asks for is a reading, so its meter stays (D87). */
+  reminder?: boolean
 }) {
   const { form } = draft as unknown as Draft<SettingValues>
   return (
@@ -93,6 +100,11 @@ export function SettingsFields<V extends SettingValues>({ draft, has, unit, quan
           )}
         </div>
       )}
+      <MeterPicker
+        label="Meter to read" placeholder="None" first={target} disabled={reminder} clearable={!reminder}
+        description={reminder ? 'This schedule is a reminder to read it.' : 'Completing the task then asks for its reading. It does not change when the task is due.'}
+        {...field(form, 'readingMeterId')}
+      />
       <div className={classes.pair}>
         <Select label="Category" allowDeselect={false} data={options(CATEGORY, [{ value: 'none', label: UNCLASSIFIED }])} {...form.getInputProps('category')} />
         <Select label="Priority" allowDeselect={false} data={options(PRIORITY)} {...form.getInputProps('priority')} />

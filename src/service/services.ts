@@ -52,6 +52,7 @@ export class Services {
     this.meters = new Meters(core, {
       changed: (id, cause) => void this.generation.meterChanged(id, cause),
       settling: (ids, settle) => this.tasks.settleReadings(ids, settle),
+      taken: (caller, reading) => this.tasks.readingTaken(caller, reading),
       unitsOf: options.unitsOf
     })
     this.schedules = new Schedules(core, this.meters, { scheduleChanged })

@@ -9,10 +9,12 @@ export const QUANTITY: Record<string, string> = {
 }
 
 /** What is to be done and how often (D12, D37). */
-export function TermsFields<V extends TermValues>({ draft, meter }: {
+export function TermsFields<V extends TermValues>({ draft, meter, reminder = false }: {
   draft: Draft<V>
   /** The meter that counts the usage, if one is chosen. Its unit applies to what it measures. */
   meter?: MeterInfo | null
+  /** A reminder to read a meter comes back a set time after each reading, and in no other way (D87). */
+  reminder?: boolean
 }) {
   const { form } = draft as unknown as Draft<TermValues>
   const v = form.getValues()
@@ -25,6 +27,8 @@ export function TermsFields<V extends TermValues>({ draft, meter }: {
       <Select
         label="Repeats by date"
         allowDeselect={false}
+        disabled={reminder}
+        description={reminder ? 'A reminder to read a meter counts from the last reading.' : undefined}
         data={[
           { value: 'none', label: 'Not by date' },
           { value: 'elapsed', label: 'A set time after each service' },
@@ -58,12 +62,12 @@ export function TermsFields<V extends TermValues>({ draft, meter }: {
           {...form.getInputProps('firstDate')}
         />
       )}
-      <Select
+      {!reminder && <Select
         label="Repeats by usage"
         allowDeselect={false}
         data={[{ value: 'none', label: 'Not by usage' }, ...Object.entries(QUANTITY).map(([value, label]) => ({ value, label }))]}
         {...form.getInputProps('usageKind')}
-      />
+      />}
       {v.usageKind === 'custom' && (
         <div className={classes.pair}>
           <TextInput label="What is measured" required disabled={named} description={named ? 'Set by the meter.' : undefined} {...form.getInputProps('usageName')} />

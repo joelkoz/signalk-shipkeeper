@@ -99,9 +99,9 @@ Every record has a `key` that you choose once and never change. Names can change
 | `models`, `recommendations` | Equipment models and what their manuals recommend |
 | `meters` | Hour meters and other counters, the `component` each measures (required), their current reading and any counter `changes`. A component has one meter of each kind at most. A schedule of that component or of its parts that names no meter uses it. A meter of a unit that `replaces` others is created on the first of them and moves with each replacement. Once added, a meter's `component` can't change: to move it, delete it in the webapp and enter it again with a new key. |
 | `components` | Each physical unit, including those `retired` since |
-| `schedules` | Settings for a unit's inherited schedule, or a schedule of your own |
+| `schedules` | Settings for a unit's inherited schedule, or a schedule of your own. `readMeter` names a meter to read whenever it is done. With `reminder`, reading that meter is all there is to do. |
 | `services` | Finished jobs, one entry per job |
-| `tasks` | Tasks still to do |
+| `tasks` | Tasks still to do. One with a `readMeter` can only be completed in the webapp, which asks for the reading. |
 | `observations`, `questions` | Notes for you and the agent. Never sent anywhere. |
 
 - **Left out means no opinion.** Removing a field, part of one or a whole record changes nothing in ShipKeeper. Use `null` to clear a field.
@@ -163,5 +163,7 @@ However a command ends, it says how much was written by then.
 - Live sensor readings, and readings you only entered in the sandbox's webapp. `plan` lists those, and you can confirm one in `decisions.json`.
 - The reading of a service while it waits for review, or after it was discarded. It has no total yet. Settle the review in the sandbox and plan again, or enter the reading aboard.
 - Scheduled tasks that were canceled, and skipped occurrences. They are not service history.
+- The link between a service and its second meter reading. The latest reading of that meter is sent with the meter.
+- The completion of a task aboard that asks for a meter reading. Complete it aboard.
 - Who entered a record, and when. The boat records the account that applied the plan.
 - A schedule whose recommendation was deleted. Its services are kept without it.

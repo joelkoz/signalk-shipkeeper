@@ -795,7 +795,7 @@ export interface paths {
         put?: never;
         /**
          * Enter a current reading by hand. A lower reading is held for review.
-         * @description Refused for a meter that is read only from Signal K. For a past service, give the reading with the service instead.
+         * @description Refused for a meter that is read only from Signal K. For a past service, give the reading with the service instead. It also completes the reminders to read this meter, if it is newer than the last reading and than the last time each was done.
          */
         post: operations["recordReading"];
         delete?: never;
@@ -2100,6 +2100,13 @@ export interface components {
              * @description The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies.
              */
             meterId: string | null;
+            /**
+             * Format: uuid
+             * @description A meter to read when the work is done, on any equipment. New tasks get it, and completing one then needs a reading of that meter. It has nothing to do with when the work is due. Null when no reading is asked for.
+             */
+            readingMeterId: string | null;
+            /** @description The schedule is a reminder to read readingMeterId. Any reading of that meter entered by hand completes it, open task or not, if it is newer than the meter reading before it and was taken after the reminder was last done. The date of the reading decides, not the day it was entered. It needs a set time after each service and no usage interval. A new one counts from the last reading of the meter, or is due now without one. Defaults to false. */
+            completedByReading: boolean;
             /** @description Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. */
             calendarLeadDays: number;
             /** @description Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. */
@@ -2166,6 +2173,8 @@ export interface components {
              * @description The fixed occurrence this satisfied.
              */
             fixedDate: string | null;
+            /** @description The reading of the meter the task asked for, when the schedule has a different meter that gives reading. It is kept on that meter, so a review there shows here. Null otherwise. */
+            secondReading: components["schemas"]["MeterObservation"] | null;
         };
         /** @description Why a task was canceled. A canceled task stays searchable and never counts as service. */
         CancellationDetails: {
@@ -2280,6 +2289,11 @@ export interface components {
             assigneeId: string | null;
             /** @description General notes. Kept through undo. */
             notes: string | null;
+            /**
+             * Format: uuid
+             * @description A meter to read when the work is done, on any equipment. Completing the task then needs a reading of it. Defaults to the schedule's for scheduled work, and cannot be changed on a reminder to read a meter. Null when no reading is asked for.
+             */
+            readingMeterId: string | null;
             /** @description When it is due. Fixed once the attempt ends. */
             due: components["schemas"]["TaskDeadline"] | null;
             /** @description Managed. Entered directly as a past service. */
@@ -2333,8 +2347,30 @@ export interface components {
             currency?: string | null;
             /** @description Evidence to link, in the same write. */
             documentIds?: string[];
-            /** @description Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work. */
+            /** @description Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work. A reading of the task's own readingMeterId is always recorded on it, unless the meter is read only from Signal K, and then needs observedAt. */
             updateCurrentMeter?: boolean;
+            /** @description Only when completing a task whose readingMeterId differs from the schedule's meter. The reading of readingMeterId, while reading or observationId is that of the schedule's meter. Required then, except for a meter read only from Signal K. */
+            secondReading?: components["schemas"]["SecondReadingInput"] | null;
+        };
+        /** @description A reading of the meter that a task asks for, beside the reading of the meter that its schedule counts by. */
+        SecondReadingInput: {
+            /**
+             * Format: uuid
+             * @description An existing accepted reading of that meter, instead of a number.
+             */
+            observationId?: string | null;
+            /** @description The number on the counter, in the meter unit. It is recorded on the meter. Whole numbers for cycles. */
+            physicalReading?: number | null;
+            /**
+             * Format: date-time
+             * @description When it was read, on the service date. Required with a number.
+             */
+            observedAt?: string | null;
+            /**
+             * Format: uuid
+             * @description Which counter it came from, if the meter was changed. Null means the original counter. Leave it out to go by observedAt.
+             */
+            offsetId?: string | null;
         };
         /** @description How due points compare with the vessel date and the meter now. */
         DueEvaluation: {
@@ -4336,6 +4372,13 @@ export interface operations {
                      * @description The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies.
                      */
                     meterId?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description A meter to read when the work is done, on any equipment. New tasks get it, and completing one then needs a reading of that meter. It has nothing to do with when the work is due. Null when no reading is asked for.
+                     */
+                    readingMeterId?: string | null;
+                    /** @description The schedule is a reminder to read readingMeterId. Any reading of that meter entered by hand completes it, open task or not, if it is newer than the meter reading before it and was taken after the reminder was last done. The date of the reading decides, not the day it was entered. It needs a set time after each service and no usage interval. A new one counts from the last reading of the meter, or is due now without one. Defaults to false. */
+                    completedByReading?: boolean;
                     /** @description Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. */
                     calendarLeadDays?: number;
                     /** @description Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. */
@@ -4542,6 +4585,11 @@ export interface operations {
                     assigneeId?: string | null;
                     /** @description General notes. Kept through undo. */
                     notes?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description A meter to read when the work is done, on any equipment. Completing the task then needs a reading of it. Defaults to the schedule's for scheduled work, and cannot be changed on a reminder to read a meter. Null when no reading is asked for.
+                     */
+                    readingMeterId?: string | null;
                     /** @description When it is due. Fixed once the attempt ends. */
                     due?: components["schemas"]["TaskDeadline"] | null;
                     /** @description Managed. Entered directly as a past service. */
@@ -7356,8 +7404,23 @@ export interface operations {
                     "application/json": {
                         /** @description The completed task. */
                         task: components["schemas"]["ResourceVersion"];
-                        /** @description The meter update, if one was asked for. */
+                        /** @description The meter update, if there was one. */
                         observation: {
+                            /**
+                             * Format: uuid
+                             * @description The stored reading.
+                             */
+                            observationId: string;
+                            /**
+                             * @description held means it is lower than the last one and waits for review.
+                             * @enum {string}
+                             */
+                            status: "accepted" | "held";
+                            /** @description Whether this is now the current reading. */
+                            current: boolean;
+                        } | null;
+                        /** @description The same for secondReading, if a number was sent. */
+                        secondObservation: {
                             /**
                              * Format: uuid
                              * @description The stored reading.
@@ -7635,6 +7698,11 @@ export interface operations {
                     assigneeId?: string | null;
                     /** @description General notes on the task. */
                     notes?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description A meter to read when it is done, if any.
+                     */
+                    readingMeterId?: string | null;
                     /** @description When it is due, if anything. */
                     due?: components["schemas"]["TaskDeadline"] | null;
                 };

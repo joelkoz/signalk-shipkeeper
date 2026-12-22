@@ -7,6 +7,7 @@ import type { TaskTarget } from '../api/types'
 import { uuid } from '../lib/uuid'
 import { parseTarget, targetValue, useTargets } from './names'
 import { toast } from './toast'
+import { metersUsed } from '../lib/meters-used'
 import { useMeters } from './useMeters'
 import { useSave } from './useSave'
 
@@ -144,15 +145,24 @@ export function PartyPicker({ value, onChange, none, ...props }: RecordPickerPro
 }
 
 /** A meter, optionally only those that measure one quantity. Blanks in an owner-defined quantity match any. */
-export function MeterPicker({ value, onChange, quantity, ...props }: RecordPickerProps & { quantity?: { kind: string; unit?: string; name?: string | null } }) {
+export function MeterPicker({ value, onChange, quantity, first, ...props }: RecordPickerProps & {
+  quantity?: { kind: string; unit?: string; name?: string | null }
+  /** Lists the meters that this uses before all others (D86). */
+  first?: TaskTarget | null
+}) {
   const like = (wanted: string | null | undefined, has: string | null | undefined) => !wanted?.trim() || wanted.trim().toLocaleLowerCase() === has?.toLocaleLowerCase()
   const meters = useMeters()
-  const options = meters &&
+  const { data: units } = useRecords('shipkeeperComponents')
+  const all = meters &&
     [...meters.values()]
       .filter(({ meter }) => !quantity || meter.id === value || (meter.quantity.kind === quantity.kind && (quantity.kind !== 'custom' || (like(quantity.unit, meter.quantity.unit) && like(quantity.name, meter.quantity.name)))))
       .sort((a, b) => a.meter.displayName.localeCompare(b.meter.displayName))
       .map(({ meter, unit }): Option => ({
         value: meter.id, label: meter.displayName, detail: [meter.quantity.name ?? unit.symbol, meter.path].filter(Boolean).join(' · ')
       }))
+  const own = first?.kind === 'component' && meters && units ? metersUsed(first.id!, units, [...meters.values()].map((i) => i.meter)).map((m) => m.id) : []
+  const options = all && own.length > 0 && all.length > own.length
+    ? [{ group: 'Its own', items: own.flatMap((id) => all.find((o) => o.value === id) ?? []) }, { group: 'Other meters', items: all.filter((o) => !own.includes(o.value)) }]
+    : all
   return <RecordPicker {...props} options={options} value={value} onChange={onChange} />
 }

@@ -271,7 +271,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
         return
       }
       const { start, paused, title, description, recurrence, ...fields } = values
-      const usual = { meter: null, calendarLeadDays: 0, usageLead: 0, category: null, severity: null, priority: 'normal' }
+      const usual = { meter: null, calendarLeadDays: 0, usageLead: 0, readMeter: null, reminder: false, category: null, severity: null, priority: 'normal' }
       const different = Object.keys(fields).filter((g) => fingerprint(fields[g] ?? null) !== fingerprint(usual[g]))
       const { componentId, templateId } = parts
       const key = different.length ? add('configure', change, { values: pick(fields, different), from: pick(usual, different) }) : null
@@ -281,8 +281,10 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       change.after = modelStep(componentId, model)
       need(key, change.after)
     }
+    // The server gives a new reminder a starting point of its own, from the last reading.
+    const started = change.add && values.reminder === true
     if (values.start && (!change.add || values.start.choice !== 'unresolved')) {
-      const key = add('baseline', change, { start: values.start, from: { start: change.add ? { choice: 'unresolved' } : change.values.start.from } }, { phase: 92, needs: [scheduleSteps.get(id)?.at(-1), change.after] })
+      const key = add('baseline', change, { start: values.start, ...(started ? {} : { from: { start: change.add ? { choice: 'unresolved' } : change.values.start.from } }) }, { phase: 92, needs: [scheduleSteps.get(id)?.at(-1), change.after] })
       onSchedule(id, key)
     }
     if (values.paused !== undefined && values.paused !== (change.values.paused.from ?? false)) {
@@ -344,7 +346,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
         const intent = { values: ordinary, completion, definitionId, resolution: change.choices.outstanding ?? null, newSchedule: Boolean(definition?.add) }
         provides.set(change.key, add('service', change, intent, order))
       } else if (info.definitionId) {
-        provides.set(change.key, add('next', change, { values: pick(ordinary, ['parent', 'assignee', 'notes', 'priority', 'category', 'severity']), definitionId }, { phase: 120 }))
+        provides.set(change.key, add('next', change, { values: pick(ordinary, ['parent', 'assignee', 'notes', 'priority', 'category', 'severity', 'readMeter']), definitionId }, { phase: 120 }))
       } else {
         const op = info.followUpOf ? 'followUp' : 'create'
         provides.set(change.key, add(op, change, { values: ordinary, ...(info.followUpOf ? { followUpOf: info.followUpOf } : {}) }, { phase: 105 }))
@@ -363,7 +365,10 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       planEdit(change, ['parent', 'lifecycle', ...SERVICE_GROUPS, ...(byRetirement ? ['target'] : [])])
       if (lifecycle && !byRetirement) {
         const { state, action, reason } = lifecycle.to
-        if (state === 'completed') {
+        if (state === 'completed' && before.values.readMeter) {
+          // That would need the time of the reading, which a service does not have.
+          omit(change, `${change.name} asks for a meter reading, so it can only be completed in the webapp there. Complete it there, or remove the meter to read first.`, 'lifecycle')
+        } else if (state === 'completed') {
           // Only what the plan shows. New evidence is linked by steps of its own.
           const completion = Object.fromEntries(SERVICE_GROUPS.filter((g) => change.values[g]).map((g) => [g, change.values[g].to]))
           closing.set(change.id, add('complete', change, { completion, from: { lifecycle: lifecycle.from } }, { phase: 110 }))

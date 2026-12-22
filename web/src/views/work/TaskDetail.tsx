@@ -18,7 +18,7 @@ import { SaveNotice } from '../../components/SaveNotice'
 import { PendingState, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
-import { type MeterInfo, useFormMeters } from '../../components/useMeters'
+import { type MeterInfo, useFormMeters, useMeters } from '../../components/useMeters'
 import { useSave } from '../../components/useSave'
 import { ViewOnly } from '../../components/ViewOnly'
 import { formatInstant } from '../../lib/dates'
@@ -26,7 +26,7 @@ import { formatMoney } from '../../lib/money'
 import { CATEGORY, STATE, UNASSIGNED, openSteps, progressText } from '../../lib/words'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
-import { ServiceReading } from '../history/ServiceText'
+import { SecondReading, ServiceReading } from '../history/ServiceText'
 import { DueAlone } from '../schedules/due-words'
 import { CancelDialog } from './CancelDialog'
 import { CompleteDialog } from './CompleteDialog'
@@ -175,6 +175,7 @@ function Details({ item: { task, evaluation }, schedule, search }: { item: TaskI
   const assignee = usePartyName(task.assigneeId)
   const parent = useRecord('shipkeeperTasks', task.parentTaskId)
   const earlier = useRecord('shipkeeperTasks', task.followUpOfTaskId)
+  const toRead = useMeters()?.get(task.readingMeterId ?? '')?.meter.displayName
   const pending = task.state === 'pending' || task.state === 'returned'
   return (
     <Facts
@@ -186,6 +187,7 @@ function Details({ item: { task, evaluation }, schedule, search }: { item: TaskI
         ['Priority', <PriorityLabel key="p" priority={task.priority} always />],
         ['Category', task.category ? CATEGORY[task.category] : 'Unclassified'],
         ['Assigned to', task.assigneeId ? (assignee ?? '…') : UNASSIGNED],
+        ['Meter to read', task.readingMeterId && <Anchor href={link('meter', { id: task.readingMeterId })} inherit>{toRead ?? 'Meter'}</Anchor>],
         ['Schedule', schedule && <Anchor href={link('schedule', { id: schedule.id })} inherit>{schedule.procedure.title}</Anchor>],
         ['Part of', parent.data && <Anchor href={link('task', { ...search, id: parent.data.id })} inherit>{parent.data.title}</Anchor>],
         ['Follow-up to', earlier.data && <Anchor href={link('task', { id: earlier.data.id })} inherit>{earlier.data.title}</Anchor>],
@@ -211,6 +213,7 @@ function Completed({ item: { task } }: { item: TaskItem }) {
         items={[
           ['Service date', <DateText key="d" date={done.serviceDate} quality={done.dateQuality} />],
           ['Meter reading', reading && <ServiceReading key="r" reading={reading} />],
+          ['Also read', done.secondReading && <SecondReading key="s" reading={done.secondReading} />],
           ['Done by', done.performerId ? (performer ?? '…') : 'Not recorded'],
           ['Cost', done.cost !== null && done.currency ? formatMoney(done.cost, done.currency) : 'Not recorded'],
           ['Entered', vessel && `${formatInstant(done.recordedAt, vessel.timeZone)}${done.recorderId ? ` by ${done.recorderId}` : ''}`],
@@ -266,16 +269,18 @@ function Steps({ item: { task }, search }: { item: TaskItem; search: WorkSearch 
 function Edit({ item: { task, targetName }, search }: { item: TaskItem; search: WorkSearch }) {
   const meters = useFormMeters()
   const meterList = useRecords('shipkeeperMeters')
+  const schedule = useRecord('shipkeeperDefinitions', task.definitionId)
+  const known = task.definitionId === null || schedule.data
   const done = link('task', { ...search, id: task.id })
   return (
     <>
       <PageHeader title="Edit task" subtitle={`${task.title} · ${targetName}`} back={{ label: 'Task', href: done }} />
       <ViewOnly />
-      <Panel>{meters ? <EditForm task={task} meters={meters} done={done} /> : <PendingState queries={[meterList]} what="the form" />}</Panel>
+      <Panel>{meters && known ? <EditForm task={task} meters={meters} done={done} reminder={schedule.data?.completedByReading ?? false} /> : <PendingState queries={[meterList, schedule]} what="the form" />}</Panel>
     </>
   )
 }
-function EditForm({ task, meters, done }: { task: TaskItem['task']; meters: Map<string, MeterInfo>; done: string }) {
+function EditForm({ task, meters, done, reminder }: { task: TaskItem['task']; meters: Map<string, MeterInfo>; done: string; reminder: boolean }) {
   const draft = useDraft<TaskValues>({ values: toValues(task, meters), revision: task.revision, validate: (v) => checkTask(v, meters) })
   const save = useSave()
   async function submit(values: TaskValues) {
@@ -287,7 +292,7 @@ function EditForm({ task, meters, done }: { task: TaskItem['task']; meters: Map<
   }
   return (
     <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => back(done)} action="Save" fieldNames={TASK_FIELDS} sticky>
-      <TaskFields draft={draft} meters={meters} taskId={task.id} scheduled={task.definitionId !== null} />
+      <TaskFields draft={draft} meters={meters} taskId={task.id} scheduled={task.definitionId !== null} reminder={reminder} />
     </SaveForm>
   )
 }

@@ -1,6 +1,6 @@
 import { AGE_UNITS, type AgeUnit, ageParts } from './age'
 import { ViewOnly } from '../../components/ViewOnly'
-import { Autocomplete, Input, Radio, Select, Stack, TextInput } from '@mantine/core'
+import { Autocomplete, Checkbox, Input, Radio, Select, Stack, Text, TextInput } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { request } from '../../api/client'
@@ -15,6 +15,7 @@ import { uuid } from '../../lib/uuid'
 import { useDiscard } from '../records/useDiscard'
 import { QUANTITY } from '../schedules/TermsFields'
 import { MODES } from './MeterDetail'
+import { MONTHLY, ReminderFields, ReminderForm, type ReminderValues, checkReminder, saveReminder, useReminders } from './Reminder'
 import classes from './Meters.module.css'
 
 type Kind = Meter['quantity']['kind']
@@ -59,6 +60,11 @@ function usePaths(enabled: boolean) {
 function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; component?: string; onSaved(id: string): void; onCancel(): void }) {
   const [id] = useState(() => meter?.id ?? uuid())
   const save = useSave()
+  const [reminderId] = useState(uuid)
+  const reminding = useSave()
+  const reminders = useReminders(id)
+  /** The reminder that is still to be added, once its meter is saved. */
+  const [left, setLeft] = useState<{ meter: Pick<Meter, 'id' | 'displayName' | 'componentId'>; values: ReminderValues } | null>(null)
   const age = meter?.maxAgeSeconds ?? null
   const limit = age === null ? null : ageParts(age)
   const draft = useDraft({
@@ -71,7 +77,9 @@ function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; co
       sourceMode: (meter?.sourceMode ?? 'manual') as Meter['sourceMode'],
       path: meter?.path ?? '',
       age: limit ? String(limit.amount) : '',
-      ageUnit: limit?.unit ?? ('day' as AgeUnit)
+      ageUnit: limit?.unit ?? ('day' as AgeUnit),
+      remind: false,
+      ...MONTHLY
     },
     revision: meter?.revision ?? 0,
     validate: (v) => ({
@@ -80,9 +88,14 @@ function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; co
       ...(v.kind === 'custom' && !v.customName.trim() ? { customName: 'Enter what is measured' } : {}),
       ...(v.kind === 'custom' && !v.customUnit.trim() ? { customUnit: 'Enter the unit' } : {}),
       ...(v.sourceMode !== 'manual' && !v.path.trim() ? { path: 'Choose a Signal K path' } : {}),
-      ...(v.age.trim() && !((parseDecimal(v.age) ?? 0) > 0) ? { age: numberProblem(v.age) ?? 'Enter a number above zero' } : {})
+      ...(v.age.trim() && !((parseDecimal(v.age) ?? 0) > 0) ? { age: numberProblem(v.age) ?? 'Enter a number above zero' } : {}),
+      ...(offers(v) && v.remind ? checkReminder(v) : {})
     })
   })
+  /** Only a meter read by hand alone needs someone to remember it (D87). */
+  function offers(v: { sourceMode: Meter['sourceMode'] }) {
+    return v.sourceMode === 'manual' && reminders?.length === 0
+  }
   const { form } = draft
   const v = form.getValues()
   const connected = v.sourceMode !== 'manual'
@@ -91,12 +104,13 @@ function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; co
   const fitting = (paths.data ?? []).filter((p) => p.units === undefined || p.units === (v.kind === 'custom' ? v.customUnit.trim() : UNIT[v.kind]))
   const cancel = useDiscard(draft, onCancel)
   const units = useRecords('shipkeeperComponents')
+  if (left) return <ReminderForm meter={left.meter} started={{ id: reminderId, values: left.values, save: reminding }} onSaved={() => onSaved(id)} onCancel={() => onSaved(id)} />
   return (
     <>
       <ViewOnly />
         <SaveForm
           draft={draft}
-          save={save}
+          save={reminding.busy ? reminding : save}
           action={meter ? 'Save changes' : 'Add meter'}
           fieldNames={{ quantity: 'kind', 'quantity.kind': 'kind', 'quantity.unit': 'customUnit', 'quantity.name': 'customName', maxAgeSeconds: 'age' }}
           onCancel={() => void cancel()}
@@ -113,6 +127,11 @@ function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; co
             })
             if (!saved) return
             draft.done()
+            if (offers(values) && values.remind) {
+              const added = { id, displayName: values.displayName.trim(), componentId: values.componentId! }
+              const reminder = { every: values.every, period: values.period }
+              if (!(await saveReminder(reminding, reminderId, added, reminder))) return setLeft({ meter: added, values: reminder })
+            }
             onSaved(id)
           }}
         >
@@ -151,6 +170,15 @@ function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; co
               data={[...new Set(fitting.map((p) => p.path))]}
               {...form.getInputProps('path')}
             />
+          )}
+          {offers(v) && (
+            <Stack gap="xs">
+              <Checkbox label="Remind me to read this meter" description="Adds a task that comes back a set time after each reading." {...form.getInputProps('remind', { type: 'checkbox' })} />
+              {v.remind && <ReminderFields form={form} />}
+            </Stack>
+          )}
+          {v.sourceMode === 'signalk' && !!reminders?.length && (
+            <Text c="dimmed">It keeps its reminder to be read by hand. Suspend or delete that schedule if you no longer need it.</Text>
           )}
           {/* One label for the pair, and one line, as in "4 Minutes": the unit belongs to the number. */}
           <Input.Wrapper id={`${id}-age`} label="Reading counts as old after" description={connected ? 'Leave empty for never. Allow for more than a day, and for the time that the equipment may sit idle.' : 'Leave empty for never.'}>

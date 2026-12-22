@@ -41,6 +41,7 @@ export function createServices({ file = ':memory:', timeZone = 'America/New_York
   }
   const meters: Meters = new Meters(core, {
     settling: (ids, settle) => tasks.settleReadings(ids, settle),
+    taken: (caller, reading) => tasks.readingTaken(caller, reading),
     changed: (meterId) => {
       for (const r of db.all<{ id: string }>('SELECT id FROM definitions WHERE meter_id = ?', meterId)) evaluate(r.id)
     }

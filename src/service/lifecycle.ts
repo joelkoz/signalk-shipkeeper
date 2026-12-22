@@ -18,7 +18,7 @@ import type { Core, ResourceVersion } from './core.js'
 import { ServiceError, conflict, invalid, notFound } from './errors.js'
 import { rejectManaged, requireDate, requireText } from './input.js'
 import { sameQuantity } from './meters.js'
-import { type ProcedureInput, type Schedules, checkProcedure, sameProcedure, sameTerms, targetOf } from './schedules.js'
+import { type ProcedureInput, type Schedules, checkProcedure, checkReminder, sameProcedure, sameTerms, targetOf } from './schedules.js'
 import type { Tasks } from './tasks.js'
 
 export interface TemplateInput {
@@ -340,6 +340,7 @@ export class Lifecycle {
       this.schedules.bind(id, procedure)
       this.#reevaluate(id)
     }
+    if ('definitionId' in owner && this.schedules.row(owner.definitionId).completed_by_reading === 1) checkReminder(procedure)
     if ('definitionId' in owner) this.schedules.setOwnProcedure(owner.definitionId, procedure)
     else this.core.db.run('UPDATE templates SET procedure = ? WHERE id = ?', JSON.stringify(procedure), owner.templateId)
   }
@@ -640,7 +641,9 @@ export class Lifecycle {
       }
 
       const replacementId = input.replacement ? this.#register(original, input.replacement) : null
-      for (const task of transfers) this.tasks.transfer(task.taskId, replacementId!)
+      // A reminder to read one of its meters follows that meter, with its open task (D87).
+      const followed = replacementId === null ? new Set<string>() : this.#moveReminders(componentId, replacementId, transfers.map((t) => t.taskId))
+      for (const task of transfers) if (!followed.has(task.taskId)) this.tasks.transfer(task.taskId, replacementId!)
       // Its meters go with it to the replacement: the logical meter carries on, and a
       // new counter is a counter replacement (D17, D20). The new unit's schedules, which
       // count nothing yet, move to them when the write commits (D84).
@@ -682,6 +685,27 @@ export class Lifecycle {
         }))
       }
     })
+  }
+
+  /** Returns the open tasks that moved with their schedule. One the owner chose to cancel does not. */
+  #moveReminders(componentId: string, replacementId: string, transfers: string[]): Set<string> {
+    const moved = new Set<string>()
+    const reminders = this.core.db.all<{ id: string }>(
+      `SELECT d.id FROM definitions d JOIN meters m ON m.id = d.reading_meter_id
+       WHERE d.completed_by_reading = 1 AND d.status <> 'retired' AND d.target_component_id = ?1 AND m.component_id = ?1`,
+      componentId
+    )
+    for (const { id } of reminders) {
+      this.core.db.run('UPDATE definitions SET target_component_id = ? WHERE id = ?', replacementId, id)
+      this.core.bump('shipkeeperDefinitions', id)
+      this.#reevaluate(id)
+      const task = this.schedules.outstanding(id)
+      if (!task || !transfers.includes(task.id)) continue
+      this.core.db.run('UPDATE tasks SET target_component_id = ? WHERE id = ?', replacementId, task.id)
+      this.core.bump('shipkeeperTasks', task.id)
+      moved.add(task.id)
+    }
+    return moved
   }
 
   /** A child that moves keeps its own subtree. One that retires needs decisions for its children too. */

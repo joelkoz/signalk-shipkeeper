@@ -106,6 +106,8 @@ export const GROUPS = {
     meter: ref('meter', 'shipkeeperMeters'),
     calendarLeadDays: value('days of notice', 0),
     usageLead: value('usage notice', 0),
+    readMeter: ref('meter to read', 'shipkeeperMeters'),
+    reminder: value('whether it is a reminder to read that meter', false),
     category: value('category', null),
     severity: value('severity', null),
     priority: value('priority', 'normal'),
@@ -122,6 +124,7 @@ export const GROUPS = {
     priority: value('priority', 'normal'),
     assignee: ref('responsible', 'shipkeeperParties'),
     notes: value('notes', null),
+    readMeter: ref('meter to read', 'shipkeeperMeters'),
     deadline: withMeter('deadline', null),
     lifecycle: value('state', { state: 'pending' }),
     serviceDate: value('service date', null),
@@ -269,6 +272,8 @@ const PARSERS = {
       meter: f('meterId'),
       calendarLeadDays: f('calendarLeadDays'),
       usageLead: f('usageLead'),
+      readMeter: f('readingMeterId'),
+      reminder: f('completedByReading'),
       category: f('category'),
       severity: f('severity'),
       priority: f('priority'),
@@ -307,6 +312,8 @@ const PARSERS = {
         priority: f('priority'),
         assignee: f('assigneeId'),
         notes: f('notes'),
+        // What to read matters only until the work is closed, and can't change after that.
+        ...(['pending', 'returned'].includes(state) ? { readMeter: f('readingMeterId') } : {}),
         // The due points of scheduled work follow from its schedule.
         deadline: scheduled || due === null ? null : { date: due.date ?? null, meterId: due.meterId ?? null, usage: due.usage ?? null },
         // Only a skip or suspension says something about the schedule.

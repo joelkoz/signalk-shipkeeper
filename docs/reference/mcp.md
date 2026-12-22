@@ -345,7 +345,7 @@ Returns { items: list of [UpcomingItem](#upcomingitem) }
 
 ### record_reading
 
-Enter a current reading by hand. A lower reading is held for review. Refused for a meter that is read only from Signal K. For a past service, give the reading with the service instead.
+Enter a current reading by hand. A lower reading is held for review. Refused for a meter that is read only from Signal K. For a past service, give the reading with the service instead. It also completes the reminders to read this meter, if it is newer than the last reading and than the last time each was done.
 
 Access: write. REST operation: recordReading.
 
@@ -523,7 +523,7 @@ Access: write. REST operation: completeTask.
 | `expectedRevision` | integer | Yes | The revision you read. |
 | `completion` | [CompletionInput](#completioninput) | Yes | The service. |
 
-Returns { task: [ResourceVersion](#resourceversion); observation: { observationId: string (uuid); status: `accepted`, `held`; current: boolean } or null }
+Returns { task: [ResourceVersion](#resourceversion); observation: { observationId: string (uuid); status: `accepted`, `held`; current: boolean } or null; secondObservation: { observationId: string (uuid); status: `accepted`, `held`; current: boolean } or null }
 
 ### cancel_task
 
@@ -575,6 +575,7 @@ Access: write. REST operation: createFollowUp.
 | `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. Defaults to the schedule's, else normal. |
 | `assigneeId` | string (uuid) or null |  | Who is responsible. Who did the work goes in the completion. |
 | `notes` | string or null |  | General notes on the task. |
+| `readingMeterId` | string (uuid) or null |  | A meter to read when it is done, if any. |
 | `due` | [TaskDeadline](#taskdeadline) or null |  | When it is due, if anything. |
 
 Returns [ResourceVersion](#resourceversion)
@@ -1179,7 +1180,7 @@ Access: write. REST operation: putSchedule.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; target: [TaskTarget](#tasktarget); templateId: string (uuid) or null; ownProcedure: [Procedure](#procedure) or null; procedure: [Procedure](#procedure); meterId: string (uuid) or null; calendarLeadDays: integer; usageLead: number; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; status: `active`, `suspended`, `retired`; schedule: [ScheduleState](#schedulestate) } | Yes | A schedule: a recurring task for one target. Schedules from a model keep its procedure, one for each unit and recommendation. |
+| `record` | { id: string (uuid); revision: integer; target: [TaskTarget](#tasktarget); templateId: string (uuid) or null; ownProcedure: [Procedure](#procedure) or null; procedure: [Procedure](#procedure); meterId: string (uuid) or null; readingMeterId: string (uuid) or null; completedByReading: boolean; calendarLeadDays: integer; usageLead: number; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; status: `active`, `suspended`, `retired`; schedule: [ScheduleState](#schedulestate) } | Yes | A schedule: a recurring task for one target. Schedules from a model keep its procedure, one for each unit and recommendation. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1218,7 +1219,7 @@ Access: write. REST operation: putTask.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; title: string; description: string or null; target: [TaskTarget](#tasktarget); definitionId: string (uuid) or null; occurrenceId: string (uuid) or null; parentTaskId: string (uuid) or null; followUpOfTaskId: string (uuid) or null; state: `pending`, `returned`, `completed`, `canceled`; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; assigneeId: string (uuid) or null; notes: string or null; due: [TaskDeadline](#taskdeadline) or null; backfilled: boolean; completion: [CompletionDetails](#completiondetails) or null; cancellation: [CancellationDetails](#cancellationdetails) or null; documentIds: list of string (uuid); evidenceIds: list of string (uuid); childCount: integer; completedChildCount: integer; canceledChildCount: integer } | Yes | A piece of work. It keeps one ID from pending to done. Past work can be entered as a completed task directly. |
+| `record` | { id: string (uuid); revision: integer; title: string; description: string or null; target: [TaskTarget](#tasktarget); definitionId: string (uuid) or null; occurrenceId: string (uuid) or null; parentTaskId: string (uuid) or null; followUpOfTaskId: string (uuid) or null; state: `pending`, `returned`, `completed`, `canceled`; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; assigneeId: string (uuid) or null; notes: string or null; readingMeterId: string (uuid) or null; due: [TaskDeadline](#taskdeadline) or null; backfilled: boolean; completion: [CompletionDetails](#completiondetails) or null; cancellation: [CancellationDetails](#cancellationdetails) or null; documentIds: list of string (uuid); evidenceIds: list of string (uuid); childCount: integer; completedChildCount: integer; canceledChildCount: integer } | Yes | A piece of work. It keeps one ID from pending to done. Past work can be entered as a completed task directly. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1605,6 +1606,8 @@ A schedule: a recurring task for one target. Schedules from a model keep its pro
 | `ownProcedure` | [Procedure](#procedure) or null | Yes | The owner's own terms. Required without a template. A schedule from a model keeps the model's. |
 | `procedure` | [Procedure](#procedure) | Yes | Derived. The terms in effect: the template's, or its own. |
 | `meterId` | string (uuid) or null | Yes | The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies. |
+| `readingMeterId` | string (uuid) or null | Yes | A meter to read when the work is done, on any equipment. New tasks get it, and completing one then needs a reading of that meter. It has nothing to do with when the work is due. Null when no reading is asked for. |
+| `completedByReading` | boolean | Yes | The schedule is a reminder to read readingMeterId. Any reading of that meter entered by hand completes it, open task or not, if it is newer than the meter reading before it and was taken after the reminder was last done. The date of the reading decides, not the day it was entered. It needs a set time after each service and no usage interval. A new one counts from the last reading of the meter, or is due now without one. Defaults to false. |
 | `calendarLeadDays` | integer | Yes | Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. |
 | `usageLead` | number | Yes | Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. |
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. New tasks get it. |
@@ -1630,6 +1633,7 @@ The service record of a completed task. A correction keeps the original recorder
 | `currency` | string or null | Yes | ISO 4217 code. Present exactly when there is a cost. |
 | `missedCount` | integer or null | Yes | Fixed schedules only. Further fixed dates missed by the service date. Null when it cannot be told. |
 | `fixedDate` | string (date) or null | Yes | The fixed occurrence this satisfied. |
+| `secondReading` | [MeterObservation](#meterobservation) or null | Yes | The reading of the meter the task asked for, when the schedule has a different meter that gives reading. It is kept on that meter, so a review there shows here. Null otherwise. |
 
 ### CancellationDetails
 
@@ -1678,6 +1682,7 @@ A piece of work. It keeps one ID from pending to done. Past work can be entered 
 | `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal. |
 | `assigneeId` | string (uuid) or null | Yes | Who is responsible. Kept on completion. |
 | `notes` | string or null | Yes | General notes. Kept through undo. |
+| `readingMeterId` | string (uuid) or null | Yes | A meter to read when the work is done, on any equipment. Completing the task then needs a reading of it. Defaults to the schedule's for scheduled work, and cannot be changed on a reminder to read a meter. Null when no reading is asked for. |
 | `due` | [TaskDeadline](#taskdeadline) or null | Yes | When it is due. Fixed once the attempt ends. |
 | `backfilled` | boolean | Yes | Managed. Entered directly as a past service. |
 | `completion` | [CompletionDetails](#completiondetails) or null | Yes | Present exactly when it is completed. |
@@ -1704,7 +1709,19 @@ A service as it is entered.
 | `cost` | string or null |  | Decimal text such as 250.00. Zero means free. Omit if unknown. |
 | `currency` | string or null |  | ISO 4217 code. Required with a cost. |
 | `documentIds` | list of string (uuid) |  | Evidence to link, in the same write. |
-| `updateCurrentMeter` | boolean |  | Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work. |
+| `updateCurrentMeter` | boolean |  | Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work. A reading of the task's own readingMeterId is always recorded on it, unless the meter is read only from Signal K, and then needs observedAt. |
+| `secondReading` | [SecondReadingInput](#secondreadinginput) or null |  | Only when completing a task whose readingMeterId differs from the schedule's meter. The reading of readingMeterId, while reading or observationId is that of the schedule's meter. Required then, except for a meter read only from Signal K. |
+
+### SecondReadingInput
+
+A reading of the meter that a task asks for, beside the reading of the meter that its schedule counts by.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `observationId` | string (uuid) or null |  | An existing accepted reading of that meter, instead of a number. |
+| `physicalReading` | number or null |  | The number on the counter, in the meter unit. It is recorded on the meter. Whole numbers for cycles. |
+| `observedAt` | string (date-time) or null |  | When it was read, on the service date. Required with a number. |
+| `offsetId` | string (uuid) or null |  | Which counter it came from, if the meter was changed. Null means the original counter. Leave it out to go by observedAt. |
 
 ### DueEvaluation
 

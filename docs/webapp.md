@@ -250,6 +250,12 @@ For a read-only feed, show the physical value, source, observation time and fres
 
 Select read-only Signal K on one engine and Manual on another. Confirm that only the second engine allows manual current readings. On the first, apply a +100 h offset to a 920 h reading. Expect 920 h physical and 1,020 h cumulative. Receive 921 h from the path and expect 1,021 h cumulative. Backfill a prior service and verify the live value stays unchanged.
 
+## Reminders to read a meter (D87)
+
+Adding or editing a meter that is entered by hand, and has no reminder yet, offers **Remind me to read this meter**, every month unless changed. It adds a schedule named after the meter, for the equipment it measures. If the meter is saved but its reminder is not, say so and keep the reminder's form open.
+
+The meter's page has **Reminder to read it**, with the schedule and when it is due, or the offer to add one. **Enter reading** says that a newer reading also completes the reminder. A reminder is changed, suspended or deleted on its schedule's page like any other. Its meter, and that it repeats a set time after each reading, stay as they are.
+
 ## Completion dialog (D64)
 
 **Complete** opens a compact dialog showing the task, target and editable service date. Default to the server’s vessel date under D68. For a metered task, show the bound meter, reading, units and observation time. Prefill its latest accepted physical reading when current and free of unresolved meter issues. Show cumulative usage alongside under D66. In read-only mode, present the current observation as a fixed value. Historical service entry remains available without changing the meter. Keep the displayed value stable during editing. A task on equipment whose due point no meter sets, such as a one-off repair, shows the meter the equipment uses (D84). Choose among them with **Meter** when it has several, hours first. Its reading starts at that meter's current value by the same rules, and choosing another meter starts again at that one's. Omit the meter field for work with no meter.
@@ -258,6 +264,19 @@ Select read-only Signal K on one engine and Manual on another. Confirm that only
 - Clear the automatic meter suggestion if the user changes the service date to an earlier, estimated or unknown date. Preserve manually entered values. Never infer historical service data from today's observations.
 - Expand **More details** for cost and currency, performer, notes and documents. Preserve edits when collapsing or expanding. Leave the performer unset until selected. Allow linking an existing document or adding new evidence.
 - **Confirm completion** submits the reviewed values and evidence links through the existing completion action. Keep D10 closure checks in force. Show success only after confirmation from the provider. **Cancel** exits without completing the task.
+
+### A meter to read (D86)
+
+A task or schedule can name a **Meter to read**. Its picker lists the meters that the chosen equipment uses first, under **Its own**, then all others. The task then can't be completed without the reading, so its box offers no estimate or unknown and no **Update current meter reading**.
+
+| Meter to read | What the dialog shows |
+|---|---|
+| None | The meter of the equipment, as above, and optional |
+| The meter that is shown anyway | That one box, required |
+| Another meter | Its box in place of the one for the equipment |
+| Another meter, on a schedule that counts by its own | Both boxes, each with the name of its meter |
+
+A meter with a Signal K path starts with its current value. One read by hand starts empty, with the last accepted reading and its time beside it. For an earlier service date, ask for the time it was read. The service shows a second reading as **Also read**.
 
 ### Completion acceptance
 

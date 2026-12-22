@@ -28,9 +28,9 @@ const LISTS = {
   recommendations: { type: 'shipkeeperTemplates', refs: { model: 'models' } },
   meters: { type: 'shipkeeperMeters', refs: { component: 'components' } },
   components: { type: 'shipkeeperComponents', refs: { model: 'models', parent: 'components', location: 'locations', systems: 'systems', replaces: 'components' } },
-  schedules: { type: 'shipkeeperDefinitions', refs: { component: 'components', recommendation: 'recommendations', meter: 'meters' } },
+  schedules: { type: 'shipkeeperDefinitions', refs: { component: 'components', recommendation: 'recommendations', meter: 'meters', readMeter: 'meters' } },
   services: { type: 'shipkeeperTasks', refs: { schedule: 'schedules', performer: 'parties', assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
-  tasks: { type: 'shipkeeperTasks', refs: { assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
+  tasks: { type: 'shipkeeperTasks', refs: { readMeter: 'meters', assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
   observations: { refs: { meter: 'meters', component: 'components' } },
   questions: { refs: {} }
 }
@@ -339,6 +339,11 @@ export function validateInput(data, workspace) {
     if (quantity) amount(s, 'usageLead', quantity, s.usageLead)
     // An amount has to be converted before the sandbox's terms are known.
     else if (terms && terms.usage === undefined && s.id && (s.usageLead || s.baseline?.usage)) problem(s, 'usage', 'Give the usage interval too, because it says what these amounts count')
+    if (s.reminder) {
+      if (inherited) problem(s, 'reminder', 'Only a schedule of your own can be a reminder to read a meter')
+      if (s.readMeter === null || (s.readMeter === undefined && !s.id)) problem(s, 'readMeter', 'Name the meter to read')
+      if (s.usage || (s.calendar && s.calendar.kind !== 'elapsed')) problem(s, 'calendar', 'A reminder to read a meter repeats a set time after each reading, and in no other way')
+    }
     const b = s.baseline
     if (b) {
       if (b.choice === 'baseline' && !b.date && !b.usage) problem(s, 'baseline', 'Give a starting date or usage')
@@ -556,6 +561,7 @@ export async function toDataset(data, keys, workspace) {
     put('shipkeeperDefinitions', r, {
       ...(recommendation ? {} : termsOf(r)),
       meter: id(r.meter), calendarLeadDays: r.calendarLeadDays, usageLead: r.usageLead && measure(terms.usage.quantity, r.usageLead),
+      readMeter: id(r.readMeter), reminder: r.reminder,
       category: r.category, severity: r.severity, priority: r.priority, paused: r.paused,
       start: b && (b.choice === 'baseline'
         ? { choice: b.choice, date: b.date, dateQuality: b.dateQuality, meterId: usage == null ? undefined : id(meterKeyOf(listOf, r)), usage, usageQuality: b.usageQuality }
@@ -580,7 +586,7 @@ export async function toDataset(data, keys, workspace) {
     const meter = find('meters', r.due?.meter)
     put('shipkeeperTasks', r, {
       title: text(r.title), description: text(r.description), target: targetOf(r.target), parent: id(r.partOf), category: r.category, severity: r.severity,
-      priority: r.priority, assignee: id(r.assignee), notes: text(r.notes), evidence: idList(r.documents),
+      priority: r.priority, assignee: id(r.assignee), notes: text(r.notes), readMeter: id(r.readMeter), evidence: idList(r.documents),
       deadline: r.due === undefined ? undefined : r.due === null ? null : { date: r.due.date, meterId: r.due.usage ? id(r.due.meter) : undefined, usage: r.due.usage && measure(meter.quantity, r.due.usage) }
     }, { followUpOf: id(r.followUpOf), scheduled: false })
   }

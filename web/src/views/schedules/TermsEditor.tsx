@@ -22,12 +22,14 @@ import { type Decisions, type Impact, ImpactList, decide, decided, dispositions 
 import { TERM_FIELDS, checkTerms, intervalOf, recursAlike, toProcedure, toValues } from './terms'
 import { TermsFields } from './TermsFields'
 
-export function TermsEditor({ owner, revision, procedure, meter: current, children, onSaved, onCancel }: {
+export function TermsEditor({ owner, revision, procedure, meter: current, reminder, children, onSaved, onCancel }: {
   owner: { templateId: string } | { definitionId: string }
   revision: number
   procedure: Procedure
   /** The meter that counts the usage, if there is one. */
   meter?: MeterInfo | null
+  /** It is a reminder to read a meter, which limits how it repeats. */
+  reminder?: boolean
   /** Shown after the terms. */
   children?: ReactNode
   onSaved(): void
@@ -67,7 +69,7 @@ export function TermsEditor({ owner, revision, procedure, meter: current, childr
       draft={draft} save={wordingOnly(draft.form.values) ? save : check} sticky action={wordingOnly(draft.form.values) ? 'Save' : 'Review the change'} fieldNames={TERM_FIELDS} onCancel={onCancel}
       onSubmit={(v) => (wordingOnly(v) ? finish(proposed(v), []) : (reviewed.current++, setReviewing(proposed(v))))}
     >
-      <TermsFields draft={draft} meter={meter} />
+      <TermsFields draft={draft} meter={meter} reminder={reminder} />
       {current?.meter.id !== meter?.meter.id && (
         <Alert color="yellow" title="Its meter was changed elsewhere" role="alert">
           {current ? `It now uses ${current.meter.displayName}.` : 'It now has no meter.'} What you type here still has the unit shown beside it.

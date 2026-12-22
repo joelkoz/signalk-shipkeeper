@@ -26,7 +26,7 @@ import type { Catalog } from './catalog.js'
 import type { Caller, Core, ResourceVersion } from './core.js'
 import { type ServiceError, conflict, invalid, notFound } from './errors.js'
 import { rejectManaged, requireAmount, requireDate, requireInstant, requireText } from './input.js'
-import { type Meters, type ObserveResult, type ReadingInput, offsetChanged, sameQuantity } from './meters.js'
+import { type Meters, type ObserveResult, type ReadingInput, type TakenReading, offsetChanged, sameQuantity } from './meters.js'
 import { type Schedules, samePoints, sameTarget, targetColumns, targetOf } from './schedules.js'
 
 export interface CompletionInput {
@@ -42,6 +42,14 @@ export interface CompletionInput {
   currency?: string | null
   documentIds?: string[]
   updateCurrentMeter?: boolean
+  secondReading?: SecondReadingInput | null
+}
+/** A reading of the task's meter to read, when the schedule's own meter gives the service reading (D86). */
+export interface SecondReadingInput {
+  observationId?: string | null
+  physicalReading?: number | null
+  observedAt?: Instant | null
+  offsetId?: string | null
 }
 export interface TaskInput {
   revision?: number
@@ -54,6 +62,7 @@ export interface TaskInput {
   priority?: Priority
   assigneeId?: string | null
   notes?: string | null
+  readingMeterId?: string | null
   due?: { date?: LocalDate | null; meterId?: string | null; usage?: number | null; physicalUsage?: number | null } | null
 }
 export interface BackfillInput extends Omit<TaskInput, 'revision' | 'due'> {
@@ -66,8 +75,11 @@ export interface BackfillInput extends Omit<TaskInput, 'revision' | 'due'> {
 export interface CompletionResult {
   task: ResourceVersion
   /** Present when the meter was updated too. `held` means it awaits review. */
-  observation: Pick<ObserveResult, 'observationId' | 'status' | 'current'> | null
+  observation: Observed | null
+  /** The same for the second reading. */
+  secondObservation: Observed | null
 }
+type Observed = Pick<ObserveResult, 'observationId' | 'status' | 'current'>
 export type BackfillResult =
   | { outcome: 'recorded'; task: ResourceVersion }
   | { outcome: 'reviewRequired'; definitionId: string; taskId: string }
@@ -81,6 +93,7 @@ interface ResolvedCompletion {
   notes: string | null
   cost: string | null
   currency: string | null
+  secondObservationId: string | null
 }
 /** Kept exactly as reviewed, so a later change elsewhere can't alter the outcome. */
 interface ProposedService {
@@ -105,7 +118,12 @@ const CURRENCIES = new Set(Intl.supportedValuesOf('currency'))
 const open = (state: unknown) => state === 'pending' || state === 'returned'
 const text = (value: string | null | undefined) => value?.trim() || null
 
+const shown = (o: ObserveResult | null): Observed | null => o && { observationId: o.observationId, status: o.status, current: o.current }
+
 export class Tasks {
+  /** The task being completed now, which its own reading must not complete first. */
+  #completing: string | null = null
+
   /** `scheduleChanged` runs after commit when a definition should be reevaluated. */
   constructor(
     private readonly core: Core,
@@ -143,8 +161,9 @@ export class Tasks {
       assigneeId: row.assignee_id as string | null,
       notes: row.notes as string | null,
       due: parse<DuePoints>(row.due),
+      readingMeterId: row.reading_meter_id as string | null,
       backfilled: row.backfilled === 1,
-      completion: completion ? completionOf(completion) : null,
+      completion: completion ? this.#completion(completion) : null,
       cancellation: cancellation
         ? {
             reason: cancellation.reason as string | null,
@@ -162,6 +181,11 @@ export class Tasks {
       completedChildCount: children.completed as number,
       canceledChildCount: children.canceled as number
     }
+  }
+
+  #completion(row: Row): CompletionDetails {
+    const second = row.second_observation_id as string | null
+    return { ...completionOf(row), secondReading: second === null ? null : this.meters.observation(second) }
   }
 
   list(filter: { state?: TaskState; definitionId?: string; parentTaskId?: string } = {}): TaskInstance[] {
@@ -208,7 +232,7 @@ export class Tasks {
 
   #edit(current: TaskInstance, input: TaskInput): ResourceVersion {
     const { id } = current
-    const fixed = (field: 'target' | 'title' | 'due' | 'parentTaskId', reason: string) => {
+    const fixed = (field: 'target' | 'title' | 'due' | 'parentTaskId' | 'readingMeterId', reason: string) => {
       if (input[field] === undefined) return
       const same =
         field === 'target'
@@ -219,9 +243,11 @@ export class Tasks {
       if (!same) throw invalid(field, reason)
     }
     if (!open(current.state)) {
-      for (const field of ['target', 'due', 'parentTaskId'] as const) fixed(field, 'This cannot change once a task is closed')
+      for (const field of ['target', 'due', 'parentTaskId', 'readingMeterId'] as const) fixed(field, 'This cannot change once a task is closed')
     } else if (current.definitionId !== null) {
       for (const field of ['target', 'title', 'due'] as const) fixed(field, 'This comes from the schedule')
+      // Without its meter, a reminder to read one would be a task to do nothing.
+      if (this.schedules.row(current.definitionId).completed_by_reading === 1) fixed('readingMeterId', 'This comes from the schedule')
     }
     const target = input.target ?? current.target
     if (!sameTarget(target, current.target)) this.schedules.checkTarget(target)
@@ -234,10 +260,11 @@ export class Tasks {
     const keep = <K extends keyof TaskInput & keyof TaskInstance>(key: K) =>
       (input[key] === undefined ? current[key] : input[key]) as TaskInstance[K]
     this.#checkParty(keep('assigneeId'), 'assigneeId')
+    if (open(current.state)) this.schedules.checkReadingMeter(keep('readingMeterId'))
     this.core.db.run(
       `UPDATE tasks SET title = ?, description = ?, target_kind = ?, target_component_id = ?, target_system_id = ?,
-       target_location_id = ?, parent_id = ?, category = ?, severity = ?, priority = ?, assignee_id = ?, notes = ?, due = ?
-       WHERE id = ?`,
+       target_location_id = ?, parent_id = ?, category = ?, severity = ?, priority = ?, assignee_id = ?, notes = ?, due = ?,
+       reading_meter_id = ? WHERE id = ?`,
       requireText(keep('title'), 'title'),
       text(keep('description')),
       ...targetColumns(target),
@@ -248,6 +275,7 @@ export class Tasks {
       keep('assigneeId'),
       text(keep('notes')),
       due && JSON.stringify(due),
+      keep('readingMeterId'),
       id
     )
     if (parent) this.core.touch('shipkeeperTasks', parent)
@@ -269,10 +297,11 @@ export class Tasks {
     this.#checkParent(id, input.parentTaskId ?? null, open(input.state))
     this.#checkParty(input.assigneeId ?? null, 'assigneeId')
     const due = this.#deadline(input.due ?? null)
+    this.schedules.checkReadingMeter(input.readingMeterId ?? null)
     this.core.db.run(
       `INSERT INTO tasks (id, title, description, target_kind, target_component_id, target_system_id, target_location_id,
        definition_id, parent_id, follow_up_of_id, state, category, severity, priority, assignee_id, notes, due, backfilled,
-       created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, reading_meter_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       requireText(input.title, 'title'),
       text(input.description),
@@ -288,7 +317,8 @@ export class Tasks {
       text(input.notes),
       due && JSON.stringify(due),
       input.backfilled ? 1 : 0,
-      this.core.instant()
+      this.core.instant(),
+      input.readingMeterId ?? null
     )
     this.core.touch('shipkeeperTasks', id)
     if (input.parentTaskId) this.core.touch('shipkeeperTasks', input.parentTaskId)
@@ -341,11 +371,11 @@ export class Tasks {
     }
   }
 
+  #openChildren = (id: string) =>
+    Number(this.core.db.get("SELECT count(*) AS n FROM tasks WHERE parent_id = ? AND state IN ('pending','returned')", id)!.n)
+
   #requireClosedChildren(id: string) {
-    const { n } = this.core.db.get(
-      "SELECT count(*) AS n FROM tasks WHERE parent_id = ? AND state IN ('pending','returned')",
-      id
-    )!
+    const n = this.#openChildren(id)
     if (n) throw conflict('openChildren', `Finish or cancel the ${n} open steps of this job first`, { openChildren: n })
   }
 
@@ -363,11 +393,101 @@ export class Tasks {
       const row = this.#row(id)
       if (!open(row.state)) throw conflict('notOpen', 'This task is already closed')
       this.#requireNoConflict(row.definition_id as string | null)
-      const { details, observation } = this.#resolve(caller, this.#meterFor(row), input)
-      this.#finish(id, details, caller.principal, input.documentIds)
-      const { observationId, status, current } = observation ?? {}
-      return { task: this.#version(id), observation: observationId ? { observationId, status: status!, current: current! } : null }
+      const bound = this.#meterFor(row)
+      const asked = row.reading_meter_id as string | null
+      this.#requireReading(row, bound, asked, input)
+      this.#completing = id
+      try {
+        const { details, observation } = this.#resolve(caller, bound ?? asked, input, false, asked)
+        const second = input.secondReading ? this.#readSecond(caller, asked!, input.secondReading, details) : null
+        this.#finish(id, details, caller.principal, input.documentIds)
+        return { task: this.#version(id), observation: shown(observation), secondObservation: shown(second) }
+      } finally {
+        this.#completing = null
+      }
     })
+  }
+
+  /**
+   * A task with a meter to read is done once that meter is read (D86). A meter
+   * read only from Signal K is not asked for a second reading, because nobody
+   * can enter one on it.
+   */
+  #requireReading(row: Row, bound: string | null, asked: string | null, input: CompletionInput) {
+    const separate = asked !== null && bound !== null && asked !== bound
+    if (input.secondReading && !separate) throw invalid('secondReading', 'This task has no second meter to read')
+    if (asked === null) return
+    const { displayName, sourceMode } = this.meters.get(asked)
+    if (separate) {
+      if (!input.secondReading && sourceMode !== 'signalk') {
+        throw invalid('secondReading.physicalReading', `Enter the reading of ${displayName}`, 'readingRequired')
+      }
+    } else if (!input.observationId && (input.reading?.quality !== 'actual' || input.reading.physicalReading == null)) {
+      throw invalid('reading.physicalReading', `Enter the reading of ${displayName}`, 'readingRequired')
+    }
+    if (input.dateQuality !== 'actual' && row.definition_id !== null && this.schedules.row(row.definition_id as string).completed_by_reading === 1) {
+      throw invalid('dateQuality', 'Give the date the meter was read')
+    }
+  }
+
+  /** Records the reading that a task asked for. The same number as last time is a new reading, because someone looked (D86). */
+  #readMeter(caller: Caller, meterId: string, input: { physicalReading: number; observedAt?: Instant | null; offsetId?: string | null }, field: string, serviceDate: LocalDate): ObserveResult {
+    if (!input.observedAt) throw invalid(`${field}.observedAt`, 'Say when the reading was taken')
+    const observedAt = requireInstant(input.observedAt, `${field}.observedAt`)
+    if (dateAt(observedAt, this.core.clock.timeZone()) !== serviceDate) {
+      throw invalid(`${field}.observedAt`, 'The reading was not taken on the service date')
+    }
+    return this.meters.observeManually(caller, meterId, { physicalReading: input.physicalReading, observedAt, offsetId: input.offsetId })
+  }
+
+  #readSecond(caller: Caller, meterId: string, input: SecondReadingInput, details: ResolvedCompletion): ObserveResult | null {
+    if (input.observationId) {
+      if (input.physicalReading != null) throw invalid('secondReading', 'Give either a reading or an existing observation, not both')
+      this.meters.readingFromObservation(input.observationId, meterId)
+      details.secondObservationId = input.observationId
+      return null
+    }
+    if (details.serviceDate === null || details.dateQuality !== 'actual') throw invalid('secondReading', 'Give the exact service date to record this reading')
+    const physicalReading = requireAmount(input.physicalReading, 'secondReading.physicalReading')
+    const observation = this.#readMeter(caller, meterId, { ...input, physicalReading }, 'secondReading', details.serviceDate)
+    details.secondObservationId = observation.observationId
+    return observation
+  }
+
+  /**
+   * A reading someone took completes the reminders to read that meter, if it was
+   * taken after each was last done (D87). The date of the reading decides, not
+   * the day it was entered. One taken before the reminder is due counts too, so
+   * the next one is counted from it.
+   */
+  readingTaken(caller: Caller, taken: TakenReading) {
+    const day = dateAt(taken.observedAt, this.core.clock.timeZone())
+    const reminders = this.core.db.all<{ id: string }>(
+      "SELECT id FROM definitions WHERE reading_meter_id = ? AND completed_by_reading = 1 AND status <> 'retired' AND conflict IS NULL ORDER BY id",
+      taken.meterId
+    )
+    for (const { id: definitionId } of reminders) {
+      const task = this.schedules.outstanding(definitionId)
+      if (task && task.id === this.#completing) continue
+      const { initial } = this.schedules.get(definitionId).schedule
+      if (initial.choice === 'baseline' && initial.date != null && initial.date >= day) continue
+      if (this.schedules.services(definitionId).some((s) => s.serviceDate !== null && s.serviceDate >= day)) continue
+      // Its steps have to be closed first. The reading itself is recorded either way.
+      if (task && this.#openChildren(task.id)) continue
+      const reading = this.meters.serviceReading(
+        { meterId: taken.meterId, physicalReading: taken.physicalReading, quality: 'actual', offsetId: taken.offsetId },
+        day,
+        taken
+      )
+      const details: ResolvedCompletion = {
+        serviceDate: day, dateQuality: 'actual', reading, performerId: null, notes: null, cost: null, currency: null, secondObservationId: null
+      }
+      if (task) this.#finish(task.id, details, caller.principal)
+      else {
+        this.#record(this.core.newId(), { definitionId, completion: { dateQuality: 'actual' } }, details, caller.principal, null)
+        this.#changed(definitionId)
+      }
+    }
   }
 
   /** The meter a service on this task is measured by, if its schedule has one. */
@@ -383,7 +503,7 @@ export class Tasks {
    * `past` work may have been measured by a meter the schedule no longer uses. Its
    * reading stays on that meter, and only the schedule's own meter sets due points.
    */
-  #resolve(caller: Caller, boundMeter: string | null, input: CompletionInput, past = false) {
+  #resolve(caller: Caller, boundMeter: string | null, input: CompletionInput, past = false, asked: string | null = null) {
     const { date: today } = this.schedules.now()
     const known = input.dateQuality !== 'unknown'
     if (!known && input.serviceDate != null) throw invalid('serviceDate', 'Leave the date empty when it is unknown')
@@ -403,6 +523,8 @@ export class Tasks {
     }
 
     let reading: ServiceReading | null = null
+    // The meter the task asks for is always updated, where a person may enter readings (D86).
+    const taken = input.reading?.meterId === asked && input.dateQuality === 'actual' && this.meters.get(asked!).sourceMode !== 'signalk'
     let observation: ObserveResult | null = null
     if (input.observationId) {
       reading = this.meters.readingFromObservation(input.observationId, measuredBy!)
@@ -411,8 +533,10 @@ export class Tasks {
       }
       if (input.updateCurrentMeter) throw invalid('updateCurrentMeter', 'This reading is already recorded on the meter')
     } else if (input.reading) {
-      if (input.updateCurrentMeter) {
-        observation = this.#updateMeter(caller, input.reading, input.dateQuality, serviceDate, today)
+      if (taken || input.updateCurrentMeter) {
+        observation = taken
+          ? this.#readMeter(caller, asked!, { ...input.reading, physicalReading: input.reading.physicalReading! }, 'reading', serviceDate!)
+          : this.#updateMeter(caller, input.reading, input.dateQuality, serviceDate, today)
         // The service and the meter's own record of this reading have the same total.
         const offsetId = observation ? observation.offsetId : this.meters.currentPeriod(input.reading.meterId)
         reading = this.meters.serviceReading({ ...input.reading, offsetId }, serviceDate, observation)
@@ -429,6 +553,7 @@ export class Tasks {
       reading,
       performerId: input.performerId ?? null,
       notes: text(input.notes),
+      secondObservationId: null,
       ...checkCost(input.cost ?? null, input.currency ?? null)
     }
     return { details, observation }
@@ -502,13 +627,14 @@ export class Tasks {
     this.core.db.run(
       `INSERT INTO completions (task_id, recorded_at, recorder_id, fixed_date, missed_count, service_date, date_quality,
        meter_id, reading_quality, reading_unit, physical_reading, offset_value, cumulative_reading, observation_id,
-       performer_id, notes, cost, currency) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       performer_id, notes, cost, currency, second_observation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       this.core.instant(),
       recorderId,
       fixedDate,
       missedCount,
-      ...completionColumns(d)
+      ...completionColumns(d),
+      d.secondObservationId ?? null
     )
   }
 
@@ -520,6 +646,7 @@ export class Tasks {
       if (input.completion.updateCurrentMeter) {
         throw invalid('completion.updateCurrentMeter', 'A past service never updates the current meter')
       }
+      if (input.completion.secondReading) throw invalid('completion.secondReading', 'A past service has one reading')
       const definitionId = input.definitionId ?? null
       if (definitionId === null) {
         if (input.fixedDate) throw invalid('fixedDate', 'Only a scheduled task has a fixed date')
@@ -654,7 +781,7 @@ export class Tasks {
   }
 
   /** The stored reading, seen through the counter in use on a corrected date (D66). */
-  #readingOn(serviceDate: LocalDate | null, old: CompletionDetails): ServiceReading | null {
+  #readingOn(serviceDate: LocalDate | null, old: StoredCompletion): ServiceReading | null {
     const { reading } = old
     if (!reading || reading.physicalReading === null || reading.observationId !== null || serviceDate === old.serviceDate) {
       return reading
@@ -837,7 +964,7 @@ export class Tasks {
   settleReadings(observationIds: string[], settle: () => void) {
     const services = observationIds.flatMap((id) =>
       this.core.db.all<{ id: string; definition_id: string | null }>(
-        'SELECT t.id, t.definition_id FROM completions c JOIN tasks t ON t.id = c.task_id WHERE c.observation_id = ?',
+        'SELECT t.id, t.definition_id FROM completions c JOIN tasks t ON t.id = c.task_id WHERE ?1 IN (c.observation_id, c.second_observation_id)',
         id
       )
     )
@@ -1201,7 +1328,9 @@ const completionColumns = (d: ResolvedCompletion) =>
     d.currency
   ] as const
 
-export const completionOf = (r: Row): CompletionDetails => ({
+/** What a row of its own holds. The second reading is kept on its meter. */
+type StoredCompletion = Omit<CompletionDetails, 'secondReading'>
+export const completionOf = (r: Row): StoredCompletion => ({
   serviceDate: r.service_date as string | null,
   dateQuality: r.date_quality as Quality,
   reading:

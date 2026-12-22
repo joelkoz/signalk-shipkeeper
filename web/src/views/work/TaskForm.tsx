@@ -8,12 +8,14 @@ import { CATEGORY, PRIORITY, SEVERITY, STATE, UNASSESSED, UNASSIGNED, UNCLASSIFI
 import type { TaskValues } from './task-values'
 
 /** The fields of a task. Only a title and what it is for are needed. */
-export function TaskFields({ draft, meters, taskId, scheduled = false }: {
+export function TaskFields({ draft, meters, taskId, scheduled = false, reminder = false }: {
   draft: Draft<TaskValues>
   meters: Map<string, MeterInfo>
   taskId: string
   /** Its title, target and deadline come from a schedule. */
   scheduled?: boolean
+  /** All it asks for is a reading, so its meter stays (D87). */
+  reminder?: boolean
 }) {
   const { form } = draft
   const info = form.values.dueMeterId ? meters.get(form.values.dueMeterId) : undefined
@@ -49,6 +51,11 @@ export function TaskFields({ draft, meters, taskId, scheduled = false }: {
           )}
         </>
       )}
+      <MeterPicker
+        label="Meter to read" placeholder="None" first={form.values.target} disabled={reminder} clearable={!reminder}
+        description={reminder ? 'This comes from the schedule.' : 'Completing the task then asks for its reading.'}
+        {...form.getInputProps('readingMeterId')}
+      />
       <PartyPicker label="Assigned to" placeholder={UNASSIGNED} {...form.getInputProps('assigneeId')} />
       <Textarea label="Description" autosize minRows={2} {...form.getInputProps('description')} />
       <Textarea label="Notes" autosize minRows={2} {...form.getInputProps('notes')} />

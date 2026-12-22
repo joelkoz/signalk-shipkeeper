@@ -24,6 +24,7 @@ export function useTaskSubject({ task, targetName }: Pick<TaskItem, 'task' | 'ta
     Priority: PRIORITY[task.priority],
     Severity: task.severity ? SEVERITY[task.severity] : UNASSESSED,
     Category: task.category ? CATEGORY[task.category] : UNCLASSIFIED,
-    'Part of': parent ?? ''
+    'Part of': parent ?? '',
+    'Meter to read': (task.readingMeterId && meters?.get(task.readingMeterId)?.meter.displayName) || ''
   }
 }

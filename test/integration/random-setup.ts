@@ -78,7 +78,7 @@ const FORMS: Record<List, { needs: Record<string, Make>; may: Record<string, Mak
   schedules: {
     needs: {},
     may: {
-      meter: ref('meters'), calendarLeadDays: (r) => 1 + r.int(20), usageLead: (r) => hours(1 + r.int(20)), category, severity, priority, paused: oneOf(true, false),
+      meter: ref('meters'), calendarLeadDays: (r) => 1 + r.int(20), usageLead: (r) => hours(1 + r.int(20)), readMeter: ref('meters'), category, severity, priority, paused: oneOf(true, false),
       title: word, description: word, calendar, usage,
       baseline: (r) => r.pick<any>([{ choice: 'dueNow' }, { choice: 'baseline', date: date(r) }, { choice: 'baseline', date: date(r), dateQuality: 'estimated' }, { choice: 'baseline', usage: hours(r.pick([0, 100, 200])) }, { choice: 'baseline', date: date(r), usage: hours(300) }])
     },

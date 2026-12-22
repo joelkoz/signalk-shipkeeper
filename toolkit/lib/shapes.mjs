@@ -58,7 +58,7 @@ const SHAPES = {
     serialNumber: orNull(text),
     installedOn: orNull(date)
   },
-  shipkeeperDefinitions: { ...terms, meter: orNull(record('shipkeeperMeters')), calendarLeadDays: whole, usageLead: amount, category: CATEGORY, severity: SEVERITY, priority: PRIORITY },
+  shipkeeperDefinitions: { ...terms, meter: orNull(record('shipkeeperMeters')), calendarLeadDays: whole, usageLead: amount, readMeter: orNull(record('shipkeeperMeters')), category: CATEGORY, severity: SEVERITY, priority: PRIORITY },
   shipkeeperTasks: {
     title: text,
     description: orNull(text),
@@ -68,6 +68,7 @@ const SHAPES = {
     priority: PRIORITY,
     assignee: orNull(record('shipkeeperParties')),
     notes: orNull(text),
+    readMeter: orNull(record('shipkeeperMeters')),
     serviceDate: object({ date: orNull(date), quality: oneOf('actual', 'estimated', 'unknown') }, (v) =>
       (v.date === null) === (v.quality === 'unknown') ? null : 'An unknown date is null, and only then'
     ),

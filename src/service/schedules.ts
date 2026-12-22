@@ -54,6 +54,8 @@ export interface DefinitionInput {
   target?: TaskTarget
   ownProcedure?: ProcedureInput | null
   meterId?: string | null
+  readingMeterId?: string | null
+  completedByReading?: boolean
   calendarLeadDays?: number
   usageLead?: number
   category?: Category | null
@@ -159,6 +161,13 @@ export const sameProcedure = (a: Procedure, b: Procedure) => JSON.stringify(a) =
 /** Whether two procedures recur alike, whatever they are called. Only then can new wording skip a review (D34). */
 export const sameTerms = (a: Procedure, b: Procedure) =>
   JSON.stringify([a.calendar ?? null, a.usage ?? null]) === JSON.stringify([b.calendar ?? null, b.usage ?? null])
+
+/** A reminder to read a meter repeats a set time after each reading, and by nothing else (D87). */
+export function checkReminder(procedure: Procedure) {
+  if (procedure.usage || procedure.calendar?.kind !== 'elapsed') {
+    throw invalid('ownProcedure', 'A reminder to read a meter repeats a set time after the last reading, and not by usage')
+  }
+}
 
 export class Schedules {
   /** Results shared by the parts of one read. Null outside `reading`. */
@@ -281,6 +290,8 @@ export class Schedules {
       ownProcedure: row.own_procedure === null ? null : JSON.parse(row.own_procedure as string),
       procedure: this.procedure(row),
       meterId: row.meter_id as string | null,
+      readingMeterId: row.reading_meter_id as string | null,
+      completedByReading: row.completed_by_reading === 1,
       calendarLeadDays: row.calendar_lead_days as number,
       usageLead: row.usage_lead as number,
       category: row.category as Category | null,
@@ -516,18 +527,26 @@ export class Schedules {
     const settings = this.#settings(procedure, input, null)
     this.core.db.run(
       `INSERT INTO definitions (id, target_kind, target_component_id, target_system_id, target_location_id, template_id,
-       own_procedure, meter_id, calendar_lead_days, usage_lead, category, severity, priority, meter_chosen, initial, skip)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       own_procedure, meter_id, calendar_lead_days, usage_lead, category, severity, priority, meter_chosen, reading_meter_id,
+       completed_by_reading, initial, skip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       ...targetColumns(input.target),
       input.templateId,
       input.own && JSON.stringify(input.own),
       ...settings,
-      JSON.stringify(UNRESOLVED),
+      JSON.stringify(input.completedByReading ? this.#sinceReading(input.readingMeterId!) : UNRESOLVED),
       JSON.stringify(NO_SKIP)
     )
     this.core.touch('shipkeeperDefinitions', id)
     this.#changed(id)
+  }
+
+  /** A new reminder counts from the last reading there is. A meter never read is due now. */
+  #sinceReading(meterId: string): InitialBaseline {
+    const { observedAt } = this.meters.view(meterId)
+    const decidedAt = this.core.instant()
+    if (observedAt === null) return { ...UNRESOLVED, choice: 'dueNow', decidedAt }
+    return { ...UNRESOLVED, choice: 'baseline', decidedAt, date: dateAt(observedAt, this.core.clock.timeZone()), dateQuality: 'actual' }
   }
 
   #settings(procedure: Procedure, input: DefinitionInput, current: TaskDefinition | null) {
@@ -556,7 +575,35 @@ export class Schedules {
     if (leadDays && !procedure.calendar) throw invalid('calendarLeadDays', 'This schedule has no calendar interval')
     const usageLead = requireAmount(pick('usageLead', 0), 'usageLead', { whole: procedure.usage?.quantity.kind === 'cycles' })
     if (usageLead && !procedure.usage) throw invalid('usageLead', 'This schedule has no usage interval')
-    return [meterId, leadDays, usageLead, pick('category', null), pick('severity', null), pick('priority', 'normal'), chosen ? 1 : 0] as const
+    const readingMeterId = pick('readingMeterId', null)
+    this.checkReadingMeter(readingMeterId)
+    const completedByReading = pick('completedByReading', false)
+    if (completedByReading) {
+      if (readingMeterId === null) throw invalid('readingMeterId', 'Choose the meter to read')
+      if (current?.templateId) throw invalid('completedByReading', 'A schedule from a model cannot be a reminder to read a meter')
+      checkReminder(procedure)
+    }
+    return [
+      meterId, leadDays, usageLead, pick('category', null), pick('severity', null), pick('priority', 'normal'), chosen ? 1 : 0,
+      readingMeterId, completedByReading ? 1 : 0
+    ] as const
+  }
+
+  checkReadingMeter(id: string | null) {
+    if (id !== null && !this.core.exists('shipkeeperMeters', id)) throw invalid('readingMeterId', 'No meter with this ID')
+  }
+
+  /** Open work follows its schedule to another meter to read, unless its own was changed (D86). */
+  #askOpen(definitionId: string, from: string | null, to: string | null) {
+    const open = this.core.db.all<{ id: string }>(
+      "SELECT id FROM tasks WHERE definition_id = ? AND state IN ('pending','returned') AND reading_meter_id IS ?",
+      definitionId,
+      from
+    )
+    for (const { id } of open) {
+      this.core.db.run('UPDATE tasks SET reading_meter_id = ? WHERE id = ?', to, id)
+      this.core.bump('shipkeeperTasks', id)
+    }
   }
 
   #edit(current: TaskDefinition, input: DefinitionInput): ResourceVersion {
@@ -589,10 +636,11 @@ export class Schedules {
     }
     this.core.db.run(
       `UPDATE definitions SET meter_id = ?, calendar_lead_days = ?, usage_lead = ?, category = ?, severity = ?,
-       priority = ?, meter_chosen = ? WHERE id = ?`,
+       priority = ?, meter_chosen = ?, reading_meter_id = ?, completed_by_reading = ? WHERE id = ?`,
       ...settings,
       id
     )
+    if (settings[7] !== current.readingMeterId) this.#askOpen(id, current.readingMeterId, settings[7])
     const version = this.core.bump('shipkeeperDefinitions', id)
     this.#changed(id)
     return version
@@ -785,8 +833,8 @@ export class Schedules {
     const id = this.core.newId()
     this.core.db.run(
       `INSERT INTO tasks (id, title, description, target_kind, target_component_id, target_system_id, target_location_id,
-       definition_id, occurrence_id, parent_id, state, category, severity, priority, assignee_id, notes, due, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`,
+       definition_id, occurrence_id, parent_id, state, category, severity, priority, assignee_id, notes, due, created_at,
+       reading_meter_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       procedure.title,
       procedure.description,
@@ -800,7 +848,8 @@ export class Schedules {
       extra.assigneeId ?? null,
       extra.notes ?? null,
       JSON.stringify(due),
-      this.core.instant()
+      this.core.instant(),
+      row.reading_meter_id!
     )
     this.core.touch('shipkeeperTasks', id)
     this.core.touch('shipkeeperDefinitions', definitionId)

@@ -15,7 +15,7 @@ export function describeValue(type, group, value, named, id) {
   const amount = (v, meterId) => say(meterId ? named.quantity('shipkeeperMeters', meterId) : named.quantity(type, id), v)
   const quality = (q) => (q === 'estimated' ? ' (estimated)' : '')
   if (typeof value === 'string' && GROUPS[type]?.[group]?.ids) {
-    const refs = { parent: type, model: 'shipkeeperModels', location: 'shipkeeperLocations', meter: 'shipkeeperMeters', assignee: 'shipkeeperParties', performer: 'shipkeeperParties' }
+    const refs = { parent: type, model: 'shipkeeperModels', location: 'shipkeeperLocations', meter: 'shipkeeperMeters', readMeter: 'shipkeeperMeters', assignee: 'shipkeeperParties', performer: 'shipkeeperParties' }
     return named(refs[group], value)
   }
   switch (group) {
@@ -55,6 +55,7 @@ export function describeValue(type, group, value, named, id) {
     case 'usageLead': return amount(value)
     case 'fixedDate': return String(value)
     case 'paused': return value ? 'paused' : 'active'
+    case 'reminder': return value ? 'yes' : 'no'
   }
   const any = (k, v) => (Array.isArray(v) && !GROUPS[type]?.[k] ? v.map((x) => any(null, x)).join(' and ') : describeValue(type, k, v, named, id))
   if (Array.isArray(value)) return list(value, (v) => any(null, v))

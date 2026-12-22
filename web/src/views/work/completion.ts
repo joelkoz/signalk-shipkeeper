@@ -5,6 +5,7 @@ import type { Vessel } from '../../app/vessel-day'
 import type { DatedValue } from '../../components/DateField'
 import type { MeterInfo } from '../../components/useMeters'
 import { parseMoney } from '../../lib/money'
+import { fromLocal } from '../../lib/moment'
 import { numberProblem, unclear } from '../../lib/numbers'
 import { type DisplayUnit, amountText, parseAmount } from '../../lib/units'
 import { type Offset, type Period, possiblePeriods } from '../history/service-values'
@@ -34,6 +35,10 @@ export interface CompletionValues extends Record<string, unknown> {
   keepMeter: boolean
   /** Which counter showed the reading: an offset ID, `original`, or not chosen. */
   offsetId: string | null
+  /** The time it was read, for a reading that the task asks for from an earlier day (D86). */
+  readAt: string
+  /** The number on the second meter, when the task asks for another than the one that sets when it is due (D86). */
+  second: string
   amount: string
   currency: string | null
   performerId: string | null
@@ -62,6 +67,8 @@ export const startingValues = (today: string, prefill: Prefill | null, currency:
   typedOn: null,
   keepMeter: false,
   offsetId: null,
+  readAt: '',
+  second: '',
   amount: '',
   currency,
   performerId: null,
@@ -83,6 +90,27 @@ export function changeReading(values: CompletionValues, text: string, today: str
   const untouched = isToday(values.service, today) && (suggested || (!prefill && text === ''))
   return { ...values, reading: text, typed: text.trim() !== '' && !untouched, typedAt: untouched ? null : now.toISOString(), typedOn: untouched ? null : (offsets.at(-1)?.id ?? 'original') }
 }
+
+/** What a task asks to have read, apart from the reading that goes with the service (D86). */
+export interface Asked {
+  /** The service reading itself is asked for, so it is needed and always reaches the meter. */
+  first: boolean
+  /** Another meter to read, with its current value if Signal K reports one. */
+  second: { info: MeterInfo; prefill: Prefill | null } | null
+  /** The task is a reminder to read the meter, and nothing else (D87). */
+  only: boolean
+}
+export const NOT_ASKED: Asked = { first: false, second: null, only: false }
+
+/** A meter read by hand starts empty, so that a number always means someone looked. */
+export const prefillAsked = (info: MeterInfo, offsets: Offset[], now: Date): Prefill | null => (info.meter.path === null ? null : prefillFrom(info, offsets, now))
+
+/** A reading from an earlier day goes to the meter with its time, which only a person can say. */
+export const needsTime = (values: CompletionValues, info: MeterInfo | null, today: string, { first, second }: Asked): boolean =>
+  values.service.quality === 'actual' && !!values.service.date && !isToday(values.service, today) &&
+  ((first && info !== null && allowsManual(info.meter)) || (second !== null && allowsManual(second.info.meter)))
+
+const readOn = ({ service, readAt }: CompletionValues, timeZone: string) => fromLocal(`${service.date}T${readAt}`, timeZone)
 
 export const allowsManual = (meter: Pick<Meter, 'sourceMode'>) => meter.sourceMode !== 'signalk'
 
@@ -148,11 +176,20 @@ export function totalOf(values: CompletionValues, info: MeterInfo, prefill: Pref
 export const mayUpdateMeter = (values: CompletionValues, info: MeterInfo, prefill: Prefill | null, today: string, counters: Period[] = []): boolean =>
   !counterOf(values, counters)?.ended && allowsManual(info.meter) && values.readingQuality === 'actual' && isToday(values.service, today) && readingOf(values, info, prefill, today).kind === 'entered'
 
-export function checkCompletion(values: CompletionValues, info: MeterInfo | null, prefill: Prefill | null, today: string, counters: Period[] = []): Record<string, string> {
+export function checkCompletion(values: CompletionValues, info: MeterInfo | null, prefill: Prefill | null, today: string, counters: Period[] = [], asked = NOT_ASKED): Record<string, string> {
   const errors: Record<string, string> = {}
   if (values.service.quality !== 'unknown' && !values.service.date) errors.service = 'Enter the service date, or choose Unknown'
   const reading = info && readingOf(values, info, prefill, today)
   if (reading?.kind === 'invalid') errors.reading = reading.problem
+  if (asked.first && reading?.kind === 'unknown') errors.reading = 'Enter the reading'
+  if (asked.only && values.service.quality !== 'actual') errors.service = 'Enter the exact date the meter was read'
+  if (needsTime(values, info, today, asked) && !readOn(values, 'UTC')) errors.readAt = 'Enter the time'
+  if (asked.second && allowsManual(asked.second.info.meter)) {
+    const amount = parseAmount(values.second, asked.second.info.unit)
+    if (amount === null) errors.second = 'Enter the reading'
+    else if (!(amount >= 0)) errors.second = numberProblem(values.second) ?? 'Enter zero or more'
+    else if (values.service.quality !== 'actual' && !errors.service) errors.service = 'Enter the exact date, which the reading goes with'
+  }
   if (reading?.kind === 'entered' && counters.length > 1 && !counterOf(values, counters)) errors.offsetId = 'Choose the counter, or set the reading to Unknown'
   if (values.amount.trim()) {
     if (parseMoney(values.amount) === null) errors.amount = unclear(values.amount) ?? 'Enter an amount such as 250.00'
@@ -161,13 +198,16 @@ export function checkCompletion(values: CompletionValues, info: MeterInfo | null
   return errors
 }
 
-export function toCompletion(values: CompletionValues, info: MeterInfo | null, prefill: Prefill | null, today: string, counters: Period[] = []): CompletionInput {
+export function toCompletion(
+  values: CompletionValues, info: MeterInfo | null, prefill: Prefill | null, today: string, counters: Period[] = [], asked = NOT_ASKED, timeZone = 'UTC', now = new Date()
+): CompletionInput {
   const { service, performerId, documentIds } = values
   const amount = values.amount.trim() ? parseMoney(values.amount) : null
   return {
     serviceDate: service.quality === 'unknown' ? null : service.date,
     dateQuality: service.quality,
-    ...(info ? reading(values, info, prefill, today, counters) : {}),
+    ...(info ? reading(values, info, prefill, today, counters, asked.first ? timeZone : null) : {}),
+    ...(asked.second ? secondReading(values, asked.second, today, timeZone, now) : {}),
     performerId,
     notes: values.notes.trim() || null,
     ...(amount === null ? {} : { cost: amount, currency: values.currency }),
@@ -175,7 +215,17 @@ export function toCompletion(values: CompletionValues, info: MeterInfo | null, p
   }
 }
 
-function reading(values: CompletionValues, info: MeterInfo, prefill: Prefill | null, today: string, counters: Period[]): Partial<CompletionInput> {
+function secondReading(values: CompletionValues, { info, prefill }: NonNullable<Asked['second']>, today: string, timeZone: string, now: Date): Partial<CompletionInput> {
+  const current = isToday(values.service, today)
+  const stands = current && prefill?.observationId && (!allowsManual(info.meter) || values.second === prefill.text)
+  if (stands) return { secondReading: { observationId: prefill.observationId } }
+  // Nobody can enter a number on a meter read only from Signal K.
+  if (!allowsManual(info.meter)) return {}
+  return { secondReading: { physicalReading: parseAmount(values.second, info.unit)!, observedAt: current ? now.toISOString() : readOn(values, timeZone)! } }
+}
+
+/** `askedIn` is the time zone aboard, for a reading that the task asks for. */
+function reading(values: CompletionValues, info: MeterInfo, prefill: Prefill | null, today: string, counters: Period[], askedIn: string | null): Partial<CompletionInput> {
   const r = readingOf(values, info, prefill, today)
   // An existing observation is referred to, and no new one is recorded.
   if ((r.kind === 'feed' || r.kind === 'suggested') && r.prefill.observationId !== null) {
@@ -184,7 +234,8 @@ function reading(values: CompletionValues, info: MeterInfo, prefill: Prefill | n
   }
   if (r.kind === 'unknown' || r.kind === 'invalid') return {}
   const counter = counterOf(values, counters)
-  const at = isToday(values.service, today) && !counter?.ended ? (values.typedAt ?? prefill?.offeredAt) : undefined
+  const earlier = askedIn !== null && allowsManual(info.meter) && values.service.quality === 'actual' && !isToday(values.service, today)
+  const at = earlier ? readOn(values, askedIn)! : isToday(values.service, today) && (!counter?.ended || askedIn !== null) ? (values.typedAt ?? prefill?.offeredAt) : undefined
   // This device's clock can be a little behind, but the number came from a counter already fitted.
   const takenAt = at && counter?.fittedAt && at < counter.fittedAt ? counter.fittedAt : at
   return {

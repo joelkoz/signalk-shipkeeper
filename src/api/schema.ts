@@ -499,6 +499,12 @@ export const SCHEMAS: Record<string, Schema> = {
       meterId: nUuid(
         'The meter for a usage interval. While nothing is counted on it, ShipKeeper keeps it on the closest meter of that kind, on the unit or the nearest unit it is part of, or on none. A meter the owner chose stays. Without one, usage stays unknown and the calendar interval still applies.'
       ),
+      readingMeterId: nUuid(
+        'A meter to read when the work is done, on any equipment. New tasks get it, and completing one then needs a reading of that meter. It has nothing to do with when the work is due. Null when no reading is asked for.'
+      ),
+      completedByReading: bool(
+        'The schedule is a reminder to read readingMeterId. Any reading of that meter entered by hand completes it, open task or not, if it is newer than the meter reading before it and was taken after the reminder was last done. The date of the reading decides, not the day it was entered. It needs a set time after each service and no usage interval. A new one counts from the last reading of the meter, or is due now without one. Defaults to false.'
+      ),
       calendarLeadDays: int('Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval.', { minimum: 0 }),
       usageLead: num('Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles.', { minimum: 0 }),
       category: category(' New tasks get it.'),
@@ -521,7 +527,8 @@ export const SCHEMAS: Record<string, Schema> = {
       cost: nStr('Exact decimal text. Zero is free. Null is unknown.'),
       currency: nStr('ISO 4217 code. Present exactly when there is a cost.'),
       missedCount: nullable(int('Fixed schedules only. Further fixed dates missed by the service date. Null when it cannot be told.')),
-      fixedDate: nDate('The fixed occurrence this satisfied.')
+      fixedDate: nDate('The fixed occurrence this satisfied.'),
+      secondReading: nullable(refTo('MeterObservation', 'The reading of the meter the task asked for, when the schedule has a different meter that gives reading. It is kept on that meter, so a review there shows here. Null otherwise.'))
     },
     'The service record of a completed task. A correction keeps the original recorder and time. Undo removes it.'
   ),
@@ -570,6 +577,7 @@ export const SCHEMAS: Record<string, Schema> = {
       priority: priority(" Defaults to the schedule's, else normal."),
       assigneeId: nUuid('Who is responsible. Kept on completion.'),
       notes: nStr('General notes. Kept through undo.'),
+      readingMeterId: nUuid("A meter to read when the work is done, on any equipment. Completing the task then needs a reading of it. Defaults to the schedule's for scheduled work, and cannot be changed on a reminder to read a meter. Null when no reading is asked for."),
       due: nullable(refTo('TaskDeadline', 'When it is due. Fixed once the attempt ends.')),
       backfilled: bool('Managed. Entered directly as a past service.'),
       completion: nullable(refTo('CompletionDetails', 'Present exactly when it is completed.')),
@@ -594,9 +602,19 @@ export const SCHEMAS: Record<string, Schema> = {
       cost: opt(nullable(str('Decimal text such as 250.00. Zero means free. Omit if unknown.', { pattern: '^\\d{1,12}(\\.\\d{1,4})?$' }))),
       currency: opt(nullable(str('ISO 4217 code. Required with a cost.', { pattern: '^[A-Z]{3}$' }))),
       documentIds: opt(inputList(uuid(), 'Evidence to link, in the same write.')),
-      updateCurrentMeter: opt(bool("Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work."))
+      updateCurrentMeter: opt(bool("Also record the reading on the meter. Defaults to false. Only for today's actual reading, never for past work. A reading of the task's own readingMeterId is always recorded on it, unless the meter is read only from Signal K, and then needs observedAt.")),
+      secondReading: opt(nullable(refTo('SecondReadingInput', "Only when completing a task whose readingMeterId differs from the schedule's meter. The reading of readingMeterId, while reading or observationId is that of the schedule's meter. Required then, except for a meter read only from Signal K.")))
     },
     'A service as it is entered.'
+  ),
+  SecondReadingInput: obj(
+    {
+      observationId: opt(nUuid('An existing accepted reading of that meter, instead of a number.')),
+      physicalReading: opt(nullable(num('The number on the counter, in the meter unit. It is recorded on the meter. Whole numbers for cycles.', { minimum: 0 }))),
+      observedAt: opt(nInstant('When it was read, on the service date. Required with a number.')),
+      offsetId: opt(nUuid('Which counter it came from, if the meter was changed. Null means the original counter. Leave it out to go by observedAt.'))
+    },
+    'A reading of the meter that a task asks for, beside the reading of the meter that its schedule counts by.'
   ),
   DueEvaluation: obj(evaluation, 'How due points compare with the vessel date and the meter now.'),
   Forecast: obj(

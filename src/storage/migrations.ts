@@ -359,5 +359,19 @@ DELETE FROM observations WHERE source = 'signalk' AND status = 'accepted'
     WHERE conflict ->> '$.proposedService.details.reading.observationId' = observations.id);
 `
 
+/**
+ * A meter to read when a task is done (D86), the schedules that are nothing but
+ * that, and the reading of it when the service has another meter of its own.
+ */
+const METER_TO_READ = `
+ALTER TABLE definitions ADD COLUMN reading_meter_id TEXT REFERENCES meters(id);
+ALTER TABLE definitions ADD COLUMN completed_by_reading INTEGER NOT NULL DEFAULT 0
+  CHECK (completed_by_reading IN (0, 1) AND (completed_by_reading = 0 OR reading_meter_id IS NOT NULL));
+CREATE INDEX definitions_reading_meter ON definitions(reading_meter_id) WHERE reading_meter_id IS NOT NULL;
+ALTER TABLE tasks ADD COLUMN reading_meter_id TEXT REFERENCES meters(id);
+ALTER TABLE completions ADD COLUMN second_observation_id TEXT REFERENCES observations(id);
+CREATE INDEX completions_second_observation ON completions(second_observation_id) WHERE second_observation_id IS NOT NULL;
+`
+
 /** Index n holds the migration to schema version n + 1. */
-export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS]
+export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ]

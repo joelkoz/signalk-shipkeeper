@@ -45,7 +45,7 @@ export function UnitMeters({ unit, units }: { unit: Component; units: Component[
   async function remove(meter: Meter) {
     const sure = await confirm({
       title: `Delete ${meter.displayName}?`,
-      body: 'Its readings and counter changes are deleted too. This works only if no service, due point or starting point uses them. Schedules that use it lose it, and take another meter of its kind on the equipment if there is one.',
+      body: 'Its readings and counter changes are deleted too. This works only if no service, due point, starting point or reminder uses them. Schedules that use it lose it, and take another meter of its kind on the equipment if there is one.',
       action: 'Delete meter', danger: true
     })
     if (sure && (await removal.operation('removeRecord', { type: 'meters', id: meter.id, expectedRevision: meter.revision }))) {

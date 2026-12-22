@@ -30,11 +30,12 @@ import { termsText } from '../../lib/procedure'
 import { formatAmount } from '../../lib/units'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
+import { ReminderForm, ReminderPanel, useReminders } from './Reminder'
 import { AdjustOffset, EnterReading, ResetCounter } from './dialogs'
 import classes from './Meters.module.css'
 
 export type Reading = Result<'listReadings'>[number]
-type Dialog = 'reading' | 'offset' | 'reset' | 'edit'
+type Dialog = 'reading' | 'offset' | 'reset' | 'edit' | 'remind'
 export const MODES: Record<Meter['sourceMode'], { label: string; description: string }> = {
   manual: { label: 'Entered by hand', description: 'You type in each reading.' },
   signalk: { label: 'Signal K only', description: 'Read from the boat’s network once a day. Readings cannot be typed in.' },
@@ -108,6 +109,9 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
   }
   const removal = useSave()
   const uses = schedules?.filter((s) => s.meterId === meter.id && s.status !== 'retired')
+  const reminders = useReminders(meter.id)
+  /** Work that asks for a reading of it, for another reason than to remind you (D86). */
+  const asking = schedules?.filter((s) => s.readingMeterId === meter.id && !s.completedByReading && s.status !== 'retired')
   const accepted = readings.data?.find((r) => r.id === meter.currentObservationId)
   const held = readings.data?.filter((r) => r.status === 'held').reverse() ?? []
   const manual = meter.sourceMode !== 'signalk'
@@ -139,7 +143,7 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
   async function remove() {
     const sure = await confirm({
       title: `Delete ${meter.displayName}?`,
-      body: 'Its readings and counter changes are deleted too. This works only if no service, due point or starting point uses them. Schedules that use it lose it, and take another meter of its kind on the equipment if there is one.',
+      body: 'Its readings and counter changes are deleted too. This works only if no service, due point, starting point or reminder uses them. Schedules that use it lose it, and take another meter of its kind on the equipment if there is one.',
       action: 'Delete meter', danger: true
     })
     if (sure && (await removal.operation('removeRecord', { type: 'meters', id: meter.id, expectedRevision: meter.revision }))) {
@@ -211,6 +215,7 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
           )}
           {!manual && <Text c="dimmed" mt="xs">This meter is read only from Signal K. If its total is wrong, adjust the offset.</Text>}
         </Panel>
+        {reminders && <ReminderPanel reminders={reminders} onAdd={canWrite && meter.sourceMode === 'manual' ? () => setDialog('remind') : undefined} />}
         <Panel title="Schedules that use it" count={uses?.length} flush>
           <QueryState query={scheduleList} what="its schedules">
           {() => uses?.length ? (
@@ -229,6 +234,20 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
           )}
           </QueryState>
         </Panel>
+        {!!asking?.length && (
+          <Panel title="Schedules that ask for a reading" count={asking.length} flush>
+            <ul className={rows.list}>
+              {asking.map((s) => (
+                <li key={s.id}>
+                  <a className={rows.row} href={link('schedule', { id: s.id })}>
+                    <span className={rows.title}>{s.procedure.title}</span>
+                    <span className={rows.target}>{targets?.find((t) => t.value === targetValue(s.target))?.name}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
         <Panel title="Settings">
           <Facts
             items={[
@@ -286,10 +305,11 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
       </div>
       <FormDialog
         opened={dialog !== null} onClose={() => setDialog(null)}
-        title={{ reading: 'Enter reading', offset: 'Adjust offset', reset: 'Counter reset or replaced', edit: `Edit ${meter.displayName}` }[dialog ?? 'reading']}
+        title={{ reading: 'Enter reading', offset: 'Adjust offset', reset: 'Counter reset or replaced', edit: `Edit ${meter.displayName}`, remind: 'Remind me to read it' }[dialog ?? 'reading']}
       >
         {dialog === 'edit' && <MeterForm meter={meter} onSaved={() => setDialog(null)} onCancel={() => setDialog(null)} />}
         {dialog === 'reading' && <EnterReading info={info} vessel={vessel} uses={uses?.length ?? 0} onClose={() => setDialog(null)} />}
+        {dialog === 'remind' && <ReminderForm meter={meter} onSaved={() => setDialog(null)} onCancel={() => setDialog(null)} />}
         {dialog === 'offset' && <AdjustOffset info={info} uses={uses?.length ?? 0} onClose={() => setDialog(null)} />}
         {dialog === 'reset' && <ResetCounter info={info} vessel={vessel} held={held} onClose={() => setDialog(null)} />}
       </FormDialog>

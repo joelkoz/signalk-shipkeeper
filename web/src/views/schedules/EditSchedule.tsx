@@ -25,7 +25,7 @@ export function EditSchedule({ id, search }: { id: string; search: Search<'sched
                 'These terms come from the model. Change them there.'
               ) : (
                 <TermsEditor
-                  owner={{ definitionId: s.id }} revision={s.revision} procedure={s.procedure} meter={s.meterId ? meters.get(s.meterId) : null}
+                  owner={{ definitionId: s.id }} revision={s.revision} procedure={s.procedure} meter={s.meterId ? meters.get(s.meterId) : null} reminder={s.completedByReading}
                   onCancel={() => back(home)} onSaved={() => (toast.success('Schedule saved.'), back(home))}
                 />
               )}

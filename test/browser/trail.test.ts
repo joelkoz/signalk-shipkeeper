@@ -14,6 +14,16 @@ beforeAll(async () => {
   await api.ok('cancelTask', { taskId: ids.canceled, expectedRevision: 1 })
   ids.pump = await api.create('shipkeeperComponents', { displayName: 'Raw Water Pump', locationId: ids.forward, systemIds: [ids.propulsion], parentComponentId: ids.port })
   await api.ok('linkDocument', { ownerKind: 'model', ownerId: ids.model, documentId: ids.invoice })
+  // A reminder to read a meter, and a service that read a second one (D86, D87).
+  const target = { kind: 'component', id: ids.pump }
+  ids.count = await api.create('shipkeeperMeters', { displayName: 'Pump hours', componentId: ids.pump, quantity: { kind: 'cycles' }, sourceMode: 'manual' })
+  ids.reminder = await api.create('shipkeeperDefinitions', { target, ownProcedure: { title: 'Read Pump hours', calendar: { kind: 'elapsed', interval: 1, unit: 'month' } }, readingMeterId: ids.count, completedByReading: true })
+  const usage = { quantity: { kind: 'runtime' }, interval: 360_000 }
+  const both = await api.create('shipkeeperDefinitions', { target, meterId: ids.portMeter, readingMeterId: ids.count, ownProcedure: { title: 'Flush the pump', usage } })
+  await api.ok('setScheduleBaseline', { definitionId: both, expectedRevision: (await api.read('shipkeeperDefinitions', both)).revision, choice: 'dueNow' })
+  const { task } = await api.ok('createNextOccurrence', { definitionId: both })
+  await api.ok('completeTask', { taskId: task.id, expectedRevision: task.revision, completion: { serviceDate: api.day(), dateQuality: 'actual', reading: { meterId: ids.portMeter, quality: 'unknown' }, secondReading: { physicalReading: 7, observedAt: new Date().toISOString() } } })
+  ids.both = task.id
   ids.service = Object.values<any>(await api.list('shipkeeperTasks', { definitionId: ids.portOil!, state: 'completed' }))[0].id
 }, 60_000)
 afterAll(() => app?.close())
@@ -40,6 +50,8 @@ const SCREENS: [string, () => string][] = [
   ['system', () => `#/equipment/systems/${ids.propulsion}`],
   ['location', () => `#/equipment/locations/${ids.engineRoom}`],
   ['meter', () => `#/equipment/meters/${ids.portMeter}`],
+  ['meter with a reminder', () => `#/equipment/meters/${ids.count}`],
+  ['service with two readings', () => `#/history/${ids.both}`],
   ['model', () => `#/equipment/models/${ids.model}`],
   ['schedule', () => `#/schedules/${ids.portOil}`],
   ['schedules of a model', () => `#/schedules/models/${ids.model}`],

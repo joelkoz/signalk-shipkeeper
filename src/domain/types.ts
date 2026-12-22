@@ -233,6 +233,10 @@ export interface TaskDefinition {
   ownProcedure: Procedure | null
   procedure: Procedure
   meterId: string | null
+  /** The meter to read when the work is done (D86). */
+  readingMeterId: string | null
+  /** A reminder to read that meter, which any newer reading of it completes (D87). */
+  completedByReading: boolean
   calendarLeadDays: number
   usageLead: number
   category: Category | null
@@ -282,6 +286,8 @@ export interface CompletionDetails {
   missedCount: number | null
   /** The fixed occurrence this service satisfied. */
   fixedDate: LocalDate | null
+  /** The meter to read, when the schedule's own meter gives `reading` (D86). Read from the meter, so a review shows here. */
+  secondReading: MeterObservation | null
 }
 /** Why a task was canceled. Never counts as service (D07, D11, D13, D25). */
 export interface CancellationDetails {
@@ -309,6 +315,8 @@ export interface TaskInstance {
   assigneeId: string | null
   notes: string | null
   due: DuePoints | null
+  /** The meter to read when it is done, first copied from its schedule (D86). */
+  readingMeterId: string | null
   /** Created directly as past work, so Delete entry applies (D81). */
   backfilled: boolean
   completion: CompletionDetails | null

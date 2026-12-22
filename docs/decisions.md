@@ -23,7 +23,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D59–D67 | Work lists and completion |
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
-| D80–D85 | Settled during implementation |
+| D80–D87 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -977,6 +977,24 @@ Settled with the owner on December 20, 2026. The Schedules tab lists [each model
 
 On December 22, 2026 the owner asked that the headings follow the rule of every other list, that the details show what is selected in it. A model, a recommendation and what the owner's schedules are for each open details of their own. An arrow beside the heading folds it, as in the equipment tree (D83).
 
+## D86 · A meter to read (accepted)
+
+Settled with the owner on December 22, 2026. A task or a schedule can name [a meter to read](webapp.md#a-meter-to-read-d86) when the work is done. It can be any meter, though it is usually that of the equipment the work is for, so the choices start with those. It is apart from the meter that sets when the work is due. New tasks get it from their schedule, and an open task follows its schedule to another meter unless it was given one of its own.
+
+Completing such a task needs an actual reading of that meter, which the meter records too. If the meter can't be read, the task stays open or is skipped. The dialog never asks twice for one meter: the meter to read takes the place of the one the equipment uses. Only a schedule that counts by another meter shows both, because its due point needs that reading as well.
+
+What a box shows depends on the meter. One with a Signal K path starts with its current value. One read by hand starts empty, with the last reading beside it, and the same number counts as a new reading. A number that was already filled in would not show that anyone looked.
+
+A backfilled service (D42) needs no reading, and has one at most. A meter to read on a model's recommendation was left for later, because each unit has meters of its own.
+
+## D87 · Reminders to read a meter (accepted)
+
+Settled with the owner on December 22, 2026. A meter that is read by hand offers [a reminder to read it](webapp.md#reminders-to-read-a-meter-d87), monthly at first, when it is added or edited. A reminder is an ordinary schedule for the equipment that the meter measures, with that meter to read (D86). It repeats a set time after each reading, and in no other way.
+
+A current reading of the meter completes its reminder, wherever it is entered: on the meter, or while completing other work. It counts if it is newer than the meter's latest reading and was taken after the reminder was last done. The date of the reading decides, not the day it was entered, so entering old readings never completes one. The reading is recorded as a completed service of the reminder even if no task is open yet, so that the next one counts from that day, at most once a day. A lower reading that waits for review (D20) counts too, because someone looked. The daily reading from Signal K never counts. This applies to reminders alone. Other work that asks for a reading is not done just because the meter was read.
+
+A new reminder counts from the last reading, and is due now if there is none. It moves with its meter to a replacement unit, and the meter can't be deleted before it.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

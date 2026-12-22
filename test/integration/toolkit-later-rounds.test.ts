@@ -524,3 +524,69 @@ describe('setup.json in a later round', () => {
     expect([(await sandbox.get('Systems', deck)).name, (await sandbox.get('Systems', hull)).name]).toEqual(['Foredeck', 'Underwater hull'])
   })
 })
+
+describe('meters to read', () => {
+  const schedules = async (api: Api) => Object.values(await api.list('Definitions')) as any[]
+  const services = async (api: Api) => (Object.values(await api.list('Tasks')) as any[]).filter((t) => t.state === 'completed').map((t) => [t.title, t.completion.serviceDate, t.completion.reading?.physicalReading])
+
+  it('go to a new boat from setup.json, with a reminder and the readings that completed it', async () => {
+    const b = await newBoat({ TZ: 'Etc/UTC' })
+    const w = new Workspace(b.server.token('writer'))
+    const meter = (key: string, component: string) => ({ key, name: key, component, quantity, sourceMode: 'manual' })
+    const every = { kind: 'elapsed', interval: 1, unit: 'month' }
+    const input: any = {
+      format: 1,
+      systems: [{ key: 'deck', name: 'Deck' }],
+      locations: [{ key: 'bow', name: 'Bow' }],
+      components: ['engine', 'genset'].map((key) => ({ key, name: key, location: 'bow', systems: ['deck'] })),
+      meters: [meter('engine-hours', 'engine'), meter('genset-hours', 'genset')],
+      schedules: [
+        { key: 'read', target: { kind: 'component', key: 'genset' }, title: 'Read genset-hours', calendar: every, readMeter: 'genset-hours', reminder: true },
+        { key: 'look', target: { kind: 'component', key: 'engine' }, title: 'Look it over', calendar: every, readMeter: 'genset-hours' }
+      ],
+      tasks: [{ key: 'log', title: 'Write the log', target: vessel, readMeter: 'engine-hours' }]
+    }
+    w.write('setup.json', input)
+    const sandbox = await sandboxOf(w)
+    expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [], held: [] })
+    // A reading in the sandbox's webapp completes the reminder there.
+    const id = (key: string) => w.read('.shipkeeper/keys.json').keys[key].id as string
+    await enter(sandbox, id('genset-hours'), 250, ago(5))
+    expect(await services(sandbox)).toEqual([['Read genset-hours', ago(5).slice(0, 10), 250 * HOUR]])
+    const tools = toolsFor(w, b)
+    const plan = await confirmReading(w, tools, id('genset-hours'))
+    expect(outcome(await tools.apply(plan.out.id))).toEqual(done)
+    // Once, although the reading arrives there too.
+    expect(await services(b.vessel)).toEqual(await services(sandbox))
+    expect((await schedules(b.vessel)).map((s) => [s.procedure.title, s.readingMeterId, s.completedByReading]).sort()).toEqual([
+      ['Look it over', id('genset-hours'), false], ['Read genset-hours', id('genset-hours'), true]
+    ])
+    expect((await b.vessel.get('Tasks', id('log'))).readingMeterId).toBe(id('engine-hours'))
+    expect((await tools.plan()).out).toMatchObject({ steps: 0, conflicts: [] })
+
+    // Another meter goes there as any other change does.
+    input.tasks[0].readMeter = null
+    w.write('setup.json', input)
+    expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [] })
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    expect((await b.vessel.get('Tasks', id('log'))).readingMeterId).toBeNull()
+  })
+
+  it('are copied from a boat, where work that asks for a reading can only be completed in its webapp', async () => {
+    const b = await newBoat({ TZ: 'Etc/UTC' })
+    const meter = await meterOn(b.vessel)
+    await enter(b.vessel, meter, 100, ago(3 * 24 * 60))
+    const reminder = await b.vessel.create('Definitions', monthly('Read Hours', { readingMeterId: meter, completedByReading: true }))
+    await enter(b.vessel, meter, 120, ago(5))
+    const task = await b.vessel.create('Tasks', { title: 'Write the log', target: vessel, readingMeterId: meter })
+    const { sandbox, seeded, tools } = await copyOf(b)
+    expect([seeded.failed, seeded.differences]).toEqual([[], []])
+    expect((await sandbox.get('Definitions', reminder)).schedule.initial).toMatchObject({ choice: 'baseline', date: ago(3 * 24 * 60).slice(0, 10) })
+    expect(await services(sandbox)).toEqual(await services(b.vessel))
+    expect(await services(sandbox)).toHaveLength(1)
+    const at = new Date().toISOString()
+    await sandbox.call('completeTask', { taskId: task, expectedRevision: await revision(sandbox, 'Tasks', task), completion: { serviceDate: at.slice(0, 10), dateQuality: 'actual', reading: { meterId: meter, quality: 'actual', physicalReading: 121 * HOUR, observedAt: at } } })
+    const plan = await tools.plan()
+    expect(plan.out.limits.join()).toMatch(/Write the log .* asks for a meter reading, so it can only be completed in the webapp there/)
+  })
+})

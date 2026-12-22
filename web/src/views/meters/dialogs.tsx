@@ -21,6 +21,7 @@ import { amountText, formatAmount, parseAmount } from '../../lib/units'
 import { meterChanges, meterFacts } from './changes'
 import { reportHeld } from './held'
 import type { Reading } from './MeterDetail'
+import { useReminders } from './Reminder'
 import classes from './Meters.module.css'
 
 const affects = (uses: number) => (uses === 0 ? null : <Text c="dimmed">{uses === 1 ? 'One schedule uses' : `${uses} schedules use`} this meter and will be checked again.</Text>)
@@ -50,6 +51,7 @@ export function EnterReading({ info: latest, vessel, uses, onClose }: { info: Me
   useAgreed(draft)
   const cancel = useDialogClose()
   const v = form.getValues()
+  const reminders = useReminders(info.meter.id)
   const saved = (current: boolean) => toast.success(current ? 'Reading saved.' : 'Reading saved. A newer one is already in use.')
   return (
     <SaveForm
@@ -82,6 +84,7 @@ export function EnterReading({ info: latest, vessel, uses, onClose }: { info: Me
       />
       <TextInput type="datetime-local" label="Read at" description={vessel.differs ? `Time aboard (${vessel.timeZone}).` : undefined} {...form.getInputProps('observedAt')} />
       {affects(uses)}
+      {!!reminders?.length && <Text c="dimmed">A reading newer than the last one also completes your reminder to read this meter.</Text>}
       <ChangedNotice opened={opened} saving={save.busy} />
     </SaveForm>
   )

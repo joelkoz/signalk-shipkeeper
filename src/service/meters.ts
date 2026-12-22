@@ -50,6 +50,12 @@ export interface ObserveResult {
   offsetId: string | null
   meter: ResourceVersion
 }
+/** A reading that a person took, as recorded on the meter. */
+export interface TakenReading extends Pick<ObserveResult, 'observationId' | 'status' | 'offsetId'> {
+  meterId: string
+  physicalReading: number
+  observedAt: Instant
+}
 interface OffsetRow extends Row {
   id: string
   kind: MeterOffset['kind']
@@ -76,6 +82,8 @@ export class Meters {
       changed(meterId: string, cause: 'reading' | 'offset'): void
       /** Runs `settle`, then follows up on services completed with these readings. */
       settling?(observationIds: string[], settle: () => void): void
+      /** Runs in the same write as a reading entered by a person, unless a newer one is known (D87). */
+      taken?(caller: Caller, reading: TakenReading): void
       /** The units Signal K reports for a path, if it knows them. */
       unitsOf?(path: string): string | undefined
     }
@@ -280,13 +288,18 @@ export class Meters {
     const underReview = Number(
       this.core.db.get("SELECT count(*) AS n FROM definitions WHERE conflict ->> '$.proposedService.details.reading.meterId' = ?", id)!.n
     )
+    const second = Number(
+      this.core.db.get('SELECT count(*) AS n FROM completions c JOIN observations o ON o.id = c.second_observation_id WHERE o.meter_id = ?', id)!.n
+    )
+    const reminders = Number(this.core.db.get('SELECT count(*) AS n FROM definitions WHERE reading_meter_id = ? AND completed_by_reading = 1', id)!.n)
     // A starting point the owner gave as a reading on this meter is evidence too.
     const startingPoints = Number(this.core.db.get("SELECT count(*) AS n FROM definitions WHERE initial ->> '$.meterId' = ?", id)!.n)
     return {
       schedules: count('definitions'),
       startingPoints,
-      services: count('completions') + underReview,
+      services: count('completions') + second + underReview,
       deadlines: due('tasks') + due('occurrences'),
+      reminders,
       readings: count('observations')
     }
   }
@@ -303,13 +316,22 @@ export class Meters {
   remove(id: string, expectedRevision: number): void {
     this.core.write(() => {
       this.core.expect('shipkeeperMeters', id, expectedRevision)
-      const { startingPoints, services, deadlines } = this.#references(id)
+      const { startingPoints, services, deadlines, reminders } = this.#references(id)
       if (startingPoints || services || deadlines) {
         throw conflict(
           'inUse',
           `This meter is used by ${services} services, ${deadlines} due points and ${startingPoints} starting points`,
           { services, deadlines, startingPoints }
         )
+      }
+      if (reminders) throw conflict('inUse', 'Delete the reminder to read this meter first', { reminders })
+      for (const { id: definitionId } of this.core.db.all<{ id: string }>('SELECT id FROM definitions WHERE reading_meter_id = ?', id)) {
+        this.core.db.run('UPDATE definitions SET reading_meter_id = NULL WHERE id = ?', definitionId)
+        this.core.bump('shipkeeperDefinitions', definitionId)
+      }
+      for (const { id: taskId } of this.core.db.all<{ id: string }>('SELECT id FROM tasks WHERE reading_meter_id = ?', id)) {
+        this.core.db.run('UPDATE tasks SET reading_meter_id = NULL WHERE id = ?', taskId)
+        this.core.bump('shipkeeperTasks', taskId)
       }
       for (const { id: definitionId } of this.core.db.all<{ id: string }>('SELECT id FROM definitions WHERE meter_id = ?', id)) {
         this.core.db.run('UPDATE definitions SET meter_id = NULL, meter_chosen = 0 WHERE id = ?', definitionId)
@@ -339,7 +361,13 @@ export class Meters {
       if (Date.parse(observedAt) > this.core.clock.now().getTime() + CLOCK_SKEW_MS) {
         throw invalid('observedAt', 'A reading cannot be in the future')
       }
-      return this.#observe(row, { ...input, observedAt, source: 'manual', path: null, recorder: caller.principal })!
+      const result = this.#observe(row, { ...input, observedAt, source: 'manual', path: null, recorder: caller.principal })!
+      // One that waits for review was taken all the same. An older one says nothing about now.
+      if (result.current || result.status === 'held') {
+        const { observationId, status, offsetId } = result
+        this.hooks.taken?.(caller, { meterId, physicalReading: input.physicalReading, observedAt, observationId, status, offsetId })
+      }
+      return result
     })
   }
 
@@ -489,10 +517,18 @@ export class Meters {
 
   observations(meterId: string, limit = 100): MeterObservation[] {
     this.core.row('shipkeeperMeters', meterId)
+    return this.#shown(meterId, this.core.db.all('SELECT * FROM observations WHERE meter_id = ? ORDER BY observed_at DESC, id LIMIT ?', meterId, limit))
+  }
+
+  observation(id: string): MeterObservation {
+    const row = this.core.db.get('SELECT * FROM observations WHERE id = ?', id)
+    if (!row) throw notFound('reading', id)
+    return this.#shown(row.meter_id as string, [row])[0]!
+  }
+
+  #shown(meterId: string, rows: Row[]): MeterObservation[] {
     const offsets = new Map(this.#offsets(meterId).map((o) => [o.id, o.offset_value]))
-    return this.core.db
-      .all('SELECT * FROM observations WHERE meter_id = ? ORDER BY observed_at DESC, id LIMIT ?', meterId, limit)
-      .map((r) => ({
+    return rows.map((r) => ({
         id: r.id as string,
         meterId,
         physicalReading: r.physical_reading as number,

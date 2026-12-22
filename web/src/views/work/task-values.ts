@@ -14,6 +14,7 @@ export interface TaskValues extends Record<string, unknown> {
   priority: string
   assigneeId: string | null
   parentTaskId: string | null
+  readingMeterId: string | null
   notes: string
   dueDate: string
   dueMeterId: string | null
@@ -38,6 +39,7 @@ export function toValues(task: Partial<Task>, meters: Meters): TaskValues {
     priority: task.priority ?? 'normal',
     assigneeId: task.assigneeId ?? null,
     parentTaskId: task.parentTaskId ?? null,
+    readingMeterId: task.readingMeterId ?? null,
     notes: task.notes ?? '',
     dueDate: task.due?.date ?? '',
     dueMeterId: task.due?.usage != null ? (task.due.meterId ?? null) : null,
@@ -67,6 +69,7 @@ export function toRecord(v: TaskValues, meters: Meters, stored: Task | null): Om
     priority: v.priority as Task['priority'],
     assigneeId: v.assigneeId,
     parentTaskId: v.parentTaskId,
+    readingMeterId: v.readingMeterId,
     notes: v.notes.trim() || null
   }
   if (stored?.definitionId) return ordinary

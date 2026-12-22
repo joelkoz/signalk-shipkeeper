@@ -46,6 +46,11 @@ export interface ReportRow {
   cumulativeReading: number | null
   readingUnit: string | null
   readingQuality: string | null
+  /** The other meter that the task asked to have read (D86). Its total is null while the reading is under review, or once discarded. */
+  secondMeter: string | null
+  secondPhysicalReading: number | null
+  secondCumulativeReading: number | null
+  secondReadingUnit: string | null
   assignee?: string | null
   performer?: string | null
   cost?: string | null
@@ -71,6 +76,7 @@ const PRINTED: Record<string, { unit: string; factor: number }> = {
   volume: { unit: 'L', factor: 1000 },
   cycles: { unit: 'cycles', factor: 1 }
 }
+const unitOf = (quantity: Quantity) => PRINTED[quantity.kind]?.unit ?? quantity.unit
 function printed(value: number | null, quantity: Quantity): number | null {
   return value === null ? null : Number((value * (PRINTED[quantity.kind]?.factor ?? 1)).toFixed(2))
 }
@@ -126,6 +132,7 @@ export function buildReport(services: Services, request: ExportRequest): Report 
   const rows = items.map(({ task, targetName }: HistoryItem): ReportRow => {
     const { completion: c } = task
     const meter = c.reading && services.meters.get(c.reading.meterId)
+    const second = c.secondReading && services.meters.get(c.secondReading.meterId)
     return {
       taskId: task.id,
       title: task.title,
@@ -139,8 +146,12 @@ export function buildReport(services: Services, request: ExportRequest): Report 
       meter: meter?.displayName ?? null,
       physicalReading: meter ? printed(c.reading!.physicalReading, meter.quantity) : null,
       cumulativeReading: meter ? printed(c.reading!.cumulativeReading, meter.quantity) : null,
-      readingUnit: meter ? (PRINTED[meter.quantity.kind]?.unit ?? meter.quantity.unit) : null,
+      readingUnit: meter ? unitOf(meter.quantity) : null,
       readingQuality: c.reading?.quality ?? null,
+      secondMeter: second?.displayName ?? null,
+      secondPhysicalReading: second ? printed(c.secondReading!.physicalReading, second.quantity) : null,
+      secondCumulativeReading: second ? printed(c.secondReading!.cumulativeReading, second.quantity) : null,
+      secondReadingUnit: second ? unitOf(second.quantity) : null,
       ...(has('assignees') ? { assignee: party(task.assigneeId) } : {}),
       ...(has('performers') ? { performer: party(c.performerId) } : {}),
       ...(has('costs') ? { cost: c.cost, currency: c.currency } : {}),

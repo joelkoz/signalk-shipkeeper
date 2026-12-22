@@ -884,6 +884,21 @@
           "$ref": "#/definitions/measure",
           "description": "Create the task this much usage early."
         },
+        "readMeter": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "A meter to read whenever this is done, on any equipment. It has nothing to do with when it is due."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reminder": {
+          "type": "boolean",
+          "description": "It is only a reminder to read readMeter. Any newer reading of that meter completes it."
+        },
         "category": {
           "anyOf": [
             {
@@ -1366,6 +1381,17 @@
                   "description": "Total usage by which it is due."
                 }
               }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "readMeter": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "A meter to read when this is done, on any equipment."
             },
             {
               "type": "null"

@@ -51,20 +51,14 @@ export async function reportPdf(report: Report, about: { vessel: string | null; 
 
   const entry = (r: ReportRow) => {
     const facts: string[] = []
-    if (r.meter) {
+    const measured = (meter: string | null, physical: number | null, cumulative: number | null, unit: string | null, of: string | null) => {
+      if (!meter) return
       // A reading under review, or discarded, has no total.
-      const total =
-        r.cumulativeReading === null
-          ? ', total unknown'
-          : r.cumulativeReading !== r.physicalReading
-            ? `, ${number.format(r.cumulativeReading)} ${r.readingUnit} in total`
-            : ''
-      const reading =
-        r.physicalReading === null
-          ? 'reading unknown'
-          : `${number.format(r.physicalReading)} ${r.readingUnit}${quality(r.readingQuality)}${total}`
-      facts.push(`${r.meter}: ${reading}`)
+      const total = cumulative === null ? ', total unknown' : cumulative !== physical ? `, ${number.format(cumulative)} ${unit} in total` : ''
+      facts.push(`${meter}: ${physical === null ? 'reading unknown' : `${number.format(physical)} ${unit}${quality(of)}${total}`}`)
     }
+    measured(r.meter, r.physicalReading, r.cumulativeReading, r.readingUnit, r.readingQuality)
+    measured(r.secondMeter, r.secondPhysicalReading, r.secondCumulativeReading, r.secondReadingUnit, null)
     if (r.performer) facts.push(`Performed by ${r.performer}`)
     if (r.assignee) facts.push(`Assigned to ${r.assignee}`)
     if (r.cost != null) facts.push(`Cost ${r.cost} ${r.currency}`)

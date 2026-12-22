@@ -1,5 +1,7 @@
 // Short texts about one service, the same in lists and in the record.
+import { Anchor } from '@mantine/core'
 import type { Completion, HistoryItem } from '../../api/types'
+import { link } from '../../app/router'
 import { Tag } from '../../components/labels'
 import { ReadingText } from '../../components/ReadingField'
 import { type MeterInfo, useMeters } from '../../components/useMeters'
@@ -30,6 +32,19 @@ export function ServiceReading({ reading }: { reading: Completion['reading'] }) 
           <Tag>Estimated</Tag>
         </>
       )}
+    </>
+  )
+}
+
+/** The other meter that the task asked to have read, as that meter has it now (D86). */
+export function SecondReading({ reading }: { reading: NonNullable<Completion['secondReading']> }) {
+  const info = useMeters()?.get(reading.meterId)
+  if (!info) return null
+  return (
+    <>
+      <Anchor href={link('meter', { id: reading.meterId })} inherit>{info.meter.displayName}</Anchor>{': '}
+      <ReadingText info={info} physical={reading.physicalReading} cumulative={reading.cumulativeReading} />
+      {reading.status !== 'accepted' && <> <Tag>{reading.status === 'held' ? 'Needs review' : 'Discarded'}</Tag></>}
     </>
   )
 }

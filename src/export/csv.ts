@@ -28,7 +28,11 @@ export function reportCsv(report: Report): string {
     ['Meter reading', (r) => r.physicalReading],
     ['Cumulative usage', (r) => r.cumulativeReading],
     ['Meter unit', (r) => r.readingUnit],
-    ['Reading quality', (r) => r.readingQuality]
+    ['Reading quality', (r) => r.readingQuality],
+    ['Second meter', (r) => r.secondMeter],
+    ['Second meter reading', (r) => r.secondPhysicalReading],
+    ['Second cumulative usage', (r) => r.secondCumulativeReading],
+    ['Second meter unit', (r) => r.secondReadingUnit]
   ]
   if (report.has('assignees')) columns.push(['Assignee', (r) => r.assignee])
   if (report.has('performers')) columns.push(['Performed by', (r) => r.performer])

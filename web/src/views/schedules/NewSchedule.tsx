@@ -89,7 +89,7 @@ function Form({ meters, search }: { meters: Map<string, MeterInfo>; search: Sear
         >
           <TargetPicker label="For" required {...field(form, 'target')} />
           <TermsFields draft={draft} meter={meter} />
-          <SettingsFields draft={draft} has={has} unit={unitFor(v, meter)} quantity={v.usageKind === 'none' ? undefined : quantityOf(v)} ruleMeter={rule} />
+          <SettingsFields draft={draft} has={has} unit={unitFor(v, meter)} quantity={v.usageKind === 'none' ? undefined : quantityOf(v)} ruleMeter={rule} target={v.target} />
         </SaveForm>
   )
 }
