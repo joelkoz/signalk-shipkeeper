@@ -10,6 +10,6 @@ First version.
 - Tasks that ask for the reading of any meter, and reminders to read a meter by hand
 - Schedules listed by rule, with a model's recommendation once and every unit beneath it
 - Work list with jobs, steps and automatic scheduled tasks
-- Service history with documents, costs and exports to CSV, PDF and ZIP. Markdown documents can be read in the app
+- Service history with documents, costs and exports to CSV, PDF and ZIP. Markdown documents and images can be viewed in the app
 - REST API, Signal K resources and an MCP endpoint with a setup skill
 - A command-line toolkit to prepare the records in a private copy and transfer them after review

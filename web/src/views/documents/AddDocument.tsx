@@ -7,11 +7,12 @@ import { SaveForm } from '../../components/SaveForm'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
-import { capitalized, formatBytes } from '../../lib/files'
+import { capitalized, formatBytes, imageType } from '../../lib/files'
 import { uuid } from '../../lib/uuid'
 import { FormDialog, useDialogClose } from '../../components/FormDialog'
 import { DescriptionFields, type Description, checkDescription } from './DescriptionFields'
 import classes from './Documents.module.css'
+import { NotShownHere } from './OpenDocument'
 import { typeToStore } from './types'
 
 interface Values extends Description {
@@ -60,7 +61,7 @@ function Form({ onAdded, note, onSending }: { onAdded(id: string): void; note?: 
     setPicked({ id: uuid(), file })
     // A camera names every picture the same, so only a chosen file suggests a title.
     const name = photo ? '' : file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim()
-    const next = { title: name, type: file.type.startsWith('image/') ? capitalized('photo') : '' }
+    const next = { title: name, type: file.type.startsWith('image/') || imageType({ mediaType: file.type, originalFilename: file.name }) ? capitalized('photo') : '' }
     // What the last file suggested goes with it. What the person typed stays.
     const pick = (now: string, was: string, then: string) => (now === '' || now === was ? then : now)
     const was = suggested.current
@@ -113,6 +114,7 @@ function Form({ onAdded, note, onSending }: { onAdded(id: string): void; note?: 
               <Text c="dimmed" style={{ whiteSpace: 'nowrap' }}>{formatBytes(picked.file.size)}</Text>
             </div>
           )}
+          {picked && <NotShownHere file={{ mediaType: picked.file.type, originalFilename: picked.file.name }} />}
           <Group>
             <FileButton onChange={(file) => choose(file)} disabled={save.busy} inputProps={{ 'aria-label': 'File' }}>
               {(props) => <Button {...props} variant="default" leftSection={<IconFile size={18} aria-hidden />}>{picked ? 'Choose another file' : 'Choose a file'}</Button>}

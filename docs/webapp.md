@@ -376,14 +376,28 @@ Include a readable index with the service IDs, document titles and relative file
 
 ## Reading documents (D29)
 
-An uploaded Markdown document has a **View Document** button wherever another file has **Open file**. It opens the document, formatted, in a dialog with a link to download the original. An upload is Markdown if its media type says so or its file name ends in `.md` or `.markdown`, because browsers often upload Markdown as plain text or without a type. Web links keep **Open link**, whatever they lead to.
+An uploaded Markdown document or image has a **View Document** button wherever another file has **Open file**. It opens in a dialog with a link to download the original. The file's media type decides what it is, or else the end of its name, because browsers often upload Markdown and less common images as plain text or without a type. Web links keep **Open link**, whatever they lead to.
 
-- The dialog fills the screen on a compact layout. Long documents scroll inside it. Wide tables and code scroll by themselves.
-- Treat the file as untrusted. HTML in it is shown as text, except that line breaks work. Comments are hidden, except in code or when they never end. Only web, email and telephone addresses become links, and they open in a new tab. Links to headings and footnotes move within the dialog.
-- Never fetch an image. Show its description instead.
+The dialog fills the screen on a compact layout. Treat every file as untrusted, and never fetch anything it refers to.
+
+Markdown:
+
+- Long documents scroll inside the dialog. Wide tables and code scroll by themselves.
+- HTML is shown as text, except that line breaks work. Comments are hidden, except in code or when they never end. Only web, email and telephone addresses become links, and they open in a new tab. Links to headings and footnotes move within the dialog.
+- Show the description of an image instead of the image.
 - Offer only the original when the file is larger than 1 MB.
 
 The formatter is `markdown-to-jsx`. It makes React elements, never HTML strings, has no dependencies of its own, and is fast enough for long manuals on a phone. It loads when the first document is viewed, so it adds nothing to the start of the app.
+
+Images:
+
+- Fit the image to the dialog, the right way up. **Full size** shows each pixel, and so does choosing a spot in the image, which then stays in the middle. Move around by dragging, scrolling or with the arrow keys. The same spot stays in the middle when a tablet is turned. A small image is not enlarged. An SVG drawing stays sharp, so it is, and has **Enlarge** instead.
+- The title is the image's description for a screen reader. The image has a white background, because a drawing may be black lines on nothing.
+- Show what can be read of a damaged image, and say that part may be missing. Safari cannot tell, so there it only looks incomplete. An image of which nothing can be read gets a message instead.
+- A download that brings nothing for 30 seconds has failed. A slow one may take as long as it needs.
+- An image only ever goes into an `<img>`, which runs no scripts and loads nothing else. It gets one of the types in `lib/files.ts`, never the one the file claims. An SVG gets a `data:` address, because from a `blob:` address it could run scripts as ShipKeeper when someone opens it in a tab of its own.
+- HEIC and TIFF open in the dialog only if the browser says it can show them, as Safari does. Elsewhere they keep **Open file**, and the document and the upload form say why. They are not converted, because a converter is large.
+- Offer only the original above 60 MB or 120 megapixels. A browser needs four bytes for each pixel, so a small file can still exhaust a tablet.
 
 ## Document selection (D76)
 

@@ -7,6 +7,8 @@ import { type Intent, keyOf } from './saving'
 import type { Document, ExportRequest } from './types'
 
 const PLUGIN = '/plugins/signalk-shipkeeper'
+/** A download that brings nothing for this long has failed. */
+const STALLED_MS = 30_000
 /** The server refuses anything larger, but only after receiving it. */
 export const MAX_UPLOAD_BYTES = 250 * 1024 * 1024
 
@@ -17,6 +19,55 @@ export async function readText(documentId: string, signal?: AbortSignal): Promis
   const reply = await request(fileUrl(documentId), { signal, asText: true })
   if (reply.status !== 200) throw refusal(reply)
   return reply.body as string
+}
+
+/** Fetches without a time limit, because a large file can take a while. */
+async function fetched(path: string, signal: AbortSignal | undefined, init: RequestInit = {}): Promise<Response> {
+  let response: Response
+  try {
+    response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', signal, ...init })
+  } catch (error) {
+    if (signal?.aborted) throw error
+    throw new ConnectionError(error)
+  }
+  if (response.ok) return response
+  if (response.status === 401 || response.status === 403) void checkSession().catch(() => {})
+  throw refusal({ status: response.status, body: parsed(await response.text()) })
+}
+
+/** The whole answer, telling about each part that arrives. The browser can keep a large blob on disk, unlike bytes held by the page. */
+function received(response: Response, onPart: (bytes: number) => void): Promise<Blob> {
+  const parts = response.body!.pipeThrough(
+    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform(part, out) {
+        onPart(part.length)
+        out.enqueue(part)
+      }
+    })
+  )
+  return new Response(parts, { headers: { 'content-type': response.headers.get('content-type') ?? '' } }).blob()
+}
+
+/** An uploaded file, as the type given. What the file claims to be is not passed on. */
+export async function readFile(documentId: string, type: string, signal?: AbortSignal): Promise<Blob> {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  let timer = setTimeout(abort, STALLED_MS)
+  if (signal?.aborted) abort()
+  signal?.addEventListener('abort', abort)
+  try {
+    const file = await received(await fetched(fileUrl(documentId), controller.signal), () => {
+      clearTimeout(timer)
+      timer = setTimeout(abort, STALLED_MS)
+    })
+    return file.slice(0, file.size, type)
+  } catch (error) {
+    if (signal?.aborted || error instanceof ApiError || error instanceof ConnectionError) throw error
+    throw new ConnectionError(error)
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+  }
 }
 
 export interface Upload {
@@ -113,37 +164,15 @@ const nameIn = (disposition: string | null) => {
 
 /** Fetches an export completely, then hands it to the browser to save. Returns its file name. */
 export async function downloadExport(request: ExportRequest, transfer: { signal: AbortSignal; onProgress(received: number): void }): Promise<string> {
-  let response: Response
-  try {
-    response = await fetch(`${PLUGIN}/history/export`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ export: request }),
-      signal: transfer.signal
-    })
-  } catch (error) {
-    if (transfer.signal.aborted) throw error
-    throw new ConnectionError(error)
-  }
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403) void checkSession().catch(() => {})
-    throw refusal({ status: response.status, body: parsed(await response.text()) })
-  }
-  let received = 0
-  const counted = response.body!.pipeThrough(
-    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
-      transform(part, out) {
-        transfer.onProgress((received += part.length))
-        out.enqueue(part)
-      }
-    })
-  )
+  const response = await fetched(`${PLUGIN}/history/export`, transfer.signal, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ export: request })
+  })
+  let total = 0
   let file: Blob
   try {
-    // The browser can keep a large blob on disk, unlike bytes held by the page.
-    file = await new Response(counted, { headers: { 'content-type': response.headers.get('content-type') ?? '' } }).blob()
+    file = await received(response, (bytes) => transfer.onProgress((total += bytes)))
   } catch (error) {
     if (transfer.signal.aborted) throw error
     throw new ApiError(0, { code: 'cutShort', message: 'The connection dropped before the file was complete, so it was not saved. Try again.' })

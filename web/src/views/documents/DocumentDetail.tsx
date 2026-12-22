@@ -25,7 +25,7 @@ import { Stale } from '../records/Stale'
 import { useDiscard } from '../records/useDiscard'
 import { DescriptionFields, type Description, checkDescription } from './DescriptionFields'
 import classes from './Documents.module.css'
-import { OpenDocument } from './OpenDocument'
+import { NotShownHere, OpenDocument } from './OpenDocument'
 import { typeToStore } from './types'
 
 const USERS = [...NAMES, 'shipkeeperTasks', 'shipkeeperModels', 'shipkeeperTemplates', 'shipkeeperDefinitions'] as const
@@ -66,15 +66,18 @@ function Found({ document: d, back, onRemoved }: { document: Document; back: { l
           {editing ? (
             <Edit document={d} onDone={() => setEditing(false)} />
           ) : (
-            <Facts
-              items={[
-                ['Kept', external ? 'Elsewhere' : 'On the boat’s server'],
-                ['Where it is', external && (webAddress(d.locator) ? <Anchor href={webAddress(d.locator)!} target="_blank" rel="noopener noreferrer" inherit>{d.locator}</Anchor> : d.locator)],
-                ['File name', d.originalFilename],
-                ['Size', d.byteLength !== null && formatBytes(d.byteLength)],
-                ['Edition', d.documentRevision]
-              ]}
-            />
+            <Stack>
+              <Facts
+                items={[
+                  ['Kept', external ? 'Elsewhere' : 'On the boat’s server'],
+                  ['Where it is', external && (webAddress(d.locator) ? <Anchor href={webAddress(d.locator)!} target="_blank" rel="noopener noreferrer" inherit>{d.locator}</Anchor> : d.locator)],
+                  ['File name', d.originalFilename],
+                  ['Size', d.byteLength !== null && formatBytes(d.byteLength)],
+                  ['Edition', d.documentRevision]
+                ]}
+              />
+              {!external && !missing && <NotShownHere file={d} />}
+            </Stack>
           )}
         </Panel>
         <Panel title="Used by" count={links?.length} flush>

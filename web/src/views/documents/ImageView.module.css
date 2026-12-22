@@ -1,0 +1,68 @@
+/* What the dialog leaves after its title, the file's name and the tools below. */
+.frame {
+  position: relative;
+  display: flex;
+  height: calc(90dvh - 15rem);
+  min-height: 12rem;
+  overflow: auto;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+  /* Panning and pinching stay. A double tap does not also zoom the page. */
+  touch-action: pan-x pan-y pinch-zoom;
+}
+@media (max-width: 47.99em) {
+  .frame {
+    height: calc(100dvh - 15rem);
+  }
+}
+/* Measures the frame, without the scroll bars that a large image adds. */
+.space {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+/* Centers a small image without cutting off the start of a large one. */
+.frame > img {
+  flex: none;
+  margin: auto;
+  user-select: none;
+  /* A drawing may have no background of its own, and black lines. */
+  background: #fff;
+  /* With reduced motion, global.css gives everything a very short transition. The
+     new size would then not count yet when ImageView scrolls to the middle. */
+  transition-property: none;
+}
+.enlarges {
+  cursor: zoom-in;
+}
+.frame[data-full] > .enlarges {
+  cursor: grab;
+}
+.frame[data-full]:active > .enlarges {
+  cursor: grabbing;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: var(--mantine-spacing-sm);
+}
+/* A phone on its side: the tools go beside the image. */
+@media (max-height: 30em) {
+  .view {
+    display: flex;
+    gap: var(--mantine-spacing-sm);
+  }
+  .frame {
+    flex: 1;
+    height: calc(100dvh - 11rem);
+    min-height: 8rem;
+  }
+  .tools {
+    flex-direction: column;
+    align-items: flex-end;
+    margin-top: 0;
+  }
+}
