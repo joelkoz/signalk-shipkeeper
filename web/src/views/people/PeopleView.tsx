@@ -7,6 +7,7 @@ import { here, link, navigate, useRoute } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { FormDialog } from '../../components/FormDialog'
 import { LateInput } from '../../components/LateInput'
+import { ListBody } from '../../components/ListBody'
 import { ListDetail, openAdded, useFirstOpen } from '../../components/ListDetail'
 import { ListTotal, Tools } from '../../components/ListTools'
 import { PageHeader } from '../../components/PageHeader'
@@ -74,7 +75,7 @@ function PeopleList({ search, selected, uses, onAdd }: { search: string; selecte
   return (
     <>
       <PageHeader title="People" actions={canWrite && <Button onClick={onAdd} leftSection={<IconPlus size={18} aria-hidden />}>Add</Button>} />
-      <Panel flush>
+      <Panel flush fill>
         <LoadProblem types={USERS} what="the tasks of these people" />
         <QueryState query={parties} what="people">
           {(all) => {
@@ -85,17 +86,19 @@ function PeopleList({ search, selected, uses, onAdd }: { search: string; selecte
                   <LateInput type="search" aria-label="Search people" value={search} onCommit={setSearch} />
                 </Tools>
                 <ListTotal>{shown.length} {shown.length === 1 ? 'name' : 'names'}</ListTotal>
-                {shown.length === 0 && <EmptyState title="No match" />}
-                <ul className={rows.list} aria-label="People">
-                  {shown.map((p) => (
-                    <li key={p.id}>
-                      <a className={rows.row} href={href(p.id)} data-selected={p.id === selected || undefined} aria-current={p.id === selected ? 'true' : undefined}>
-                        <span className={rows.title}>{p.displayName}</span>
-                        <span className={rows.target}>{[KIND[p.kind], uses && summary(uses.get(p.id))].filter(Boolean).join(' · ')}</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
+                <ListBody listed={search}>
+                  {shown.length === 0 && <EmptyState title="No match" />}
+                  <ul className={rows.list} aria-label="People">
+                    {shown.map((p) => (
+                      <li key={p.id}>
+                        <a className={rows.row} href={href(p.id)} data-selected={p.id === selected || undefined} aria-current={p.id === selected ? 'true' : undefined}>
+                          <span className={rows.title}>{p.displayName}</span>
+                          <span className={rows.target}>{[KIND[p.kind], uses && summary(uses.get(p.id))].filter(Boolean).join(' · ')}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </ListBody>
               </>
             )
           }}

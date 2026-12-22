@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
 import { here, link, navigate } from '../../app/router'
 import { LateInput } from '../../components/LateInput'
+import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ListTotal, Tools } from '../../components/ListTools'
 import { PageHeader } from '../../components/PageHeader'
@@ -68,7 +69,7 @@ export function EquipmentList({ search, view, selected, onAddPlace }: { search: 
   return (
     <>
       <PageHeader title="Equipment" switcher={<Switcher at="equipment" />} actions={canWrite && <Add view={view} at={trailHere} search={shown} onAddPlace={onAddPlace} />} />
-      <Panel flush>
+      <Panel flush fill>
         <div className={classes.browse}>
           <SegmentedControl
             fullWidth aria-label="Browse by" value={view} onChange={(next) => change({ view: next as View })}
@@ -96,12 +97,14 @@ export function EquipmentList({ search, view, selected, onAddPlace }: { search: 
         ) : (
           <>
             <ListTotal>{count(unitCount(tree))}</ListTotal>
-            {summaries.error && !summaries.data && <ErrorState error={summaries.error} what="what needs attention" retry={() => void summaries.refetch()} />}
-            {tree.length === 0 ? (
-              <EmptyState title="No equipment matches" action={<Button variant="default" onClick={() => change({ search: undefined, status: undefined })}>Show all equipment</Button>} />
-            ) : (
-              <EquipmentTree key={`${view} ${filter.search} ${status}`} tree={tree} here={trailHere} unfolded={narrows(filter)} marks={marks} readings={readings} href={(n) => href(n.kind, n.id)} />
-            )}
+            <ListBody listed={`${view} ${filter.search} ${status}`}>
+              {summaries.error && !summaries.data && <ErrorState error={summaries.error} what="what needs attention" retry={() => void summaries.refetch()} />}
+              {tree.length === 0 ? (
+                <EmptyState title="No equipment matches" action={<Button variant="default" onClick={() => change({ search: undefined, status: undefined })}>Show all equipment</Button>} />
+              ) : (
+                <EquipmentTree key={`${view} ${filter.search} ${status}`} tree={tree} here={trailHere} unfolded={narrows(filter)} marks={marks} readings={readings} href={(n) => href(n.kind, n.id)} />
+              )}
+            </ListBody>
           </>
         )}
       </Panel>

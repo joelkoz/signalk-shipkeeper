@@ -4,6 +4,16 @@
   border-radius: var(--mantine-radius-sm);
   min-width: 0;
 }
+/* Passes the height it is given on to a ListBody inside it. */
+.fill {
+  display: flex;
+  flex-direction: column;
+}
+/* Only while there is one. Nothing here may be a property that can be animated: with
+   reduced motion it would change a frame late, after the list has scrolled to its open entry. */
+[data-filled] .fill {
+  min-height: 0;
+}
 .head {
   display: flex;
   flex-wrap: wrap;

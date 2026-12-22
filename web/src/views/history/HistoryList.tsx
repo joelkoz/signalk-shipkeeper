@@ -6,6 +6,7 @@ import { useOperation, useRecords } from '../../api/queries'
 import type { Result } from '../../api/types'
 import { here, link, navigate } from '../../app/router'
 import { LateInput } from '../../components/LateInput'
+import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
@@ -68,7 +69,7 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
           </>
         }
       />
-      <Panel flush>
+      <Panel flush fill>
         <div className={classes.tools}>
           <LateInput
             type="search"
@@ -88,12 +89,14 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
             <>
               <Summary page={page} assembly={Boolean(filters.component && !filters.exact)} />
               {selection.size > 0 && <SelectionBar selection={selection} onExport={onExport} />}
-              {page.items.length === 0 ? (
-                <Nothing filtered={hasFilters(filters)} beyond={page.total > 0} first={to({ ...search, page: undefined })} />
-              ) : (
-                <HistoryRows page={page} search={search} selection={selection} open={selected} />
-              )}
-              <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
+              <ListBody listed={JSON.stringify(toArguments(search))}>
+                {page.items.length === 0 ? (
+                  <Nothing filtered={hasFilters(filters)} beyond={page.total > 0} first={to({ ...search, page: undefined })} />
+                ) : (
+                  <HistoryRows page={page} search={search} selection={selection} open={selected} />
+                )}
+                <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
+              </ListBody>
             </>
           )}
         </QueryState>

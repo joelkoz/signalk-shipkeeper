@@ -350,7 +350,7 @@ it('keeps its place in the list beside an open task', async () => {
   await pane.getByText('40 matching tasks').waitFor()
   const row = pane.getByRole('link', { name: /^Chore/ }).nth(20)
   await row.scrollIntoViewIfNeeded()
-  const place = () => pane.evaluate((e) => e.scrollTop)
+  const place = () => pane.locator('[data-list-body]').evaluate((e) => e.scrollTop)
   const before = await place()
   expect(before).toBeGreaterThan(300)
   const title = /Chore \d+/.exec(await row.innerText())![0]

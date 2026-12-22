@@ -5,7 +5,7 @@ import { useOperation } from '../../api/queries'
 import type { Dashboard, TaskItem } from '../../api/types'
 import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
-import { PageHeader } from '../../components/PageHeader'
+import { PageHeader, PageTop } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { QueryState } from '../../components/states'
@@ -25,22 +25,24 @@ export default function DashboardView() {
   const { canWrite } = useSession()
   return (
     <>
-      <PageHeader
-        title="Dashboard"
-        subtitle={dashboard.data && vessel && `${formatDate(dashboard.data.vesselDate)} · checked ${formatMoment(dashboard.data.evaluatedAt, vessel)}`}
-        actions={
-          canWrite && (
-            <>
-              <Button component="a" href={link('newTask')} leftSection={<IconPlus size={18} aria-hidden />}>
-                Add task
-              </Button>
-              <Button component="a" href={link('newService')} variant="default">
-                Record past service
-              </Button>
-            </>
-          )
-        }
-      />
+      <PageTop>
+        <PageHeader
+          title="Dashboard"
+          subtitle={dashboard.data && vessel && `${formatDate(dashboard.data.vesselDate)} · checked ${formatMoment(dashboard.data.evaluatedAt, vessel)}`}
+          actions={
+            canWrite && (
+              <>
+                <Button component="a" href={link('newTask')} leftSection={<IconPlus size={18} aria-hidden />}>
+                  Add task
+                </Button>
+                <Button component="a" href={link('newService')} variant="default">
+                  Record past service
+                </Button>
+              </>
+            )
+          }
+        />
+      </PageTop>
       <GenerationNotice ready={dashboard.data?.dueWithoutTask.total} />
       <QueryState query={dashboard} what="the dashboard" rows={8}>
         {(data) => (data.empty ? <GettingStarted /> : <Sections data={data} />)}

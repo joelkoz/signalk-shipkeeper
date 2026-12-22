@@ -4,6 +4,7 @@ import { useRecord, useRecords } from '../../api/queries'
 import type { Model } from '../../api/types'
 import { back, here, link, navigate, prefillOf, useRoute } from '../../app/router'
 import { LateInput } from '../../components/LateInput'
+import { ListBody } from '../../components/ListBody'
 import { ListDetail, NEW, useFirstOpen, useListSearch } from '../../components/ListDetail'
 import { ListTotal, Tools } from '../../components/ListTools'
 import { modelText } from '../../components/names'
@@ -65,7 +66,7 @@ function ModelList({ search, selected }: { search: string; selected: string | nu
           )
         }
       />
-      <Panel flush>
+      <Panel flush fill>
         <QueryState query={models} what="models">
           {(all) => {
             if (!all.length) return <EmptyState title="No models yet">Add a model to keep its manuals and recommended maintenance in one place.</EmptyState>
@@ -75,22 +76,24 @@ function ModelList({ search, selected }: { search: string; selected: string | nu
                   <LateInput type="search" aria-label="Search models" value={search} onCommit={(text) => navigate(here({ search: text || undefined }), { replace: true })} />
                 </Tools>
                 <ListTotal>{some(found.length, 'model')}</ListTotal>
-                <ul className={rows.list}>
-                  {found.map((m) => {
-                    const aboard = units?.filter((u) => u.modelId === m.id && u.status === 'installed').length
-                    return (
-                      <li key={m.id}>
-                        <a className={rows.row} href={href(m.id)} data-selected={m.id === selected || undefined} aria-current={m.id === selected ? 'true' : undefined}>
-                          <span className={rows.title}>{modelText(m)}</span>
-                          <span className={rows.target}>
-                            {aboard !== undefined && `${some(aboard, 'unit')} aboard · `}
-                            {some(m.templateIds.length, 'recommendation')} · {some(m.manualIds.length, 'manual')}
-                          </span>
-                        </a>
-                      </li>
-                    )
-                  })}
-                </ul>
+                <ListBody listed={search}>
+                  <ul className={rows.list}>
+                    {found.map((m) => {
+                      const aboard = units?.filter((u) => u.modelId === m.id && u.status === 'installed').length
+                      return (
+                        <li key={m.id}>
+                          <a className={rows.row} href={href(m.id)} data-selected={m.id === selected || undefined} aria-current={m.id === selected ? 'true' : undefined}>
+                            <span className={rows.title}>{modelText(m)}</span>
+                            <span className={rows.target}>
+                              {aboard !== undefined && `${some(aboard, 'unit')} aboard · `}
+                              {some(m.templateIds.length, 'recommendation')} · {some(m.manualIds.length, 'manual')}
+                            </span>
+                          </a>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </ListBody>
               </>
             )
           }}

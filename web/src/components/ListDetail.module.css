@@ -4,12 +4,28 @@
   gap: var(--mantine-spacing-lg);
   align-items: start;
 }
+/* Its heading and controls stay, and its ListBody takes the room that is left. */
 .pane {
   position: sticky;
-  top: var(--mantine-spacing-lg);
+  top: calc(var(--notice-space) + var(--mantine-spacing-lg));
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  max-height: calc(100dvh - 2 * var(--mantine-spacing-lg));
+  max-height: calc(100dvh - var(--notice-space) - 2 * var(--mantine-spacing-lg));
   overflow-y: auto;
+}
+/* Positioned, or text that is only read aloud would count for the pane's height. */
+.body {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* A low window has no room for both, so everything scrolls. */
+.pane[data-whole] {
+  display: block;
+}
+.pane[data-whole] .body {
+  overflow-y: visible;
 }
 .detail {
   min-width: 0;

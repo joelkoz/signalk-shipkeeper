@@ -1,6 +1,6 @@
 import { Anchor, Title } from '@mantine/core'
 import { IconChevronLeft } from '@tabler/icons-react'
-import { type ReactNode, use, useEffect } from 'react'
+import { type ReactNode, use, useEffect, useLayoutEffect, useRef } from 'react'
 import { currentPath, goUp, isPlain, namePage, samePage, useTrail } from '../app/router'
 import { usePane } from './ListDetail'
 import classes from './PageHeader.module.css'
@@ -24,6 +24,32 @@ export interface PageHeaderProps {
   switcher?: ReactNode
   /** The page's main buttons. */
   actions?: ReactNode
+}
+
+/**
+ * Keeps a page's heading, and the controls that go with it, in view while the
+ * page scrolls (D91). For a tab without a list and its records.
+ */
+export function PageTop({ children }: { children: ReactNode }) {
+  const top = useRef<HTMLDivElement>(null)
+  // What is scrolled to, as by the keyboard, stops below it.
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const measure = () => {
+      const stays = getComputedStyle(top.current!).position === 'sticky'
+      root.style.setProperty('--page-top', `${stays ? top.current!.offsetHeight : 0}px`)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(top.current!)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+      root.style.removeProperty('--page-top')
+    }
+  }, [])
+  return <div ref={top} className={classes.top}>{children}</div>
 }
 
 /** The heading of every page, and of a list beside its record. It also names the browser tab. */

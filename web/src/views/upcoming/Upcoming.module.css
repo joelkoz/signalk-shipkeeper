@@ -3,6 +3,10 @@
   gap: var(--mantine-spacing-md);
   max-width: 60rem;
 }
+.controls {
+  max-width: 60rem;
+  padding-bottom: var(--mantine-spacing-md);
+}
 .show {
   width: 100%;
 }

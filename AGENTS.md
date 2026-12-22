@@ -54,9 +54,17 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 | `npm run sandbox -- --port 3010` | Run a throwaway Signal K server with this plugin |
 | `node toolkit/bin/shipkeeper-setup.mjs` | Run the setup toolkit from source. See toolkit/README.md. |
 
+### Which tests to run
+
+Keep the development cycle short.
+
+- During development, run only the tests that the change can affect, by file or by name: `npx vitest run --project browser test/browser/<file> -t "<name>"`. A change to the webapp alone does not need the integration tests.
+- Run a whole suite only when the change affects what that suite is there to test, such as a layout that every screen shares, or a rule that many operations use. Wait until just before a pull request is opened or the repository is pushed.
+- A suite that still has to run never holds up a local code review, or a build and deployment for a person to try. Say which suites are still to run.
+
 The integration tests, browser tests, sandbox and toolkit need `SIGNALK_SERVER_DIR` set to a built `signalk-server` directory. Each creates its own configuration directory and never touches another server.
 
-`test/integration/toolkit-random.test.ts` builds up a random but repeatable `setup.json`, with corrections and webapp edits in between, and compares the result with a fresh start. After a change to the toolkit, run it with other seeds too, for example `TOOLKIT_SEEDS=1000-2999 npx vitest run --project integration test/integration/toolkit-random.test.ts`. It needs `npm run build`, but no server directory. A failure shows its seed and the shortest sequence that still fails.
+`test/integration/toolkit-random.test.ts` builds up a random but repeatable `setup.json`, with corrections and webapp edits in between, and compares the result with a fresh start. A change to the toolkit needs only its usual seeds. Run it with more of them when asked to, for example `TOOLKIT_SEEDS=1000-2999 npx vitest run --project integration test/integration/toolkit-random.test.ts`. It needs `npm run build`, but no server directory. A failure shows its seed and the shortest sequence that still fails.
 
 ## Webapp
 
@@ -73,7 +81,7 @@ The breadcrumb needs nothing from a view, as long as every page draws a `PageHea
 
 A view stays mounted between addresses it serves, so key anything that belongs to one record by its ID. While several queries are needed, show `PendingState`, which also reports a failure. A form that takes a meter reading uses `useFormMeters`, which fixes each unit for the life of the form. If the server stores something other than what was sent, pass `matches` to `save.record`, or a lost answer looks like a conflict.
 
-Put a list and its records in `ListDetail`, its search box in `LateInput` and its filters in `ActiveFilters`. One view serves the list's route and those of its records, including the routes that add and edit them. The list calls `useFirstOpen`, so that something is open beside it. `ListDetail` replaces the address when someone chooses an entry, so a list uses plain links. A form leaves with `back(home)`: back to the page it was opened from, or to `home` when it took the place of an entry chosen in the list. Lists build their filtered addresses with `here`, so a form beside them stays open. An add form's starting values are listed in `PREFILL` in `app/router.ts`, so that one add form is never replaced by another without asking. Say why a typed number was not accepted with `numberProblem`, which also asks about one that could be read two ways.
+Put a list and its records in `ListDetail`, its entries in `ListBody` inside a `Panel` that is `flush` and `fill`, its search box in `LateInput` and its filters in `ActiveFilters`. One view serves the list's route and those of its records, including the routes that add and edit them. The list calls `useFirstOpen`, so that something is open beside it. `ListDetail` replaces the address when someone chooses an entry, so a list uses plain links. A form leaves with `back(home)`: back to the page it was opened from, or to `home` when it took the place of an entry chosen in the list. Lists build their filtered addresses with `here`, so a form beside them stays open. An add form's starting values are listed in `PREFILL` in `app/router.ts`, so that one add form is never replaced by another without asking. Say why a typed number was not accepted with `numberProblem`, which also asks about one that could be read two ways.
 
 "Not saved" is a promise that nothing was stored. `outcomeOf` says whether an error may be called that. Every way a save can end is listed in `web/test/saving.test.ts` and `test/browser/outcomes.test.ts`.
 

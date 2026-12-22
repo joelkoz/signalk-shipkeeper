@@ -331,11 +331,28 @@ let hash = window.location.hash
 let at: Entry = { key: '', index: 0 }
 const listeners = new Set<() => void>()
 let cancelRestore = () => {}
+let restored = false
+/** Whether the open page was returned to, so that it shows the place it was left at. */
+export const wasRestored = () => restored
+/** Goes to the same place again when something else starts to scroll the page, as when the window changes size. */
+export function keepPlace() {
+  const known = positions[at.key]
+  cancelRestore()
+  if (known) cancelRestore = restoreScroll(known)
+}
+
+/** What scrolls the page: a list that is alone on it scrolls under its heading (D91). */
+function scroller(): Element {
+  const alone = document.querySelector('[data-list-alone]')
+  if (!alone) return document.scrollingElement!
+  return alone.hasAttribute('data-whole') ? alone : (alone.querySelector('[data-list-body]') ?? alone)
+}
 
 function moved(previous: string, returning: boolean) {
   cancelRestore()
   const known = positions[at.key]
-  if (returning && known !== undefined) cancelRestore = restoreScroll(known)
+  restored = returning && known !== undefined
+  if (restored) cancelRestore = restoreScroll(known!)
   else if (!samePage(previous, hash)) window.scrollTo(0, 0)
   for (const listener of [...listeners]) listener()
 }
@@ -344,23 +361,28 @@ const pathOf = (h: string) => h.split('?', 1)[0]
 /** Scrolls once the page is tall enough, unless the user scrolls first. */
 function restoreScroll(top: number): () => void {
   const attempt = () => {
-    window.scrollTo(0, top)
-    if (Math.abs(window.scrollY - top) < 2) stop()
+    scroller().scrollTop = top
+    if (Math.abs(scroller().scrollTop - top) < 2) stop()
   }
   const observer = new ResizeObserver(attempt)
+  // A list that scrolls by itself can fill without changing the height of the page.
+  const filled = new MutationObserver(attempt)
   const stop = () => {
     observer.disconnect()
+    filled.disconnect()
     for (const type of ['wheel', 'touchstart', 'keydown']) window.removeEventListener(type, stop)
   }
   for (const type of ['wheel', 'touchstart', 'keydown']) window.addEventListener(type, stop, { passive: true })
   observer.observe(document.body)
+  filled.observe(document.body, { childList: true, subtree: true })
   return stop
 }
 
 export function startRouter() {
   history.scrollRestoration = 'manual'
   at = enter(0)
-  if (positions[at.key] !== undefined) cancelRestore = restoreScroll(positions[at.key]!)
+  restored = positions[at.key] !== undefined
+  if (restored) cancelRestore = restoreScroll(positions[at.key]!)
   window.addEventListener('popstate', () => {
     const previous = hash
     const returning = entry() !== null
@@ -380,7 +402,7 @@ export function startRouter() {
     hash = window.location.hash
     moved(previous, returning)
   })
-  window.addEventListener('scroll', () => void (positions[at.key] = window.scrollY), { passive: true })
+  window.addEventListener('scroll', () => void (positions[at.key] = scroller().scrollTop), { passive: true, capture: true })
   window.addEventListener('pagehide', () => sessionStorage.setItem(SCROLL_KEY, JSON.stringify(positions)))
 }
 

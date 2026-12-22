@@ -5,6 +5,7 @@ import { useRecords } from '../../api/queries'
 import type { Document } from '../../api/types'
 import { here, link, navigate, useRoute } from '../../app/router'
 import { LateInput } from '../../components/LateInput'
+import { ListBody } from '../../components/ListBody'
 import { ListDetail, openAdded, useFirstOpen } from '../../components/ListDetail'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
@@ -52,7 +53,7 @@ function List({ search, selected, onAdd }: { search: string; selected: string | 
   return (
     <>
       <PageHeader title="Documents" actions={add} />
-      <Panel flush>
+      <Panel flush fill>
         <QueryState query={documents} what="the documents" rows={6}>
           {(all) => {
             if (all.length === 0) return <EmptyState title="No documents yet">Add manuals, invoices and photos here, or while recording a service.</EmptyState>
@@ -64,21 +65,23 @@ function List({ search, selected, onAdd }: { search: string; selected: string | 
                 <div className={classes.count} role="status">
                   {shown.length} {shown.length === 1 ? 'document' : 'documents'}
                 </div>
-                {shown.length === 0 ? (
-                  <EmptyState title="No documents match" action={<Button variant="default" onClick={() => setSearch('')}>Show all</Button>} />
-                ) : (
-                  <ul className={rows.list}>
-                    {shown.map((d) => (
-                      <li key={d.id}>
-                        <a href={link('document', { id: d.id, search: search || undefined })} className={rows.row} data-selected={d.id === selected || undefined} aria-current={d.id === selected ? 'true' : undefined}>
-                          <span className={rows.title}>{d.title}</span>
-                          {d.available === false && <span className={classes.missing}>File missing from the server</span>}
-                          <span className={rows.target}>{[capitalized(d.type), d.documentRevision && `edition ${d.documentRevision}`, kept(d)].filter(Boolean).join(' · ')}</span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <ListBody listed={search}>
+                  {shown.length === 0 ? (
+                    <EmptyState title="No documents match" action={<Button variant="default" onClick={() => setSearch('')}>Show all</Button>} />
+                  ) : (
+                    <ul className={rows.list}>
+                      {shown.map((d) => (
+                        <li key={d.id}>
+                          <a href={link('document', { id: d.id, search: search || undefined })} className={rows.row} data-selected={d.id === selected || undefined} aria-current={d.id === selected ? 'true' : undefined}>
+                            <span className={rows.title}>{d.title}</span>
+                            {d.available === false && <span className={classes.missing}>File missing from the server</span>}
+                            <span className={rows.target}>{[capitalized(d.type), d.documentRevision && `edition ${d.documentRevision}`, kept(d)].filter(Boolean).join(' · ')}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </ListBody>
               </>
             )
           }}

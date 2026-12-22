@@ -12,11 +12,13 @@ export interface PanelProps {
   actions?: ReactNode
   /** For lists of rows that run to the edges. */
   flush?: boolean
+  /** For a list whose ListBody scrolls by itself. */
+  fill?: boolean
   children?: ReactNode
 }
 
 /** A titled block of related content. */
-export function Panel({ title, count, href, actions, flush, children }: PanelProps) {
+export function Panel({ title, count, href, actions, flush, fill, children }: PanelProps) {
   const id = useId()
   const heading = (
     <>
@@ -25,7 +27,7 @@ export function Panel({ title, count, href, actions, flush, children }: PanelPro
     </>
   )
   return (
-    <section className={classes.panel} aria-labelledby={title ? id : undefined}>
+    <section className={fill ? `${classes.panel} ${classes.fill}` : classes.panel} aria-labelledby={title ? id : undefined}>
       {(title || actions) && (
         <div className={classes.head}>
           {title && (
@@ -42,7 +44,7 @@ export function Panel({ title, count, href, actions, flush, children }: PanelPro
           {actions}
         </div>
       )}
-      {children && <div className={flush ? undefined : classes.body}>{children}</div>}
+      {children && <div className={flush ? (fill ? classes.fill : undefined) : classes.body}>{children}</div>}
     </section>
   )
 }

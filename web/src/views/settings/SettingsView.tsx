@@ -5,7 +5,7 @@ import type { GenerationStatus } from '../../api/types'
 import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { Facts } from '../../components/Facts'
-import { PageHeader } from '../../components/PageHeader'
+import { PageHeader, PageTop } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import { SaveNotice } from '../../components/SaveNotice'
 import { QueryState } from '../../components/states'
@@ -21,7 +21,9 @@ export default function SettingsView() {
   const status = useOperation('getGenerationStatus', {})
   return (
     <div className={classes.page}>
-      <PageHeader title="Settings" />
+      <PageTop>
+        <PageHeader title="Settings" />
+      </PageTop>
       <QueryState query={status} what="the settings">
         {(data) => (
           <Stack>

@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode, type RefObject, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLayout } from '../app/layout'
 import { type RouteName, currentHash, hasDraft, isPlain, listOf, listPart, match, navigate } from '../app/router'
 import { firstToOpen, lastViewed, remember } from '../lib/last-viewed'
@@ -13,10 +13,14 @@ export const isNew = (selected: string | null) => selected?.startsWith(NEW) === 
 interface Panes {
   /** The list and the record are side by side. */
   split: boolean
+  /** The list has a page to itself that is wide enough to keep its heading in view. */
+  alone: boolean
   tab: string
   selected: string | null
+  /** The record the list was last scrolled to. */
+  shown: RefObject<string | null>
 }
-const PanesContext = createContext<Panes & { pane: 'list' | 'detail' | null }>({ split: false, tab: '', selected: null, pane: null })
+const PanesContext = createContext<Panes & { pane: 'list' | 'detail' | null }>({ split: false, alone: false, tab: '', selected: null, shown: { current: null }, pane: null })
 /** Which side of a list and its record this is on. */
 export const usePane = () => useContext(PanesContext)
 
@@ -41,7 +45,7 @@ export function ListDetail({ label, tab, routes, selected, remembered = selected
 }) {
   const layout = useLayout()
   const box = useRef<HTMLDivElement>(null)
-  const pane = useRef<HTMLElement>(null)
+  const shown = useRef<string | null>(null)
   const [split, setSplit] = useState(layout === 'wide')
 
   useLayoutEffect(() => {
@@ -56,18 +60,6 @@ export function ListDetail({ label, tab, routes, selected, remembered = selected
   useEffect(() => {
     if (remembered !== null && !isNew(remembered)) remember(tab, remembered)
   }, [tab, remembered])
-
-  // Scrolls the pane to the open record when it opens, and not again. The page stays where it is.
-  const shown = useRef<string | null>(null)
-  useEffect(() => {
-    if (!split || shown.current === selected) return
-    const row = pane.current?.querySelector<HTMLElement>('[aria-current="true"]')
-    // A tree opens the way to its row first, and scrolls to it itself.
-    if (!row || row.closest('[data-tree]')) return
-    shown.current = selected
-    const [a, b] = [row.getBoundingClientRect(), pane.current!.getBoundingClientRect()]
-    if (a.top < b.top || a.bottom > b.bottom) pane.current!.scrollTop += a.top - b.top - b.height / 3
-  })
 
   /**
    * Side by side, choosing an entry or editing the open one is a change of the same page, not a new one.
@@ -97,16 +89,17 @@ export function ListDetail({ label, tab, routes, selected, remembered = selected
     navigate(href, { replace: true, listed: true, by: chosen ? 'list' : 'link' })
   }
 
-  const context = { split, tab, selected }
+  const alone = !split && layout !== 'compact'
+  const context = { split, alone, tab, selected, shown }
   return (
     <div ref={box} className={split ? classes.split : undefined}>
       {split ? (
-        <section key="pane" ref={pane} className={classes.pane} aria-label={label} data-list-pane onClick={(event) => follow(event, 'list')}>
+        <section key="pane" className={classes.pane} aria-label={label} data-list-pane data-list-fixed onClick={(event) => follow(event, 'list')}>
           <PanesContext value={{ ...context, pane: 'list' }}>{list}</PanesContext>
         </section>
       ) : (
         selected === null && (
-          <div key="list" onClick={(event) => follow(event, 'list')}>
+          <div key="list" className={alone ? classes.pane : undefined} data-list-fixed={alone || undefined} data-list-alone={alone || undefined} onClick={(event) => follow(event, 'list')}>
             <PanesContext value={{ ...context, pane: null }}>{list}</PanesContext>
           </div>
         )

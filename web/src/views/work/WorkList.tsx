@@ -3,6 +3,7 @@ import { IconFilter, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
 import { here, link, navigate } from '../../app/router'
+import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
@@ -61,7 +62,7 @@ export function WorkList({ search, preferences, selected, waiting }: {
   }
 
   const list = (
-    <Panel flush>
+    <Panel flush fill>
       <div className={classes.tools}>
         <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
           Filters{active.length ? ` (${active.length})` : ''}
@@ -91,18 +92,20 @@ export function WorkList({ search, preferences, selected, waiting }: {
         <QueryState query={work} what="tasks" rows={6}>
           {(page) => (
             // Until the new answer comes these are the old rows, so they carry no count and cannot pass for matches.
-            <div aria-busy={work.isPlaceholderData} className={work.isPlaceholderData ? classes.stale : undefined}>
+            <div aria-busy={work.isPlaceholderData} className={work.isPlaceholderData ? `${classes.page} ${classes.stale}` : classes.page}>
               <Text className={classes.total} role="status" c="dimmed">
                 {work.isPlaceholderData
                   ? 'Loading…'
                   : `${page.total} ${active.length ? 'matching' : 'outstanding'} ${page.total === 1 ? 'task' : 'tasks'}`}
               </Text>
-              {page.items.length === 0 ? (
-                <NoTasks filtered={active.length > 0} beyond={page.total > 0} first={to({ ...search, page: undefined })} onClear={() => go({ saved: undefined })} />
-              ) : (
-                <WorkRows page={page} search={search} selected={selected} />
-              )}
-              <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
+              <ListBody listed={JSON.stringify(toArguments(search, sort))}>
+                {page.items.length === 0 ? (
+                  <NoTasks filtered={active.length > 0} beyond={page.total > 0} first={to({ ...search, page: undefined })} onClear={() => go({ saved: undefined })} />
+                ) : (
+                  <WorkRows page={page} search={search} selected={selected} />
+                )}
+                <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
+              </ListBody>
             </div>
           )}
         </QueryState>

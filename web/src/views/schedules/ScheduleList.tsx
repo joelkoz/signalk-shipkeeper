@@ -7,6 +7,7 @@ import { openGroups, setGroupsOpen } from './folds'
 import { useRecords } from '../../api/queries'
 import { type Search, here, link, navigate } from '../../app/router'
 import { LateInput } from '../../components/LateInput'
+import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters, ListTotal, Tools } from '../../components/ListTools'
 import { modelText, targetValue, useTargets } from '../../components/names'
@@ -163,7 +164,7 @@ export function ScheduleList({ search, selected }: { search: Search<'schedules'>
   )
 
   const list = (
-    <Panel flush>
+    <Panel flush fill>
       <Tools>
         <LateInput type="search" aria-label="Search schedules" value={search.search ?? ''} onCommit={(text) => navigate(to({ ...search, search: text || undefined }), { replace: true })} />
         <NativeSelect
@@ -197,45 +198,47 @@ export function ScheduleList({ search, selected }: { search: Search<'schedules'>
               <ListTotal>
                 {found.length} {found.length === 1 ? 'schedule' : 'schedules'}
               </ListTotal>
-              {[...states.queries, templates, models].some((q) => q.error && !q.data) && (
-                <ErrorState
-                  error={[...states.queries, templates, models].find((q) => q.error && !q.data)?.error}
-                  what="how these schedules are grouped and when they are due"
-                  retry={() => void Promise.all([...states.queries, templates, models].map((q) => q.refetch()))}
-                />
-              )}
-              <ul ref={root} className={classes.groups} aria-label="Schedules" data-tree>
-                {fromModels.length > 0 && <li className={classes.part}>From models</li>}
-                {fromModels.map(({ model, rules }) => {
-                  const key = `model:${model.id}`
-                  const within = rules.flatMap((r) => r.rows)
-                  return (
-                    <li key={model.id} className={classes.group}>
-                      {heading(model.id, key, modelText(model), pressing(within, rules.length, 'recommendation'))}
-                      {isOpen(key) &&
-                        rules.map(({ template, rows: units }) => {
-                          const ruleKey = `rule:${template.id}`
-                          return (
-                            <section key={template.id} className={classes.rule} aria-label={template.procedure.title}>
-                              {heading(template.id, ruleKey, template.procedure.title, pressing(units, units.length, 'unit'), termsText(template.procedure, null))}
-                              {isOpen(ruleKey) && <ul className={`${rows.list} ${classes.held}`}>{units.map((f) => row(f, true))}</ul>}
-                            </section>
-                          )
-                        })}
-                    </li>
-                  )
-                })}
-                {ownGroups.length > 0 && <li className={classes.part}>Your own</li>}
-                {ownGroups.map(([target, found]) => {
-                  const key = `own:${target}`
-                  return (
-                    <li key={target} className={classes.group}>
-                      {heading(target, key, found[0]!.target, pressing(found, found.length, 'schedule'))}
-                      {isOpen(key) && <ul className={`${rows.list} ${classes.held}`}>{found.map((f) => row(f, false))}</ul>}
-                    </li>
-                  )
-                })}
-              </ul>
+              <ListBody listed={JSON.stringify([search.search, search.component, status])}>
+                {[...states.queries, templates, models].some((q) => q.error && !q.data) && (
+                  <ErrorState
+                    error={[...states.queries, templates, models].find((q) => q.error && !q.data)?.error}
+                    what="how these schedules are grouped and when they are due"
+                    retry={() => void Promise.all([...states.queries, templates, models].map((q) => q.refetch()))}
+                  />
+                )}
+                <ul ref={root} className={classes.groups} aria-label="Schedules" data-tree>
+                  {fromModels.length > 0 && <li className={classes.part}>From models</li>}
+                  {fromModels.map(({ model, rules }) => {
+                    const key = `model:${model.id}`
+                    const within = rules.flatMap((r) => r.rows)
+                    return (
+                      <li key={model.id} className={classes.group}>
+                        {heading(model.id, key, modelText(model), pressing(within, rules.length, 'recommendation'))}
+                        {isOpen(key) &&
+                          rules.map(({ template, rows: units }) => {
+                            const ruleKey = `rule:${template.id}`
+                            return (
+                              <section key={template.id} className={classes.rule} aria-label={template.procedure.title}>
+                                {heading(template.id, ruleKey, template.procedure.title, pressing(units, units.length, 'unit'), termsText(template.procedure, null))}
+                                {isOpen(ruleKey) && <ul className={`${rows.list} ${classes.held}`}>{units.map((f) => row(f, true))}</ul>}
+                              </section>
+                            )
+                          })}
+                      </li>
+                    )
+                  })}
+                  {ownGroups.length > 0 && <li className={classes.part}>Your own</li>}
+                  {ownGroups.map(([target, found]) => {
+                    const key = `own:${target}`
+                    return (
+                      <li key={target} className={classes.group}>
+                        {heading(target, key, found[0]!.target, pressing(found, found.length, 'schedule'))}
+                        {isOpen(key) && <ul className={`${rows.list} ${classes.held}`}>{found.map((f) => row(f, false))}</ul>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </ListBody>
             </>
           )
         }}</Lookups>}

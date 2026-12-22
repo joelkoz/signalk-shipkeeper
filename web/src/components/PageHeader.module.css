@@ -45,3 +45,27 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Not on a phone or in a low window, where it would take most of the screen. */
+@media (min-width: 48em) and (min-height: 30em) {
+  .top {
+    position: sticky;
+    top: var(--notice-space);
+    z-index: 20;
+    display: flow-root;
+    margin: calc(-1 * var(--mantine-spacing-lg)) calc(-1 * var(--mantine-spacing-lg)) 0;
+    padding: var(--mantine-spacing-lg) var(--mantine-spacing-lg) 0;
+    background: var(--page);
+  }
+  /* Covers the gap below the notice about the connection. */
+  .top::before {
+    content: '';
+    position: absolute;
+    inset: -1rem 0 auto;
+    height: 1rem;
+    background: var(--page);
+  }
+  /* In view already, so the page does not scroll to them. */
+  .top :is(a, button, input) {
+    scroll-margin-top: calc(-1rem - var(--page-top));
+  }
+}

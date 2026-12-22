@@ -6,6 +6,7 @@ import type { Result } from '../../api/types'
 import { here, link, navigate } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { LateInput } from '../../components/LateInput'
+import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters, ListTotal, Tools } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
@@ -41,7 +42,7 @@ export function CanceledList({ search, selected }: { search: WorkSearch; selecte
     ...describe(filters, { parties, targets }).map((f) => ({ ...f, remove: () => change({ ...filters, [f.key]: undefined, ...(f.key === 'target' ? { exact: undefined } : {}) }) }))
   ]
   const list = (
-    <Panel flush>
+    <Panel flush fill>
       <Tools>
         <LateInput type="search" aria-label="Search title, reason or equipment" value={text ?? ''} onCommit={(next) => go({ ...filters, search: next || undefined })} />
         <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
@@ -55,20 +56,22 @@ export function CanceledList({ search, selected }: { search: WorkSearch; selecte
             <ListTotal>
               {page.total} canceled {page.total === 1 ? 'task' : 'tasks'}
             </ListTotal>
-            {page.items.length ? (
-              <ul className={rows.list}>
-                {page.items.map((item) => (
-                  <li key={item.task.id}>
-                    <Canceled item={item} href={link('task', { ...search, id: item.task.id })} selected={item.task.id === selected} />
-                  </li>
-                ))}
-              </ul>
-            ) : page.total ? (
-              <EmptyState title="Nothing on this page" action={<Button variant="default" component="a" href={to({ ...search, page: undefined })}>First page</Button>} />
-            ) : (
-              <EmptyState title={active.length ? 'No canceled tasks match' : 'No tasks have been canceled'} />
-            )}
-            <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
+            <ListBody listed={JSON.stringify(toCanceledArguments(search))}>
+              {page.items.length ? (
+                <ul className={rows.list}>
+                  {page.items.map((item) => (
+                    <li key={item.task.id}>
+                      <Canceled item={item} href={link('task', { ...search, id: item.task.id })} selected={item.task.id === selected} />
+                    </li>
+                  ))}
+                </ul>
+              ) : page.total ? (
+                <EmptyState title="Nothing on this page" action={<Button variant="default" component="a" href={to({ ...search, page: undefined })}>First page</Button>} />
+              ) : (
+                <EmptyState title={active.length ? 'No canceled tasks match' : 'No tasks have been canceled'} />
+              )}
+              <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
+            </ListBody>
           </>
         )}
       </QueryState>

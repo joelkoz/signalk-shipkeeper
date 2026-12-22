@@ -613,6 +613,7 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D88 | Last night the port meter read 900 h. The engine now shows 908 h in Signal K. Open the completion dialog of a port task, let the engine reach 908.5 h, then confirm. Repeat with the engine off, without a history provider, and with a counter that shows 4 h. | The dialog shows 908 h and its time. The service and the meter both get 908 h. With the engine off, the history still gives 908.5 h. With neither source, the last stored reading is offered. The 4 h is pointed out, not filled in. |
 | D89, D27 | Add a photo of a leak to an open engine task. Complete the task with an invoice, then undo the completion. | The photo shows on the task and on the engine from the start. After completion both documents are in the history and on the engine. After the undo only the photo is left on both, and the invoice is still in the index. |
 | D90 | On a phone and with a mouse, open the explanation of severity in the task form. Press Escape. | It names each level by where the boat could still go. Escape closes only the explanation, and the entries stay. The task page, the schedule and the filters explain both too. |
+| D91 | Scroll a long list on every tab to its end, change the sort, then make the window very low. | The heading, buttons and filters do not move, and the last entry can be read. The new order starts at its first entry. In the low window everything scrolls, and all of it can be reached. |
 
 ## Boundary cases
 

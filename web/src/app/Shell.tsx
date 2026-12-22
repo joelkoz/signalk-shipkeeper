@@ -1,7 +1,7 @@
 import { AppShell, Button, Loader, Text, UnstyledButton } from '@mantine/core'
 import { useLocalStorage } from '@mantine/hooks'
 import { IconDots, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconPlugConnectedX } from '@tabler/icons-react'
-import { Component, type ErrorInfo, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { Component, type ErrorInfo, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { SignInButton } from '../components/SignInButton'
 import { LoadingState } from '../components/states'
@@ -124,15 +124,33 @@ export function Shell() {
   )
 }
 
+/** The margin below the notice. */
+const GAP = 16
+
 /** Says when the boat cannot be reached, at every width and on every page. */
 function ConnectionNotice() {
   const vessel = useVessel()
   const connection = useConnection()
   const { canRead } = useSession()
-  if (!canRead) return null
+  const notice = useRef<HTMLDivElement>(null)
+  const shown = canRead && (connection === 'limited' || connection === 'lost')
+  // What stays in view while the page scrolls stays below it.
+  useLayoutEffect(() => {
+    if (!shown) return
+    const root = document.documentElement
+    const measure = () => root.style.setProperty('--notice-space', `${notice.current!.offsetHeight + GAP}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(notice.current!)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--notice-space')
+    }
+  }, [shown, connection])
+  if (!shown) return null
   if (connection === 'limited') {
     return (
-      <div className={classes.offline} role="status">
+      <div ref={notice} className={classes.offline} role="status">
         <IconPlugConnectedX size={22} stroke={1.8} aria-hidden />
         <div>
           <strong>Live updates are blocked.</strong> You can work as usual. This page refreshes about every half minute.
@@ -140,10 +158,9 @@ function ConnectionNotice() {
       </div>
     )
   }
-  if (connection !== 'lost') return null
   const since = live().heardAt
   return (
-    <div className={classes.offline} role="status">
+    <div ref={notice} className={classes.offline} role="status">
       <IconPlugConnectedX size={22} stroke={1.8} aria-hidden />
       <div>
         <strong>Not connected to the boat.</strong> What you see may be out of date

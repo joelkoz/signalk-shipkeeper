@@ -13,6 +13,11 @@
   padding: 0.5rem var(--mantine-spacing-md);
   border-bottom: 1px solid var(--line);
 }
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 .stale > :not(.total) {
   opacity: 0.45;
 }

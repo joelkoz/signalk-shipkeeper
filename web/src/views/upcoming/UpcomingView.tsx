@@ -5,7 +5,7 @@ import type { UpcomingItem } from '../../api/types'
 import { link, navigate, useRoute } from '../../app/router'
 import { ActiveFilters } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
-import { PageHeader } from '../../components/PageHeader'
+import { PageHeader, PageTop } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
@@ -32,22 +32,29 @@ export default function UpcomingView() {
   const unit = component && targets?.find((t) => t.value === `component:${component}`)
   return (
     <>
-      <PageHeader title="Upcoming" subtitle="The next time each schedule comes round." />
+      <PageTop>
+        <PageHeader title="Upcoming" subtitle="The next time each schedule comes round." />
+        <div className={classes.controls}>
+          <SegmentedControl
+            className={classes.show}
+            aria-label="Show"
+            value={show}
+            onChange={(value) => {
+              navigate(link('upcoming', { ...search, show: value as Show }), { replace: true })
+              window.scrollTo(0, 0)
+            }}
+            data={[
+              { value: 'future', label: `Coming up${count('future')}` },
+              { value: 'ready', label: `Due${count('ready')}` },
+              { value: 'unclear', label: `Unclear${count('unclear')}` }
+            ]}
+          />
+          <ActiveFilters
+            filters={component ? [{ key: 'component', text: `For: ${unit ? unit.name : '…'}${exact ? '' : ' and its parts'}`, remove: () => navigate(link('upcoming', { show: search.show })) }] : []}
+          />
+        </div>
+      </PageTop>
       <div className={classes.sections}>
-        <SegmentedControl
-          className={classes.show}
-          aria-label="Show"
-          value={show}
-          onChange={(value) => navigate(link('upcoming', { ...search, show: value as Show }), { replace: true })}
-          data={[
-            { value: 'future', label: `Coming up${count('future')}` },
-            { value: 'ready', label: `Due${count('ready')}` },
-            { value: 'unclear', label: `Unclear${count('unclear')}` }
-          ]}
-        />
-        <ActiveFilters
-          filters={component ? [{ key: 'component', text: `For: ${unit ? unit.name : '…'}${exact ? '' : ' and its parts'}`, remove: () => navigate(link('upcoming', { show: search.show })) }] : []}
-        />
         <QueryState query={upcoming} what="upcoming maintenance" rows={6}>
           {(all) => (
             <Lookups>
