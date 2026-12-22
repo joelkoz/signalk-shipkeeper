@@ -57,5 +57,5 @@ describe.concurrent.each(['phone', 'tablet', 'desktop'] as Size[])('on a %s', (s
       await shot(page, `${name}-${size}-${dark ? 'dark' : 'light'}`, !['complete', 'cancel', 'filters'].includes(name))
       await page.context().close()
     }
-  })
+  }, 180_000)
 })

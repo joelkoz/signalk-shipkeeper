@@ -44,7 +44,7 @@ type Dialog = 'settings' | 'start' | 'next'
 export function ScheduleDetail({ id, search }: { id: string; search: Search<'schedules'> }) {
   const schedule = useRecord('shipkeeperDefinitions', id)
   return (
-    <QueryState query={schedule} what="this schedule">
+    <QueryState query={schedule} what="this schedule" header={<PageHeader title="Schedule" back={{ label: 'Schedules', href: link('schedules', search) }} />}>
       {(s) => <Detail schedule={s} search={search} />}
     </QueryState>
   )
@@ -122,7 +122,7 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
             editable && (schedule.templateId === null ? (
               <Button variant="subtle" component="a" href={link('editSchedule', { ...search, id })}>Change</Button>
             ) : (
-              template && <Button variant="subtle" component="a" href={link('recommendation', { model: template.modelId, id: template.id })}>Change</Button>
+              template && <Button variant="subtle" component="a" href={link('editRule', { ...search, id: template.id })}>Change</Button>
             ))
           }
         >

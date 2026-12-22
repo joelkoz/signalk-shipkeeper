@@ -1,5 +1,6 @@
 import { Button } from '@mantine/core'
-import { link } from '../../app/router'
+import { useLayout } from '../../app/layout'
+import { chooseScreen, link } from '../../app/router'
 import classes from './Equipment.module.css'
 
 /**
@@ -8,10 +9,11 @@ import classes from './Equipment.module.css'
  * a tint alone does not do in the dark theme.
  */
 export function Switcher({ at }: { at: 'equipment' | 'models' }) {
+  const layout = useLayout()
   const choice = (to: 'equipment' | 'models', label: string) => (
     <Button
       component="a" href={link(to)} variant={at === to ? 'light' : 'subtle'} aria-current={at === to ? 'page' : undefined}
-      className={at === to ? classes.shown : undefined}
+      className={at === to ? classes.shown : undefined} onClick={(event) => chooseScreen(event, link(to), at === to, layout !== 'compact')}
     >
       {label}
     </Button>

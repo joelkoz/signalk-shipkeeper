@@ -1,0 +1,57 @@
+.trail {
+  display: flex;
+  /* A line of its own, above the title and its buttons. */
+  flex: 0 0 100%;
+  min-width: 0;
+  margin-bottom: calc(-1 * var(--mantine-spacing-sm));
+  align-items: flex-start;
+  margin-inline-start: -12px;
+}
+.back,
+.more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+.pages {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pages[data-all] {
+  flex-wrap: wrap;
+}
+.pages > li {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  max-width: 100%;
+}
+.pages > li:not(:last-child) {
+  /* The smallest target, and the arrow after it. */
+  min-width: 70px;
+}
+.pages > .fold {
+  flex: none;
+}
+.page {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+.page > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.next {
+  flex: none;
+  margin-inline: 6px;
+  color: var(--mantine-color-dimmed);
+}

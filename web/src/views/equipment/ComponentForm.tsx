@@ -26,13 +26,13 @@ export function ComponentForm({ id, search }: { id: string | null; search: FormS
   const units = useRecords('shipkeeperComponents')
   if (id !== null) {
     return (
-      <QueryState query={existing} what="this equipment">
+      <QueryState query={existing} what="this equipment" header={<PageHeader title="Edit equipment" back={{ label: 'Equipment', href: link('component', { ...search, id }) }} />}>
         {(unit) => <Form unit={unit} start={valuesOf(unit)} search={search} />}
       </QueryState>
     )
   }
   return (
-    <QueryState query={units} what="equipment">
+    <QueryState query={units} what="equipment" header={<PageHeader title="New component" back={{ label: 'Equipment', href: link('equipment') }} />}>
       {(all) => <NewUnit parent={all.find((u) => u.id === search.parent)} search={search} />}
     </QueryState>
   )

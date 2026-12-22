@@ -173,10 +173,12 @@ describe('with security on', () => {
 
   it('says what failed when a form cannot load, and tries again', async () => {
     const page = await app.open('#/more')
-    await page.route('**/resources/shipkeeperMeters*', (route) => route.fulfill({ status: 403, body: '{}' }))
+    // Refused until the button is pressed, because the form also asks again by itself.
+    const pressed = () => page.evaluate(() => document.documentElement.dataset.pressed === 'yes')
+    await page.route('**/resources/shipkeeperMeters*', async (route) => ((await pressed()) ? route.continue() : route.fulfill({ status: 403, body: '{}' })))
     await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks/new`)
     await page.getByText('Could not load the form').waitFor()
-    await page.unroute('**/resources/shipkeeperMeters*')
+    await page.evaluate(() => document.addEventListener('click', () => void (document.documentElement.dataset.pressed = 'yes'), { capture: true, once: true }))
     await page.getByRole('button', { name: 'Try again' }).click()
     await page.getByLabel('Title').waitFor()
     await page.context().close()

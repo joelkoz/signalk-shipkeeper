@@ -1,6 +1,6 @@
 // A small hash router. Each address has a name, typed path parameters and typed
 // filters, so a link to the wrong place is a compile error.
-import { useSyncExternalStore } from 'react'
+import { type MouseEvent, useSyncExternalStore } from 'react'
 import { uuid } from '../lib/uuid'
 
 // Filters in the address
@@ -117,6 +117,11 @@ export const ROUTES = {
   newSchedule: route('/schedules/new', { target: text, ...scheduleSearch }),
   reviewConflict: route('/schedules/:id/review'),
   editSchedule: route('/schedules/:id/edit', scheduleSearch),
+  /** The headings of the schedule list (D85). The last one's ID is a target, such as `component:…`. */
+  scheduleModel: route('/schedules/models/:id', scheduleSearch),
+  scheduleRule: route('/schedules/recommendations/:id', scheduleSearch),
+  editRule: route('/schedules/recommendations/:id/edit', scheduleSearch),
+  scheduleTarget: route('/schedules/for/:id', scheduleSearch),
   schedule: route('/schedules/:id', scheduleSearch),
   history: route('/history', historySearch),
   newService: route('/history/new', { schedule: text, target: text, ...historySearch }),
@@ -225,13 +230,99 @@ interface Entry {
   from?: string
   /** Chosen in the list beside it, so the page before this one is not that list. */
   listed?: boolean
+  /** The pages that led here, the first one first. */
+  trail?: Crumb[]
+  /** A link led to the list this page belongs to, not the menu. */
+  led?: boolean
+  /** How often the trail had been cleared by then. */
+  cleared?: number
+  /** What came of the form on this page, once it is saved. */
+  done?: unknown
+}
+/** A page to go back to. */
+export interface Crumb {
+  hash: string
+  /** Its place in the browser's history. */
+  index: number
+  title: string
+  /** The list the next page belongs to, on a page of its own. */
+  list?: boolean
+  /** The next page was chosen in it. */
+  chosen?: boolean
+}
+/**
+ * How a page was reached: by a link, in the menu, or by choosing it in its list.
+ * A link adds the page before it to the trail. The menu does too while there is a
+ * trail, so that nothing is lost by looking elsewhere, but never starts one.
+ * Choosing an entry after going to its list in the menu clears it. After following
+ * a link to that list, the trail stays, because the choice is still part of what
+ * the link was followed for.
+ */
+type By = 'link' | 'menu' | 'list'
+/** More pages than anyone goes back through one at a time. */
+const LONGEST = 30
+
+/** The list an address belongs to, such as `#/schedules`. Equipment has two, and so do tasks. */
+export function listOf(h: string): string {
+  const list = /^#\/(equipment\/models|[^/]*)/.exec(pathOf(h)!)?.[0] ?? '#/'
+  return list === '#/tasks' && /[?&]state=canceled(&|$)/.test(h) ? '#/tasks?state=canceled' : list
+}
+/** Whether an address is a list itself, with nothing chosen in it. */
+const isList = (h: string) => pathOf(listOf(h)) === pathOf(h)
+/** Whether two addresses are one page with other filters. */
+export const samePage = (a: string, b: string) => pathOf(a) === pathOf(b) && (!isList(a) || listOf(a) === listOf(b))
+/** Adds the page being left. Leaving it for itself, as after a form, adds nothing. */
+function extended(trail: Crumb[], crumb: Crumb): Crumb[] {
+  const last = trail.at(-1)
+  const kept = last && samePage(last.hash, crumb.hash) ? trail.slice(0, -1) : trail
+  return [...kept, crumb].slice(-LONGEST)
+}
+const CLEARED_KEY = 'shipkeeper:cleared'
+let cleared = 0
+try {
+  cleared = Number(sessionStorage.getItem(CLEARED_KEY)) || 0
+} catch {
+  // Storage is blocked. It is then kept until the next reload.
+}
+/** There is one trail, so clearing it also clears what earlier pages in the browser's history remember of it. */
+function clear() {
+  cleared++
+  try {
+    sessionStorage.setItem(CLEARED_KEY, String(cleared))
+  } catch {
+    // As above.
+  }
+}
+const live = (e: Entry): Entry => ((e.cleared ?? 0) === cleared ? e : { ...e, trail: [], led: false, cleared })
+let named = { hash: '', name: '', standIn: false }
+/** What the breadcrumb calls the open page. `standIn` says that its own name is not known yet. */
+export const namePage = (name: string, standIn: boolean) => void (named = { hash, name, standIn })
+const isNamed = () => named.name !== '' && samePage(named.hash, hash)
+/** For a page left before it showed anything, the tab it is in. */
+const tabOf = (h: string) => {
+  const word = /^#\/([a-z]+)/.exec(h)?.[1] ?? 'dashboard'
+  return word[0]!.toUpperCase() + word.slice(1)
+}
+const crumbHere = (): Crumb => ({ hash, index: at.index, title: isNamed() ? named.name : tabOf(hash) })
+function arrive(to: string, by: By, afresh: boolean): Pick<Entry, 'trail' | 'led'> {
+  if (afresh) return { trail: [], led: false }
+  const before = at.trail ?? []
+  // On a page of its own, the list is one of the places to go back to. Settings is no list.
+  const crumb = { ...crumbHere(), ...(isList(hash) && listOf(to) === listOf(hash) && listOf(hash) !== '#/settings' ? { list: true } : {}) }
+  if (by === 'list') return { trail: extended(at.led ? before : [], { ...crumb, chosen: true }), led: at.led }
+  // A list that an entry was chosen from is only the way up, not a trail.
+  if (by === 'menu' && !before.some((c) => !c.list)) return { trail: [], led: false }
+  // More is only a longer menu, and there is nothing to go back to in a form that was saved.
+  const trail = pathOf(hash) === '#/more' || at.done !== undefined ? before : extended(before, crumb)
+  // Another page or filter of the open list changes nothing about how it was reached.
+  return { trail, led: samePage(to, hash) ? at.led : by === 'link' && (at.led || listOf(to) !== listOf(hash) || isList(to)) }
 }
 const entry = () => history.state as Entry | null
 /** The key of this history entry. A new entry, as from a clicked link, gets one now. */
-function enter(index: number): Entry {
+function enter(index: number, by: By = 'link', afresh = false): Entry {
   const known = entry()
-  if (known) return known
-  const made: Entry = { key: uuid().slice(0, 8), index, ...(index > 0 ? { from: hash } : {}) }
+  if (known) return live(known)
+  const made: Entry = { key: uuid().slice(0, 8), index, cleared, ...(index > 0 ? { from: hash, ...arrive(window.location.hash, by, afresh) } : {}) }
   history.replaceState(made, '')
   return made
 }
@@ -241,11 +332,11 @@ let at: Entry = { key: '', index: 0 }
 const listeners = new Set<() => void>()
 let cancelRestore = () => {}
 
-function moved(previousPath: string, returning: boolean) {
+function moved(previous: string, returning: boolean) {
   cancelRestore()
   const known = positions[at.key]
   if (returning && known !== undefined) cancelRestore = restoreScroll(known)
-  else if (previousPath !== pathOf(hash)) window.scrollTo(0, 0)
+  else if (!samePage(previous, hash)) window.scrollTo(0, 0)
   for (const listener of [...listeners]) listener()
 }
 const pathOf = (h: string) => h.split('?', 1)[0]
@@ -271,11 +362,20 @@ export function startRouter() {
   at = enter(0)
   if (positions[at.key] !== undefined) cancelRestore = restoreScroll(positions[at.key]!)
   window.addEventListener('popstate', () => {
-    const previous = pathOf(hash)!
+    const previous = hash
     const returning = entry() !== null
-    const next = enter(at.index + 1)
+    let next = enter(at.index + 1)
     if (next.key === at.key) return
     if (pageOf(window.location.hash) !== pageOf(hash) && !mayLeave()) return history.go(at.index - next.index)
+    // Going forward again, another page may have taken the place of the one that led there.
+    if (next.index === at.index + 1) next = { ...next, from: hash }
+    const place = next.trail?.findIndex((c) => c.index === at.index) ?? -1
+    if (place >= 0) {
+      const crumb = next.trail![place]!
+      const before = crumb.chosen && !at.led ? [] : (at.trail ?? [])
+      next = { ...next, trail: [...extended(before, crumb.hash === hash && (!isNamed() || named.standIn) ? crumb : { ...crumb, ...crumbHere() }), ...next.trail!.slice(place + 1)] }
+    }
+    history.replaceState(next, '')
     at = next
     hash = window.location.hash
     moved(previous, returning)
@@ -286,17 +386,41 @@ export function startRouter() {
 
 /**
  * Goes to an address from `link`. `replace` leaves no entry to go back to.
- * `listed` says it was chosen in the list beside it.
+ * `listed` says the list is beside it. `by` says how it was reached, and `afresh`
+ * that nothing led there, as when the menu starts the open screen again.
  */
-export function navigate(to: string, { replace = false, listed = false } = {}) {
-  if (to === window.location.hash) return
-  const previous = pathOf(hash)!
+export function navigate(to: string, { replace = false, listed = false, by = 'link', afresh = false }: { replace?: boolean; listed?: boolean; by?: By; afresh?: boolean } = {}) {
+  const clears = afresh || (by === 'list' && !at.led)
+  if (to === (window.location.hash || '#/')) {
+    // Already there. Choosing it again still says that this is where to start from.
+    if (clears) clear()
+    if (clears && replace) {
+      at = live(at)
+      history.replaceState(at, '')
+      for (const listener of [...listeners]) listener()
+    }
+    return
+  }
+  const previous = hash
   if (pageOf(to) !== pageOf(hash) && !mayLeave()) return
-  if (replace) history.replaceState(listed ? { ...entry(), listed } : history.state, '', to)
+  if (clears) clear()
+  if (replace) history.replaceState({ ...live(at), done: undefined, ...(listed ? { listed } : {}) }, '', to)
   else history.pushState(null, '', to)
-  at = enter(at.index + 1)
+  at = enter(at.index + 1, by, afresh)
   hash = window.location.hash
   moved(previous, false)
+}
+/** A click that follows a link here, not in a new tab or window. */
+export const isPlain = (event: Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+/**
+ * For a link that chooses a screen, as in the menu. `current` says that screen is
+ * open, so this starts its list again: in its place, or on phones as a new page.
+ */
+export function chooseScreen(event: MouseEvent, href: string, current: boolean, inPlace: boolean) {
+  if (!isPlain(event)) return
+  event.preventDefault()
+  const replace = current && (inPlace || href === (window.location.hash || '#/'))
+  navigate(href, { by: 'menu', afresh: current, replace })
 }
 /**
  * Goes back if the previous page was in this app, otherwise to a sensible parent.
@@ -309,9 +433,30 @@ export function back(fallback: string) {
 
 /** Goes up to the page that `home` names: back to it if it came just before, and otherwise to it. */
 export function goUp(home: string) {
-  if (at.index > 0 && at.from !== undefined && pathOf(at.from) === pathOf(home)) history.back()
+  if (at.index > 0 && at.from !== undefined && samePage(at.from, home)) history.back()
   else navigate(home, { replace: true })
 }
+/**
+ * The pages that led here, the first one first. `beside` says that the list is in
+ * sight, so that it is no place to go back to.
+ */
+export function useTrail(beside: boolean): Crumb[] {
+  const { trail = [] } = useSyncExternalStore(subscribe, () => at)
+  const found = trail.filter((c) => !(beside && c.list))
+  while (found.length && samePage(found.at(-1)!.hash, hash)) found.pop()
+  return found
+}
+/** Goes back to a page of the trail. Asks first if entries would be lost. */
+export const goBackTo = (crumb: Crumb) => history.go(crumb.index - at.index)
+/**
+ * Keeps what came of a form that stays open once it is saved. Coming back to it then
+ * shows that instead of an empty form, and the breadcrumb leaves it out.
+ */
+export function finish(done: unknown) {
+  at = { ...at, done }
+  history.replaceState(at, '')
+}
+export const finished = () => at.done
 /** This page was chosen in the list beside it. */
 export const chosenInList = () => at.listed === true
 /** The same page with other filters for the list beside it. */

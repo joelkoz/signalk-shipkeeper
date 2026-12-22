@@ -51,10 +51,11 @@ export default function RetireView() {
   const route = useRoute('retire', 'replace')
   const { id } = route.params
   const review = useOperation('reviewRetirement', { componentId: id })
+  const header = <PageHeader title={route.name === 'replace' ? 'Replace equipment' : 'Retire equipment'} back={{ label: 'Equipment', href: link('component', { id }) }} />
   return (
     <div className={classes.steps}>
-      <QueryState query={review} what="this equipment">
-        {(r) => <Lookups names>{() => <Guide review={r} replacing={route.name === 'replace'} query={review} />}</Lookups>}
+      <QueryState query={review} what="this equipment" header={header}>
+        {(r) => <Lookups names header={header}>{() => <Guide review={r} replacing={route.name === 'replace'} query={review} />}</Lookups>}
       </QueryState>
     </div>
   )

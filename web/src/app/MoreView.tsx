@@ -4,6 +4,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Panel } from '../components/Panel'
 import { Appearance, SignInLink, useAccountText } from './Account'
 import { DESTINATIONS } from './destinations'
+import { chooseScreen } from './router'
 import classes from './Shell.module.css'
 
 export default function MoreView() {
@@ -15,7 +16,7 @@ export default function MoreView() {
         <Panel flush>
           <nav aria-label="More pages">
             {DESTINATIONS.filter((d) => !d.primary).map((d) => (
-              <a key={d.label} href={d.href} className={classes.moreLink}>
+              <a key={d.label} href={d.href} className={classes.moreLink} onClick={(event) => chooseScreen(event, d.href, false, false)}>
                 <d.icon size={22} stroke={1.6} aria-hidden />
                 <span>{d.label}</span>
                 <IconChevronRight size={18} aria-hidden />

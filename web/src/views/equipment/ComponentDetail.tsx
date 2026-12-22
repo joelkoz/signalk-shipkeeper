@@ -31,8 +31,9 @@ type DetailSearch = Search<'component'>
 
 export function ComponentDetail({ id, search }: { id: string; search: DetailSearch }) {
   const component = useRecord('shipkeeperComponents', id)
+  const { exact: _, ...filters } = search
   return (
-    <QueryState query={component} what="this equipment">
+    <QueryState query={component} what="this equipment" header={<PageHeader title="Equipment" back={{ label: 'Equipment', href: link('equipment', filters) }} />}>
       {(unit) => <Detail unit={unit} search={search} />}
     </QueryState>
   )

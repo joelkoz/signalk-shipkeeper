@@ -82,7 +82,10 @@ const SCREENS: [name: string, path: () => string, ready: (page: Page) => Promise
     await next(p)
     await p.getByText('Retired, with their history').waitFor()
   }],
-  ['schedules', () => '#/schedules', (p) => p.getByRole('list', { name: 'Schedules' }).getByText('Overdue').first().waitFor()],
+  ['schedules', () => '#/schedules', (p) => p.getByRole('list', { name: 'Schedules', exact: true }).getByText('Overdue').first().waitFor()],
+  ['schedule-model', () => `#/schedules/models/${e.diesel}`, (p) => p.getByRole('list', { name: 'Recommended maintenance' }).waitFor()],
+  ['schedule-recommendation', () => `#/schedules/recommendations/${e.templates.oil}`, (p) => p.getByRole('list', { name: 'Units' }).waitFor()],
+  ['schedule-target', () => `#/schedules/for/component:${e.port}`, (p) => p.getByRole('list', { name: 'Its schedules' }).waitFor()],
   ['schedule', () => `#/schedules/${e.portOil}`, (p) => p.getByText('No task has been created').waitFor()],
   ['schedule-unclear', () => `#/schedules/${more.clean}`, (p) => p.getByRole('button', { name: 'Choose a starting point' }).waitFor()],
   ['schedule-start', () => `#/schedules/${e.portOil}`, async (p) => {

@@ -190,11 +190,11 @@ describe('D11, D23 and D34: running a schedule', () => {
 
   it('finds schedules by text, unit and state', async () => {
     const page = await openAt(app, `#/schedules?component=${e.starboard}`, 'desktop')
-    const list = page.getByRole('list', { name: 'Schedules' })
+    const list = page.getByRole('list', { name: 'Schedules', exact: true })
     await page.getByText('2 schedules').waitFor()
     await page.getByRole('searchbox', { name: 'Search schedules' }).fill('impeller')
     await page.getByText('1 schedule', { exact: true }).waitFor()
-    await list.getByRole('link', { name: /Replace impeller/ }).click()
+    await list.getByRole('link', { name: /Replace impeller, Starboard engine/ }).click()
     await page.getByRole('heading', { name: 'Replace impeller' }).waitFor()
     await page.getByRole('button', { name: 'Remove filter: For: Starboard engine' }).click()
     await page.getByText('2 schedules').waitFor()
@@ -505,27 +505,147 @@ describe('D85: schedules by rule', () => {
   it("D85: lists a model's recommendation once, with each unit's schedule beneath it", async () => {
     await app.api.create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: every(null, 12, 'Renew the registration') })
     const page = await openAt(app, `#/schedules?search=${encodeURIComponent('Change engine oil')}`, 'desktop')
-    const list = page.getByRole('list', { name: 'Schedules' })
+    const list = page.getByRole('list', { name: 'Schedules', exact: true })
     // A search opens what it found.
     const oil = list.getByRole('region', { name: 'Change engine oil' })
     await oil.getByRole('link', { name: /Port engine/ }).waitFor()
     expect(await oil.count()).toBe(1)
     await oil.getByRole('link', { name: /Starboard engine/ }).waitFor()
+    // Each unit is set in from the recommendation it is under.
+    const left = async (text: string) => (await oil.getByText(text).first().boundingBox())!.x
+    expect(await left('Port engine')).toBeGreaterThan((await left('Change engine oil')) + 8)
     // The engine's own schedule is the one it opens.
     await oil.getByRole('link', { name: /Port engine/ }).click()
     await page.getByRole('heading', { name: 'Change engine oil' }).waitFor()
     expect(await app.api.read('shipkeeperDefinitions', idIn(page, 'schedules')!)).toMatchObject({ templateId: e.templates.oil, target: { id: e.port } })
     // Without a search, a group opens and closes, and the one holding the open schedule stays open.
     await page.goto(page.url().replace(/\?.*$/, ''))
-    const model = list.getByRole('button', { name: /Northwind Marine D6-300/ })
+    const model = list.getByRole('button', { name: /^Within Northwind Marine D6-300/ })
     await settles(() => model.getAttribute('aria-expanded')).toBe('true')
     await model.click()
     await settles(() => oil.count()).toBe(0)
     await model.click()
     await oil.waitFor()
-    const vessel = list.getByRole('button', { name: /^Vessel/ })
+    const vessel = list.getByRole('button', { name: 'Within Vessel' })
     if ((await vessel.getAttribute('aria-expanded')) === 'false') await vessel.click()
-    await list.locator('li', { has: page.getByRole('button', { name: /^Vessel/ }) }).getByRole('link', { name: /Renew the registration/ }).waitFor()
+    await list.locator('li', { has: page.getByRole('button', { name: 'Within Vessel' }) }).getByRole('link', { name: /Renew the registration/ }).waitFor()
+    await page.context().close()
+  })
+
+  it('D85: opens the details of a model, a recommendation and what a schedule is for from their headings', async () => {
+    await app.api.create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: every(null, 24, 'Survey the hull') })
+    const page = await openAt(app, `#/schedules/recommendations/${e.templates.oil}`, 'desktop')
+    const list = page.getByRole('list', { name: 'Schedules', exact: true })
+    const title = (name: string | RegExp) => page.getByRole('heading', { level: 1, name }).waitFor()
+    const current = list.locator('[aria-current="true"]')
+    // Arriving at a recommendation opens the model it is under, and selects it.
+    await title('Change engine oil')
+    await settles(() => current.innerText()).toContain('Change engine oil')
+    const units = page.getByRole('list', { name: 'Units' })
+    await units.getByRole('link', { name: /Port engine/ }).waitFor()
+    await units.getByRole('link', { name: /Starboard engine/ }).waitFor()
+    // An arrow folds, and leaves the details as they are.
+    const address = page.url()
+    const arrow = list.getByRole('button', { name: 'Within Change engine oil' })
+    const before = await arrow.getAttribute('aria-expanded')
+    await arrow.click()
+    await settles(() => arrow.getAttribute('aria-expanded')).toBe(before === 'true' ? 'false' : 'true')
+    expect(page.url()).toBe(address)
+
+    await list.getByRole('link', { name: /^Northwind Marine D6-300/ }).click()
+    await title(/^Northwind Marine D6-300/)
+    await settles(() => current.innerText()).toContain('Northwind Marine D6-300')
+    await page.getByRole('list', { name: 'Recommended maintenance' }).getByRole('link', { name: /Change engine oil/ }).waitFor()
+    expect(await page.getByRole('link', { name: 'Open the model' }).getAttribute('href')).toBe(`#/equipment/models/${e.diesel}`)
+
+    await list.getByRole('link', { name: /^Vessel/ }).click()
+    await title('Vessel')
+    await page.getByRole('list', { name: 'Its schedules' }).getByRole('link', { name: /Survey the hull/ }).click()
+    await title('Survey the hull')
+    await page.context().close()
+  })
+
+  it.each(['phone', 'desktop'] as Size[])('D85: edits and removes a recommendation without leaving Schedules (%s)', async (size) => {
+    const modelId = await app.api.create('shipkeeperModels', { manufacturer: 'Tidewell', modelNumber: `T-${size}` })
+    await app.api.create('shipkeeperComponents', { displayName: `Tidewell ${size}`, modelId, locationId: e.locations.engineRoom, systemIds: [e.systems.propulsion] })
+    const rule = await app.api.create('shipkeeperTemplates', { modelId, procedure: every(null, 6, 'Clean the screen') })
+    const page = await openAt(app, `#/schedules/recommendations/${rule}`, size)
+    await page.getByRole('list', { name: 'Units' }).getByRole('link', { name: `Tidewell ${size}` }).waitFor()
+    await page.getByRole('link', { name: 'Edit', exact: true }).click()
+    await page.getByLabel('Task to be done').fill('Rinse the screen')
+    await page.getByRole('button', { name: /^Save/ }).click()
+    await page.getByRole('heading', { level: 1, name: 'Rinse the screen' }).waitFor()
+    expect(new URL(page.url()).hash).toBe(`#/schedules/recommendations/${rule}`)
+    await expectNoSideScroll(page)
+
+    await page.getByRole('link', { name: 'Edit', exact: true }).click()
+    await page.getByRole('button', { name: 'Review removal' }).click()
+    await page.getByRole('button', { name: 'Remove recommendation' }).click()
+    const list = page.getByRole('list', { name: 'Schedules', exact: true })
+    await list.waitFor()
+    await settles(() => new URL(page.url()).hash).not.toContain(rule)
+    await settles(() => list.getByText('Rinse the screen').count()).toBe(0)
+    expect(Object.values<any>(await app.api.list('shipkeeperTemplates', { modelId }))).toEqual([])
+    // Going back to it says that it is gone, under a heading.
+    await page.goto(`${page.url().split('#')[0]}#/schedules/recommendations/${rule}`)
+    await page.getByText('Not found').waitFor()
+    await page.getByRole('heading', { level: 1, name: 'Recommended maintenance' }).waitFor()
+    // Its schedule is retired, and is listed under the unit.
+    await page.goto(`${page.url().split('#')[0]}#/schedules?status=retired&search=tidewell+${size}`)
+    await list.getByRole('link', { name: /Its recommendation was removed/ }).waitFor()
+    await page.context().close()
+  })
+
+  it('D85: shows the schedules in use whatever the list’s status filter, and retired ones apart', async () => {
+    const modelId = await app.api.create('shipkeeperModels', { manufacturer: 'Tidewell', modelNumber: 'R-9' })
+    const unit = (displayName: string) => app.api.create('shipkeeperComponents', { displayName, modelId, locationId: e.locations.engineRoom, systemIds: [e.systems.propulsion] })
+    await unit('Kept pump')
+    const old = await unit('Old pump')
+    const rule = await app.api.create('shipkeeperTemplates', { modelId, procedure: every(null, 6, 'Grease the shaft') })
+    await app.api.ok('retireComponent', { componentId: old, expectedRevision: 1 })
+    const page = await openAt(app, `#/schedules/recommendations/${rule}`, 'desktop')
+    const [units, retired] = [page.getByRole('list', { name: 'Units' }), page.getByRole('list', { name: 'Retired', exact: true })]
+    await units.getByRole('link', { name: /Kept pump/ }).waitFor()
+    await retired.getByRole('link', { name: /Old pump/ }).waitFor()
+    await page.getByRole('combobox', { name: 'Status' }).selectOption('retired')
+    await settles(() => page.url()).toContain('status=retired')
+    const list = page.getByRole('list', { name: 'Schedules', exact: true })
+    await list.getByRole('button', { name: 'Within Grease the shaft' }).click()
+    await list.getByRole('link', { name: /Grease the shaft, Old pump/ }).waitFor()
+    await units.getByRole('link', { name: /Kept pump/ }).waitFor()
+    await page.goto(`${page.url().split('#')[0]}#/schedules/models/${modelId}?status=retired`)
+    await page.getByRole('list', { name: 'Recommended maintenance' }).getByText('1 unit · 1 retired').waitFor()
+    // A target that is not there is not one without schedules.
+    await page.goto(`${page.url().split('#')[0]}#/schedules/for/component:${rule}`)
+    await page.getByText('Not found').waitFor()
+    await page.context().close()
+  })
+
+  it('D85: keeps its heading, and says so, when the meters cannot be loaded', async () => {
+    const id = await unitFor('Bilge blower')
+    await app.api.create('shipkeeperDefinitions', { target: { kind: 'component', id }, ownProcedure: every(null, 12, 'Clean the blower') })
+    const page = await openAt(app, '#/people', 'phone')
+    await page.route(/shipkeeperMeters|records\/meters/, (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Refused for this test.' } }))
+    await page.goto(`${page.url().split('#')[0]}#/schedules/for/component:${id}`)
+    await page.reload()
+    await page.getByText('Could not load names and meters').waitFor()
+    await page.getByRole('heading', { level: 1, name: 'Bilge blower' }).waitFor()
+    await page.locator('main header').getByRole('link').first().waitFor()
+    await page.context().close()
+  })
+
+  it('D85: scrolls the list to the schedule a link opens', async () => {
+    for (let i = 0; i < 30; i++) {
+      const target = { kind: 'component', id: await unitFor(`Spare part ${String(i).padStart(2, '0')}`) }
+      await app.api.create('shipkeeperDefinitions', { target, ownProcedure: every(null, 12, `Inspect spare ${i}`) })
+    }
+    const last = await app.api.create('shipkeeperDefinitions', { target: { kind: 'component', id: await unitFor('Zinc anode') }, ownProcedure: every(null, 12, 'Replace the zinc anode') })
+    const page = await openAt(app, `#/schedules/${last}`, 'desktop')
+    const row = page.getByRole('list', { name: 'Schedules', exact: true }).getByRole('link', { name: /Replace the zinc anode/ })
+    await settles(() => row.evaluate((a) => {
+      const [r, p] = [a.getBoundingClientRect(), a.closest('[data-list-pane]')!.getBoundingClientRect()]
+      return r.top >= p.top && r.bottom <= p.bottom
+    })).toBe(true)
     await page.context().close()
   })
 })

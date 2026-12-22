@@ -55,7 +55,8 @@ it.each(ALL)('D29: uploads a file, finds it, opens it and edits its description,
   await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/documents`)
   await page.getByRole('searchbox').fill(`survey_${size}`)
   await page.getByText('1 document', { exact: true }).waitFor()
-  await page.locator(LIST).getByRole('link', { name: new RegExp(`Hull survey ${size}`) }).click()
+  // After the breadcrumb, which names it too.
+  await page.locator(LIST).getByRole('link', { name: new RegExp(`Hull survey ${size}`) }).last().click()
 
   // Nothing uses it, so it can go, and the warning says what goes.
   await page.getByRole('button', { name: 'Remove document' }).click()

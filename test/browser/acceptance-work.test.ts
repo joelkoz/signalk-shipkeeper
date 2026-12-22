@@ -25,7 +25,7 @@ afterAll(() => {
 })
 const sort = (page: Page) => page.getByRole('combobox', { name: 'Sort' })
 const openWork = async (page: Page) => {
-  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tasks', exact: true }).click()
   await page.getByRole('heading', { name: 'Tasks' }).waitFor()
 }
 

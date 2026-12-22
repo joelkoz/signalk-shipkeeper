@@ -33,7 +33,7 @@ it('keeps saving and refreshing when only the live stream is blocked', async () 
   await page.getByRole('heading', { name: 'Saved without a stream' }).waitFor()
 
   // Nothing announces this one. Trying again now is what brings it in.
-  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tasks', exact: true }).click()
   await app.api.create('shipkeeperTasks', { title: 'Added elsewhere', target: { kind: 'vessel' } })
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await page.getByText('Added elsewhere').waitFor()

@@ -18,7 +18,7 @@ afterAll(() => app?.close())
 
 const sortBy = async (page: Page, label: string) => page.getByRole('combobox', { name: 'Sort' }).selectOption({ label })
 const openWork = async (page: Page) => {
-  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tasks', exact: true }).click()
   await page.getByRole('heading', { name: 'Tasks' }).waitFor()
 }
 
@@ -364,11 +364,13 @@ it('never counts or presents old rows as matches for new filters', async () => {
   const page = await app.open('#/tasks?priority=low')
   await page.getByText('40 matching tasks').waitFor()
   let release = () => {}
+  let caught = 0
   const held = new Promise<void>((done) => (release = done))
-  await page.route('**/work?*severity=critical*', async (route) => (await held, route.continue()))
+  await page.route('**/tasks/outstanding?*severity=critical*', async (route) => (caught++, await held, route.continue()))
   await page.evaluate(() => void (window.location.hash = '#/tasks?severity=critical'))
   const list = page.locator('[aria-busy="true"]')
   await list.waitFor()
+  await settles(() => caught).toBe(1)
   expect(await page.getByText(/matching task/).count()).toBe(0)
   release()
   await page.getByText('2 matching tasks').waitFor()
@@ -404,7 +406,7 @@ describe('D07, D11: canceled work', () => {
     if (size === 'phone') await page.locator('main header').getByRole('link', { name: 'Tasks' }).click()
     await settles(() => new URL(page.url()).hash).toContain('search=replaced+the+deck')
     await page.getByText('1 canceled task', { exact: true }).waitFor()
-    await page.locator('main header').getByRole('link', { name: 'Tasks' }).click()
+    await page.locator('main header [data-up]', { hasText: 'Tasks' }).click()
     await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks?all=true`)
     await page.getByRole('link', { name: 'Canceled tasks' }).waitFor()
     await settles(async () => (await taskIds(page)).some((id) => id === first || id === second)).toBe(false)
