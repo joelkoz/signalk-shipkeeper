@@ -1,5 +1,6 @@
 import { Select, SimpleGrid, Text, TextInput, Textarea } from '@mantine/core'
 import { useRecord, useRecords } from '../../api/queries'
+import { ExplainedSelect } from '../../components/Explained'
 import { MeterPicker, PartyPicker, RecordPicker, TargetPicker } from '../../components/pickers'
 import { ReadingField } from '../../components/ReadingField'
 import type { Draft } from '../../components/useDraft'
@@ -33,8 +34,8 @@ export function TaskFields({ draft, meters, taskId, isNew = false, scheduled = f
         </>
       )}
       <SimpleGrid cols={{ base: 1, xs: 3 }}>
-        <Select label="Priority" data={options(PRIORITY)} allowDeselect={false} {...form.getInputProps('priority')} />
-        <Select label="Severity" placeholder={UNASSESSED} data={options(SEVERITY)} clearable {...form.getInputProps('severity')} />
+        <ExplainedSelect topic="Priority" data={options(PRIORITY)} allowDeselect={false} {...form.getInputProps('priority')} />
+        <ExplainedSelect topic="Severity" placeholder={UNASSESSED} data={options(SEVERITY)} clearable {...form.getInputProps('severity')} />
         <Select label="Category" placeholder={UNCLASSIFIED} data={options(CATEGORY)} clearable {...form.getInputProps('category')} />
       </SimpleGrid>
       {!scheduled && (

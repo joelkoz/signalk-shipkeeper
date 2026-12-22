@@ -12,6 +12,7 @@ import type { Forecast, Schedule, Task } from '../../api/types'
 import { type Search, link, navigate } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { DueText } from '../../components/DueText'
+import { Explain } from '../../components/Explained'
 import { Facts } from '../../components/Facts'
 import { field } from '../../components/field'
 import { StatusLabel, Tag } from '../../components/labels'
@@ -146,8 +147,8 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
               ['Days of notice', procedure.calendar && String(schedule.calendarLeadDays)],
               ['Usage notice', procedure.usage && unit && formatAmount(schedule.usageLead, unit)],
               ['Category', schedule.category ? CATEGORY[schedule.category] : UNCLASSIFIED],
-              ['Priority', PRIORITY[schedule.priority]],
-              ['Severity if left undone', schedule.severity ? SEVERITY[schedule.severity] : UNASSESSED]
+              ['Priority', PRIORITY[schedule.priority], <Explain key="p" topic="Priority" />],
+              ['Severity', schedule.severity ? SEVERITY[schedule.severity] : UNASSESSED, <Explain key="s" topic="Severity" />]
             ]}
           />
         </Panel>

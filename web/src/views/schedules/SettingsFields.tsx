@@ -1,6 +1,7 @@
 import { Select, TextInput } from '@mantine/core'
 import type { FormErrors } from '@mantine/form'
 import type { Category, Priority, Schedule, Severity, TaskTarget } from '../../api/types'
+import { ExplainedSelect } from '../../components/Explained'
 import { field } from '../../components/field'
 import { MeterPicker } from '../../components/pickers'
 import type { Draft } from '../../components/useDraft'
@@ -107,8 +108,8 @@ export function SettingsFields<V extends SettingValues>({ draft, has, unit, quan
       />
       <div className={classes.pair}>
         <Select label="Category" allowDeselect={false} data={options(CATEGORY, [{ value: 'none', label: UNCLASSIFIED }])} {...form.getInputProps('category')} />
-        <Select label="Priority" allowDeselect={false} data={options(PRIORITY)} {...form.getInputProps('priority')} />
-        <Select label="Severity if left undone" allowDeselect={false} data={options(SEVERITY, [{ value: 'none', label: UNASSESSED }])} {...form.getInputProps('severity')} />
+        <ExplainedSelect topic="Priority" allowDeselect={false} data={options(PRIORITY)} {...form.getInputProps('priority')} />
+        <ExplainedSelect topic="Severity" allowDeselect={false} data={options(SEVERITY, [{ value: 'none', label: UNASSESSED }])} {...form.getInputProps('severity')} />
       </div>
     </>
   )

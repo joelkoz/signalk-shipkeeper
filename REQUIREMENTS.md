@@ -288,7 +288,7 @@ Completing the task records one actual service. Preserve the original due date a
 
 ## Task classification (D39)
 
-Keep three independent fields on task instances. Category describes the kind of work. Severity describes the consequence of leaving it unresolved. Priority describes how urgently to act. Expose all three in the API and allow the work list to filter on them individually or in combination.
+Keep three independent fields on task instances. Category describes the kind of work. Severity describes what could happen if it is left undone. Priority describes how soon the owner wants it done. Explain both beside their labels ([D90](docs/webapp.md#severity-and-priority-d90)). Expose all three in the API and allow the work list to filter on them individually or in combination.
 
 Changing one classification must leave the other two unchanged. Do not derive priority from severity or overdue status. Changing a classification does not change due points, completion state or scheduling eligibility. Departure restrictions remain outside v1.
 
@@ -612,6 +612,7 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D25, D26 | Correct a completed service with a pending successor. Choose cancellation of obsolete work and retry. | The original completion keeps its ID, the obsolete successor is canceled and the correction earns no second service credit. |
 | D88 | Last night the port meter read 900 h. The engine now shows 908 h in Signal K. Open the completion dialog of a port task, let the engine reach 908.5 h, then confirm. Repeat with the engine off, without a history provider, and with a counter that shows 4 h. | The dialog shows 908 h and its time. The service and the meter both get 908 h. With the engine off, the history still gives 908.5 h. With neither source, the last stored reading is offered. The 4 h is pointed out, not filled in. |
 | D89, D27 | Add a photo of a leak to an open engine task. Complete the task with an invoice, then undo the completion. | The photo shows on the task and on the engine from the start. After completion both documents are in the history and on the engine. After the undo only the photo is left on both, and the invoice is still in the index. |
+| D90 | On a phone and with a mouse, open the explanation of severity in the task form. Press Escape. | It names each level by where the boat could still go. Escape closes only the explanation, and the entries stay. The task page, the schedule and the filters explain both too. |
 
 ## Boundary cases
 

@@ -8,6 +8,7 @@ import { useVessel } from '../../app/vessel-day'
 import { DateText } from '../../components/DateField'
 import { DueText } from '../../components/DueText'
 import { Facts } from '../../components/Facts'
+import { Explain } from '../../components/Explained'
 import { PriorityLabel, SeverityLabel, StatusLabel } from '../../components/labels'
 import { targetHref, usePartyName } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
@@ -185,8 +186,8 @@ function Details({ item: { task, evaluation }, schedule, search }: { item: TaskI
         // Closed work is not late, however long ago it was due.
         ['When', pending ? <DueText due={task.due} evaluation={evaluation} /> : task.due && <DueAlone due={task.due} />],
         ['Status', pending && task.state === 'pending' ? <StatusLabel status={evaluation.status} /> : STATE[task.state]],
-        ['Severity', <SeverityLabel key="s" severity={task.severity} always />],
-        ['Priority', <PriorityLabel key="p" priority={task.priority} always />],
+        ['Severity', <SeverityLabel key="s" severity={task.severity} always />, <Explain key="e" topic="Severity" />],
+        ['Priority', <PriorityLabel key="p" priority={task.priority} always />, <Explain key="e" topic="Priority" />],
         ['Category', task.category ? CATEGORY[task.category] : 'Unclassified'],
         ['Assigned to', task.assigneeId ? (assignee ?? '…') : UNASSIGNED],
         ['Meter to read', task.readingMeterId && <Anchor href={link('meter', { id: task.readingMeterId })} inherit>{toRead ?? 'Meter'}</Anchor>],

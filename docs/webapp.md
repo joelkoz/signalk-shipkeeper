@@ -196,6 +196,19 @@ With one row per page, open Tasks with two urgent tasks (one due now, one upcomi
 
 Offer **Canceled tasks** from the Tasks view. List canceled tasks only, newest first, with the date, the reason and what became of the schedule. Search the title, the reason and the target, and offer the task filters other than due status. Keep canceled tasks out of the Task list, its counts and the service history.
 
+## Severity and priority (D90)
+
+Put a small (i) beside the label wherever either one is shown with a label or edited: the page and form of a task, the page and forms of a schedule, and the task filters. It opens on a tap, a click, the keyboard or a mouse resting on it, and closes on Escape without closing the dialog it is in. Only one is open at a time, and a screen reader reads it with the icon. Rows of a list show only the value and are links, so they have none. Neither has the notice that a task changed while its dialog was open.
+
+| Severity | What could happen if this is left undone? |
+|---|---|
+| Critical | Don't leave the dock until it's fixed. |
+| Major | Fine for a day trip near home. Fix it before a long cruise. |
+| Minor | A nuisance, but it wouldn't change your plans. |
+| Cosmetic | Only affects how it looks. |
+
+Priority asks "How soon do you want to do it?" It is the owner's choice, whatever the severity. A major problem can wait while the boat is laid up.
+
 ## Saved task filters (D60)
 
 Let users save the current filter combination under a name, apply it, rename it, update its criteria or delete it. Store filter criteria only. Show the active filters and make temporary changes without overwriting the saved view. Require an explicit save to update it.

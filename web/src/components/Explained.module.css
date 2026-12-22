@@ -1,0 +1,28 @@
+.label {
+  display: flex;
+  align-items: center;
+}
+/* Easy to hit, but its row keeps its height. It reaches no further up than the gap, so the control above keeps its taps. */
+.icon {
+  flex: none;
+  margin: -0.75rem 0 -0.75rem -0.375rem;
+}
+/* Down here there is a field, so it reaches only as far over it as 44 px takes. */
+.label .icon {
+  margin: -1rem 0 -0.25rem -0.375rem;
+  padding: 1rem 0 0.25rem;
+}
+.levels {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+}
+.levels dt {
+  display: inline;
+  font-weight: 600;
+}
+.levels dd {
+  display: inline;
+  margin: 0;
+}

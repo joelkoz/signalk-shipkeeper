@@ -1716,7 +1716,7 @@
                   },
                   "severity": {
                     "type": "string",
-                    "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it.",
+                    "description": "What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. New tasks get it.",
                     "enum": [
                       "cosmetic",
                       "minor",
@@ -1728,7 +1728,7 @@
                   },
                   "priority": {
                     "type": "string",
-                    "description": "How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.",
+                    "description": "How soon the owner wants it done, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.",
                     "enum": [
                       "low",
                       "normal",
@@ -1999,7 +1999,7 @@
                   },
                   "severity": {
                     "type": "string",
-                    "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's.",
+                    "description": "What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's.",
                     "enum": [
                       "cosmetic",
                       "minor",
@@ -2011,7 +2011,7 @@
                   },
                   "priority": {
                     "type": "string",
-                    "description": "How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.",
+                    "description": "How soon the owner wants it done, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.",
                     "enum": [
                       "low",
                       "normal",
@@ -10971,7 +10971,7 @@
               },
               "severity": {
                 "type": "string",
-                "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed.",
+                "description": "What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave.",
                 "enum": [
                   "cosmetic",
                   "minor",
@@ -10983,7 +10983,7 @@
               },
               "priority": {
                 "type": "string",
-                "description": "How urgently to act, from low to urgent. Never inferred from severity.",
+                "description": "How soon the owner wants it done, from low to urgent. Never inferred from severity.",
                 "enum": [
                   "low",
                   "normal",
@@ -11340,7 +11340,7 @@
           },
           "severity": {
             "type": "string",
-            "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it.",
+            "description": "What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. New tasks get it.",
             "enum": [
               "cosmetic",
               "minor",
@@ -11352,7 +11352,7 @@
           },
           "priority": {
             "type": "string",
-            "description": "How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.",
+            "description": "How soon the owner wants it done, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.",
             "enum": [
               "low",
               "normal",
@@ -11693,7 +11693,7 @@
           },
           "severity": {
             "type": "string",
-            "description": "Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's.",
+            "description": "What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's.",
             "enum": [
               "cosmetic",
               "minor",
@@ -11705,7 +11705,7 @@
           },
           "priority": {
             "type": "string",
-            "description": "How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.",
+            "description": "How soon the owner wants it done, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.",
             "enum": [
               "low",
               "normal",

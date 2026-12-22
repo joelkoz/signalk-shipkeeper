@@ -23,7 +23,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D59–D67 | Work lists and completion |
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
-| D80–D89 | Settled during implementation |
+| D80–D90 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1015,6 +1015,14 @@ They stay with the task when it is completed, and so they are in its history. Wh
 
 The page of a piece of equipment lists the documents of the work on it, open or done, together with the manuals of its model. Each is listed once, however many services it covers. Nothing is copied to the equipment: the link stays with the work, which says when and why the photo was taken. The list follows **Include subcomponents** (D57). A system or location lists the documents of its own work.
 
+## D90 · What severity and priority mean (accepted)
+
+Settled with the owner on December 22, 2026. The two are easy to confuse, so an (i) beside each label [explains it](webapp.md#severity-and-priority-d90). Severity asks what could happen if the work is left undone, and each level says where the owner would still take the boat. Priority asks how soon the owner wants it done.
+
+A leaking prop shaft is major: fine for a day trip near home, where a tow is close, but not for a long cruise. It becomes critical once the boat should not leave the dock. This gives the levels of D40 a meaning without changing them. It is guidance for whoever sets them. ShipKeeper still restricts no departure, and an empty list of critical tasks does not say that the boat is ready.
+
+One scale can't cover every kind of trip. Marking which trips a task blocks stays outside v1 (D39).
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

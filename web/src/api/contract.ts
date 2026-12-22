@@ -2068,12 +2068,12 @@ export interface components {
                  */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                 /**
-                 * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed.
+                 * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave.
                  * @enum {string|null}
                  */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                 /**
-                 * @description How urgently to act, from low to urgent. Never inferred from severity.
+                 * @description How soon the owner wants it done, from low to urgent. Never inferred from severity.
                  * @enum {string}
                  */
                 priority?: "low" | "normal" | "high" | "urgent";
@@ -2233,12 +2233,12 @@ export interface components {
              */
             category: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
             /**
-             * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it.
+             * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. New tasks get it.
              * @enum {string|null}
              */
             severity: "cosmetic" | "minor" | "major" | "critical" | null;
             /**
-             * @description How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.
+             * @description How soon the owner wants it done, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.
              * @enum {string}
              */
             priority: "low" | "normal" | "high" | "urgent";
@@ -2389,12 +2389,12 @@ export interface components {
              */
             category: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
             /**
-             * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's.
+             * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's.
              * @enum {string|null}
              */
             severity: "cosmetic" | "minor" | "major" | "critical" | null;
             /**
-             * @description How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.
+             * @description How soon the owner wants it done, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.
              * @enum {string}
              */
             priority: "low" | "normal" | "high" | "urgent";
@@ -4505,12 +4505,12 @@ export interface operations {
                      */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                     /**
-                     * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it.
+                     * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. New tasks get it.
                      * @enum {string|null}
                      */
                     severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                     /**
-                     * @description How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.
+                     * @description How soon the owner wants it done, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.
                      * @enum {string}
                      */
                     priority?: "low" | "normal" | "high" | "urgent";
@@ -4685,12 +4685,12 @@ export interface operations {
                      */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                     /**
-                     * @description Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's.
+                     * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's.
                      * @enum {string|null}
                      */
                     severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                     /**
-                     * @description How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.
+                     * @description How soon the owner wants it done, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.
                      * @enum {string}
                      */
                     priority?: "low" | "normal" | "high" | "urgent";

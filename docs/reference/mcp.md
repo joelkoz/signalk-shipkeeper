@@ -1662,8 +1662,8 @@ A schedule: a recurring task for one target. Schedules from a model keep its pro
 | `calendarLeadDays` | integer | Yes | Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. |
 | `usageLead` | number | Yes | Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. |
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. New tasks get it. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. New tasks get it. |
-| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. New tasks get it. |
+| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How soon the owner wants it done, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal. |
 | `status` | `active`, `suspended`, `retired` | Yes | Managed. Only active schedules create tasks. A suspended one can resume. |
 | `schedule` | [ScheduleState](#schedulestate) | Yes | Managed. Where the schedule stands. |
 
@@ -1729,8 +1729,8 @@ A piece of work. It keeps one ID from pending to done. Past work can be entered 
 | `followUpOfTaskId` | string (uuid) or null | Yes | Managed. The earlier attempt. It is not a step of it. |
 | `state` | `pending`, `returned`, `completed`, `canceled` | Yes | Managed. Use the task operations. pending is open work. returned has gone back to the forecast. |
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. Defaults to the schedule's. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | Consequence of leaving it unresolved, from cosmetic to critical. Null is unassessed. Defaults to the schedule's. |
-| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How urgently to act, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's. |
+| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How soon the owner wants it done, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal. |
 | `assigneeId` | string (uuid) or null | Yes | Who is responsible. Kept on completion. |
 | `notes` | string or null | Yes | General notes. Kept through undo. |
 | `readingMeterId` | string (uuid) or null | Yes | A meter to read when the work is done, on any equipment. Completing the task then needs a reading of it. Defaults to the schedule's for scheduled work, and cannot be changed on a reminder to read a meter. Null when no reading is asked for. |

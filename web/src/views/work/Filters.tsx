@@ -1,5 +1,6 @@
 import { Button, Checkbox, Modal, Select, Stack } from '@mantine/core'
 import { useLayout } from '../../app/layout'
+import { ExplainedSelect } from '../../components/Explained'
 import { parseTarget, targetValue } from '../../components/names'
 import { PartyPicker, TargetPicker } from '../../components/pickers'
 import { CATEGORY, PRIORITY, SEVERITY, STATUS, UNASSESSED, UNASSIGNED, UNCLASSIFIED, options } from '../../lib/words'
@@ -15,15 +16,15 @@ interface FilterProps {
 function FilterFields({ value, onChange, canceled = false }: FilterProps) {
   const set = (change: Filters) => onChange({ ...value, ...change })
   const named = (label: string) => ({ label, placeholder: 'Any' })
-  const choice = (key: 'status' | 'severity' | 'priority' | 'category', label: string, data: { value: string; label: string }[]) => (
-    <Select {...named(label)} data={data} value={value[key] ?? null} onChange={(v) => set({ [key]: v ?? undefined })} clearable />
-  )
+  const chosen = (key: 'status' | 'severity' | 'priority' | 'category', data: { value: string; label: string }[]) => ({
+    data, value: value[key] ?? null, onChange: (v: string | null) => set({ [key]: v ?? undefined }), clearable: true
+  })
   return (
     <>
-      {!canceled && choice('status', 'Status', options(STATUS))}
-      {choice('severity', 'Severity', options(SEVERITY, [{ value: 'none', label: UNASSESSED }]))}
-      {choice('priority', 'Priority', options(PRIORITY))}
-      {choice('category', 'Category', options(CATEGORY, [{ value: 'none', label: UNCLASSIFIED }]))}
+      {!canceled && <Select {...named('Status')} {...chosen('status', options(STATUS))} />}
+      <ExplainedSelect topic="Severity" placeholder="Any" {...chosen('severity', options(SEVERITY, [{ value: 'none', label: UNASSESSED }]))} />
+      <ExplainedSelect topic="Priority" placeholder="Any" {...chosen('priority', options(PRIORITY))} />
+      <Select {...named('Category')} {...chosen('category', options(CATEGORY, [{ value: 'none', label: UNCLASSIFIED }]))} />
       <PartyPicker {...named('Assigned to')} none={UNASSIGNED} value={value.assignee ?? null} onChange={(v) => set({ assignee: v ?? undefined })} />
       <TargetPicker {...named('For')} value={parseTarget(value.target)} onChange={(t) => set({ target: t ? targetValue(t) : undefined, exact: undefined })} />
       {value.target?.startsWith('component:') && (
