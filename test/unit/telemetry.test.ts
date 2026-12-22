@@ -497,6 +497,73 @@ describe('the reading to suggest now (D88)', () => {
     await settled()
   })
 
+  it('suggests nothing while a lower number typed by hand waits for review', async () => {
+    const id = await known({ sourceMode: 'signalkWithFallback' })
+    feed(108)
+    const { observationId } = await suggest(id)
+    now += MINUTE
+    s.meters.observeManually(caller, id, { physicalReading: 4 * H, observedAt: at(now) })
+    expect(await suggest(id)).toMatchObject({ needsReview: true, source: 'live', observationId: null })
+    provider = 'missing'
+    expect(() => complete(id, observationId)).toThrow(/waits for review/)
+    expect(s.meters.get(id).physicalReading).toBe(100 * H)
+  })
+
+  it('refuses it once a newer reading is lower, and takes the newer one of the same number', async () => {
+    const id = await known({ sourceMode: 'signalkWithFallback' })
+    feed(108)
+    const { observationId } = await suggest(id)
+    now += 5 * MINUTE
+    s.meters.observeManually(caller, id, { physicalReading: 105 * H, observedAt: at(now) })
+    expect(() => complete(id, observationId)).toThrow(/Read the meter again/)
+    expect(recorded(id)).toEqual([105, 100])
+
+    const other = await add('propulsion.other.runTime')
+    feed(50, 'propulsion.other.runTime')
+    const early = await suggest(other)
+    now += 5 * MINUTE
+    feed(50, 'propulsion.other.runTime')
+    await telemetry.readAll()
+    expect(reading(complete(other, early.observationId)).observationId).toBe(s.meters.get(other).currentObservationId)
+    expect(recorded(other)).toEqual([50])
+  })
+
+  it('has the total that was shown, also when the offset changed after the sample', async () => {
+    const id = await known({ sourceMode: 'signalkWithFallback' })
+    feed(108)
+    now += MINUTE
+    s.meters.adjustOffset(caller, id, { expectedRevision: s.meters.get(id).revision, offset: 50 * H, reason: 'Hours on the old counter' })
+    const { observationId, cumulativeReading } = await suggest(id)
+    expect(cumulativeReading).toBe(158 * H)
+    now += MINUTE
+    s.meters.observeManually(caller, id, { physicalReading: 109 * H, observedAt: at(now) })
+    expect(reading(complete(id, observationId))).toMatchObject({ physicalReading: 108 * H, cumulativeReading: 158 * H })
+  })
+
+  it('is for a day on which the counter showed it', async () => {
+    const id = await known()
+    feed(108)
+    const { observationId } = await suggest(id)
+    for (const [serviceDate, dateQuality] of [[at(now - 30 * DAY).slice(0, 10), 'actual'], [at(now).slice(0, 10), 'estimated'], [null, 'unknown']]) {
+      expect(() => s.tasks.backfill(caller, { title: 'Belt', target: { kind: 'vessel' }, completion: { serviceDate, dateQuality, observationId } } as never)).toThrow(/did not show this reading on the service date/)
+    }
+    expect(recorded(id)).toEqual([100])
+  })
+
+  it.each(['stored', 'new'])('counts as read today for equipment that has not run for days, with a %s reading (D86)', async (kind) => {
+    const id = await known()
+    if (kind === 'new') history.add(PATH, now, 108 * H)
+    now += 3 * DAY
+    const { observationId, source } = await suggest(id)
+    expect(source).toBe('history')
+    expect(reading(complete(id, observationId)).physicalReading).toBe((kind === 'new' ? 108 : 100) * H)
+    // Nobody looked today, so without an answer from Signal K it is refused.
+    now += 3 * DAY
+    provider = 'none'
+    expect(await suggest(id)).toMatchObject({ source: 'stored' })
+    expect(() => complete(id, s.meters.get(id).currentObservationId)).toThrow(/did not show that reading on the service date/)
+  })
+
   it('leaves a meter that is read by hand as it is, and ignores a path in another unit', async () => {
     const manual = s.core.newId()
     s.put('shipkeeperMeters', manual, { componentId: unitFor(db), displayName: 'Pump', quantity: { kind: 'runtime' }, sourceMode: 'manual' })

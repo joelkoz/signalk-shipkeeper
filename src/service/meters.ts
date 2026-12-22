@@ -58,12 +58,14 @@ export interface TakenReading extends Pick<ObserveResult, 'observationId' | 'sta
   physicalReading: number
   observedAt: Instant
 }
-/** A sample that was suggested, and is stored only if someone uses it. */
-interface Offer {
+/** A sample that was suggested as the reading now. It is stored only if someone uses it. */
+interface Suggestion {
   meterId: string
   path: string
   value: number
   at: number
+  /** The last day it was suggested. The counter still showed it then, however old the sample is. */
+  day: LocalDate
 }
 interface OffsetRow extends Row {
   id: string
@@ -80,13 +82,13 @@ const MANAGED = ['id', 'currentOffset'] as const
 /** A history provider dates a value to the second, so the same one can come back that much later. */
 const SAME_SAMPLE_MS = 1000
 /** Suggested readings that were not used yet. Forms that were closed leave theirs behind. */
-const MAX_OFFERS = 1000
+const MAX_SUGGESTIONS = 1000
 
 /** Removes floating point noise from a sum of decimal readings. */
 const tidy = (value: number) => Number(value.toPrecision(15))
 
 export class Meters {
-  #offers = new Map<string, Offer>()
+  #suggestions = new Map<string, Suggestion>()
 
   /** `changed` runs after commit when a reading or offset may affect schedules. */
   constructor(
@@ -304,7 +306,7 @@ export class Meters {
     const second = Number(
       this.core.db.get('SELECT count(*) AS n FROM completions c JOIN observations o ON o.id = c.second_observation_id WHERE o.meter_id = ?', id)!.n
     )
-    const reminders = Number(this.core.db.get('SELECT count(*) AS n FROM definitions WHERE reading_meter_id = ? AND completed_by_reading = 1', id)!.n)
+    const reminders = Number(this.core.db.get("SELECT count(*) AS n FROM definitions WHERE reading_meter_id = ? AND completed_by_reading = 1 AND status <> 'retired'", id)!.n)
     // A starting point the owner gave as a reading on this meter is evidence too.
     const startingPoints = Number(this.core.db.get("SELECT count(*) AS n FROM definitions WHERE initial ->> '$.meterId' = ?", id)!.n)
     return {
@@ -339,7 +341,7 @@ export class Meters {
       }
       if (reminders) throw conflict('inUse', 'Delete the reminder to read this meter first', { reminders })
       for (const { id: definitionId } of this.core.db.all<{ id: string }>('SELECT id FROM definitions WHERE reading_meter_id = ?', id)) {
-        this.core.db.run('UPDATE definitions SET reading_meter_id = NULL WHERE id = ?', definitionId)
+        this.core.db.run('UPDATE definitions SET reading_meter_id = NULL, completed_by_reading = 0 WHERE id = ?', definitionId)
         this.core.bump('shipkeeperDefinitions', definitionId)
       }
       for (const { id: taskId } of this.core.db.all<{ id: string }>('SELECT id FROM tasks WHERE reading_meter_id = ?', id)) {
@@ -438,15 +440,16 @@ export class Meters {
       // One from before the latest reading or counter change says nothing about now.
       if (this.isNewSample(meterId, sample.at) && !(seen !== null && observedAt <= seen) && !(reset && observedAt < reset.effective_at)) {
         const total = tidy(value + offset)
-        const needsReview = this.#held(meterId, 'signalk') !== undefined || (physical !== null && value < physical) || total < 0
+        const needsReview = this.#held(meterId) !== undefined || (physical !== null && value < physical) || total < 0
         return {
           meterId, source, physicalReading: value, observedAt, needsReview,
           cumulativeReading: needsReview ? null : total,
-          observationId: needsReview ? null : this.#offer({ meterId, path: row.path as string, value, at: sample.at })
+          observationId: needsReview ? null : this.#suggest({ meterId, path: row.path as string, value, at: sample.at })
         }
       }
       // Signal K has nothing newer than the latest reading, which came from there.
-      if (observation && !reset && this.newestSample(meterId) === seen) {
+      if (observation && !reset && !this.#held(meterId) && this.newestSample(meterId) === seen) {
+        this.#suggest({ meterId, path: row.path as string, value: physical!, at: sample.at }, observation.id as string)
         return { meterId, source, physicalReading: physical, cumulativeReading: cumulative, observedAt: seen, observationId: observation.id as string, needsReview: false }
       }
     }
@@ -456,42 +459,64 @@ export class Meters {
     }
   }
 
-  #offer(offer: Offer): string {
-    for (const [id, o] of this.#offers) if (o.meterId === offer.meterId && o.path === offer.path && o.at === offer.at && o.value === offer.value) return id
-    if (this.#offers.size >= MAX_OFFERS) this.#offers.delete(this.#offers.keys().next().value!)
-    const id = this.core.newId()
-    this.#offers.set(id, offer)
+  /** Notes that this was suggested as the reading of today, under a stored reading's ID or a new one. */
+  #suggest(suggestion: Omit<Suggestion, 'day'>, storedId?: string): string {
+    const same = ([, s]: [string, Suggestion]) => s.meterId === suggestion.meterId && s.path === suggestion.path && s.at === suggestion.at && s.value === suggestion.value
+    const id = storedId ?? [...this.#suggestions].find(same)?.[0] ?? this.core.newId()
+    this.#suggestions.delete(id)
+    if (this.#suggestions.size >= MAX_SUGGESTIONS) this.#suggestions.delete(this.#suggestions.keys().next().value!)
+    this.#suggestions.set(id, { ...suggestion, day: dateAt(this.core.instant(), this.core.clock.timeZone()) })
     return id
   }
 
   /**
-   * Stores the sample that was suggested under this ID, unless it is stored
-   * already. Null if the ID is that of a stored reading. A newer reading may have
-   * arrived since. The sample is then kept as an earlier one.
+   * Stores the sample that was suggested under this ID, unless the meter has the
+   * number already. Null if the ID is that of a stored reading. A newer reading
+   * may have arrived since. The sample is then kept as an earlier one, as long as
+   * the counter still only goes up.
    */
-  storeSuggested(observationId: string, field = 'observationId'): ObserveResult | null {
+  storeSuggested(observationId: string, serviceDate: LocalDate | null, field = 'observationId'): ObserveResult | null {
     if (this.core.db.get('SELECT 1 FROM observations WHERE id = ?', observationId)) return null
-    const offer = this.#offers.get(observationId)
+    const suggestion = this.#suggestions.get(observationId)
     const gone = 'This reading is not available any more. Read the meter again.'
-    if (!offer) throw new ServiceError(404, 'notFound', gone, { [field]: gone })
+    if (!suggestion) throw new ServiceError(404, 'notFound', gone, { [field]: gone })
+    if (serviceDate === null || !this.wasSeenOn(observationId, serviceDate)) {
+      throw invalid(field, 'Signal K did not show this reading on the service date')
+    }
     return this.core.write(() => {
-      const { meterId, path, value, at } = offer
+      const { meterId, path, value, at } = suggestion
       const row = this.core.row('shipkeeperMeters', meterId)
       if (row.path !== path) throw invalid(field, 'The Signal K path of this meter has changed. Read the meter again.')
       const observedAt = new Date(at).toISOString()
-      const known = this.core.db.get(
-        `SELECT * FROM observations WHERE meter_id = ? AND source_path = ? AND physical_reading = ?
-         AND observed_at <= ? AND ifnull(confirmed_at, observed_at) >= ? ORDER BY observed_at DESC LIMIT 1`,
-        meterId, path, value, new Date(at + SAME_SAMPLE_MS).toISOString(), new Date(at - SAME_SAMPLE_MS).toISOString()
+      const [from, until] = [new Date(at - SAME_SAMPLE_MS).toISOString(), new Date(at + SAME_SAMPLE_MS).toISOString()]
+      const discarded = this.core.db.get(
+        "SELECT 1 FROM observations WHERE meter_id = ? AND status = 'dismissed' AND source_path = ? AND physical_reading = ? AND observed_at BETWEEN ? AND ?",
+        meterId, path, value, from, until
       )
+      const contradicted = () => invalid(field, 'The meter has another reading now, or one that waits for review. Read the meter again.')
+      if (discarded || this.#held(meterId)) throw contradicted()
+
+      const offsets = this.#offsets(meterId)
+      /** The counter that an offset belongs to. Adjustments recalibrate the same one. */
+      const counter = (index: number) => offsets.slice(0, index + 1).findLastIndex((o) => o.kind !== 'adjustment')
+      const own = counter(offsets.findLastIndex((o) => o.effective_at <= observedAt))
+      const near = (where: string) => {
+        const o = this.core.db.get(`SELECT * FROM observations WHERE meter_id = ? AND status = 'accepted' AND ${where} LIMIT 1`, meterId, until)
+        return o && counter(offsets.findIndex((f) => f.id === o.offset_id)) === own ? o : undefined
+      }
+      const before = near('observed_at <= ? ORDER BY observed_at DESC')
+      const after = near('observed_at > ? ORDER BY observed_at')
+      const number = (o: Row) => o.physical_reading as number
+      if ((after && number(after) < value) || (before && (number(before) > value || (number(before) < value && seenAt(before) > until)))) throw contradicted()
+      const known = before && number(before) === value && (after || seenAt(before) >= from) ? before : after && number(after) === value ? after : undefined
       if (known) {
         return {
-          observationId: known.id as string, status: known.status === 'held' ? 'held' : 'accepted', current: known.id === row.current_observation_id,
+          observationId: known.id as string, status: 'accepted', current: known.id === row.current_observation_id,
           offsetId: known.offset_id as string | null, meter: this.#version(row)
         }
       }
       const result = this.#observe(row, { physicalReading: value, observedAt, source: 'signalk', path, recorder: null, suggestedId: observationId })!
-      if (result.status === 'held') throw invalid(field, 'The meter has a higher reading now, or one that waits for review. Read the meter again.')
+      if (result.status === 'held') throw contradicted()
       return result
     })
   }
@@ -512,7 +537,8 @@ export class Meters {
     const meterId = row.id as string
     const value = requireAmount(sample.physicalReading, 'physicalReading', { whole: row.quantity_kind === 'cycles' })
     const { observation, physical, reset } = this.#state(row)
-    const lastReset = this.#offsets(meterId).findLast((o) => o.kind !== 'adjustment')
+    const offsets = this.#offsets(meterId)
+    const lastReset = offsets.findLast((o) => o.kind !== 'adjustment')
     const newest = [observation && seenAt(observation), lastReset?.effective_at].reduce(
       (a, b) => (b !== undefined && (a === undefined || b > a) ? b : a),
       undefined
@@ -533,7 +559,10 @@ export class Meters {
     }
     const named = sample.offsetId === undefined ? undefined : this.periodOf(meterId, sample.observedAt, sample.offsetId)
     if (named && !late && sample.offsetId !== this.currentPeriod(meterId)) throw offsetChanged()
-    const offset = named ? named.offset : late ? this.#offsetAt(meterId, sample.observedAt) : this.#offsets(meterId).at(-1)
+    // One that was suggested has the total that was shown, with the latest adjustment of its counter.
+    let own = offsets.findLastIndex((o) => o.effective_at <= sample.observedAt)
+    while (offsets[own + 1]?.kind === 'adjustment') own++
+    const offset = named ? named.offset : late && sample.suggestedId ? offsets[own] : late ? this.#offsetAt(meterId, sample.observedAt) : offsets.at(-1)
     // A held reading waits for the owner to say which counter it came from.
     if (!held && value + (offset?.offset_value ?? 0) < 0) {
       throw invalid('physicalReading', 'With this offset, cumulative usage would be negative. Correct the offset first.')
@@ -977,6 +1006,30 @@ export class Meters {
       { 'reading.offsetId': 'Choose the counter in use, or record the reading as unknown' },
       { periods: possible }
     )
+  }
+
+  /**
+   * The service's own copy of a reading just recorded on the meter. Its counter
+   * was settled there. One taken before an adjustment has the adjusted total.
+   */
+  recordedReading(meterId: string, physicalReading: number, observed: Pick<ObserveResult, 'observationId' | 'status'>): ServiceReading {
+    return observed.status === 'held'
+      ? this.serviceReading({ meterId, physicalReading, quality: 'actual' }, null, observed)
+      : this.readingFromObservation(observed.observationId, meterId)
+  }
+
+  /**
+   * Whether the counter showed this reading on a day. Signal K can confirm the
+   * same number for days, and it is the current one on any day it was suggested (D88).
+   */
+  wasSeenOn(observationId: string, day: LocalDate): boolean {
+    const o = this.core.db.get('SELECT * FROM observations WHERE id = ?', observationId)
+    const zone = this.core.clock.timeZone()
+    const suggestion = this.#suggestions.get(observationId)
+    if (!o && !suggestion) return true
+    const first = dateAt(o ? (o.observed_at as Instant) : new Date(suggestion!.at).toISOString(), zone)
+    const last = o ? dateAt(seenAt(o), zone) : first
+    return first <= day && day <= (suggestion && suggestion.day > last ? suggestion.day : last)
   }
 
   /** Snapshots an existing observation for a service, without creating a new one (D64). */

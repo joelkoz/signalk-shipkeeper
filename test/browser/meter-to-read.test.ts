@@ -101,6 +101,40 @@ it('D86: asks for a second reading only when the schedule counts by another mete
   await page.context().close()
 })
 
+it('D86: starts again when the meter to read changes elsewhere, and keeps the rest', async () => {
+  const [a, b] = [await unit('Port pump', 10), await unit('Starboard pump', 20)]
+  const engine = await unit('Old engine', 900)
+  const schedule = await app.api.create('shipkeeperDefinitions', {
+    target: engine.target, meterId: engine.meterId, readingMeterId: a.meterId, ownProcedure: { title: 'Change belts', usage: { quantity: runtime, interval: 100 * HOUR } }
+  })
+  await app.api.ok('recordService', { definitionId: schedule, completion: { serviceDate: app.api.day(-90), dateQuality: 'actual', reading: { meterId: engine.meterId, quality: 'actual', physicalReading: 800 * HOUR } } })
+  const { task: made } = await app.api.ok('createNextOccurrence', { definitionId: schedule })
+  const page = await completing(made.id)
+  await page.getByRole('textbox', { name: 'Reading of Port pump hours' }).fill('11')
+  await page.getByRole('button', { name: 'More details' }).click()
+  await page.getByRole('textbox', { name: 'Notes' }).fill('Two belts')
+  await app.api.edit('shipkeeperTasks', made.id, { readingMeterId: b.meterId })
+  const box = page.getByRole('textbox', { name: 'Reading of Starboard pump hours' })
+  await box.waitFor()
+  expect(await box.inputValue()).toBe('')
+  expect(await page.getByRole('textbox', { name: 'Notes' }).inputValue()).toBe('Two belts')
+  await page.context().close()
+})
+
+it('D87: deletes a reminder with its task, so that a meter on the wrong unit can go too', async () => {
+  const u = await unit('Wrong unit')
+  const id = await reminder(u, 'Read the wrong unit')
+  const { task: made } = await app.api.ok('createNextOccurrence', { definitionId: id })
+  const page = await app.open(`#/schedules/${id}`)
+  await page.getByRole('button', { name: 'Delete this schedule' }).click()
+  await page.getByText('Its open and canceled tasks are deleted too').waitFor()
+  await page.getByRole('button', { name: 'Delete schedule' }).click()
+  await page.getByText('Schedule deleted.').waitFor()
+  expect(Object.keys(await app.api.list('shipkeeperTasks', { definitionId: id }))).not.toContain(made.id)
+  await app.api.ok('removeRecord', { type: 'meters', id: u.meterId, expectedRevision: (await meter(u.meterId)).revision })
+  await page.context().close()
+})
+
 it('D86: asks when a reading from an earlier day was taken', async () => {
   const u = await unit('Water maker', 10)
   const id = await app.api.create('shipkeeperTasks', { title: 'Flush it', target: u.target, readingMeterId: u.meterId })

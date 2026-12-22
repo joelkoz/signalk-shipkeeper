@@ -1,5 +1,5 @@
 import { useQueries } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { call } from '../api/client'
 import type { Meter, Result } from '../api/types'
 
@@ -8,8 +8,8 @@ let openings = 0
 
 /**
  * What Signal K shows now for the meters a form asks about, by meter (D88). Read
- * anew each time a form opens. Undefined until every answer is in, which takes a
- * few seconds at most. One that is missing did not answer, or is read by hand.
+ * anew each time a form opens. Undefined while an answer is awaited, which takes a
+ * few seconds at most. A form that is open already stays as it is meanwhile. One that is missing did not answer, or is read by hand.
  * Pass undefined while it is not known yet which meters those are.
  */
 export function useCurrentReadings(meters: Pick<Meter, 'id' | 'path'>[] | undefined): Map<string, CurrentReading> | undefined {
@@ -25,10 +25,7 @@ export function useCurrentReadings(meters: Pick<Meter, 'id' | 'path'>[] | undefi
       retry: false
     }))
   })
-  // A meter that joins later must not take the form away.
-  const ready = useRef(false)
-  ready.current ||= meters !== undefined && !answers.some((a) => a.isPending)
-  return ready.current ? new Map(answers.flatMap(({ data }) => (data ? [[data.meterId, data]] : []))) : undefined
+  return meters !== undefined && !answers.some((a) => a.isPending) ? new Map(answers.flatMap(({ data }) => (data ? [[data.meterId, data]] : []))) : undefined
 }
 
 /** The reading that Signal K shows, if there is one to suggest. */

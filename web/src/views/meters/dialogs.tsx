@@ -3,7 +3,7 @@ import { useDialogClose } from '../../components/FormDialog'
 import { SegmentedControl, Text, TextInput } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { serverNow } from '../../api/client'
 import { explain } from '../../api/errors'
 import { refreshAll, useOperation } from '../../api/queries'
@@ -17,7 +17,8 @@ import { LoadingState } from '../../components/states'
 import { type CurrentReading, shownBySignalK, useCurrentReadings } from '../../components/useCurrentReadings'
 import type { MeterInfo } from '../../components/useMeters'
 import { useSave } from '../../components/useSave'
-import { formatMoment } from '../../lib/dates'
+import { Doubtful } from '../../components/Doubtful'
+import { dateIn, formatMoment } from '../../lib/dates'
 import { fromLocal, toLocal } from '../../lib/moment'
 import { numberProblem } from '../../lib/numbers'
 import { amountText, formatAmount, parseAmount } from '../../lib/units'
@@ -38,7 +39,10 @@ interface EnterReadingProps { info: MeterInfo; vessel: Vessel; uses: number; onC
 /** Takes a reading by hand, for meters that allow it (D19, D66). Starts with what Signal K shows, if the meter has a path (D88). */
 export function EnterReading(props: EnterReadingProps) {
   const currents = useCurrentReadings([props.info.meter])
-  return currents ? <EnterReadingForm {...props} current={currents.get(props.info.meter.id)} /> : <LoadingState label="Reading the meter" />
+  // It shows what was there when it opened, whatever changes later.
+  const opened = useRef(currents)
+  opened.current ??= currents
+  return opened.current ? <EnterReadingForm {...props} current={opened.current.get(props.info.meter.id)} /> : <LoadingState label="Reading the meter" />
 }
 function EnterReadingForm({ info: latest, vessel, uses, onClose, current }: EnterReadingProps & { current: CurrentReading | undefined }) {
   const save = useSave()
@@ -64,6 +68,15 @@ function EnterReadingForm({ info: latest, vessel, uses, onClose, current }: Ente
   useAgreed(draft)
   const cancel = useDialogClose()
   const v = form.getValues()
+  const isToday = (local: string) => {
+    const at = fromLocal(local, vessel.timeZone)
+    return at !== null && dateIn(at, vessel.timeZone) === vessel.today
+  }
+  /** What Signal K shows now says nothing about an earlier day. */
+  const changeTime = (observedAt: string) => {
+    form.setFieldValue('observedAt', observedAt)
+    if (suggested && (v.physicalReading === '' || v.physicalReading === suggested.text)) form.setFieldValue('physicalReading', isToday(observedAt) ? suggested.text : '')
+  }
   const reminders = useReminders(info.meter.id)
   const saved = (current: boolean) => toast.success(current ? 'Reading saved.' : 'Reading saved. A newer one is already in use.')
   return (
@@ -94,12 +107,13 @@ function EnterReadingForm({ info: latest, vessel, uses, onClose, current }: Ente
         value={v.physicalReading}
         onChange={(text) => form.setFieldValue('physicalReading', text)}
         description={[
-          suggested && v.physicalReading === suggested.text ? `From Signal K, ${formatMoment(suggested.observedAt, vessel)}. Check it against the counter.` : 'The number on the counter.',
+          suggested && v.physicalReading === suggested.text && isToday(v.observedAt) ? `From Signal K, ${formatMoment(suggested.observedAt, vessel)}. Check it against the counter.` : 'The number on the counter.',
           info.meter.physicalReading !== null && `Last time it was ${formatAmount(info.meter.physicalReading, info.unit)}.`
         ].filter(Boolean).join(' ')}
         error={form.errors.physicalReading}
       />
-      <TextInput type="datetime-local" label="Read at" description={vessel.differs ? `Time aboard (${vessel.timeZone}).` : undefined} {...form.getInputProps('observedAt')} />
+      {isToday(v.observedAt) && <Doubtful current={current} info={info} />}
+      <TextInput type="datetime-local" label="Read at" description={vessel.differs ? `Time aboard (${vessel.timeZone}).` : undefined} {...form.getInputProps('observedAt')} onChange={(event) => changeTime(event.currentTarget.value)} />
       {affects(uses)}
       {!!reminders?.length && <Text c="dimmed">A reading newer than the last one also completes your reminder to read this meter.</Text>}
       <ChangedNotice opened={opened} saving={save.busy} />
@@ -176,12 +190,7 @@ export function AdjustOffset({ info: latest, uses, onClose }: { info: MeterInfo;
 }
 
 /** Confirms that the counter started again, so total usage carries on (D20). */
-interface ResetCounterProps { info: MeterInfo; vessel: Vessel; held: Reading[]; onClose(): void }
-export function ResetCounter(props: ResetCounterProps) {
-  const currents = useCurrentReadings([props.info.meter])
-  return currents ? <ResetCounterForm {...props} current={currents.get(props.info.meter.id)} /> : <LoadingState label="Reading the meter" />
-}
-function ResetCounterForm({ info: latest, vessel, held: waiting, onClose, current }: ResetCounterProps & { current: CurrentReading | undefined }) {
+export function ResetCounter({ info: latest, vessel, held: waiting, onClose }: { info: MeterInfo; vessel: Vessel; held: Reading[]; onClose(): void }) {
   const opened = useOpened(
     { info: latest, held: waiting },
     (a, b) => [
@@ -195,10 +204,7 @@ function ResetCounterForm({ info: latest, vessel, held: waiting, onClose, curren
   const save = useSave()
   const client = useQueryClient()
   const first = held[0]
-  // The hours since the last nightly reading belong to the old counter too (D88). A lower number is of the new one.
-  const [suggested] = useState(() => shownBySignalK(current)?.physicalReading ?? null)
-  const lastPhysical = suggested ?? meter.physicalReading
-  const final = lastPhysical === null ? '' : amountText(lastPhysical, unit)
+  const final = meter.physicalReading === null ? '' : amountText(meter.physicalReading, unit)
   // The field shows minutes. Left alone, the exact moment is sent.
   const [start] = useState(() => {
     const at = first ? first.observedAt : serverNow().toISOString()
@@ -220,7 +226,7 @@ function ResetCounterForm({ info: latest, vessel, held: waiting, onClose, curren
   const cancel = useDialogClose()
   const v = form.getValues()
   // An untouched prefill is the exact stored reading, not its rounded text.
-  const finalCumulative = v.finalPhysical === final && lastPhysical !== null ? (lastPhysical === meter.physicalReading ? meter.cumulativeReading! : add(lastPhysical, meter.currentOffset)) : add(parseAmount(v.finalPhysical, unit), meter.currentOffset)
+  const finalCumulative = v.finalPhysical === final && meter.cumulativeReading !== null ? meter.cumulativeReading : add(parseAmount(v.finalPhysical, unit), meter.currentOffset)
   const initial = parseAmount(v.initialPhysical, unit)
   const at = v.effectiveAt === start.shown ? start.at : fromLocal(v.effectiveAt, vessel.timeZone)
   const valid = finalCumulative !== null && finalCumulative >= 0 && initial !== null && initial >= 0 && at !== null

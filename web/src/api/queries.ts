@@ -99,7 +99,7 @@ export const applyChanges = (client: QueryClient, { records, notification }: Cha
     if (!ids) return false
     return kind === 'records' || (kind === 'record' && ids.has(id as string))
   })
-/** What stays as it was once loaded: the text of a file, and code loaded on first use. */
-const FIXED: unknown[] = ['file', 'code']
+/** What stays as it was once loaded: the text of a file, code loaded on first use, and what Signal K showed when a form opened (D88). */
+const FIXED: unknown[] = ['file', 'code', 'current']
 /** Refreshes everything from the server that can have changed, as after a reconnect. */
 export const refreshAll = (client: QueryClient) => refresh(client, ([kind], loaded) => !(loaded && FIXED.includes(kind)))

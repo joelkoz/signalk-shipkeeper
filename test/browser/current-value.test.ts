@@ -75,6 +75,8 @@ it('D88: starts with it where a person may type, and keeps what they type', asyn
   const page = await completing(first)
   expect(await reading(page).inputValue()).toBe('104')
   await page.getByText(/^From Signal K, /).waitFor()
+  await page.getByText('This reading is added to the meter, and other schedules on it will use it too.').waitFor()
+  expect(await page.getByRole('checkbox', { name: 'Update current meter reading' }).count()).toBe(0)
   // Only today's: an earlier day has a reading of its own.
   await page.getByLabel('Service date', { exact: true }).fill(app.api.day(-1))
   expect(await reading(page).inputValue()).toBe('')
@@ -85,6 +87,8 @@ it('D88: starts with it where a person may type, and keeps what they type', asyn
   await page.context().close()
 
   const again = await completing(second)
+  // The meter has this one already.
+  expect(await again.getByRole('checkbox', { name: 'Update current meter reading' }).isChecked()).toBe(false)
   await reading(again).fill('105')
   await again.getByText(/Last accepted: 104 h/).waitFor()
   await confirm(again)
@@ -151,25 +155,71 @@ it('D88: opens with the stored reading when the current one cannot be had', asyn
   await page.context().close()
 })
 
-it('D88: starts Enter reading and a counter change with it', async () => {
+it('D88: starts Enter reading with it, for today only', async () => {
   const u = await unit('Windlass', 60, 66, 'signalkWithFallback')
   const page = await app.open(`#/equipment/meters/${u.meterId}`)
-  await page.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Counter reset or replaced' }).click()
-  const last = page.getByRole('textbox', { name: 'Last number before the change' })
-  await last.waitFor()
-  expect(await last.inputValue()).toBe('66')
-  await page.getByRole('textbox', { name: 'First number after the change' }).fill('0')
-  await page.getByText('Afterwards: 0 h on the counter, 66 h in total').waitFor()
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await page.getByRole('button', { name: 'Discard' }).click()
-
   await page.getByRole('button', { name: 'Enter reading' }).click()
   await reading(page).waitFor()
   expect(await reading(page).inputValue()).toBe('66')
   await page.getByText(/^From Signal K, .* Last time it was 60 h\.$/).waitFor()
+  const at = page.getByLabel('Read at')
+  const opened = await at.inputValue()
+  await at.fill(`${app.api.day(-2)}T10:00`)
+  expect(await reading(page).inputValue()).toBe('')
+  await at.fill(opened)
+  expect(await reading(page).inputValue()).toBe('66')
   await page.getByRole('button', { name: 'Save reading' }).click()
   await page.getByText('Reading saved.').waitFor()
   expect(await meter(u.meterId)).toMatchObject({ physicalReading: 66 * HOUR, source: 'manual' })
+
+  await u.show(5)
+  await page.getByRole('button', { name: 'Enter reading' }).click()
+  await page.getByText(/Signal K shows 5 h now/).waitFor()
+  expect(await reading(page).inputValue()).toBe('')
+  await page.context().close()
+})
+
+it('D86, D88: starts a reading the task asks for with it, and checks the second one again', async () => {
+  const [engine, genset] = [await unit('Old engine', 900, 912), await unit('Old genset', 50, 57, 'signalkWithFallback')]
+  const check = await app.api.create('shipkeeperTasks', { title: 'Look at the hours', target: engine.target, readingMeterId: genset.meterId })
+  const one = await completing(check)
+  expect(await reading(one).inputValue()).toBe('57')
+  await confirm(one)
+  expect((await task(check)).completion.reading).toMatchObject({ physicalReading: 57 * HOUR })
+  await one.context().close()
+
+  await genset.show(58)
+  const schedule = await app.api.create('shipkeeperDefinitions', {
+    target: engine.target, meterId: engine.meterId, readingMeterId: genset.meterId, ownProcedure: { title: 'Oil change', usage: { quantity: runtime, interval: 100 * HOUR } }
+  })
+  await app.api.ok('setScheduleBaseline', { definitionId: schedule, expectedRevision: 1, choice: 'baseline', cumulativeReading: 800 * HOUR })
+  const { task: made } = await app.api.ok('createNextOccurrence', { definitionId: schedule })
+  const page = await completing(made.id)
+  const second = page.getByRole('textbox', { name: 'Reading of Old genset hours' })
+  expect(await second.inputValue()).toBe('58')
+  // Asked for another meter meanwhile, and back again. Each starts with its own value, and the rest stays.
+  const other = await unit('New genset', 30, 33, 'signalkWithFallback')
+  await page.getByRole('button', { name: 'More details' }).click()
+  await page.getByRole('textbox', { name: 'Notes' }).fill('Two belts')
+  await app.api.edit('shipkeeperTasks', made.id, { readingMeterId: other.meterId })
+  const swapped = page.getByRole('textbox', { name: 'Reading of New genset hours' })
+  await swapped.waitFor()
+  expect(await swapped.inputValue()).toBe('33')
+  await app.api.edit('shipkeeperTasks', made.id, { readingMeterId: genset.meterId })
+  await second.waitFor()
+  expect(await second.inputValue()).toBe('58')
+  expect(await page.getByRole('textbox', { name: 'Notes' }).inputValue()).toBe('Two belts')
+  await genset.show(59)
+  await page.route('**/complete', async (route) => {
+    const body = route.request().postDataJSON()
+    body.completion.secondReading.observationId = '00000000-0000-4000-8000-000000000000'
+    await route.continue({ postData: JSON.stringify(body) })
+  }, { times: 1 })
+  await page.getByRole('button', { name: 'Confirm completion' }).click()
+  await page.getByText('Old genset hours: 58 h → 59 h.').waitFor()
+  await page.getByRole('button', { name: 'Use the current details' }).click()
+  expect(await second.inputValue()).toBe('59')
+  await confirm(page)
+  expect((await task(made.id)).completion.secondReading.physicalReading).toBe(59 * HOUR)
   await page.context().close()
 })

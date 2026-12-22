@@ -2106,7 +2106,7 @@ The reading to suggest for a meter now.
 | `physicalReading` | number or null | Yes | The number on the counter, in the meter unit. |
 | `cumulativeReading` | number or null | Yes | Physical reading plus offset. Null if there is no reading or it needs review. |
 | `observedAt` | string (date-time) or null | Yes | When the counter showed it. Null if there is no reading. |
-| `observationId` | string (uuid) or null | Yes | Send this as observationId with the service. A value that is new to the meter is stored then, so this ID is not listed before. It is forgotten when the server restarts. If the meter already has the same number, the service refers to that reading instead. Null if there is nothing to refer to: no reading, one that needs review, or only the first number of a new counter. |
+| `observationId` | string (uuid) or null | Yes | Send this as observationId with the service. A value that is new to the meter is stored then, so this ID is not listed before. Send cumulativeReading as observationTotal with it. It is for a service on an exact date on which Signal K showed the number, up to today, and is forgotten when the server restarts. If the meter already has the same number, the service refers to that reading instead. Null if there is nothing to refer to: no reading, one that needs review, or only the first number of a new counter. |
 | `needsReview` | boolean | Yes | Do not use it without asking. The number is lower than the last reading, or another one waits for review. |
 
 ### MeterOffset

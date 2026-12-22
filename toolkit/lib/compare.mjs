@@ -683,22 +683,43 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
   checkPassingModels()
   checkReferences()
   checkTrees()
+  checkReminders()
   const held = holdBack()
   return { changes: [...changes.values()], conflicts, kept, notes, limits, satisfied, held }
 
   // Rules that span records
 
+  /** A reading completes the reminder to read its meter that is open aboard, unless a service covers that day. */
+  function checkReminders() {
+    const tasks = Object.values(dest.records.shipkeeperTasks)
+    const childless = (task) => !tasks.some((t) => t.values.parent === task.id && isOpen(t))
+    for (const { id, values } of Object.values(dest.records.shipkeeperDefinitions)) {
+      const change = values.reminder && changes.get(recordKey('shipkeeperMeters', values.readMeter))
+      const taken = change && !change.add && change.values.reading?.to
+      const task = taken && tasks.find((t) => t.info.definitionId === id && t.info.scheduled && isOpen(t))
+      if (!task || !childless(task)) continue
+      const day = new Intl.DateTimeFormat('sv-SE', { timeZone: dest.installation.timeZone, dateStyle: 'short' }).format(new Date(taken.observedAt))
+      const services = [...tasks, ...[...changes.values()].filter((c) => c.add).map((c) => c.record)]
+      if (services.some((t) => t.type === 'shipkeeperTasks' && t.info.definitionId === id && t.values.lifecycle?.state === 'completed' && t.values.serviceDate?.date >= day)) continue
+      change.effects.push({ type: task.type, id: task.id, action: 'completeReminder', name: name(task.type, task.id) })
+    }
+  }
   function checkSchedules() {
     const openTasks = allRecords(dest).filter((t) => t.type === 'shipkeeperTasks' && t.info.scheduled && isOpen(t))
+    /** Work aboard that asks for a reading can't be completed by a plan, so its completion here is not sent. */
+    const staysOpen = (change) => change?.values.lifecycle?.to.state === 'completed' && Boolean(dest.records.shipkeeperTasks[change.id]?.values.readMeter)
     /** Outstanding work aboard on a schedule, unless this plan closes it. */
     const outstanding = (definitionId) =>
-      openTasks.find((t) => t.info.definitionId === definitionId && !changes.get(recordKey(t.type, t.id))?.values.lifecycle)
+      openTasks.find((t) => {
+        const change = changes.get(recordKey(t.type, t.id))
+        return t.info.definitionId === definitionId && (!change?.values.lifecycle || staysOpen(change))
+      })
     /** What new or corrected evidence says, since that decides when work is due. */
     const evidenceOf = (c) => ({ name: c.name, ...Object.fromEntries(['serviceDate', 'reading', 'fixedDate'].filter((g) => c.values[g]?.to != null).map((g) => [g, c.values[g].to])) })
     const proposedValues = (change) => Object.fromEntries(Object.entries(change.values).map(([g, v]) => [g, v.to]))
     const credited = (definitionId) =>
       [...changes.values()].filter(
-        (c) => c.type === 'shipkeeperTasks' && c.record.info.definitionId === definitionId && (c.add ? c.record.values.lifecycle?.state === 'completed' : c.values.serviceDate || c.values.reading || c.values.fixedDate)
+        (c) => c.type === 'shipkeeperTasks' && c.record.info.definitionId === definitionId && !staysOpen(c) && (c.add ? c.record.values.lifecycle?.state === 'completed' : c.values.serviceDate || c.values.reading || c.values.fixedDate)
       )
 
     for (const definition of Object.values(dest.records.shipkeeperDefinitions)) {

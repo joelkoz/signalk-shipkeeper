@@ -5,6 +5,7 @@ import type { Vessel } from '../../app/vessel-day'
 import type { DatedValue } from '../../components/DateField'
 import type { MeterInfo } from '../../components/useMeters'
 import { parseMoney } from '../../lib/money'
+import { dateIn } from '../../lib/dates'
 import { fromLocal } from '../../lib/moment'
 import { numberProblem, unclear } from '../../lib/numbers'
 import { type DisplayUnit, amountText, parseAmount } from '../../lib/units'
@@ -63,8 +64,10 @@ export function prefillFrom({ meter, unit }: MeterInfo, offsets: Offset[], now: 
       cumulative: Number((shown.physicalReading + meter.currentOffset).toPrecision(15)), observedAt: shown.observedAt, offeredAt: now.toISOString()
     }
   }
-  if (current?.needsReview) return null
   const { physicalReading, currentObservationId, freshness, reviewPending } = meter
+  // A lower number leaves the box empty, unless the difference is rounded away on screen.
+  const isSame = physicalReading !== null && current?.physicalReading != null && amountText(current.physicalReading, unit) === amountText(physicalReading, unit)
+  if (current?.needsReview && !isSame) return null
   if (freshness !== 'current' || reviewPending || physicalReading === null || currentObservationId === null) return null
   const fitted = offsets.filter((o) => o.kind !== 'adjustment').at(-1)
   const isReading = !fitted || meter.observedAt === null || fitted.effectiveAt <= meter.observedAt
@@ -113,13 +116,21 @@ export interface Asked {
   first: boolean
   /** Another meter to read, with its current value if Signal K reports one. */
   second: { info: MeterInfo; prefill: Prefill | null } | null
-  /** The task is a reminder to read the meter, and nothing else (D87). */
-  only: boolean
 }
-export const NOT_ASKED: Asked = { first: false, second: null, only: false }
+export const NOT_ASKED: Asked = { first: false, second: null }
 
 /** A meter read by hand starts empty, so that a number always means someone looked. */
-export const prefillAsked = (info: MeterInfo, offsets: Offset[], now: Date, current?: CurrentReading): Prefill | null => (info.meter.path === null ? null : prefillFrom(info, offsets, now, current))
+export function prefillAsked(info: MeterInfo, offsets: Offset[], now: Date, { today, timeZone }: Pick<Vessel, 'today' | 'timeZone'>, current?: CurrentReading): Prefill | null {
+  const { path, observedAt } = info.meter
+  // What Signal K shows now is the reading of today, even if the equipment has not run for days (D88).
+  if (path !== null && shownBySignalK(current)) return prefillFrom(info, offsets, now, current)
+  // Without an answer, Signal K may have gone quiet since. A number from an earlier day is no reading of today.
+  if (path === null || observedAt === null || dateIn(observedAt, timeZone) !== today) return null
+  return prefillFrom(info, offsets, now, current)
+}
+
+/** A reading that is asked for is an actual one, whatever was chosen before it was. */
+export const askedValues = (values: CompletionValues, { first }: Asked): CompletionValues => (first && values.readingQuality !== 'actual' ? { ...values, readingQuality: 'actual' } : values)
 
 /** A reading from an earlier day goes to the meter with its time, which only a person can say. */
 export const needsTime = (values: CompletionValues, info: MeterInfo | null, today: string, { first, second }: Asked): boolean =>
@@ -198,7 +209,7 @@ export function checkCompletion(values: CompletionValues, info: MeterInfo | null
   const reading = info && readingOf(values, info, prefill, today)
   if (reading?.kind === 'invalid') errors.reading = reading.problem
   if (asked.first && reading?.kind === 'unknown') errors.reading = 'Enter the reading'
-  if (asked.only && values.service.quality !== 'actual') errors.service = 'Enter the exact date the meter was read'
+  if (asked.first && values.service.quality !== 'actual') errors.service = 'Enter the exact date the meter was read'
   if (needsTime(values, info, today, asked) && !readOn(values, 'UTC')) errors.readAt = 'Enter the time'
   if (asked.second && allowsManual(asked.second.info.meter)) {
     const amount = parseAmount(values.second, asked.second.info.unit)

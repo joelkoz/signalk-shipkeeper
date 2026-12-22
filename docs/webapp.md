@@ -280,11 +280,11 @@ A meter with a Signal K path starts with its current value. One read by hand sta
 
 ### The current value (D88)
 
-A box for a meter with a Signal K path starts with what Signal K shows when the dialog opens, and says **From Signal K** with the time. This holds for the meter of the equipment, for a meter to read and for both boxes when there are two. It applies to today's service only. **Enter reading** starts the same way, and so does the last number before a counter change.
+A box for a meter with a Signal K path starts with what Signal K shows when the dialog opens, and says **From Signal K** with the time. This holds for the meter of the equipment, for a meter to read and for both boxes when there are two. It applies to today's service only. **Enter reading** starts the same way. Choosing an earlier day empties it.
 
 - While the value is fetched, the dialog shows that it is loading, for a few seconds at most. Without an answer it opens with the stored reading and its time, as above.
-- The number stays as it is while the dialog is open. Confirmed unchanged, it goes into both the service and the meter's history. A number typed over it is one entered by hand (D65).
-- If Signal K shows a lower number than the last reading, leave the box empty and say what Signal K shows.
+- The number stays as it is while the dialog is open. Confirmed unchanged, it goes into both the service and the meter's history. The dialog says so in place of **Update current meter reading**. A number typed over it is one entered by hand (D65).
+- If Signal K shows a lower number than the last reading, leave the box empty and say what Signal K shows. Ignore a difference that is rounded away on screen. While any reading waits for review, leave the box empty as well.
 - If the server no longer knows the value, or the meter has a newer one that contradicts it, read the meter again. Show what changes before anything is saved.
 
 ### Completion acceptance

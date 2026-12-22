@@ -1003,9 +1003,9 @@ A new reminder counts from the last reading, and is due now if there is none. It
 
 Settled with the owner on December 22, 2026. With one reading a night (D19), the last stored one can be a day old when work is done. A form that asks for the reading of a meter with a Signal K path now always starts with the current value: the most recent entry in the Signal K History API, with the current value of the path as the fallback. While the engine runs, both are the same.
 
-This applies to every reading of today's service in the completion dialog, to **Enter reading**, and to the last number before a counter change. If neither source answers within a few seconds, the form starts as it did before. A meter read by hand does not change (D86).
+This applies to every reading of today's service in the completion dialog and to **Enter reading**. If neither source answers within a few seconds, the form starts as it did before. A meter read by hand does not change (D86).
 
-The provider chooses the value, so that the webapp, REST and MCP suggest the same one. It gives the value an ID. Sending that ID back with the service stores the value in the meter's history, with the time that Signal K reported it. The service and the meter then agree even if the engine ran on while the form was open. Opening a form stores nothing. An owner's own number is still stored as a reading by hand, and a read-only meter still takes none. A value lower than the last reading is not filled in, because someone has to look at the counter first (D20).
+The provider chooses the value, so that the webapp, REST and MCP suggest the same one. It gives the value an ID. Sending that ID back with the service stores the value in the meter's history, with the time that Signal K reported it. The service and the meter then agree even if the engine ran on while the form was open. It can be used for a service on a day when Signal K showed it, up to today. Equipment that has not run for days still shows its last number, so that number counts as read today when a task asks for one (D86). Opening a form stores nothing. An owner's own number is still stored as a reading by hand, and a read-only meter still takes none. A value lower than the last reading is not filled in, because someone has to look at the counter first (D20).
 
 ## Review status
 

@@ -395,7 +395,7 @@ export class Tasks {
       this.#requireNoConflict(row.definition_id as string | null)
       const bound = this.#meterFor(row)
       const asked = row.reading_meter_id as string | null
-      this.#requireReading(row, bound, asked, input)
+      this.#requireReading(bound, asked, input)
       this.#completing = id
       try {
         const { details, observation } = this.#resolve(caller, bound ?? asked, input, false, asked)
@@ -409,11 +409,11 @@ export class Tasks {
   }
 
   /**
-   * A task with a meter to read is done once that meter is read (D86). A meter
-   * read only from Signal K is not asked for a second reading, because nobody
-   * can enter one on it.
+   * A task with a meter to read is done once that meter is read, on an exact
+   * date (D86). A meter read only from Signal K is not asked for a second
+   * reading, because nobody can enter one on it.
    */
-  #requireReading(row: Row, bound: string | null, asked: string | null, input: CompletionInput) {
+  #requireReading(bound: string | null, asked: string | null, input: CompletionInput) {
     const separate = asked !== null && bound !== null && asked !== bound
     if (input.secondReading && !separate) throw invalid('secondReading', 'This task has no second meter to read')
     if (asked === null) return
@@ -425,8 +425,12 @@ export class Tasks {
     } else if (!input.observationId && (input.reading?.quality !== 'actual' || input.reading.physicalReading == null)) {
       throw invalid('reading.physicalReading', `Enter the reading of ${displayName}`, 'readingRequired')
     }
-    if (input.dateQuality !== 'actual' && row.definition_id !== null && this.schedules.row(row.definition_id as string).completed_by_reading === 1) {
-      throw invalid('dateQuality', 'Give the date the meter was read')
+    // A second meter that only Signal K updates may have no reading, and then the date is free.
+    if (separate && !input.secondReading) return
+    if (input.dateQuality !== 'actual') throw invalid('dateQuality', `Give the exact date that ${displayName} was read`)
+    const [existing, field] = separate ? [input.secondReading!.observationId, 'secondReading.observationId'] : [input.observationId, 'observationId']
+    if (existing && input.serviceDate != null && !this.meters.wasSeenOn(existing, input.serviceDate)) {
+      throw invalid(field, `${displayName} did not show that reading on the service date`)
     }
   }
 
@@ -443,7 +447,7 @@ export class Tasks {
   #readSecond(caller: Caller, meterId: string, input: SecondReadingInput, details: ResolvedCompletion): ObserveResult | null {
     if (input.observationId) {
       if (input.physicalReading != null) throw invalid('secondReading', 'Give either a reading or an existing observation, not both')
-      const stored = this.meters.storeSuggested(input.observationId, 'secondReading.observationId')
+      const stored = this.meters.storeSuggested(input.observationId, details.dateQuality === 'actual' ? details.serviceDate : null, 'secondReading.observationId')
       details.secondObservationId = stored?.observationId ?? input.observationId
       this.meters.readingFromObservation(details.secondObservationId, meterId)
       return stored
@@ -475,11 +479,7 @@ export class Tasks {
       if (this.schedules.services(definitionId).some((s) => s.serviceDate !== null && s.serviceDate >= day)) continue
       // Its steps have to be closed first. The reading itself is recorded either way.
       if (task && this.#openChildren(task.id)) continue
-      const reading = this.meters.serviceReading(
-        { meterId: taken.meterId, physicalReading: taken.physicalReading, quality: 'actual', offsetId: taken.offsetId },
-        day,
-        taken
-      )
+      const reading = this.meters.recordedReading(taken.meterId, taken.physicalReading, taken)
       const details: ResolvedCompletion = {
         serviceDate: day, dateQuality: 'actual', reading, performerId: null, notes: null, cost: null, currency: null, secondObservationId: null
       }
@@ -514,7 +514,7 @@ export class Tasks {
       throw invalid('reading', 'Give either a reading or an existing observation, not both')
     }
     // What Signal K showed when the form was opened goes into the meter's history with the service (D88).
-    let observation: ObserveResult | null = input.observationId ? this.meters.storeSuggested(input.observationId) : null
+    let observation: ObserveResult | null = input.observationId ? this.meters.storeSuggested(input.observationId, input.dateQuality === 'actual' ? serviceDate : null) : null
     const observationId = observation?.observationId ?? input.observationId
     const measuredBy = input.reading?.meterId ?? (observationId ? this.#observationMeter(observationId) : boundMeter)
     if (boundMeter !== null && measuredBy !== null && measuredBy !== boundMeter) {
@@ -541,8 +541,9 @@ export class Tasks {
           ? this.#readMeter(caller, asked!, { ...input.reading, physicalReading: input.reading.physicalReading! }, 'reading', serviceDate!)
           : this.#updateMeter(caller, input.reading, input.dateQuality, serviceDate, today)
         // The service and the meter's own record of this reading have the same total.
-        const offsetId = observation ? observation.offsetId : this.meters.currentPeriod(input.reading.meterId)
-        reading = this.meters.serviceReading({ ...input.reading, offsetId }, serviceDate, observation)
+        reading = observation
+          ? this.meters.recordedReading(input.reading.meterId, input.reading.physicalReading!, observation)
+          : this.meters.serviceReading({ ...input.reading, offsetId: this.meters.currentPeriod(input.reading.meterId) }, serviceDate)
       } else reading = this.meters.serviceReading(input.reading, serviceDate)
     } else {
       if (input.updateCurrentMeter) throw invalid('updateCurrentMeter', 'Enter a reading to update the meter')
@@ -1284,15 +1285,35 @@ export class Tasks {
     })
   }
 
-  /** Removes an owner-authored schedule that has never produced work. */
+  /**
+   * Removes an owner-authored schedule that has never produced work. A reminder
+   * makes a task as soon as its meter is added, so one that was never done goes
+   * with its tasks. Otherwise a meter on the wrong unit could not be corrected (D87).
+   */
   removeDefinition(definitionId: string, expectedRevision: number): void {
     this.core.write(() => {
       this.core.expect('shipkeeperDefinitions', definitionId, expectedRevision)
-      if (this.schedules.row(definitionId).template_id !== null) {
+      const definition = this.schedules.row(definitionId)
+      if (definition.template_id !== null) {
         throw conflict('inherited', 'This schedule comes from the model. Suspend it, or change the model.')
       }
-      const { n } = this.core.db.get('SELECT count(*) AS n FROM tasks WHERE definition_id = ?', definitionId)!
-      if (n) throw conflict('inUse', `This schedule has ${n} tasks. Suspend it instead.`, { tasks: n })
+      const tasks = this.core.db.all<{ id: string; used: number }>(
+        `SELECT t.id, t.state = 'completed' OR t.notes IS NOT NULL
+           OR EXISTS (SELECT 1 FROM tasks o WHERE o.parent_id = t.id OR o.follow_up_of_id = t.id)
+           OR EXISTS (SELECT 1 FROM document_links l WHERE l.task_id = t.id)
+           OR EXISTS (SELECT 1 FROM definitions d WHERE d.conflict ->> '$.proposedService.input.parentTaskId' = t.id) AS used
+         FROM tasks t WHERE t.definition_id = ?`,
+        definitionId
+      )
+      if (tasks.length && (definition.completed_by_reading !== 1 || definition.conflict !== null || tasks.some((t) => t.used))) {
+        throw conflict('inUse', `This schedule has ${tasks.length} tasks. Suspend it instead.`, { tasks: tasks.length })
+      }
+      for (const { id } of tasks) {
+        const { parent_id: parent } = this.#row(id)
+        this.core.db.run('DELETE FROM tasks WHERE id = ?', id)
+        this.core.touch('shipkeeperTasks', id)
+        if (parent) this.core.touch('shipkeeperTasks', parent as string)
+      }
       this.core.db.run('DELETE FROM occurrences WHERE definition_id = ?', definitionId)
       this.core.db.run('DELETE FROM definitions WHERE id = ?', definitionId)
       this.core.touch('shipkeeperDefinitions', definitionId)
