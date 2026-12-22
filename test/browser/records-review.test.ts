@@ -1,7 +1,7 @@
 // What a review of these views found. Each of these failed before it was fixed.
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, HOUR, expectNoSideScroll, startApp } from './app.js'
-import { choose, pick, settles } from './helpers.js'
+import { changeAccount, choose, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { csv, downloaded, question, region, upload } from './records.js'
 
@@ -95,11 +95,12 @@ it.each([null, 'reader'] as const)('2: keeps a service being entered while %s is
   await choose(page, 'Kind of service', 'Other task')
   await page.getByLabel('Task done').fill('Polished the rails')
   await page.getByLabel('Service notes').fill('Two coats.')
-  await app.signIn(page.context(), someone)
-  if (someone) await page.getByText('reader', { exact: true }).waitFor()
-  else await page.getByRole('heading', { name: 'Sign in to ShipKeeper' }).waitFor()
-  await app.signIn(page.context(), 'writer')
-  await page.getByText('writer', { exact: true }).waitFor()
+  if (someone) await changeAccount(app, page, someone)
+  else {
+    await app.signIn(page.context(), null)
+    await page.getByRole('heading', { name: 'Sign in to ShipKeeper' }).waitFor()
+  }
+  await changeAccount(app, page, 'writer')
   await settles(() => page.getByLabel('Task done').isVisible()).toBe(true)
   expect(await page.getByLabel('Task done').inputValue()).toBe('Polished the rails')
   expect(await page.getByLabel('Service notes').inputValue()).toBe('Two coats.')
