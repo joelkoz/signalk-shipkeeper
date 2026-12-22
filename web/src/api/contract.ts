@@ -1714,9 +1714,9 @@ export interface components {
              * @enum {string}
              */
             sourceMode: "manual" | "signalk" | "signalkWithFallback";
-            /** @description Signal K path on this vessel, for connected modes. Required for them. */
+            /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received. */
             path: string | null;
-            /** @description Readings older than this are stale. Null means no limit. */
+            /** @description Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. */
             maxAgeSeconds: number | null;
             /**
              * Format: uuid
@@ -1731,7 +1731,7 @@ export interface components {
             cumulativeReading: number | null;
             /**
              * Format: date-time
-             * @description Derived. When the latest accepted reading was taken.
+             * @description Derived. When the counter last showed the latest accepted reading. For a counter that stands still this keeps moving, as long as Signal K reports the same number.
              */
             observedAt: string | null;
             /**
@@ -1773,6 +1773,11 @@ export interface components {
              * @description When it was read.
              */
             observedAt: string;
+            /**
+             * Format: date-time
+             * @description When Signal K last showed the same number, if that was later. A number that has not changed adds no reading.
+             */
+            confirmedAt: string | null;
             /**
              * Format: date-time
              * @description When the server received it.
@@ -2354,7 +2359,7 @@ export interface components {
             physicalDue: number | null;
             /**
              * Format: date-time
-             * @description When the meter was last read. It explains a stale result.
+             * @description When the counter last showed the current reading. It explains a stale result.
              */
             observedAt: string | null;
             /** @description The latest reading is older than the meter's age limit. Whether it was estimated makes no difference. */
@@ -2385,7 +2390,7 @@ export interface components {
             physicalDue: number | null;
             /**
              * Format: date-time
-             * @description When the meter was last read. It explains a stale result.
+             * @description When the counter last showed the current reading. It explains a stale result.
              */
             observedAt: string | null;
             /** @description The latest reading is older than the meter's age limit. Whether it was estimated makes no difference. */
@@ -2941,7 +2946,7 @@ export interface components {
              * @description Today in that time zone.
              */
             vesselDate: string;
-            /** @description When the nightly run starts, in that time zone. */
+            /** @description When the nightly run starts, in that time zone. It first reads the meters connected to Signal K, even if generation is off. */
             nightlyTime: string;
             /** @description The MCP endpoint. On at first. Independent of generation. */
             mcpEnabled: boolean;
@@ -2976,7 +2981,7 @@ export interface components {
              */
             id: string;
             /**
-             * @description What started it. change follows an edit to a schedule, to its service history or to its meter's offset.
+             * @description What started it. meter follows a new reading, including those that each night starts with. change follows an edit to a schedule, to its service history or to its meter's offset.
              * @enum {string}
              */
             trigger: "enable" | "startup" | "nightly" | "meter" | "manual" | "retry" | "change";
@@ -4158,9 +4163,9 @@ export interface operations {
                      * @enum {string}
                      */
                     sourceMode?: "manual" | "signalk" | "signalkWithFallback";
-                    /** @description Signal K path on this vessel, for connected modes. Required for them. */
+                    /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received. */
                     path?: string | null;
-                    /** @description Readings older than this are stale. Null means no limit. */
+                    /** @description Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. */
                     maxAgeSeconds?: number | null;
                     /**
                      * Format: uuid
@@ -4175,7 +4180,7 @@ export interface operations {
                     cumulativeReading?: number | null;
                     /**
                      * Format: date-time
-                     * @description Derived. When the latest accepted reading was taken.
+                     * @description Derived. When the counter last showed the latest accepted reading. For a counter that stands still this keeps moving, as long as Signal K reports the same number.
                      */
                     observedAt?: string | null;
                     /**

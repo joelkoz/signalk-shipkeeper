@@ -49,11 +49,12 @@ export = (app: ServerAPI): Plugin => {
       const db = openDatabase(app.getDataDirPath())
       try {
         db.onCallbackError = host.logError
-        const services = new Services(db, {
+        const services: Services = new Services(db, {
           version,
           onWarning: publishWarning,
           onGenerationChange: () => publishGenerationChange(app, PLUGIN_ID, new Date().toISOString()),
           unitsOf: (path) => unitsOf(app, path),
+          readMeters: () => telemetry.readAll(),
           files: new FileStore(
             app.getDataDirPath(),
             (key) => db.get('SELECT 1 AS found FROM documents WHERE file_key = ?', key) !== undefined
@@ -61,7 +62,7 @@ export = (app: ServerAPI): Plugin => {
           vesselName: () => (app.getSelfPath('name') as string | undefined) ?? null
         })
         services.core.onChanges((changes) => publishChanges(app, PLUGIN_ID, changes))
-        const telemetry = new Telemetry(app, services)
+        const telemetry: Telemetry = new Telemetry(app, services)
         running = { db, services, telemetry }
         registerResources(app, () => services, PLUGIN_ID)
         telemetry.start()

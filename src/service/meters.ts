@@ -62,8 +62,8 @@ interface OffsetRow extends Row {
 
 // Readings change without an edit, so what a client sends back for them is ignored.
 const MANAGED = ['id', 'currentOffset'] as const
-/** How long every live sample is kept, so a reading on screen can still be used. */
-const KEEP_SAMPLES_MS = 60 * 60_000
+/** A history provider dates a value to the second, so the same one can come back that much later. */
+const SAME_SAMPLE_MS = 1000
 
 /** Removes floating point noise from a sum of decimal readings. */
 const tidy = (value: number) => Number(value.toPrecision(15))
@@ -94,7 +94,8 @@ export class Meters {
     const state = this.#state(row)
     const observation = state.observation
     const maxAge = row.max_age_seconds as number | null
-    const age = observation && this.core.clock.now().getTime() - Date.parse(observation.observed_at as string)
+    const observedAt = observation ? seenAt(observation) : null
+    const age = observedAt === null ? 0 : this.core.clock.now().getTime() - Date.parse(observedAt)
     return {
       id,
       revision: row.revision as number,
@@ -108,9 +109,9 @@ export class Meters {
       currentOffset: state.offset,
       physicalReading: state.physical,
       cumulativeReading: state.cumulative,
-      observedAt: (observation?.observed_at as string | undefined) ?? null,
+      observedAt,
       source: (observation?.source as Meter['source'] | undefined) ?? null,
-      freshness: !observation ? 'missing' : maxAge !== null && age! > maxAge * 1000 ? 'stale' : 'current',
+      freshness: !observation ? 'missing' : maxAge !== null && age > maxAge * 1000 ? 'stale' : 'current',
       reviewPending: this.#held(id) !== undefined
     }
   }
@@ -122,7 +123,7 @@ export class Meters {
     return {
       cumulative: state.cumulative,
       offset: state.offset,
-      observedAt: (state.observation?.observed_at as string | undefined) ?? null,
+      observedAt: state.observation ? seenAt(state.observation) : null,
       maxAgeSeconds: row.max_age_seconds as number | null,
       counterStart: this.#offsets(id).findLast((o) => o.kind !== 'adjustment')?.initial_physical ?? 0
     }
@@ -342,13 +343,35 @@ export class Meters {
     })
   }
 
-  /** Records a sample from the configured path. Null means it was late or added nothing. */
+  /** When the newest sample from the meter's path was taken, whatever became of it. */
+  newestSample(meterId: string): Instant | null {
+    return this.core.db.get<{ at: Instant | null }>(
+      `SELECT max(ifnull(confirmed_at, observed_at)) AS at FROM observations
+       WHERE meter_id = ?1 AND (source_path = (SELECT path FROM meters WHERE id = ?1)
+         OR (source = 'manual' AND confirmed_at IS NOT NULL))`,
+      meterId
+    )!.at
+  }
+
+  /** Whether a sample was taken after every one known, discarded ones included. */
+  isNewSample(meterId: string, at: number): boolean {
+    const newest = this.newestSample(meterId)
+    return newest === null || at > Date.parse(newest) + SAME_SAMPLE_MS
+  }
+
+  /**
+   * Records a sample from the configured path if the counter has moved.
+   * Otherwise it only notes when the same number was last seen (D21). Null means
+   * it was known already, or older than the current reading.
+   */
   observeSignalK(meterId: string, physicalReading: number, observedAt: Instant): ObserveResult | null {
     return this.core.write(() => {
       const row = this.core.row('shipkeeperMeters', meterId)
       if (row.source_mode === 'manual') return null
       const now = this.core.clock.now().getTime()
       const at = Math.min(Date.parse(observedAt) || now, now)
+      // Compared with discarded readings too, or they would come back the next night.
+      if (!this.isNewSample(meterId, at)) return null
       return this.#observe(row, {
         physicalReading,
         observedAt: new Date(at).toISOString(),
@@ -372,21 +395,26 @@ export class Meters {
   ): ObserveResult | null {
     const meterId = row.id as string
     const value = requireAmount(sample.physicalReading, 'physicalReading', { whole: row.quantity_kind === 'cycles' })
-    const { observation, physical } = this.#state(row)
+    const { observation, physical, reset } = this.#state(row)
     const lastReset = this.#offsets(meterId).findLast((o) => o.kind !== 'adjustment')
-    const newest = [observation?.observed_at as string | undefined, lastReset?.effective_at].reduce(
+    const newest = [observation && seenAt(observation), lastReset?.effective_at].reduce(
       (a, b) => (b !== undefined && (a === undefined || b > a) ? b : a),
       undefined
     )
     const late = newest !== undefined && sample.observedAt < newest
-    const same = observation?.observed_at === sample.observedAt
-    if (sample.source === 'signalk' && (late || same)) return null
-    if (same && observation!.physical_reading === value && observation!.source === sample.source) {
+    if (sample.source === 'signalk') {
+      if (late || (observation && seenAt(observation) === sample.observedAt)) return null
+    } else if (observation?.source === 'manual' && observation.observed_at === sample.observedAt && observation.physical_reading === value) {
       const offsetId = this.currentPeriod(meterId)
-      return { observationId: observation!.id as string, status: 'accepted', current: true, offsetId, meter: this.#version(row) }
+      return { observationId: observation.id as string, status: 'accepted', current: true, offsetId, meter: this.#version(row) }
     }
 
     const held = !late && (this.#held(meterId, sample.source) !== undefined || (physical !== null && value < physical))
+    if (sample.source === 'signalk') {
+      // After a reset, the current reading is still one of the old counter.
+      const last = held ? this.#heldReadings(meterId).findLast((o) => o.source === 'signalk') : reset ? undefined : observation
+      if (last?.physical_reading === value && sample.observedAt > seenAt(last)) return this.#confirm(row, last, sample.observedAt)
+    }
     const named = sample.offsetId === undefined ? undefined : this.periodOf(meterId, sample.observedAt, sample.offsetId)
     if (named && !late && sample.offsetId !== this.currentPeriod(meterId)) throw offsetChanged()
     const offset = named ? named.offset : late ? this.#offsetAt(meterId, sample.observedAt) : this.#offsets(meterId).at(-1)
@@ -410,21 +438,17 @@ export class Meters {
       held ? null : (offset?.id ?? null)
     )
     if (held) {
-      // Keep the first and newest held samples. A live feed would add one a minute.
+      // Keep the first and newest held samples, however long the review takes.
       if (sample.source === 'signalk') {
-        this.core.db.run(
-          `DELETE FROM observations WHERE meter_id = ? AND status = 'held' AND source = 'signalk' AND id NOT IN (?, ?)`,
-          meterId,
-          this.#held(meterId, 'signalk')!.id!,
-          id
-        )
+        const between = this.#heldReadings(meterId).filter((o) => o.source === 'signalk').slice(1, -1)
+        // One from a new path can be older than those that wait. It is not lost either.
+        for (const o of between) if (o.id !== id) this.core.db.run('DELETE FROM observations WHERE id = ?', o.id!)
       }
       this.core.touch('shipkeeperMeters', meterId)
       return { observationId: id, status: 'held', current: false, offsetId: null, meter: this.#version(row) }
     }
     if (!late) {
       this.#makeCurrent(meterId, id)
-      if (sample.source === 'signalk') this.#thin(meterId, sample.observedAt, observation?.observed_at as string | undefined)
       this.#changed(meterId, 'reading')
     }
     return { observationId: id, status: 'accepted', current: !late, offsetId: offset?.id ?? null, meter: this.#version(row) }
@@ -442,25 +466,21 @@ export class Meters {
     this.core.touch('shipkeeperMeters', meterId)
   }
 
-  /** Keeps the last hour of live samples and one a day before that, plus any a service refers to. */
-  #thin(meterId: string, observedAt: Instant, previous: Instant | undefined) {
-    const cutoff = new Date(Date.parse(observedAt) - KEEP_SAMPLES_MS).toISOString()
-    // Reaches back past an outage, so the samples just before it are thinned too.
-    const from = Math.min(Date.parse(cutoff), Date.parse(previous ?? cutoff)) - 2 * 86_400_000
-    this.core.db.run(
-      `DELETE FROM observations WHERE meter_id = ?1 AND source = 'signalk' AND status = 'accepted'
-       AND observed_at < ?2 AND observed_at >= ?3
-       AND EXISTS (SELECT 1 FROM observations later WHERE later.meter_id = ?1 AND later.source = 'signalk'
-         AND later.status = 'accepted' AND later.observed_at > observations.observed_at
-         AND substr(later.observed_at, 1, 10) = substr(observations.observed_at, 1, 10))
-       AND NOT EXISTS (SELECT 1 FROM completions WHERE observation_id = observations.id)
-       AND NOT EXISTS (SELECT 1 FROM meter_offsets WHERE observation_id = observations.id)
-       AND NOT EXISTS (SELECT 1 FROM definitions
-         WHERE conflict ->> '$.proposedService.details.reading.observationId' = observations.id)`,
-      meterId,
-      cutoff,
-      new Date(from).toISOString()
-    )
+  /** Signal K still shows the number of this reading, so there is nothing to add to the history. */
+  #confirm(row: Row, observation: Row, at: Instant): ObserveResult {
+    const meterId = row.id as string
+    this.core.db.run('UPDATE observations SET confirmed_at = ? WHERE id = ?', at, observation.id!)
+    this.core.touch('shipkeeperMeters', meterId)
+    const current = observation.status === 'accepted'
+    // A reading that was too old to judge by may count again.
+    if (current) this.#changed(meterId, 'reading')
+    return {
+      observationId: observation.id as string,
+      status: current ? 'accepted' : 'held',
+      current,
+      offsetId: observation.offset_id as string | null,
+      meter: this.#version(row)
+    }
   }
 
   #changed(meterId: string, cause: 'reading' | 'offset') {
@@ -479,6 +499,7 @@ export class Meters {
         source: r.source as 'manual' | 'signalk',
         sourcePath: r.source_path as string | null,
         observedAt: r.observed_at as string,
+        confirmedAt: r.confirmed_at as string | null,
         recordedAt: r.recorded_at as string,
         recorderId: r.recorder_id as string | null,
         status: r.status as MeterObservation['status'],
@@ -542,7 +563,7 @@ export class Meters {
         if (discard === 'lastAccepted') {
           this.#dismiss(current!)
           const previous = this.core.db.get<{ id: string }>(
-            "SELECT id FROM observations WHERE meter_id = ? AND status = 'accepted' ORDER BY observed_at DESC, recorded_at DESC LIMIT 1",
+            "SELECT id FROM observations WHERE meter_id = ? AND status = 'accepted' ORDER BY ifnull(confirmed_at, observed_at) DESC, recorded_at DESC LIMIT 1",
             meterId
           )
           this.core.db.run('UPDATE meters SET current_observation_id = ? WHERE id = ?', previous?.id ?? null, meterId)
@@ -667,7 +688,7 @@ export class Meters {
         throw invalid('finalCumulative', 'Cannot be less than the last accepted cumulative reading')
       }
       const effectiveAt = requireInstant(input.effectiveAt, 'effectiveAt')
-      if (observation && effectiveAt < (observation.observed_at as string)) {
+      if (observation && effectiveAt < seenAt(observation)) {
         throw invalid('effectiveAt', 'The change must come after the last accepted reading')
       }
       const offset = this.#insertOffset(caller, meterId, input.kind, input, tidy(final - initial), final, initial)
@@ -721,7 +742,7 @@ export class Meters {
       const offset = this.#offsets(meterId).find((o) => o.id === offsetId)
       const later: Row[] = []
       for (const o of held) {
-        if ((o.observed_at as string) >= effectiveAt) later.push(o)
+        if (seenAt(o) >= effectiveAt) later.push(o)
         else this.#dismiss(o.id as string)
       }
       let last = initialPhysical
@@ -864,6 +885,9 @@ export const offsetChanged = () =>
   invalid('reading.offsetId', 'The offset of this meter has changed since. Check the total before you save.')
 const negativeUsage = () =>
   conflict('negativeUsage', 'With this offset, a reading that remains would bring cumulative usage below zero. Correct the offset first.')
+
+/** When an observation's number was last seen on the counter. */
+const seenAt = (observation: Row) => (observation.confirmed_at ?? observation.observed_at) as Instant
 
 const quantityOf = (row: Row): Quantity => ({
   kind: row.quantity_kind as Quantity['kind'],

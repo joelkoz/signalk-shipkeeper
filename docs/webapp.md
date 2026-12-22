@@ -244,7 +244,7 @@ Under Annual Engine Service, put two overdue tasks and one upcoming task beneath
 
 Select **Manual**, **Signal K (read-only)** or **Signal K with manual fallback** when configuring each meter. Show the path selector for the two connected modes. A vessel can mix all three modes. A meter without engine telemetry can be set up and used entirely by hand.
 
-For a read-only feed, show the physical value, source, observation time and freshness. Omit manual current entry and **Update current meter reading** from every workflow. In meter settings, offer **Adjust offset** with a preview of cumulative usage. An outage leaves the source mode unchanged. With manual fallback enabled, identify manual observations separately and keep the configured path.
+For a read-only feed, show the physical value, source, observation time and freshness. Omit manual current entry and **Update current meter reading** from every workflow. In meter settings, offer **Adjust offset** with a preview of cumulative usage. An outage leaves the source mode unchanged. Readings come once a day (D19), so show when the number was last reported. When it is old, add that equipment that has not run reports nothing. If the age limit is a day or less, say that it is too short. With manual fallback enabled, identify manual observations separately and keep the configured path.
 
 ### Source selection acceptance
 
@@ -305,7 +305,7 @@ If the server date changes during editing, preserve the selected service date an
 
 ## Nightly reconciliation (D69)
 
-Show the fixed schedule as **12:05 AM** with the server time zone beside the automatic generation switch. Provide no time picker. When a forecast becomes due before the nightly run, keep it visible under D52 until the corresponding task appears.
+Show the fixed schedule as **12:05 AM** with the server time zone beside the automatic generation switch. Provide no time picker. Say that the meters connected to Signal K are read first. When a forecast becomes due before the nightly run, keep it visible under D52 until the corresponding task appears.
 
 ## Manual reconciliation (D70)
 

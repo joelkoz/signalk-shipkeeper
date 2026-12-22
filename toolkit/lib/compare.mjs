@@ -28,6 +28,8 @@ const FIXED_LINKS = {
   shipkeeperDefinitions: { target: ['what it is for', null] }
 }
 const isReset = (o) => o.kind !== 'adjustment'
+/** When a counter last showed the number of a reading. The server goes by this too. */
+const seenAt = (o) => o.confirmedAt ?? o.observedAt
 /** Waiting readings that someone entered, as opposed to samples from a live feed. */
 export const enteredByHand = (meter) => (meter?.info.waiting ?? []).filter((o) => o.source === 'manual')
 export const sayReading = (meter, o) => `${say(meter.values.quantity, o.physical)} at ${o.observedAt}`
@@ -616,10 +618,10 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     const change = append.findLast((o) => isReset(o) && o.effectiveAt <= moment)
     if (!change) return { physical, observedAt, changedAt: null, waiting: byHand(waiting) }
     const { effectiveAt, initialPhysical } = change
-    const later = waiting.filter((o) => o.observedAt >= effectiveAt)
+    const later = waiting.filter((o) => seenAt(o) >= effectiveAt)
     const misfit = later.findIndex((o, i) => o.physical < (i ? later[i - 1].physical : initialPhysical))
     const last = (misfit < 0 ? later : later.slice(0, misfit)).at(-1)
-    return { physical: last?.physical ?? initialPhysical, observedAt: last?.observedAt ?? observedAt, changedAt: last?.observedAt ?? effectiveAt, waiting: misfit < 0 ? [] : byHand(later.slice(misfit)) }
+    return { physical: last?.physical ?? initialPhysical, observedAt: last ? seenAt(last) : observedAt, changedAt: last ? seenAt(last) : effectiveAt, waiting: misfit < 0 ? [] : byHand(later.slice(misfit)) }
   }
   function compareOffsets(record, s, d, proposed, actual) {
     const key = (o) => `${o.kind}|${o.effectiveAt}`
@@ -634,7 +636,9 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     const meter = at(dest, record.type, record.id)
     const reset = add.find(isReset)
     // A reading counts for the counter it was accepted on, so a counter change can't go in before it.
-    const { observedAt, total } = meter.info.observations?.at(-1) ?? {}
+    const newest = (meter.info.observations ?? []).reduce((a, o) => (a && seenAt(a) > seenAt(o) ? a : o), undefined)
+    const observedAt = newest && seenAt(newest)
+    const total = newest?.total
     const counted = last && isReset(last) && !(observedAt >= last.effectiveAt) ? last.finalCumulative : total
     if (!aboard.length && reset && (observedAt > reset.effectiveAt || (reset === add[0] && counted > reset.finalCumulative))) {
       ask(record, 'offsets', { kind: 'late', original: d, vessel: meter.values.reading, sandbox: add, reason: observedAt > reset.effectiveAt ? 'The vessel has a reading from after this counter change, so the change can no longer be entered. Enter it aboard with a later time.' : 'The vessel counts more than the total of this counter change, so the change can no longer be entered. Correct it.', choices: ['vessel'] })
@@ -654,7 +658,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     const feed = waiting.filter((o) => o.source !== 'manual')
     const services = Object.values(dest.records.shipkeeperTasks).filter((t) => waiting.some((o) => o.id === t.info.observation))
     return [
-      ...enteredByHand(meter).map((o) => ({ type: 'reading', id: o.id, action: o.observedAt < effectiveAt ? 'discardReading' : 'countReading', name: sayReading(meter, o) })),
+      ...enteredByHand(meter).map((o) => ({ type: 'reading', id: o.id, action: seenAt(o) < effectiveAt ? 'discardReading' : 'countReading', name: sayReading(meter, o) })),
       // A feed keeps sending new ones, so they count as one.
       ...(feed.length ? [{ type: meter.type, id: meter.id, action: 'settleFeed', name: feed.map((o) => sayReading(meter, o)).join(', ') }] : []),
       ...services.map((t) => ({ type: t.type, id: t.id, action: 'settleTotal', name: name(t.type, t.id) }))

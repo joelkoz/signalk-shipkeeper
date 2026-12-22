@@ -6,7 +6,7 @@ The owner selected the name ShipKeeper and package directory signalk-shipkeeper 
 
 D01 to D79 come from the design interview, held in ChatGPT. Each shows the question as asked, the options offered with the owner's choice marked, and anything else the interview recorded. The questions and options were reconstructed from that interview afterwards and are paraphrased. **Decision** is the rule that was adopted. D80 onward were settled while ShipKeeper was being built, and record their reasons directly.
 
-Two answers changed later in the interview. D45 brought MCP into the first release, which changed D04. The discussion after D66 added the read-only Signal K mode to D19.
+Two answers changed later in the interview. D45 brought MCP into the first release, which changed D04. The discussion after D66 added the read-only Signal K mode to D19. On December 22, 2026 the owner changed how connected meters are read, which amended D19, D21, D22 and D69.
 
 | Decisions | Topic |
 |---|---|
@@ -248,6 +248,8 @@ ShipKeeper never writes a correction back to the engine. Keep the reading's sour
 
 **Decision.** Choose the [source mode](webapp.md#meter-source-selection-d19) independently for each meter. Support manual entry, read-only Signal K and Signal K with manual fallback. For read-only meters the configured path supplies the physical reading, even when the last observation is stale. Only the ShipKeeper offset is adjustable. Preserve the source and observation time of accepted readings. Historical service evidence remains separate from live readings.
 
+Amended by the owner on December 22, 2026: a connected meter is read once a day, as the first step of the nightly run (D69), instead of continuously. Take the latest value from the Signal K History API if the server has a history provider. Otherwise use the last value received on the path. Add a reading only when the number differs from the most recent one. Engine values time out and disappear from Signal K when the engine stops or the server restarts, while the history keeps the last one. The history of a meter then holds about one reading a day, which is worth keeping. Values that only Signal K's current data has are also recorded before they would be lost: when the server stops, and when equipment reports again after a night without anything new. See [how meters are read](signal-k-integration.md#reading-meters-d19-d21).
+
 ## D20 · Meter continuity (accepted)
 
 **Question.** A generator's meter is replaced at 2,450 hours. The new meter starts at zero. How should existing schedules continue?
@@ -260,7 +262,7 @@ ShipKeeper never writes a correction back to the engine. Keep the reading's sour
 
 **Decision.** The owner selected B. Maintain cumulative usage across confirmed physical resets and replacements using an offset. A decreasing reading triggers review without automatically adjusting the offset.
 
-## D21 · Reading freshness (accepted)
+## D21 · Reading freshness (accepted, amended)
 
 **Question.** If the latest meter observation is old, should ShipKeeper still evaluate the schedule?
 
@@ -270,7 +272,9 @@ ShipKeeper never writes a correction back to the engine. Keep the reading's sour
 
 **Decision.** The owner selected B. An optional age limit per meter flags stale observations. Retain forecasts and generate work when a stale reading already demonstrates that service is due.
 
-## D22 · Automatic evaluation triggers (accepted)
+Amended on December 22, 2026, with the change to D19: a number that has not changed adds no reading, but the current one counts as seen again at the time Signal K last reported it. A generator that reports the same hours every day is up to date. An engine that has not run reports nothing, so its reading grows older, and the webapp says that this is normal. Silence never counts as a confirmation.
+
+## D22 · Automatic evaluation triggers (accepted, amended)
 
 **Question.** If a meter crosses a threshold this afternoon, should ShipKeeper wait until tonight to generate work?
 
@@ -279,6 +283,8 @@ ShipKeeper never writes a correction back to the engine. Keep the reading's sour
 - C. Let the owner configure the trigger strategy.
 
 **Decision.** The owner selected B. Evaluate affected definitions on meter crossings and reconcile nightly. Also evaluate on enablement and recover at startup.
+
+Amended by the owner on December 22, 2026: Signal K readings arrive with the nightly run (D19), so a crossing in the afternoon creates its work that night. Knowing at once has little value to the owner. A reading typed in still evaluates its schedules immediately.
 
 ## D23 · Advance planning (accepted)
 
@@ -808,7 +814,7 @@ The owner identified the original purchase survey as an initial equipment source
 
 **Decision.** The owner selected A. Use the Signal K server’s operating system time zone for all vessel-local dates and nightly reconciliation. ShipKeeper has no time zone override. See [vessel dates](webapp.md#vessel-dates-d68).
 
-## D69 · Nightly reconciliation time (accepted)
+## D69 · Nightly reconciliation time (accepted, amended)
 
 **Question.** When should the nightly reconciliation run in that time zone?
 
@@ -817,6 +823,8 @@ The owner identified the original purchase survey as an initial equipment source
 - C. At a configurable time, initially 12:05 a.m.
 
 **Decision.** The owner selected B. With generation enabled, reconcile daily at 00:05 in the Signal K server’s operating system time zone (D68). The time is fixed. Keep the other D22 triggers independent.
+
+Amended by the owner on December 22, 2026: the nightly run first reads every meter connected to Signal K (D19) and then evaluates the schedules with those readings. The meters are read even while generation is off. If the server was off at that time, they are read two minutes after it starts, once the history plugins have had time to start.
 
 ## D70 · Manual reconciliation and preview (accepted)
 

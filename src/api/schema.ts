@@ -115,7 +115,7 @@ const evaluation = {
   ),
   remainingUsage: nNum('Usage left before the threshold, in the meter unit. Zero is due, negative is overdue. Null without a threshold or a reading.'),
   physicalDue: nNum("The number the counter will show at the threshold: the cumulative threshold minus the current offset. Null outside the counter's range, or when unknown."),
-  observedAt: nInstant('When the meter was last read. It explains a stale result.'),
+  observedAt: nInstant('When the counter last showed the current reading. It explains a stale result.'),
   stale: bool("The latest reading is older than the meter's age limit. Whether it was estimated makes no difference."),
   missedCount: int('Further fixed dates that have passed since the first one due. The task itself counts once.', { minimum: 0 })
 }
@@ -338,13 +338,13 @@ export const SCHEMAS: Record<string, Schema> = {
         ['manual', 'signalk', 'signalkWithFallback'],
         'Where readings come from. signalk is read only. The other two take readings entered by hand.'
       ),
-      path: nStr('Signal K path on this vessel, for connected modes. Required for them.'),
-      maxAgeSeconds: nullable(int('Readings older than this are stale. Null means no limit.', { minimum: 1 })),
+      path: nStr('Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received.'),
+      maxAgeSeconds: nullable(int('Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting.', { minimum: 1 })),
       currentObservationId: nUuid('Derived. The latest accepted reading.'),
       currentOffset: num('Derived. The offset in effect now. Zero until changed. Change it with the offset operations.'),
       physicalReading: nNum('Derived. The number on the counter at the latest accepted reading, or what it showed just after a later reset or replacement. Null until there is either.'),
       cumulativeReading: nNum('Derived. Physical reading plus offset.'),
-      observedAt: nInstant('Derived. When the latest accepted reading was taken.'),
+      observedAt: nInstant('Derived. When the counter last showed the latest accepted reading. For a counter that stands still this keeps moving, as long as Signal K reports the same number.'),
       source: nullable(oneOf(['manual', 'signalk'], 'Derived. Where the latest accepted reading came from.')),
       freshness: oneOf(['missing', 'stale', 'current'], 'Derived. missing without a reading, stale past the age limit, otherwise current.'),
       reviewPending: bool('Derived. A lower reading is waiting for review.')
@@ -359,6 +359,7 @@ export const SCHEMAS: Record<string, Schema> = {
       source: oneOf(['manual', 'signalk'], 'Entered by hand, or from Signal K.'),
       sourcePath: nStr('Signal K readings only. The path it came from.'),
       observedAt: instant('When it was read.'),
+      confirmedAt: nInstant('When Signal K last showed the same number, if that was later. A number that has not changed adds no reading.'),
       recordedAt: instant('When the server received it.'),
       recorderId: nStr('Signed-in user who entered it, for a reading entered by hand.'),
       status: oneOf(['accepted', 'held', 'dismissed'], 'held is waiting for review. Only accepted readings count.'),
@@ -841,7 +842,7 @@ export const SCHEMAS: Record<string, Schema> = {
       retentionDays: int('Days to keep run summaries. Starts at 30.', { minimum: 1 }),
       serverTimeZone: str("The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server."),
       vesselDate: date('Today in that time zone.'),
-      nightlyTime: str('When the nightly run starts, in that time zone.'),
+      nightlyTime: str('When the nightly run starts, in that time zone. It first reads the meters connected to Signal K, even if generation is off.'),
       mcpEnabled: bool('The MCP endpoint. On at first. Independent of generation.')
     },
     'Settings for the whole vessel.'
@@ -861,7 +862,7 @@ export const SCHEMAS: Record<string, Schema> = {
       id: uuid('Stable ID.'),
       trigger: oneOf(
         ['enable', 'startup', 'nightly', 'meter', 'manual', 'retry', 'change'],
-        "What started it. change follows an edit to a schedule, to its service history or to its meter's offset."
+        "What started it. meter follows a new reading, including those that each night starts with. change follows an edit to a schedule, to its service history or to its meter's offset."
       ),
       startedAt: instant('When it started.'),
       finishedAt: nInstant('When it finished. Null while running.'),

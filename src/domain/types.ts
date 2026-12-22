@@ -193,6 +193,8 @@ export interface MeterObservation {
   source: 'manual' | 'signalk'
   sourcePath: string | null
   observedAt: Instant
+  /** When Signal K last showed the same number, if later (D21). */
+  confirmedAt: Instant | null
   recordedAt: Instant
   recorderId: string | null
   status: 'accepted' | 'held' | 'dismissed'

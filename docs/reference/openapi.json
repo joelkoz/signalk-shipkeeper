@@ -1417,13 +1417,13 @@
                   },
                   "path": {
                     "type": "string",
-                    "description": "Signal K path on this vessel, for connected modes. Required for them.",
+                    "description": "Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received.",
                     "maxLength": 20000,
                     "nullable": true
                   },
                   "maxAgeSeconds": {
                     "type": "integer",
-                    "description": "Readings older than this are stale. Null means no limit.",
+                    "description": "Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting.",
                     "minimum": 1,
                     "nullable": true
                   },
@@ -1449,7 +1449,7 @@
                   },
                   "observedAt": {
                     "type": "string",
-                    "description": "Derived. When the latest accepted reading was taken.",
+                    "description": "Derived. When the counter last showed the latest accepted reading. For a counter that stands still this keeps moving, as long as Signal K reports the same number.",
                     "format": "date-time",
                     "nullable": true
                   },
@@ -10063,13 +10063,13 @@
           },
           "path": {
             "type": "string",
-            "description": "Signal K path on this vessel, for connected modes. Required for them.",
+            "description": "Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received.",
             "maxLength": 20000,
             "nullable": true
           },
           "maxAgeSeconds": {
             "type": "integer",
-            "description": "Readings older than this are stale. Null means no limit.",
+            "description": "Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting.",
             "minimum": 1,
             "nullable": true
           },
@@ -10095,7 +10095,7 @@
           },
           "observedAt": {
             "type": "string",
-            "description": "Derived. When the latest accepted reading was taken.",
+            "description": "Derived. When the counter last showed the latest accepted reading. For a counter that stands still this keeps moving, as long as Signal K reports the same number.",
             "format": "date-time",
             "nullable": true
           },
@@ -10180,6 +10180,12 @@
             "description": "When it was read.",
             "format": "date-time"
           },
+          "confirmedAt": {
+            "type": "string",
+            "description": "When Signal K last showed the same number, if that was later. A number that has not changed adds no reading.",
+            "format": "date-time",
+            "nullable": true
+          },
           "recordedAt": {
             "type": "string",
             "description": "When the server received it.",
@@ -10219,6 +10225,7 @@
           "source",
           "sourcePath",
           "observedAt",
+          "confirmedAt",
           "recordedAt",
           "recorderId",
           "status",
@@ -11493,7 +11500,7 @@
           },
           "observedAt": {
             "type": "string",
-            "description": "When the meter was last read. It explains a stale result.",
+            "description": "When the counter last showed the current reading. It explains a stale result.",
             "format": "date-time",
             "nullable": true
           },
@@ -11569,7 +11576,7 @@
           },
           "observedAt": {
             "type": "string",
-            "description": "When the meter was last read. It explains a stale result.",
+            "description": "When the counter last showed the current reading. It explains a stale result.",
             "format": "date-time",
             "nullable": true
           },
@@ -13017,7 +13024,7 @@
           },
           "nightlyTime": {
             "type": "string",
-            "description": "When the nightly run starts, in that time zone.",
+            "description": "When the nightly run starts, in that time zone. It first reads the meters connected to Signal K, even if generation is off.",
             "maxLength": 20000
           },
           "mcpEnabled": {
@@ -13103,7 +13110,7 @@
           },
           "trigger": {
             "type": "string",
-            "description": "What started it. change follows an edit to a schedule, to its service history or to its meter's offset.",
+            "description": "What started it. meter follows a new reading, including those that each night starts with. change follows an edit to a schedule, to its service history or to its meter's offset.",
             "enum": [
               "enable",
               "startup",
