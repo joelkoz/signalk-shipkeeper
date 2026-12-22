@@ -551,7 +551,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'createFollowUp', method: 'post', path: '/tasks/{taskId}/follow-up', access: 'write', tag: 'Tasks', once: true,
     summary: 'Create a new task for a problem that a completed task did not solve.',
-    body: { ...newTask, title: str('Name of the work.', { minLength: 1 }), readingMeterId: opt(nullable(uuid('A meter to read when it is done, if any.'))), due: opt(nullable(refTo('TaskDeadline', 'When it is due, if anything.'))) },
+    body: { ...newTask, title: str('Name of the work.', { minLength: 1 }), readingMeterId: opt(nullable(uuid('A meter to read when it is done, if any.'))), due: opt(nullable(refTo('TaskDeadline', 'When it is due, if anything.'))), documentIds: opt(inputList(uuid(), 'Documents to link to it, such as a photo of what is still wrong.')) },
     response: version,
     run: ({ services }, a) => services.tasks.followUp(a.taskId, a)
   },
@@ -629,8 +629,21 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.catalog.linksFor(a.ownerKind, a.ownerId)
   },
   {
+    id: 'listRelatedDocuments', method: 'get', path: '/documents/related', access: 'read', tag: 'Documents',
+    summary: 'List the documents about a unit or place: the manuals of its model, and all that is linked to work on it.',
+    description:
+      'Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.',
+    query: {
+      targetKind: oneOf(['component', 'system', 'location', 'vessel'], 'What the documents are about.'),
+      targetId: opt(uuid('Required with a target kind other than vessel.')),
+      includeSubcomponents: opt(bool('Include parts of a component target.', { default: true }))
+    },
+    response: list(ref('RelatedDocument')),
+    run: ({ services }, a) => services.queries.relatedDocuments(target(a) as never, a.includeSubcomponents)
+  },
+  {
     id: 'linkDocument', method: 'post', path: '/links/{ownerKind}/{ownerId}', access: 'write', tag: 'Documents', once: true,
-    summary: 'Link an indexed document. Link one invoice to every service it covers.',
+    summary: 'Link an indexed document. A task takes one at any time, open or done. Link one invoice to every service it covers.',
     body: { documentId: uuid('The indexed document.'), section: opt(nullable(str('Page or section. Recommendations only.'))) },
     response: obj({ linked: bool('Whether the link exists now.') }),
     run: ({ services }, a) => {

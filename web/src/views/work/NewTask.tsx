@@ -67,7 +67,7 @@ function Form({ meters, source, followUp, parent, target }: {
   }
   return (
     <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => back(link('work'))} action="Add task" fieldNames={TASK_FIELDS} sticky>
-      <TaskFields draft={draft} meters={meters} taskId={id} />
+      <TaskFields draft={draft} meters={meters} taskId={id} isNew />
     </SaveForm>
   )
 }

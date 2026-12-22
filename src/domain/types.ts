@@ -156,7 +156,7 @@ export interface Document {
   available: boolean | null
 }
 export type LinkOwnerKind = 'model' | 'template' | 'task'
-/** One link from a document to a model, recommendation or task (D29, D33, D43, D75, D76). */
+/** One link from a document to a model, recommendation or task (D29, D33, D43, D75, D76, D89). */
 export interface DocumentLink {
   ownerKind: LinkOwnerKind
   ownerId: string

@@ -1,4 +1,7 @@
+import { Group } from '@mantine/core'
+import type { ReactNode } from 'react'
 import { useRecords } from '../../api/queries'
+import type { Document } from '../../api/types'
 import { link } from '../../app/router'
 import rows from '../../components/Row.module.css'
 import { QueryState } from '../../components/states'
@@ -8,7 +11,7 @@ import { OpenDocument } from './OpenDocument'
 import { kept } from './types'
 
 /** The documents linked to a record, each with a way to open it. */
-export function DocumentList({ ids }: { ids: string[] }) {
+export function DocumentList({ ids, action }: { ids: string[]; action?(document: Document): ReactNode }) {
   const documents = useRecords('shipkeeperDocuments')
   return (
     <QueryState query={documents} what="the documents" rows={ids.length}>
@@ -20,7 +23,7 @@ export function DocumentList({ ids }: { ids: string[] }) {
                 <span className={rows.title}>{d.title}</span>
                 <span className={rows.target}>{capitalized(d.type)} · {d.sourceKind === 'external' ? d.locator : kept(d)}</span>
               </a>
-              <OpenDocument document={d} />
+              {action ? <Group gap="xs" wrap="nowrap"><OpenDocument document={d} />{action(d)}</Group> : <OpenDocument document={d} />}
             </li>
           ))}
         </ul>

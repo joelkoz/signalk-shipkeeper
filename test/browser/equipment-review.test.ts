@@ -681,7 +681,7 @@ describe('models and recommendations', () => {
     await page.getByRole('button', { name: 'Link', exact: true }).click()
     await block(page, 'Manuals').getByRole('link', { name: 'Workshop manual' }).waitFor()
     await go(page, `#/equipment/${id}`)
-    await block(page, 'Details').getByRole('link', { name: 'Workshop manual' }).waitFor()
+    await block(page, 'Documents').getByRole('link', { name: /Workshop manual.*Manual for this model/ }).waitFor()
 
     await go(page, `#/equipment/models/${model}/recommendations/${template}`)
     await link()

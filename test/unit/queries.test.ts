@@ -264,3 +264,67 @@ describe('canceled work (D07, D11)', () => {
     expect(item!.task.cancellation!.reason).toBeTruthy()
   })
 })
+
+describe('documents about equipment (D89)', () => {
+  const doc = (title: string) => {
+    const id = s.id()
+    s.catalog.documents.put(id, { title, type: 'photo', locator: 'Binder' })
+    return id
+  }
+  const model = (modelNumber: string, ...manuals: string[]) => {
+    const id = s.id()
+    s.catalog.models.put(id, { manufacturer: 'Acme', modelNumber })
+    for (const m of manuals) s.catalog.link('model', id, m)
+    return id
+  }
+  const of = (target: Parameters<Queries['relatedDocuments']>[0], parts?: boolean) => q.relatedDocuments(target, parts).map((r) => r.document.title)
+
+  it('lists its manuals, then open work, then the latest service, then the manuals of its parts', () => {
+    const engine = unit('Engine')
+    const pump = unit('Pump', engine)
+    const other = unit('Other engine')
+    const edit = (id: string, modelId: string) => s.catalog.components.put(id, { revision: s.catalog.components.get(id).revision, modelId })
+    edit(engine, model('E1', doc('Engine manual')))
+    edit(pump, model('P1', doc('Pump manual')))
+    const [photo, invoice, dropped, far] = [doc('Photo'), doc('Invoice'), doc('Dropped'), doc('Elsewhere')]
+    service('Undated', null, { target: on(engine), completion: { dateQuality: 'unknown', documentIds: [doc('Undated note')] } })
+    service('Old', '2026-02-01', { target: on(engine), completion: { dateQuality: 'actual', documentIds: [doc('Old report')] } })
+    const latest = service('New', '2026-06-01', { target: on(pump), completion: { dateQuality: 'actual', documentIds: [invoice, photo] } })
+    const open = task('Stop the leak', { target: on(engine), documentIds: [photo] })
+    const canceled = task('Paint it', { target: on(engine), documentIds: [dropped] })
+    s.tasks.cancel(canceled, 1, {})
+    task('Not here', { target: on(other), documentIds: [far] })
+    task('Nor here', { documentIds: [far] })
+
+    expect(of(on(engine))).toEqual(['Engine manual', 'Photo', 'Invoice', 'Old report', 'Undated note', 'Dropped', 'Pump manual'])
+    expect(of(on(engine), false)).toEqual(['Engine manual', 'Photo', 'Old report', 'Undated note', 'Dropped'])
+    expect(of(on(pump))).toEqual(['Pump manual', 'Invoice', 'Photo'])
+    expect(of(vessel)).toEqual(['Elsewhere'])
+    // A document is one row, with every use of it.
+    const found = q.relatedDocuments(on(engine)).find((r) => r.document.id === photo)!
+    expect(found.manualFor).toEqual([])
+    expect(found.tasks).toEqual([
+      { taskId: open, title: 'Stop the leak', state: 'pending', serviceDate: null, dateQuality: null, target: on(engine), targetName: 'Engine' },
+      { taskId: latest, title: 'New', state: 'completed', serviceDate: '2026-06-01', dateQuality: 'actual', target: on(pump), targetName: 'Pump' }
+    ])
+  })
+
+  it('keeps a photo of the problem with the equipment once the work is done, and after an undo', () => {
+    const engine = unit('Engine')
+    const id = task('Stop the leak', { target: on(engine), documentIds: [doc('Photo')] })
+    s.tasks.complete(me, id, 1, { serviceDate: '2027-01-15', dateQuality: 'actual', documentIds: [doc('Invoice')] })
+    expect(of(on(engine)).sort()).toEqual(['Invoice', 'Photo'])
+    s.tasks.undo(id, s.tasks.get(id).revision)
+    expect(of(on(engine))).toEqual(['Photo'])
+  })
+
+  it('covers a system or location for its own work, and refuses what does not exist', () => {
+    const engine = unit('Engine')
+    task('Bleed the system', { target: { kind: 'system', id: system }, documentIds: [doc('Diagram')] })
+    task('On the engine', { target: on(engine), documentIds: [doc('Photo')] })
+    expect(of({ kind: 'system', id: system })).toEqual(['Diagram'])
+    expect(of({ kind: 'location', id: place })).toEqual([])
+    expect(() => of(on(s.id()))).toThrow()
+    expect(() => of({ kind: 'component' } as never)).toThrow('Say which one')
+  })
+})

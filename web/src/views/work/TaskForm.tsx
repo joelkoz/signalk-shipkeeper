@@ -5,13 +5,16 @@ import { ReadingField } from '../../components/ReadingField'
 import type { Draft } from '../../components/useDraft'
 import type { MeterInfo } from '../../components/useMeters'
 import { CATEGORY, PRIORITY, SEVERITY, STATE, UNASSESSED, UNASSIGNED, UNCLASSIFIED, options } from '../../lib/words'
+import { EvidenceField } from '../documents/EvidenceField'
 import type { TaskValues } from './task-values'
 
 /** The fields of a task. Only a title and what it is for are needed. */
-export function TaskFields({ draft, meters, taskId, scheduled = false, reminder = false }: {
+export function TaskFields({ draft, meters, taskId, isNew = false, scheduled = false, reminder = false }: {
   draft: Draft<TaskValues>
   meters: Map<string, MeterInfo>
   taskId: string
+  /** Its documents are chosen here. Later they have a place of their own on its page. */
+  isNew?: boolean
   /** Its title, target and deadline come from a schedule. */
   scheduled?: boolean
   /** All it asks for is a reading, so its meter stays (D87). */
@@ -59,6 +62,12 @@ export function TaskFields({ draft, meters, taskId, scheduled = false, reminder 
       <PartyPicker label="Assigned to" placeholder={UNASSIGNED} {...form.getInputProps('assigneeId')} />
       <Textarea label="Description" autosize minRows={2} {...form.getInputProps('description')} />
       <Textarea label="Notes" autosize minRows={2} {...form.getInputProps('notes')} />
+      {isNew && (
+        <EvidenceField
+          description="A photo of the problem, a quote or instructions." saved="this task" value={form.values.documentIds}
+          onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds}
+        />
+      )}
       <JobPicker label="Part of" taskId={taskId} {...form.getInputProps('parentTaskId')} />
     </>
   )

@@ -21,6 +21,7 @@ import { formatMoney } from '../../lib/money'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { ForecastRow } from '../dashboard/rows'
+import { RelatedDocuments } from '../documents/RelatedDocuments'
 import { UnitMeters } from './UnitMeters'
 import classes from './Equipment.module.css'
 import { ServiceRow } from './ServiceRow'
@@ -115,14 +116,11 @@ function Detail({ unit, search }: { unit: Component; search: DetailSearch }) {
 function Identity({ unit, units }: { unit: Component; units: Component[] | undefined }) {
   const { data: systems } = useRecords('shipkeeperSystems')
   const { data: locations } = useRecords('shipkeeperLocations')
-  const { data: model } = useRecord('shipkeeperModels', unit.modelId)
-  const { data: documents } = useRecords('shipkeeperDocuments')
   const systemPaths = systems && pathNames(systems, (s) => s.parentSystemId)
   const places = locations && pathNames(locations, (l) => l.parentLocationId)
   const named = (other: string | null | undefined) =>
     other && <a href={link('component', { id: other })}>{units?.find((u) => u.id === other)?.displayName ?? '…'}</a>
   const successor = units?.find((u) => u.replacesId === unit.id)
-  const manuals = model?.manualIds ?? []
   return (
     <Panel title="Details">
       <Facts
@@ -143,23 +141,14 @@ function Identity({ unit, units }: { unit: Component; units: Component[] | undef
           ['Installed', unit.installedOn && formatDate(unit.installedOn)],
           ['Removed', unit.status === 'retired' && (unit.removedOn ? formatDate(unit.removedOn) : 'Date not recorded')],
           ['Replaced', named(unit.replacesId)],
-          ['Replaced by', named(successor?.id)],
-          [
-            manuals.length === 1 ? 'Manual' : 'Manuals',
-            manuals.length > 0 &&
-              manuals.map((id) => (
-                <div key={id}>
-                  <a href={link('document', { id })}>{documents?.find((d) => d.id === id)?.title ?? '…'}</a>
-                </div>
-              ))
-          ]
+          ['Replaced by', named(successor?.id)]
         ]}
       />
     </Panel>
   )
 }
 
-/** Work, forecasts, history and costs, all for the same units (D57). */
+/** Work, forecasts, history, documents and costs, all for the same units (D57). */
 function Related({ unit, exact }: { unit: Component; exact: boolean }) {
   const { canWrite } = useSession()
   const scope = { includeSubcomponents: !exact }
@@ -193,6 +182,7 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
       >
         {history.data?.items.map(({ task, targetName }) => <ServiceRow key={task.id} task={task} targetName={targetName} />)}
       </Listing>
+      <RelatedDocuments target={{ kind: 'component', id: unit.id }} exact={exact} />
       <Panel title="Costs">
         <QueryState query={history} what="costs" rows={1}>
           {({ costs, missingCosts, total }) => (

@@ -17,6 +17,7 @@ import { useEditInPlace } from '../../components/useEditInPlace'
 import { WorkRow } from '../../components/WorkRow'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
+import { RelatedDocuments } from '../documents/RelatedDocuments'
 import classes from './Equipment.module.css'
 import { type EditablePlace, PLACE, PlaceForm, usePlaces } from './places'
 import type { EquipmentSearch, View } from './tree'
@@ -123,6 +124,7 @@ function Detail({ kind, place, places, back, edit }: { kind: View; place: Editab
           </QueryState>
         </Panel>
         <Units kind={kind} id={id} />
+        <RelatedDocuments target={{ kind, id }} />
       </div>
     </>
   )

@@ -581,7 +581,7 @@ Body, `application/json`
 | `backfilled` | boolean |  | Managed. Entered directly as a past service. |
 | `completion` | [CompletionDetails](#completiondetails) or null |  | Present exactly when it is completed. |
 | `cancellation` | [CancellationDetails](#cancellationdetails) or null |  | Present exactly when it is canceled. |
-| `documentIds` | list of string (uuid) |  | Derived. Every linked document. |
+| `documentIds` | list of string (uuid) |  | Every linked document, whether from before the work was done or with it. Give them for a new task to link them in the same write. Afterwards only linkDocument, unlinkDocument and correctService change them. |
 | `evidenceIds` | list of string (uuid) |  | Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. |
 | `childCount` | integer |  | Derived. Its direct steps, whatever the filters. |
 | `completedChildCount` | integer |  | Derived. Steps completed. |
@@ -1436,6 +1436,7 @@ Body, `application/json`
 | `notes` | string or null |  | General notes on the task. |
 | `readingMeterId` | string (uuid) or null |  | A meter to read when it is done, if any. |
 | `due` | [TaskDeadline](#taskdeadline) or null |  | When it is due, if anything. |
+| `documentIds` | list of string (uuid) |  | Documents to link to it, such as a photo of what is still wrong. |
 
 Returns `application/json`: [ResourceVersion](#resourceversion)
 
@@ -1596,7 +1597,7 @@ Returns `application/json`: list of [DocumentLink](#documentlink)
 
 `POST /plugins/signalk-shipkeeper/links/{ownerKind}/{ownerId}`
 
-Link an indexed document. Link one invoice to every service it covers.
+Link an indexed document. A task takes one at any time, open or done. Link one invoice to every service it covers.
 
 Access: write. MCP tool: `link_document`.
 
@@ -1616,6 +1617,24 @@ Body, `application/json`
 | `section` | string or null |  | Page or section. Recommendations only. |
 
 Returns `application/json`: { linked: boolean }
+
+### listRelatedDocuments
+
+`GET /plugins/signalk-shipkeeper/documents/related`
+
+List the documents about a unit or place: the manuals of its model, and all that is linked to work on it. Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.
+
+Access: read. MCP tool: `list_related_documents`.
+
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `targetKind` | `component`, `system`, `location`, `vessel` | Yes | What the documents are about. |
+| `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
+| `includeSubcomponents` | boolean |  | Include parts of a component target. |
+
+Returns `application/json`: list of [RelatedDocument](#relateddocument)
 
 ### unlinkDocument
 
@@ -2048,10 +2067,20 @@ A link from a document to a model, a recommendation or a task. A document can ha
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `ownerKind` | `model`, `template`, `task` | Yes | model for a manual, template for the source of a recommendation, task for evidence. |
+| `ownerKind` | `model`, `template`, `task` | Yes | model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service. |
 | `ownerId` | string (uuid) | Yes | The model, recommendation or task, as ownerKind says. |
 | `documentId` | string (uuid) | Yes | The linked document. |
 | `section` | string or null | Yes | Page or section, for a recommendation. Null otherwise. |
+
+### RelatedDocument
+
+A document about a unit or place, with everything that ties it to that. It is listed once, however many uses it has.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `document` | [Document](#document) | Yes | The document. |
+| `manualFor` | list of { modelId: string (uuid); componentIds: list of string (uuid) } | Yes | The models it is a manual for. Empty if it is none. |
+| `tasks` | list of { taskId: string (uuid); title: string; state: `pending`, `returned`, `completed`, `canceled`; serviceDate: string (date) or null; dateQuality: `actual`, `estimated`, `unknown` or null; target: [TaskTarget](#tasktarget); targetName: string } | Yes | The work it is linked to: open work first, then the latest service. Empty if there is none. |
 
 ### Meter
 
@@ -2298,7 +2327,7 @@ A piece of work. It keeps one ID from pending to done. Past work can be entered 
 | `backfilled` | boolean | Yes | Managed. Entered directly as a past service. |
 | `completion` | [CompletionDetails](#completiondetails) or null | Yes | Present exactly when it is completed. |
 | `cancellation` | [CancellationDetails](#cancellationdetails) or null | Yes | Present exactly when it is canceled. |
-| `documentIds` | list of string (uuid) | Yes | Derived. Every linked document. |
+| `documentIds` | list of string (uuid) | Yes | Every linked document, whether from before the work was done or with it. Give them for a new task to link them in the same write. Afterwards only linkDocument, unlinkDocument and correctService change them. |
 | `evidenceIds` | list of string (uuid) | Yes | Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. |
 | `childCount` | integer | Yes | Derived. Its direct steps, whatever the filters. |
 | `completedChildCount` | integer | Yes | Derived. Steps completed. |

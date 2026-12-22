@@ -131,7 +131,7 @@ The provider applies branch expansion, search, intersection and deduplication by
 
 ## Component detail (D57)
 
-Show the component name, manufacturer, model, serial number, installation status, location, systems and physical parent when available. Provide links to its model, manuals and child units.
+Show the component name, manufacturer, model, serial number, installation status, location, systems and physical parent when available. Provide links to its model and child units. Its manuals are under [Documents](#documents-of-tasks-and-equipment-d89).
 
 A **Meters** panel lists the meters that measure the unit (D17), with their current readings, and the meters it uses from a unit it is part of. There is no separate Meters destination: every meter is reached through its equipment. **Add meter** opens the meter form in a dialog. The form shows the unit it measures without letting it change. To put a meter on another unit, delete it and add it there. Each of the unit's own meters has **Enter reading**, unless Signal K alone supplies it, **Edit meter** and **Delete**, also in dialogs over the unit. A second meter of a kind the unit already has is refused. Deleting is refused while a service, a due point or a starting point holds one of its readings. Choosing a meter opens its own page beside the tree, with the unit selected, for its readings, counter changes and readings waiting for review. Back returns to the unit. Keep the selected unit visible while navigating its work and history.
 
@@ -143,8 +143,9 @@ Place one **Include subcomponents** toggle above the related views. Default it o
 | Upcoming maintenance | Include forecasts and advance tasks in scope. Represent each occurrence once under D23–D24. |
 | Service history | Show completed instances in scope with actual component names and links. Preserve date quality and performer information. |
 | Costs | Sum the same filtered completions once per task ID, separately by currency. Show the number of missing costs separately. |
+| Documents | Show the [documents](#documents-of-tasks-and-equipment-d89) of the work in scope, and the manuals of the units in scope. |
 
-Disabling the toggle restricts all four views to the selected component ID. Shared models, locations, systems, meters, invoices and task parentage do not extend this scope. Aggregation never changes ownership, stored cost or service credit. Choosing a child task opens that task with its actual target.
+Disabling the toggle restricts all five views to the selected component ID. Shared models, locations, systems, meters, invoices and task parentage do not extend this scope. Aggregation never changes ownership, stored cost or service credit. Choosing a child task opens that task with its actual target.
 
 When **Include subcomponents** is on, label history and cost totals as covering the current assembly (D58). Date filters select services within that assembly. After a transfer, refresh both affected branches, including views filtered to periods before the move.
 
@@ -373,6 +374,26 @@ Verify that a multi-page export contains every matching task once, including a s
 Offer **Include supporting documents (ZIP)** when exporting CSV or PDF. Leave the report available as a standalone download. When ZIP is selected, show how many distinct files will be included and identify external references and unavailable uploads separately. Make clear that shared invoices are included in full and can describe other work.
 
 Include a readable index with the service IDs, document titles and relative file paths inside the archive. Distinguish reference-only documents from missing uploads. Verify that the report and included files open without a connection to the vessel.
+
+## Documents of tasks and equipment (D89)
+
+The page of a task has a **Documents** panel, and so does that of a completed service. **Add a document** uploads a file, or takes a photo on a phone or tablet, and links it at once. **Link an existing one** picks from the index. Each document can be viewed or opened there. Removing a link asks first and keeps the document. If a file was stored but its link was not, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
+
+**Add task** has the same choices under **Documents**, saved together with the task. The completion dialog names what the task has already and does not offer it again.
+
+The details of a unit list its **Documents** below its service history:
+
+1. The manuals of its model
+2. Documents of open work, then of work back in the forecast
+3. Those of completed work, the latest service first and undated ones last
+4. Those of canceled work
+5. The manuals of its parts
+
+Each document is one row. It names the work it is linked to, with the date and, for a part, the part. Show ten at first, then all. **Include subcomponents** applies as elsewhere (D57). A system or location lists the documents of its own work.
+
+### Task document acceptance
+
+Take a photo of a leak and add it to an open task on the port engine. Find it under **Documents** of the engine. Complete the task with an invoice. Expect both documents in the history and on the engine. Undo the completion and expect only the photo on both.
 
 ## Reading documents (D29)
 

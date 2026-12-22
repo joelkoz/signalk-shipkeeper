@@ -26,6 +26,7 @@ import { formatMoney } from '../../lib/money'
 import { CATEGORY, STATE, UNASSIGNED, openSteps, progressText } from '../../lib/words'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
+import { TaskDocuments } from '../documents/TaskDocuments'
 import { SecondReading, ServiceReading } from '../history/ServiceText'
 import { DueAlone } from '../schedules/due-words'
 import { CancelDialog } from './CancelDialog'
@@ -150,6 +151,7 @@ function Task({ item, search }: { item: TaskItem; search: WorkSearch }) {
         <Panel title="Details">
           <Details item={item} schedule={schedule.data} search={search} />
         </Panel>
+        {(task.state !== 'canceled' || task.documentIds.length > 0) && <TaskDocuments key={task.id} task={task} canEdit={canWrite && task.state !== 'canceled'} />}
         {(task.childCount > 0 || task.state === 'pending') && <Steps item={item} search={search} />}
       </Stack>
       <CompleteDialog opened={dialog === 'complete'} onClose={() => setDialog(null)} item={item} />
@@ -204,7 +206,6 @@ function Completed({ item: { task } }: { item: TaskItem }) {
   const vessel = useVessel()
   const performer = usePartyName(done.performerId)
   const forecast = useOperation('getForecast', { definitionId: task.definitionId ?? '' }, { enabled: task.definitionId !== null })
-  const { data: documents } = useRecords('shipkeeperDocuments')
   const { reading } = done
   const next = forecast.data
   return (
@@ -217,9 +218,6 @@ function Completed({ item: { task } }: { item: TaskItem }) {
           ['Done by', done.performerId ? (performer ?? '…') : 'Not recorded'],
           ['Cost', done.cost !== null && done.currency ? formatMoney(done.cost, done.currency) : 'Not recorded'],
           ['Entered', vessel && `${formatInstant(done.recordedAt, vessel.timeZone)}${done.recorderId ? ` by ${done.recorderId}` : ''}`],
-          ['Documents', task.documentIds.length > 0 && task.documentIds.map((id) => (
-            <div key={id}><Anchor href={link('document', { id })} inherit>{documents?.find((d) => d.id === id)?.title ?? 'Document'}</Anchor></div>
-          ))],
           ['Service notes', done.notes],
           ['Next time', next && <DueText due={next.due} evaluation={next} />]
         ]}

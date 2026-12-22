@@ -64,8 +64,10 @@ export interface TaskInput {
   notes?: string | null
   readingMeterId?: string | null
   due?: { date?: LocalDate | null; meterId?: string | null; usage?: number | null; physicalUsage?: number | null } | null
+  /** What to link to a new task, such as a photo of the problem (D89). Later links have actions of their own. */
+  documentIds?: string[]
 }
-export interface BackfillInput extends Omit<TaskInput, 'revision' | 'due'> {
+export interface BackfillInput extends Omit<TaskInput, 'revision' | 'due' | 'documentIds'> {
   id?: string
   definitionId?: string | null
   /** The fixed occurrence this service satisfied, if it isn't the next one. */
@@ -103,7 +105,7 @@ interface ProposedService {
   fixedDate: LocalDate | null
 }
 
-// Links and child counts change without an edit, so what a client sends back is ignored.
+// Child counts and evidence marks change without an edit, so what a client sends back is ignored.
 const MANAGED = [
   'id',
   'definitionId',
@@ -232,6 +234,12 @@ export class Tasks {
 
   #edit(current: TaskInstance, input: TaskInput): ResourceVersion {
     const { id } = current
+    if (input.documentIds) {
+      const given = new Set(input.documentIds)
+      if (given.size !== current.documentIds.length || current.documentIds.some((d) => !given.has(d))) {
+        throw invalid('documentIds', 'Link or unlink documents one at a time once a task exists')
+      }
+    }
     const fixed = (field: 'target' | 'title' | 'due' | 'parentTaskId' | 'readingMeterId', reason: string) => {
       if (input[field] === undefined) return
       const same =
@@ -320,6 +328,10 @@ export class Tasks {
       this.core.instant(),
       input.readingMeterId ?? null
     )
+    for (const document of new Set(input.documentIds)) {
+      if (!this.core.exists('shipkeeperDocuments', document)) throw invalid('documentIds', 'No document with this ID')
+      this.catalog.attach('task', id, document)
+    }
     this.core.touch('shipkeeperTasks', id)
     if (input.parentTaskId) this.core.touch('shipkeeperTasks', input.parentTaskId)
   }

@@ -9,7 +9,7 @@ vi.hoisted(() => {
 })
 const { link, match } = await import('../src/app/router')
 const criteria = await import('../src/views/work/criteria')
-const { showsTask } = await import('../src/views/work/task-values')
+const { showsTask, toRecord, toValues } = await import('../src/views/work/task-values')
 const { savePreference, parsePreferences, DEFAULTS } = await import('../src/views/work/preferences')
 const { closedFor, toNodes, visible } = await import('../src/views/work/hierarchy')
 const completion = await import('../src/views/work/completion')
@@ -356,4 +356,12 @@ describe('session', () => {
     [{ status: 'loggedIn', authenticationRequired: true, username: 'ann', userLevel: 'readonly' }, { identity: 'user:ann', canRead: true, canWrite: false }],
     [{ status: 'loggedIn', authenticationRequired: true, username: 'ann', userLevel: 'admin' }, { identity: 'user:ann', canRead: true, canWrite: true }]
   ])('reads %o', (status, expected) => expect(toSession(status)).toMatchObject(expected))
+})
+
+it('D89: does not take a task stored with a photo for one sent without it', () => {
+  const none = new Map()
+  const sent = toRecord({ ...toValues({ target: { kind: 'vessel' } }, none), title: 'Seal the hatch' }, none, null)
+  const stored = { ...sent, target: { kind: 'vessel' }, due: null, documentIds: [] } as never as TaskItem['task']
+  expect(showsTask(sent, none)(stored)).toBe(true)
+  expect(showsTask(sent, none)({ ...stored, documentIds: ['5b0c7c1e-53a1-4a53-8f0f-0f6f0c0a7a11'] })).toBe(false)
 })

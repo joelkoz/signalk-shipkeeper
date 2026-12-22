@@ -1,5 +1,5 @@
 // Which documents an undo unlinks (D27): those that support the completion, not
-// those that were linked to the task before the work was done.
+// those that were linked to the task before the work was done (D89).
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { type Services, createServices } from './harness.js'
 
@@ -59,4 +59,26 @@ it('counts every document of past work as evidence', () => {
   const id = s.id()
   s.tasks.backfill(ann, { id, title: 'Polish', target: { kind: 'vessel' }, completion: { dateQuality: 'unknown', documentIds: [docs.invoice!] } })
   expect(s.tasks.get(id).evidenceIds).toEqual([docs.invoice])
+})
+
+it('D89: links what a new task or follow-up names in the same write, or adds nothing', () => {
+  const [id, next, bad] = [s.id(), s.id(), s.id()]
+  s.tasks.put(id, { title: 'Patch the hose', target: { kind: 'vessel' }, documentIds: [docs.before!, docs.before!] })
+  expect(s.tasks.get(id)).toMatchObject({ documentIds: [docs.before], evidenceIds: [], revision: 1 })
+  s.tasks.complete(ann, id, 1, { dateQuality: 'unknown' })
+  expect(s.tasks.get(id).documentIds).toEqual([docs.before])
+  s.tasks.followUp(id, { id: next, title: 'Patch it again', documentIds: [docs.after!] })
+  expect(s.tasks.get(next)).toMatchObject({ documentIds: [docs.after], evidenceIds: [] })
+  expect(() => s.tasks.put(bad, { title: 'Broken', target: { kind: 'vessel' }, documentIds: [docs.after!, s.id()] })).toThrow('No document with this ID')
+  expect(() => s.tasks.get(bad)).toThrow()
+})
+
+it('D89: takes a task back as it was read, but refuses another list of documents instead of ignoring it', () => {
+  const { documentIds } = s.tasks.get(task)
+  s.tasks.put(task, { revision: revision(), notes: 'Drips', documentIds })
+  expect(s.tasks.get(task).notes).toBe('Drips')
+  for (const other of [[], [docs.other!], [docs.before!, docs.other!]]) {
+    expect(() => s.tasks.put(task, { revision: revision(), documentIds: other })).toThrow('Link or unlink documents one at a time')
+  }
+  expect(linked()).toEqual(['before'])
 })

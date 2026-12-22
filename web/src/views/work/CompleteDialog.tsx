@@ -144,6 +144,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   const draft = useDraft<CompletionValues>({
     values: initial,
     revision: task.revision,
+    // Its documents are shown too, but whatever is linked meanwhile stays, so there is nothing to decide again.
     subject: useTaskSubject(item),
     validate: (v) => checkCompletion(askedValues(v, asked), info, prefill, vessel.today, counters(v), asked)
   })
@@ -314,7 +315,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
               currencyError={form.errors.currency}
             />
             <Textarea label="Notes" autosize minRows={2} {...form.getInputProps('notes')} />
-            <EvidenceField value={values.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />
+            <EvidenceField already={task.documentIds} value={values.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />
           </Stack>
         </Collapse>
       </div>

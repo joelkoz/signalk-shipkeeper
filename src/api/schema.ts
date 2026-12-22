@@ -318,12 +318,34 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   DocumentLink: obj(
     {
-      ownerKind: oneOf(['model', 'template', 'task'], 'model for a manual, template for the source of a recommendation, task for evidence.'),
+      ownerKind: oneOf(['model', 'template', 'task'], 'model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service.'),
       ownerId: uuid('The model, recommendation or task, as ownerKind says.'),
       documentId: uuid('The linked document.'),
       section: nStr('Page or section, for a recommendation. Null otherwise.')
     },
     'A link from a document to a model, a recommendation or a task. A document can have many. Removing one leaves the others.'
+  ),
+  RelatedDocument: obj(
+    {
+      document: refTo('Document', 'The document.'),
+      manualFor: list(
+        obj({ modelId: uuid('The model.'), componentIds: list(uuid(), 'Its units, among those asked about.') }),
+        'The models it is a manual for. Empty if it is none.'
+      ),
+      tasks: list(
+        obj({
+          taskId: uuid('The task.'),
+          title: str('Name of the work.'),
+          state: oneOf(['pending', 'returned', 'completed', 'canceled'], 'completed means it is in the service history.'),
+          serviceDate: nDate('When the work was done. Null if it is not done, or the date is unknown.'),
+          dateQuality: nullable(oneOf(QUALITIES, 'Quality of the service date. Null if the work is not done.')),
+          target: refTo('TaskTarget', 'What the work is for.'),
+          targetName: str('Name of what it is for.')
+        }),
+        'The work it is linked to: open work first, then the latest service. Empty if there is none.'
+      )
+    },
+    'A document about a unit or place, with everything that ties it to that. It is listed once, however many uses it has.'
   ),
   Meter: obj(
     {
@@ -594,7 +616,7 @@ export const SCHEMAS: Record<string, Schema> = {
       backfilled: bool('Managed. Entered directly as a past service.'),
       completion: nullable(refTo('CompletionDetails', 'Present exactly when it is completed.')),
       cancellation: nullable(refTo('CancellationDetails', 'Present exactly when it is canceled.')),
-      documentIds: list(uuid(), 'Derived. Every linked document.'),
+      documentIds: list(uuid(), 'Every linked document, whether from before the work was done or with it. Give them for a new task to link them in the same write. Afterwards only linkDocument, unlinkDocument and correctService change them.'),
       evidenceIds: list(uuid(), 'Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others.'),
       childCount: int('Derived. Its direct steps, whatever the filters.'),
       completedChildCount: int('Derived. Steps completed.'),

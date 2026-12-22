@@ -1122,8 +1122,28 @@ export interface paths {
         /** List the documents linked to a model, recommendation or task. */
         get: operations["listDocumentLinks"];
         put?: never;
-        /** Link an indexed document. Link one invoice to every service it covers. */
+        /** Link an indexed document. A task takes one at any time, open or done. Link one invoice to every service it covers. */
         post: operations["linkDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugins/signalk-shipkeeper/documents/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the documents about a unit or place: the manuals of its model, and all that is linked to work on it.
+         * @description Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.
+         */
+        get: operations["listRelatedDocuments"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1697,7 +1717,7 @@ export interface components {
         /** @description A link from a document to a model, a recommendation or a task. A document can have many. Removing one leaves the others. */
         DocumentLink: {
             /**
-             * @description model for a manual, template for the source of a recommendation, task for evidence.
+             * @description model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service.
              * @enum {string}
              */
             ownerKind: "model" | "template" | "task";
@@ -1713,6 +1733,50 @@ export interface components {
             documentId: string;
             /** @description Page or section, for a recommendation. Null otherwise. */
             section: string | null;
+        };
+        /** @description A document about a unit or place, with everything that ties it to that. It is listed once, however many uses it has. */
+        RelatedDocument: {
+            /** @description The document. */
+            document: components["schemas"]["Document"];
+            /** @description The models it is a manual for. Empty if it is none. */
+            manualFor: {
+                /**
+                 * Format: uuid
+                 * @description The model.
+                 */
+                modelId: string;
+                /** @description Its units, among those asked about. */
+                componentIds: string[];
+            }[];
+            /** @description The work it is linked to: open work first, then the latest service. Empty if there is none. */
+            tasks: {
+                /**
+                 * Format: uuid
+                 * @description The task.
+                 */
+                taskId: string;
+                /** @description Name of the work. */
+                title: string;
+                /**
+                 * @description completed means it is in the service history.
+                 * @enum {string}
+                 */
+                state: "pending" | "returned" | "completed" | "canceled";
+                /**
+                 * Format: date
+                 * @description When the work was done. Null if it is not done, or the date is unknown.
+                 */
+                serviceDate: string | null;
+                /**
+                 * @description Quality of the service date. Null if the work is not done.
+                 * @enum {string|null}
+                 */
+                dateQuality: "actual" | "estimated" | "unknown" | null;
+                /** @description What the work is for. */
+                target: components["schemas"]["TaskTarget"];
+                /** @description Name of what it is for. */
+                targetName: string;
+            }[];
         };
         /** @description A counter on one piece of equipment, such as engine hours. Cumulative usage is the reading plus the offset, which changes when the counter is reset or replaced. */
         Meter: {
@@ -2354,7 +2418,7 @@ export interface components {
             completion: components["schemas"]["CompletionDetails"] | null;
             /** @description Present exactly when it is canceled. */
             cancellation: components["schemas"]["CancellationDetails"] | null;
-            /** @description Derived. Every linked document. */
+            /** @description Every linked document, whether from before the work was done or with it. Give them for a new task to link them in the same write. Afterwards only linkDocument, unlinkDocument and correctService change them. */
             documentIds: string[];
             /** @description Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. */
             evidenceIds: string[];
@@ -4650,7 +4714,7 @@ export interface operations {
                     completion?: components["schemas"]["CompletionDetails"] | null;
                     /** @description Present exactly when it is canceled. */
                     cancellation?: components["schemas"]["CancellationDetails"] | null;
-                    /** @description Derived. Every linked document. */
+                    /** @description Every linked document, whether from before the work was done or with it. Give them for a new task to link them in the same write. Afterwards only linkDocument, unlinkDocument and correctService change them. */
                     documentIds?: string[];
                     /** @description Derived. Those linked as evidence of the completion. Undoing it removes these links and keeps the others. */
                     evidenceIds?: string[];
@@ -7822,6 +7886,8 @@ export interface operations {
                     readingMeterId?: string | null;
                     /** @description When it is due, if anything. */
                     due?: components["schemas"]["TaskDeadline"] | null;
+                    /** @description Documents to link to it, such as a photo of what is still wrong. */
+                    documentIds?: string[];
                 };
             };
         };
@@ -8493,6 +8559,76 @@ export interface operations {
                         /** @description Whether the link exists now. */
                         linked: boolean;
                     };
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not have permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A record does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request conflicts with the current state. Refresh and review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listRelatedDocuments: {
+        parameters: {
+            query: {
+                /** @description What the documents are about. */
+                targetKind: "component" | "system" | "location" | "vessel";
+                /** @description Required with a target kind other than vessel. */
+                targetId?: string;
+                /** @description Include parts of a component target. */
+                includeSubcomponents?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedDocument"][];
                 };
             };
             /** @description The request is not valid. */

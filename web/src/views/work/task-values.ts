@@ -15,6 +15,8 @@ export interface TaskValues extends Record<string, unknown> {
   assigneeId: string | null
   parentTaskId: string | null
   readingMeterId: string | null
+  /** Of a new task only. The page of a task links and unlinks them itself (D89). */
+  documentIds: string[]
   notes: string
   dueDate: string
   dueMeterId: string | null
@@ -40,6 +42,7 @@ export function toValues(task: Partial<Task>, meters: Meters): TaskValues {
     assigneeId: task.assigneeId ?? null,
     parentTaskId: task.parentTaskId ?? null,
     readingMeterId: task.readingMeterId ?? null,
+    documentIds: [],
     notes: task.notes ?? '',
     dueDate: task.due?.date ?? '',
     dueMeterId: task.due?.usage != null ? (task.due.meterId ?? null) : null,
@@ -73,7 +76,8 @@ export function toRecord(v: TaskValues, meters: Meters, stored: Task | null): Om
     notes: v.notes.trim() || null
   }
   if (stored?.definitionId) return ordinary
-  return { ...ordinary, title: v.title.trim(), target: v.target!, due: deadline(v, meters, stored) }
+  // Documents go with a new task, even when there are none, so that a retry shows if an earlier try stored some.
+  return { ...ordinary, title: v.title.trim(), target: v.target!, due: deadline(v, meters, stored), ...(stored ? {} : { documentIds: v.documentIds }) }
 }
 
 function deadline(v: TaskValues, meters: Meters, stored: Task | null): Task['due'] {

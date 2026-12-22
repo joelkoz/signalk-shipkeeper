@@ -46,6 +46,7 @@ export const ROUTES = {
   deleteServiceEntry: { method: 'post', path: '/tasks/{taskId}/delete-entry', access: 'write', once: true },
   listDocumentLinks: { method: 'get', path: '/links/{ownerKind}/{ownerId}', access: 'read', once: false },
   linkDocument: { method: 'post', path: '/links/{ownerKind}/{ownerId}', access: 'write', once: true },
+  listRelatedDocuments: { method: 'get', path: '/documents/related', access: 'read', once: false },
   unlinkDocument: { method: 'post', path: '/links/{ownerKind}/{ownerId}/remove', access: 'write', once: true },
   previewHistoryExport: { method: 'post', path: '/history/export/preview', access: 'read', once: false },
   getGenerationStatus: { method: 'get', path: '/generation', access: 'read', once: false },

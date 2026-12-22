@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Stack, Text } from '@mantine/core'
+import { Alert, Anchor, Button, Stack } from '@mantine/core'
 import { IconArrowBackUp, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { ApiError } from '../../api/errors'
@@ -18,7 +18,7 @@ import { CATEGORY, UNASSIGNED, UNCLASSIFIED, progressText } from '../../lib/word
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { LoadProblem, NAMES } from '../records/LoadProblem'
-import { DocumentList } from '../documents/DocumentList'
+import { TaskDocuments } from '../documents/TaskDocuments'
 import { CorrectForm } from './CorrectForm'
 import { DeleteDialog, UndoDialog } from './DecisionDialogs'
 import type { HistorySearch } from './criteria'
@@ -97,13 +97,7 @@ function Found({ task, gone, back, search, correcting, onCorrecting, onLeave }: 
         </Panel>
         {!correcting && (
           <>
-            <Panel title="Documents" count={task.documentIds.length} flush={task.documentIds.length > 0}>
-              {task.documentIds.length ? (
-                <DocumentList ids={task.documentIds} />
-              ) : (
-                <Text c="dimmed">None linked.{canWrite && ' To add an invoice or photo, correct the details.'}</Text>
-              )}
-            </Panel>
+            <TaskDocuments key={task.id} task={task} canEdit={canWrite && !gone} />
             <Panel title="About the task">
               <About task={task} schedule={schedule.data} />
             </Panel>

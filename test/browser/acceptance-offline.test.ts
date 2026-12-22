@@ -227,7 +227,7 @@ it('shows a boat set up through MCP with the same records, links and forecasts a
     await page.goto(`${server.origin}/signalk-shipkeeper/#/equipment?search=D100`)
     await list.getByRole('link', { name: new RegExp(`^${name} ,`) }).first().click()
     await settles(() => page.url()).toContain(`#/equipment/${unit}`)
-    expect(await page.getByRole('link', { name: 'D100 manual' }).getAttribute('href')).toContain(manual)
+    await region(page, /^Documents/).locator(`a[href*="#/documents/${manual}"]`).getByText('D100 manual', { exact: true }).waitFor()
     await block(page, 'Upcoming maintenance').getByText(text).waitFor()
     await page.getByRole('list', { name: 'Upcoming maintenance' }).locator(`a[href*="${schedule}"]`).waitFor()
     await page.getByRole('list', { name: 'Service history' }).locator(`a[href*="${service}"]`).click()

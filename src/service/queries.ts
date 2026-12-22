@@ -4,6 +4,7 @@
 import {
   type Category,
   type CompletionDetails,
+  type Document,
   type DueEvaluation,
   type Forecast,
   type Instant,
@@ -12,9 +13,11 @@ import {
   PRIORITIES,
   type Priority,
   type Procedure,
+  type Quality,
   SEVERITIES,
   type Severity,
   type TaskInstance,
+  type TaskState,
   type TaskTarget,
   type WorkStatus
 } from '../domain/types.js'
@@ -90,6 +93,14 @@ export interface HistoryPage {
   missingCosts: number
   page: number
   pageSize: number
+}
+/** A document with every use that ties it to the equipment or place asked about (D89). */
+export interface RelatedDocument {
+  document: Document
+  /** The models it is a manual for, of the units in scope. */
+  manualFor: Array<{ modelId: string; componentIds: string[] }>
+  /** The work it is linked to, open work first and then the latest. */
+  tasks: Array<{ taskId: string; title: string; state: TaskState; serviceDate: LocalDate | null; dateQuality: Quality | null; target: TaskTarget; targetName: string }>
 }
 export interface UpcomingItem {
   forecast: Forecast
@@ -374,6 +385,66 @@ export class Queries {
       page,
       pageSize
     }
+  }
+
+  // Documents
+
+  /**
+   * What there is to read about a unit or place: the manuals of its model, and
+   * the documents of the work on it, open or closed (D89). Its own manuals come
+   * first, then open work, then the latest service. Manuals of its parts are last.
+   */
+  relatedDocuments(target: TaskTarget, includeSubcomponents = true): RelatedDocument[] {
+    if (target.kind !== 'vessel' && target.id === undefined) throw invalid('targetId', 'Say which one')
+    // Refuses a target that doesn't exist.
+    this.targetName(target)
+    const inScope = this.#inScope({ target, includeSubcomponents })
+    // Kept in the order they are first met.
+    const found = new Map<string, RelatedDocument>()
+    const use = (documentId: string) => {
+      const entry = found.get(documentId) ?? { document: this.catalog.documents.get(documentId), manualFor: [], tasks: [] }
+      found.set(documentId, entry)
+      return entry
+    }
+    const units = target.kind !== 'component' ? [] : includeSubcomponents ? this.catalog.descendants(target.id) : [target.id]
+    const manuals = this.core.db.all<{ document_id: string; model_id: string; component_id: string }>(
+      `SELECT l.document_id, l.model_id, c.id AS component_id FROM document_links l JOIN components c ON c.model_id = l.model_id
+       JOIN documents d ON d.id = l.document_id
+       WHERE c.id IN (SELECT value FROM json_each(?)) ORDER BY d.title, d.id, c.display_name, c.id`,
+      JSON.stringify(units)
+    )
+    const listed = (rows: typeof manuals) => {
+      for (const { document_id, model_id, component_id } of rows) {
+        const { manualFor } = use(document_id)
+        const model = manualFor.find((m) => m.modelId === model_id)
+        if (model) model.componentIds.push(component_id)
+        else manualFor.push({ modelId: model_id, componentIds: [component_id] })
+      }
+    }
+    const own = (r: { component_id: string }) => target.kind === 'component' && r.component_id === target.id
+    listed(manuals.filter(own))
+    const work = this.core.db.all<Record<string, string | null> & { document_id: string; id: string; title: string; state: TaskState }>(
+      `SELECT l.document_id, t.id, t.title, t.state, ${TARGET_COLUMNS}, c.service_date, c.date_quality
+       FROM document_links l JOIN tasks t ON t.id = l.task_id JOIN documents d ON d.id = l.document_id
+       LEFT JOIN completions c ON c.task_id = t.id ${TARGET_JOINS}
+       ORDER BY CASE t.state WHEN 'pending' THEN 0 WHEN 'returned' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
+         c.service_date IS NULL, c.service_date DESC, t.created_at DESC, t.id, d.title, d.id`
+    )
+    for (const r of work) {
+      const about = (r.kind === 'vessel' ? { kind: 'vessel' } : { kind: r.kind, id: r.target_id }) as TaskTarget
+      if (!inScope(about)) continue
+      use(r.document_id).tasks.push({
+        taskId: r.id,
+        title: r.title,
+        state: r.state,
+        serviceDate: r.service_date ?? null,
+        dateQuality: (r.date_quality as Quality | null) ?? null,
+        target: about,
+        targetName: r.target_name!
+      })
+    }
+    listed(manuals.filter((r) => !own(r)))
+    return [...found.values()]
   }
 
   // Summaries

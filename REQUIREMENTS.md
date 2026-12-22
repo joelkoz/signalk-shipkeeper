@@ -222,6 +222,10 @@ Maintain one document index supporting both externally referenced documents and 
 
 Display the source kind and keep metadata and links available when external files are unreachable. Saving an external reference requires no network fetch and does not automatically cache the file. An external locator never grants the server permission to read arbitrary host files. Store uploaded files persistently outside the webapp's public assets and make them retrievable through the authorized provider while disconnected from the internet. Removing one link must preserve the document and all other links.
 
+## Documents of tasks (D89)
+
+Let any task carry [documents](docs/webapp.md#documents-of-tasks-and-equipment-d89), such as a photo of the problem, from the moment it is added. Save those given with a new task or follow-up in the same write. Keep them linked through completion, corrections that leave them in the list, and undo. For a unit, system or location, list every document linked to the work on it, open or closed, with the manuals of the units in scope. List each document once with all of its uses. Derive the list from the links. Never copy a link to the equipment.
+
 ## Persistence and external backups (D30–D31)
 
 Use SQLite for structured records, relationships, meter observations, offsets, operational settings and scheduler state. Store uploaded document bytes as private files. Keep both under the plugin data directory returned by `app.getDataDirPath()`. Require no external database or cloud service. Enforce foreign keys, transactional writes and versioned migrations. An external system backs up plugin data directories. Do not implement backup or restore commands, endpoints, screens, archives, retention or scheduling. Service history export remains in scope. See [storage design](docs/storage.md) for consistency and recovery requirements.
@@ -392,7 +396,7 @@ List [each model recommendation once](docs/webapp.md#schedules-by-rule-d85), und
 
 ## Component detail (D57)
 
-Default [component detail](docs/webapp.md#component-detail-d57) to include all physical descendants. One toggle controls outstanding tasks, upcoming maintenance, completed history and cost totals together. Identify the actual component on every entry. Direct-only mode filters strictly by the selected component ID.
+Default [component detail](docs/webapp.md#component-detail-d57) to include all physical descendants. One toggle controls outstanding tasks, upcoming maintenance, completed history, documents and cost totals together. Identify the actual component on every entry. Direct-only mode filters strictly by the selected component ID.
 
 ## Component transfers (D58)
 
@@ -607,6 +611,7 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D14, D36, D37 | Configure a fixed annual appointment with a first date but no completion history. Enable generation on that date. | The fixed date supplies the first due point. Create one pending instance without inventing a prior completion. |
 | D25, D26 | Correct a completed service with a pending successor. Choose cancellation of obsolete work and retry. | The original completion keeps its ID, the obsolete successor is canceled and the correction earns no second service credit. |
 | D88 | Last night the port meter read 900 h. The engine now shows 908 h in Signal K. Open the completion dialog of a port task, let the engine reach 908.5 h, then confirm. Repeat with the engine off, without a history provider, and with a counter that shows 4 h. | The dialog shows 908 h and its time. The service and the meter both get 908 h. With the engine off, the history still gives 908.5 h. With neither source, the last stored reading is offered. The 4 h is pointed out, not filled in. |
+| D89, D27 | Add a photo of a leak to an open engine task. Complete the task with an invoice, then undo the completion. | The photo shows on the task and on the engine from the start. After completion both documents are in the history and on the engine. After the undo only the photo is left on both, and the invoice is still in the index. |
 
 ## Boundary cases
 

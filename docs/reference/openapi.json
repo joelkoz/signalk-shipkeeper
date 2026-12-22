@@ -2077,7 +2077,7 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "description": "Derived. Every linked document."
+                    "description": "Every linked document, whether from before the work was done or with it. Give them for a new task to link them in the same write. Afterwards only linkDocument, unlinkDocument and correctService change them."
                   },
                   "evidenceIds": {
                     "type": "array",
@@ -6940,6 +6940,15 @@
                     ],
                     "description": "When it is due, if anything.",
                     "nullable": true
+                  },
+                  "documentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Documents to link to it, such as a photo of what is still wrong.",
+                    "maxItems": 10000
                   }
                 },
                 "required": [
@@ -7948,7 +7957,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Link an indexed document. Link one invoice to every service it covers.",
+        "summary": "Link an indexed document. A task takes one at any time, open or done. Link one invoice to every service it covers.",
         "x-mcp": {
           "name": "link_document",
           "access": "write"
@@ -8027,6 +8036,115 @@
                     "linked"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state. Refresh and review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/signalk-shipkeeper/documents/related": {
+      "get": {
+        "operationId": "listRelatedDocuments",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List the documents about a unit or place: the manuals of its model, and all that is linked to work on it.",
+        "description": "Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.",
+        "x-mcp": {
+          "name": "list_related_documents",
+          "access": "read"
+        },
+        "parameters": [
+          {
+            "name": "targetKind",
+            "in": "query",
+            "required": true,
+            "description": "What the documents are about.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "component",
+                "system",
+                "location",
+                "vessel"
+              ]
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "query",
+            "required": false,
+            "description": "Required with a target kind other than vessel.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeSubcomponents",
+            "in": "query",
+            "required": false,
+            "description": "Include parts of a component target.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelatedDocument"
+                  }
                 }
               }
             }
@@ -10122,7 +10240,7 @@
         "properties": {
           "ownerKind": {
             "type": "string",
-            "description": "model for a manual, template for the source of a recommendation, task for evidence.",
+            "description": "model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service.",
             "enum": [
               "model",
               "template",
@@ -10151,6 +10269,122 @@
           "ownerId",
           "documentId",
           "section"
+        ],
+        "additionalProperties": false
+      },
+      "RelatedDocument": {
+        "type": "object",
+        "description": "A document about a unit or place, with everything that ties it to that. It is listed once, however many uses it has.",
+        "properties": {
+          "document": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Document"
+              }
+            ],
+            "description": "The document."
+          },
+          "manualFor": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "modelId": {
+                  "type": "string",
+                  "description": "The model.",
+                  "format": "uuid"
+                },
+                "componentIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "description": "Its units, among those asked about."
+                }
+              },
+              "required": [
+                "modelId",
+                "componentIds"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The models it is a manual for. Empty if it is none."
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "description": "The task.",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Name of the work.",
+                  "maxLength": 20000
+                },
+                "state": {
+                  "type": "string",
+                  "description": "completed means it is in the service history.",
+                  "enum": [
+                    "pending",
+                    "returned",
+                    "completed",
+                    "canceled"
+                  ]
+                },
+                "serviceDate": {
+                  "type": "string",
+                  "description": "When the work was done. Null if it is not done, or the date is unknown.",
+                  "format": "date",
+                  "nullable": true
+                },
+                "dateQuality": {
+                  "type": "string",
+                  "description": "Quality of the service date. Null if the work is not done.",
+                  "enum": [
+                    "actual",
+                    "estimated",
+                    "unknown",
+                    null
+                  ],
+                  "nullable": true
+                },
+                "target": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/TaskTarget"
+                    }
+                  ],
+                  "description": "What the work is for."
+                },
+                "targetName": {
+                  "type": "string",
+                  "description": "Name of what it is for.",
+                  "maxLength": 20000
+                }
+              },
+              "required": [
+                "taskId",
+                "title",
+                "state",
+                "serviceDate",
+                "dateQuality",
+                "target",
+                "targetName"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The work it is linked to: open work first, then the latest service. Empty if there is none."
+          }
+        },
+        "required": [
+          "document",
+          "manualFor",
+          "tasks"
         ],
         "additionalProperties": false
       },
@@ -11537,7 +11771,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Derived. Every linked document."
+            "description": "Every linked document, whether from before the work was done or with it. Give them for a new task to link them in the same write. Afterwards only linkDocument, unlinkDocument and correctService change them."
           },
           "evidenceIds": {
             "type": "array",
