@@ -235,7 +235,7 @@ it('lets a read-only account export, and says so when the file is cut short', as
 })
 
 it('D75: keeps nothing of a file that is cut short while it arrives', async () => {
-  const uploads = join(app.server.configDir, 'plugin-config-data', 'signalk-shipkeeper', 'uploads')
+  const uploads = join(app.signalk.configDir, 'plugin-config-data', 'signalk-shipkeeper', 'uploads')
   const path = readdirSync(uploads).map((f) => join(uploads, f)).find((f) => readFileSync(f).equals(INVOICE))!
   const page = await app.open('#/history?search=oil')
   await openExport(page)

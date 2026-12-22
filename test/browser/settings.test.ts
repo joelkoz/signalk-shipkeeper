@@ -32,12 +32,12 @@ afterAll(() => {
 
 /** Stops the server, changes its stored runs, and starts it again. */
 async function rewrite(change: (db: DatabaseSync) => void) {
-  await app.server.stop()
-  const dir = join(app.server.configDir, 'plugin-config-data', 'signalk-shipkeeper')
+  await app.signalk.stop()
+  const dir = join(app.signalk.configDir, 'plugin-config-data', 'signalk-shipkeeper')
   const db = new DatabaseSync(join(dir, readdirSync(dir).find((f) => /\.(db|sqlite3?)$/.test(f))!))
   change(db)
   db.close()
-  await app.server.start()
+  await app.signalk.start()
 }
 
 it.each(ALL)('D70, D36: previews while off, turns on with the numbers shown, and runs now, on a %s', async (size) => {
@@ -117,7 +117,7 @@ it('D71: says what a shorter retention deletes, then deletes only that', async (
   expect(kept).toContain(recent)
   expect(kept).not.toContain(old)
   expect(kept).toHaveLength(total - 1)
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/settings/generation/${old}`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/settings/generation/${old}`)
   await page.getByText('This run is no longer kept').waitFor()
   await page.context().close()
 })
@@ -149,14 +149,14 @@ it('D72, D73: keeps an unresolved failure in view with its retry, until a run su
 
 it('D46, D47: switches agent access, with its address and what it means', async () => {
   const page = await app.open('#/settings')
-  await page.getByText(`${app.server.origin}/plugins/signalk-shipkeeper/mcp`).waitFor()
+  await page.getByText(`${app.signalk.origin}/plugins/signalk-shipkeeper/mcp`).waitFor()
   await page.getByText(/can do whatever that account can do/).waitFor()
   const toggle = page.getByRole('switch', { name: 'Let AI agents connect' })
   expect(await toggle.isChecked()).toBe(true)
   await toggle.click({ force: true })
   await settles(() => toggle.isChecked()).toBe(false)
   expect((await status()).settings.mcpEnabled).toBe(false)
-  expect((await app.server.request(`${PLUGIN_BASE}/mcp`, { as: 'writer', method: 'POST', body: {} })).status).toBe(404)
+  expect((await app.signalk.request(`${PLUGIN_BASE}/mcp`, { as: 'writer', method: 'POST', body: {} })).status).toBe(404)
   await toggle.click({ force: true })
   await settles(async () => (await status()).settings.mcpEnabled).toBe(true)
   await page.context().close()

@@ -442,7 +442,7 @@ it.each(['phone', 'desktop'] as const)('D27: creates a follow-up from a service,
   const followUp = /tasks\/([0-9a-f-]{36})/.exec(hash(page))![1]!
   expect(await read(followUp)).toMatchObject({ title, state: 'pending', followUpOfTaskId: id, parentTaskId: null })
   expect((await read(id)).state).toBe('completed')
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history/${id}`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history/${id}`)
   await region(page, 'About the task').getByText('Followed up by').waitFor()
   await page.context().close()
 })

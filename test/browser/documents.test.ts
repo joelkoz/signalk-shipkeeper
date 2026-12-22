@@ -52,7 +52,7 @@ it.each(ALL)('D29: uploads a file, finds it, opens it and edits its description,
   const id = /documents\/([0-9a-f-]{36})/.exec(page.url())![1]!
   expect(await app.api.read('shipkeeperDocuments', id)).toMatchObject({ title: `Hull survey ${size}`, type: 'report', documentRevision: '2026', byteLength: content.length })
 
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/documents`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/documents`)
   await page.getByRole('searchbox').fill(`survey_${size}`)
   await page.getByText('1 document', { exact: true }).waitFor()
   await page.locator(LIST).getByRole('link', { name: new RegExp(`Hull survey ${size}`) }).click()
@@ -63,7 +63,7 @@ it.each(ALL)('D29: uploads a file, finds it, opens it and edits its description,
   await question(page).getByRole('button', { name: 'Remove document' }).click()
   // Another document opens in its place, or the list, where nothing is beside it.
   await settles(() => new URL(page.url()).hash).toMatch(new RegExp(`^#/documents(/(?!${id})|$)`))
-  expect((await app.server.request(`${PLUGIN_BASE}/documents/${id}/content`, { as: 'reader' })).status).toBe(404)
+  expect((await app.signalk.request(`${PLUGIN_BASE}/documents/${id}/content`, { as: 'reader' })).status).toBe(404)
   await page.context().close()
 })
 
@@ -82,7 +82,7 @@ it('D29: keeps a reference to a document held elsewhere without opening it', asy
   expect(await page.getByRole('link', { name: /Open link|javascript/ }).count()).toBe(0)
   const all: any[] = Object.values(await app.api.list('shipkeeperDocuments'))
   expect(all.find((d) => d.title === 'Rigging certificate')).toMatchObject({ type: 'certificate', sourceKind: 'external' })
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/documents/${ids.invoice}`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/documents/${ids.invoice}`)
   expect(await page.getByRole('link', { name: /^Open link/ }).getAttribute('href')).toBe('https://example.invalid/1042')
   await page.context().close()
 })
@@ -98,7 +98,7 @@ it('D29: shows where a document is used, why it cannot go, and removes one link 
   expect((await app.api.read('shipkeeperTasks', ids['Replace belt']!)).documentIds).toEqual([])
   await region(page, /^Used by/).getByRole('link', { name: /Change oil/ }).click()
   await page.getByRole('heading', { name: 'Change oil', level: 1 }).waitFor()
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/documents/${ids.manual}`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/documents/${ids.manual}`)
   await region(page, /^Used by/).getByText('Acme D100').waitFor()
   await page.context().close()
 })
@@ -119,19 +119,19 @@ it('explains a refusal when the document gains a use while it is being removed',
 it('shows a file that is missing from the server as missing', async () => {
   const id = await upload(app, 'Lost photo', 'lost.jpg', 'pixels', 'photo', 'image/jpeg')
   const { task } = await app.api.ok('recordService', { title: 'Photograph the bilge', target: { kind: 'vessel' }, completion: { dateQuality: 'unknown', documentIds: [id] } })
-  const uploads = join(app.server.configDir, 'plugin-config-data', 'signalk-shipkeeper', 'uploads')
+  const uploads = join(app.signalk.configDir, 'plugin-config-data', 'signalk-shipkeeper', 'uploads')
   // The newest file is the one just stored.
   const before = new Set(readdirSync(uploads))
   expect(before.size).toBeGreaterThan(0)
   const { statSync } = await import('node:fs')
   const newest = [...before].sort((a, b) => statSync(join(uploads, b)).mtimeMs - statSync(join(uploads, a)).mtimeMs)[0]!
-  renameSync(join(uploads, newest), join(app.server.configDir, 'moved-away'))
+  renameSync(join(uploads, newest), join(app.signalk.configDir, 'moved-away'))
   const page = await app.open(`#/documents/${id}`)
   await page.getByText('The file is missing from the server').waitFor()
   expect(await page.getByRole('link', { name: /^Open file/ }).count()).toBe(0)
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history/${task.id}`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history/${task.id}`)
   await page.getByText('File missing from the server').waitFor()
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history`)
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   await page.getByLabel('Include supporting documents (ZIP)').check()
   await page.getByText('the file is missing from the server and cannot be included').waitFor()

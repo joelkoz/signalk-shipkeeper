@@ -44,7 +44,7 @@ async function holdIdentity(page: Page, user: 'writer' | 'second' = 'writer') {
   })
   await app.signIn(page.context(), user)
   // A login renews the cookie that prompts the question.
-  await page.context().addCookies([{ name: 'skLoginInfo', value: encodeURIComponent(JSON.stringify({ status: 'loggedIn', user, renewed: true })), url: app.server.origin, sameSite: 'Strict' }])
+  await page.context().addCookies([{ name: 'skLoginInfo', value: encodeURIComponent(JSON.stringify({ status: 'loggedIn', user, renewed: true })), url: app.signalk.origin, sameSite: 'Strict' }])
   return { release: answer.open, asked: asked.opened }
 }
 
@@ -62,7 +62,7 @@ it('1: never calls a saved task "Not saved" because the stream broke at the same
     socket.connectToServer()
     streams.push(socket)
   })
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${id}`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks/${id}`)
   await page.reload()
   await settles(() => streams.length).toBe(1)
   await page.getByRole('button', { name: 'Complete' }).click()
@@ -240,7 +240,7 @@ it('8: checks first when an unconfirmed new record is saved again', async () => 
 it('says that nothing was sent when nobody can say who is signed in', async () => {
   const { page, sent } = await completing({ notes: 'Still here' })
   await page.route('**/skServer/loginStatus', (route) => route.abort())
-  await page.context().addCookies([{ name: 'skLoginInfo', value: 'renewed', url: app.server.origin, sameSite: 'Strict' }])
+  await page.context().addCookies([{ name: 'skLoginInfo', value: 'renewed', url: app.signalk.origin, sameSite: 'Strict' }])
   await confirm(page)
   const notice = page.getByRole('alert').filter({ hasText: 'Not saved' })
   await notice.getByText('The boat did not answer. Nothing was sent, and your entries are still here.').waitFor()
@@ -306,7 +306,7 @@ it('1: never repeats an unknown completion as someone else, and settles it as th
 it('7: leaves the next dialog alone when the last one finishes refreshing', async () => {
   const page = await app.open('#/more')
   await page.clock.install()
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${id}`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks/${id}`)
   await page.reload()
   await page.getByRole('button', { name: 'Complete' }).click()
   const refresh = gate()

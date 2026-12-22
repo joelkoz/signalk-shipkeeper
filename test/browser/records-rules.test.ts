@@ -92,7 +92,7 @@ it.each(ALL)('gives every control in a dialog 44 px, on a %s', async (size) => {
   for (const [mark, box] of order) expect(mark).toBeGreaterThanOrEqual(box!)
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   if (size !== 'desktop') {
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history?from=2026-01-01`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history?from=2026-01-01`)
     await page.getByRole('button', { name: /^Filters/ }).click()
     await page.getByLabel('Include undated records').waitFor()
     expect(await small(page)).toEqual([])
@@ -133,7 +133,7 @@ it('shows an error instead of loading forever when a form cannot get what it nee
   const page = await app.open('#/people')
   await page.getByRole('link', { name: 'Documents', exact: true }).click()
   await page.route('**/resources/shipkeeperLocations', (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Locations are unavailable' } }))
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history/new`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history/new`)
   await page.reload()
   // The list beside the form says so too.
   await page.getByText('Locations are unavailable').first().waitFor()
@@ -209,7 +209,7 @@ it('offers no reading until the meter’s unit is known, then keeps that unit', 
     const [factor, symbol] = minutes ? [60, 'min'] : [3600, 'hr']
     await route.fulfill({ json: { units: 's', displayUnits: { formula: `value / ${factor}`, inverseFormula: `value * ${factor}`, symbol, displayFormat: '0.0' } } }).catch(() => {})
   })
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history/new?schedule=${schedule}`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history/new?schedule=${schedule}`)
   await page.reload()
   await settles(() => asked).toBeGreaterThan(0)
   await page.getByRole('status', { name: 'Loading the meter' }).waitFor()

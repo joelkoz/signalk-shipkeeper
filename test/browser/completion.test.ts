@@ -89,7 +89,7 @@ it('D64: clears the suggestion for an earlier date, and keeps every detail throu
   const next = await oilChange()
   for (const [user, currency] of [['writer', 'USD'], ['second', '']] as const) {
     await app.signIn(page.context(), user)
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${next.task}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks/${next.task}`)
     await page.reload()
     await page.getByRole('button', { name: 'Complete' }).click()
     await page.getByRole('button', { name: 'More details' }).click()
@@ -217,7 +217,7 @@ it('D19: shows a Signal K feed as a fixed value', async () => {
   const meterId = await create('shipkeeperMeters', { displayName: 'Port hours', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path })
   const { WebSocket } = await import('ws')
   const feed = (hours: number, secondsAgo: number) => new Promise<void>((done, fail) => {
-    const socket = new WebSocket(`${app.server.origin.replace('http', 'ws')}/signalk/v1/stream?subscribe=none&token=${app.server.token('admin')}`)
+    const socket = new WebSocket(`${app.signalk.origin.replace('http', 'ws')}/signalk/v1/stream?subscribe=none&token=${app.signalk.token('admin')}`)
     socket.on('error', fail).on('open', () => socket.send(JSON.stringify({ updates: [{ timestamp: new Date(Date.now() - secondsAgo * 1000).toISOString(), values: [{ path, value: hours * HOUR }] }] }), () => (socket.close(), done())))
   })
   await feed(920, 60)
@@ -262,7 +262,7 @@ describe('D01: losing the connection during a save', () => {
       drop = false
       // The server commits, and the answer is lost along with the connection.
       await route.fetch()
-      await app.server.stop()
+      await app.signalk.stop()
       await route.abort()
     })
     const total = (await app.api.ok('listServiceHistory')).total
@@ -270,7 +270,7 @@ describe('D01: losing the connection during a save', () => {
     await page.getByText('Not confirmed yet').waitFor()
     await page.getByText('Not connected to the boat.').waitFor()
     expect(await page.getByText('Service recorded').count()).toBe(0)
-    await app.server.start()
+    await app.signalk.start()
     await page.getByText('Service recorded.').waitFor({ timeout: 40_000 })
     expect(requests).toEqual([requests[0], requests[0]])
     expect((await app.api.ok('listServiceHistory')).total).toBe(total + 1)
@@ -335,7 +335,7 @@ describe('D25: late evidence against outstanding work', () => {
     await read(985, observed.meterId)
     const [{ id: observationId }] = await app.api.ok('listReadings', { meterId: observed.meterId })
     await app.api.ok('recordService', { definitionId: observed.schedule, completion: { serviceDate: app.api.day(-1), dateQuality: 'actual', observationId } })
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/schedules/${observed.schedule}/review`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/schedules/${observed.schedule}/review`)
     await page.getByText('985 h', { exact: true }).waitFor()
     await page.context().close()
   })
@@ -374,7 +374,7 @@ it('D18: gives a form one unit for its whole life, and never before it is known'
   let release = () => {}
   const held = new Promise<void>((done) => (release = done))
   await page.route('**/runTime/meta', async (route) => (await held, route.fulfill({ json: { units: 's', displayUnits: unit } })))
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/new`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks/new`)
   await page.getByRole('status', { name: 'Loading the form' }).waitFor()
   expect(await page.getByLabel('Title').count()).toBe(0)
   release()
@@ -385,9 +385,9 @@ it('D18: gives a form one unit for its whole life, and never before it is known'
   await due.fill('1500')
   unit = { formula: 'value / 3600', inverseFormula: 'value * 3600', symbol: 'h' }
   const again = page.waitForResponse('**/runTime/meta')
-  await app.server.stop()
+  await app.signalk.stop()
   await page.getByText('Not connected to the boat.').waitFor()
-  await app.server.start()
+  await app.signalk.start()
   await again
   await settles(() => page.getByText('Not connected to the boat.').count()).toBe(0)
   await page.getByRole('button', { name: 'Add task' }).click()

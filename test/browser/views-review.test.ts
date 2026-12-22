@@ -503,7 +503,7 @@ describe('readings and totals', () => {
     await page.getByText('Total unknown').first().waitFor()
     await page.getByRole('button', { name: 'Correct details' }).click()
     await total(page).getByText('—').waitFor()
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${taskId}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks/${taskId}`)
     await block(page, 'Completed').getByText('Total unknown').waitFor()
     await page.context().close()
   })

@@ -1,7 +1,7 @@
 // The package as it would be published: what is in it, and the setup run from an
 // installed copy with nothing outside this computer in reach (D04, D45, D49).
 // Run `npm run build` first, since it packs what is there.
-import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_process'
+import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -162,11 +162,17 @@ describe('setup from the installed package, with no internet', () => {
     await client.close()
 
     if (blocks) return
-    // Elsewhere the connections that are open now are all that can be checked.
+    // Elsewhere only open connections can be checked. At startup Signal K itself
+    // fetches the App Store's plugin list, and drops that connection seconds later.
     for (const dir of [boat, aboard]) {
       const { pid } = JSON.parse(readFileSync(join(dir, '.shipkeeper/sandbox.json'), 'utf8')).current
-      const open = execFileSync('lsof', ['-a', '-p', String(pid), '-iTCP', '-sTCP:ESTABLISHED', '-Fn', '-nP'], { encoding: 'utf8' })
-      expect(open.split('\n').filter((l) => l.startsWith('n') && !/->(127\.0\.0\.1|\[::1\]):/.test(l))).toEqual([])
+      const outside = () => {
+        // lsof exits with 1 and prints nothing when there are no connections at all.
+        const open = spawnSync('lsof', ['-w', '-a', '-p', String(pid), '-iTCP', '-sTCP:ESTABLISHED', '-Fn', '-nP'], { encoding: 'utf8' })
+        expect({ error: open.error, stderr: open.stderr }).toEqual({ error: undefined, stderr: '' })
+        return open.stdout.split('\n').filter((l) => l.startsWith('n') && !/->(127\.0\.0\.1|\[::1\]):/.test(l))
+      }
+      await expect.poll(outside, { timeout: 20_000, interval: 500 }).toEqual([])
     }
   }, 180_000)
 })

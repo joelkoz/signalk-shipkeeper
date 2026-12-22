@@ -519,7 +519,7 @@ describe('retiring and replacing', () => {
     await settles(() => focused(page)).toContain('Crowded part 2')
     await settles(() => page.getByRole('radiogroup', { name: 'Crowded part 2' }).evaluate((g) => g.getBoundingClientRect().top >= -80 && g.getBoundingClientRect().top < innerHeight - 120)).toBe(true)
 
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/${e.alternator}/replace`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${e.alternator}/replace`)
     page.on('dialog', (d) => void d.accept())
     await page.getByLabel('Name').fill('')
     await next(page)
@@ -645,7 +645,7 @@ describe('models and recommendations', () => {
     await page.getByText('Every 100 h').waitFor()
     await page.getByText('Use the long funnel.').waitFor()
     expect(await page.getByRole('textbox').count()).toBe(0)
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/${e.starter}/retire`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${e.starter}/retire`)
     await page.getByRole('heading', { name: 'Retire Starter motor' }).waitFor()
     await page.getByText('Your account can view but not change these records.').waitFor()
     await page.context().close()

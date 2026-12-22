@@ -196,7 +196,7 @@ describe('D57 and D58: one component', () => {
     await block(page, 'Costs').getByText('$120.00').waitFor()
     await api.edit('shipkeeperComponents', alternator, { parentComponentId: null })
     await block(page, 'Costs').getByText('No costs recorded.').waitFor()
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/${alternator}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${alternator}`)
     await block(page, 'Costs').getByText('$120.00').waitFor()
     await page.context().close()
   })
@@ -267,7 +267,7 @@ describe('D05 and D08: adding and editing equipment', () => {
     }
     await remove()
     await page.getByRole('alert').getByText(/cannot be removed while it has \d+ components/).waitFor()
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/systems/${spare}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/systems/${spare}`)
     await page.getByRole('heading', { name: 'Spare system', level: 1 }).waitFor()
     await remove()
     await page.getByText('Spare system was removed.').waitFor()
@@ -355,7 +355,7 @@ describe('D32 to D35: models and recommendations', () => {
     await page.getByRole('link', { name: `Testwell V${expected}`, exact: true }).click()
     expect(await dueAt(starboard.schedule)).toBe(1060)
 
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/models/${model}/recommendations/${template}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/models/${model}/recommendations/${template}`)
     await review()
     await page.getByRole('radio', { name: choice }).check()
     await page.getByRole('button', { name: 'Save changes' }).click()

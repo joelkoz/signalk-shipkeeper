@@ -134,7 +134,7 @@ it('enters a service, opens its manual and exports it without the server asking 
   const manual = /documents\/([0-9a-f-]{36})/.exec(page.url())![1]!
   const invoice = await api.create('shipkeeperDocuments', { title: 'Pump invoice', type: 'invoice', sourceKind: 'external', locator: 'https://yard.example/1042' })
 
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history/new`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history/new`)
   await choose(page, 'Kind of service', 'Other task')
   await page.getByLabel('Task done').fill('Service the bilge pump')
   await pick(page, 'For', 'vessel', 'Vessel')
@@ -151,14 +151,14 @@ it('enters a service, opens its manual and exports it without the server asking 
   await file.waitForLoadState()
   expect(await file.locator('body').textContent()).toBe('Grease yearly.')
   await file.close()
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/documents`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/documents`)
   for (const [search, id] of [['pump manual', manual], ['pump invoice', invoice]]) {
     await page.getByRole('searchbox').fill(search!)
     await page.getByText('1 document', { exact: true }).waitFor()
     await page.locator(`${LIST} a[href*="${id}"]`).waitFor()
   }
 
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history?search=bilge+pump`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history?search=bilge+pump`)
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Export service history' })
   await dialog.getByLabel('Include supporting documents (ZIP)').check()
@@ -172,7 +172,7 @@ it('enters a service, opens its manual and exports it without the server asking 
 })
 
 it('shows a boat set up through MCP with the same records, links and forecasts as MCP and REST (D45 to D48)', async () => {
-  const { api, server } = app
+  const { api, signalk: server } = app
   const client = new Client({ name: 'acceptance', version: '1.0.0' })
   await client.connect(
     new StreamableHTTPClientTransport(new URL(`${server.origin}${PLUGIN_BASE}/mcp`), { requestInit: { headers: { authorization: `Bearer ${server.token('writer')}` } } })

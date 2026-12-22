@@ -71,10 +71,10 @@ it('changes no task by sorting (D59)', async () => {
 
 it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser (D61)', async () => {
   // Let people read without signing in, as many boats do.
-  const file = join(app.server.configDir, 'security.json')
-  await app.server.stop()
+  const file = join(app.signalk.configDir, 'security.json')
+  await app.signalk.stop()
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), allow_readonly: true }))
-  await app.server.start()
+  await app.signalk.start()
 
   const saveFilter = async (page: Page, name: string) => {
     await page.getByRole('button', { name: 'Saved filters' }).click()
@@ -86,7 +86,7 @@ it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser
   }
   /** What opening Work shows: the sort, the filter in use and how many tasks match. */
   const onOpening = async (page: Page) => {
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/`)
     await openWork(page)
     const count = page.getByText(/^\d+ (matching|outstanding) tasks?$/)
     await count.waitFor()
@@ -94,7 +94,7 @@ it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser
     return [await sort(page).inputValue(), await filters.innerText(), await count.innerText()]
   }
   const everyone = async (page: Page) => {
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?all=true`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks?all=true`)
     await page.getByText('7 outstanding tasks').waitFor()
   }
 
@@ -116,7 +116,7 @@ it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser
   await tablet.getByRole('menuitem', { name: 'Save these filters…' }).waitFor()
   expect(await tablet.getByRole('menuitem', { name: 'Critical' }).count()).toBe(0)
   await tablet.keyboard.press('Escape')
-  await tablet.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?status=overdue`)
+  await tablet.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks?status=overdue`)
   await saveFilter(tablet, 'Overdue only')
   await settles(() => onOpening(tablet)).toEqual(['priority', 'Overdue only', '1 matching task'])
   await everyone(tablet)
@@ -126,7 +126,7 @@ it('keeps each login\'s filter and sort to itself, and a guest\'s in the browser
   await tablet.reload()
   await settles(() => onOpening(tablet)).toEqual(untouched)
   await everyone(tablet)
-  await tablet.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?severity=none`)
+  await tablet.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks?severity=none`)
   await saveFilter(tablet, 'Guest filter')
   await sort(tablet).selectOption('due')
   await tablet.reload()
@@ -151,7 +151,7 @@ it('opens a filtered link in a clean browser, and adds, edits and completes a ta
     Object.assign(window, { pointers: kinds })
     addEventListener('pointerdown', (event) => kinds.push(event.pointerType), true)
   })
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks?severity=critical&priority=urgent`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks?severity=critical&priority=urgent`)
   await page.reload()
   await page.getByText('1 matching task').waitFor()
   expect(await taskIds(page)).toEqual([ids.urgent])

@@ -22,7 +22,8 @@ export interface Api {
 }
 
 export interface App {
-  server: TestServer
+  /** Not called `server`: Signal K's plugin check takes `app.server` for a server internal. */
+  signalk: TestServer
   api: Api
   /** A fresh browser profile. Pages fail the test on script errors and on requests to anywhere else. */
   open(path?: string, options?: { as?: User | null; size?: Size; dark?: boolean; plainHttp?: boolean; timezone?: string; locale?: string }): Promise<Page>
@@ -97,7 +98,7 @@ export async function startApp({ secure = true, env }: { secure?: boolean; env?:
     const { body } = await server.request(`${PLUGIN_BASE}/generation`, { as: 'admin' })
     const problems: string[] = []
     const app: App = {
-      server,
+      signalk: server,
       api: apiFor(server, body.settings.vesselDate),
       problems,
       async signIn(context, as) {

@@ -12,9 +12,9 @@ export const ALL: Size[] = ['phone', 'tablet', 'desktop']
 export async function upload(app: App, title: string, filename: string, content: Uint8Array | string, type = 'invoice', mediaType = 'text/plain') {
   const id = randomUUID()
   const query = new URLSearchParams({ title, type, originalFilename: filename, mediaType })
-  const response = await fetch(`${app.server.origin}${PLUGIN_BASE}/documents/${id}/content?${query}`, {
+  const response = await fetch(`${app.signalk.origin}${PLUGIN_BASE}/documents/${id}/content?${query}`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${app.server.token('writer')}`, 'content-type': 'application/octet-stream' },
+    headers: { authorization: `Bearer ${app.signalk.token('writer')}`, 'content-type': 'application/octet-stream' },
     body: Buffer.from(content as string)
   })
   if (!response.ok) throw new Error(await response.text())

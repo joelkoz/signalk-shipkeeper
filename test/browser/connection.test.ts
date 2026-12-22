@@ -15,7 +15,7 @@ it('keeps saving and refreshing when only the live stream is blocked', async () 
   const requests: string[] = []
   page.on('request', (r) => void requests.push(new URL(r.url()).pathname))
   await page.routeWebSocket(/\/signalk\/v1\/stream/, (socket) => socket.close())
-  await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks`)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks`)
   await page.reload()
   await page.getByText('Live updates are blocked.').waitFor()
   expect(await page.getByText('Not connected to the boat.').count()).toBe(0)

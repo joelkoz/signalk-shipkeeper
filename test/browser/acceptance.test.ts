@@ -51,7 +51,7 @@ describe('due points', () => {
     expect((await words(due)).match(/Estimated/g)).toHaveLength(1)
     const open = await next(schedule)
     await read(meterId, 1020 * HOUR)
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/tasks/${open}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks/${open}`)
     await settles(() => words(page.getByRole('main'))).toMatch(/Due at 1,020 h · Due now Estimated/)
 
     // The same service, now with the reading from the invoice.
@@ -83,9 +83,9 @@ describe('due points', () => {
     await page.getByRole('button', { name: 'Complete' }).click()
     await page.getByRole('button', { name: 'Confirm completion' }).click()
     await page.getByText('Service recorded.').waitFor()
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/history/${task}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/history/${task}`)
     await page.getByText('3 scheduled dates passed first').waitFor()
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/schedules/${schedule}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/schedules/${schedule}`)
     await settles(() => words(block(page, 'Next due'))).toMatch(/in \d+ days|tomorrow/)
     expect(await words(block(page, 'Next due'))).not.toContain('missed')
     expect((await api.ok('getForecast', { definitionId: schedule })).due.date).toBe(on(1))
@@ -124,7 +124,7 @@ describe('due points', () => {
     /** Opens the schedule afresh, so that the unit is asked for again. */
     const show = async () => {
       await page.goto('about:blank')
-      await page.goto(`${app.server.origin}/signalk-shipkeeper/#/schedules/${schedule}`)
+      await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/schedules/${schedule}`)
       return block(page, 'Next due')
     }
     const known = async () => {
@@ -139,7 +139,7 @@ describe('due points', () => {
     expect(before[0].usage).toBe(1_852_000)
 
     // Typed in kilometres, the reading reaches the same threshold.
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/equipment/meters/${meterId}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/meters/${meterId}`)
     await page.getByRole('button', { name: 'Enter reading' }).click()
     await page.getByLabel('Meter reading').fill('1852')
     await page.getByRole('button', { name: 'Save reading' }).click()
@@ -157,9 +157,9 @@ it('warns on the dashboard about a run that really failed, until a run succeeds 
   await api.ok('setScheduleBaseline', { definitionId: schedule, expectedRevision: 1, choice: 'baseline', date: api.day(-60) })
   const unrelated = await meterAt('Bow thruster', 10 * HOUR)
   const setEnabled = async (enabled: boolean) => api.ok('updateGenerationSettings', { expectedRevision: (await api.ok('getGenerationStatus')).settings.revision, enabled })
-  const notice = async () => (await app.server.request('/signalk/v1/api/vessels/self/notifications/shipkeeper/taskGeneration', { as: 'reader' })).body?.value?.state
+  const notice = async () => (await app.signalk.request('/signalk/v1/api/vessels/self/notifications/shipkeeper/taskGeneration', { as: 'reader' })).body?.value?.state
   const change = (sql: string) => {
-    const db = new DatabaseSync(join(app.server.configDir, 'plugin-config-data/signalk-shipkeeper/shipkeeper.sqlite'))
+    const db = new DatabaseSync(join(app.signalk.configDir, 'plugin-config-data/signalk-shipkeeper/shipkeeper.sqlite'))
     db.exec('PRAGMA busy_timeout = 5000')
     db.exec(sql)
     db.close()
@@ -221,7 +221,7 @@ it('shows the service completed on a phone, and its forecast, alike on a tablet 
     await service.getByText('Drained warm').waitFor()
     await settles(() => words(service)).toContain('931 h')
     const done = await words(service)
-    await page.goto(`${app.server.origin}/signalk-shipkeeper/#/schedules/${schedule}`)
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/schedules/${schedule}`)
     await block(page, 'Next due').getByText('Due at 1,031 h · 100 h remaining').waitFor()
     seen.push([done, await words(block(page, 'Next due'))])
     await page.context().close()

@@ -308,7 +308,7 @@ describe('D18 to D21 and D66: meters', () => {
   it('keeps a Signal K meter read only, and adjusts its offset with a preview', async () => {
     const path = 'propulsion.port.runTime'
     // Another program on the boat reports the engine's hours.
-    const socket = new WebSocket(`${app.server.origin.replace('http', 'ws')}/signalk/v1/stream?subscribe=none&token=${app.server.token('admin')}`)
+    const socket = new WebSocket(`${app.signalk.origin.replace('http', 'ws')}/signalk/v1/stream?subscribe=none&token=${app.signalk.token('admin')}`)
     await new Promise((done, fail) => socket.on('open', done).on('error', fail))
     const report = (hours: number) =>
       socket.send(JSON.stringify({ context: 'vessels.self', updates: [{ timestamp: new Date().toISOString(), values: [{ path, value: hours * HOUR }] }] }))
