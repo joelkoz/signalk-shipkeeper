@@ -39,8 +39,7 @@ export function TaskDetail({ id, search, editing }: { id: string; search: WorkSe
   const query = useOperation('getTaskItem', { taskId: id })
   return (
     <div className={classes.page}>
-      {!query.data && <PageHeader title="Task" back={{ label: 'Tasks', href: link('work', search) }} />}
-      <QueryState query={query} what="this task">
+      <QueryState query={query} what="this task" header={<PageHeader title="Task" back={{ label: 'Tasks', href: link('work', search) }} />}>
         {(item) => (editing ? <Edit item={item} search={search} /> : <Task item={item} search={search} />)}
       </QueryState>
     </div>

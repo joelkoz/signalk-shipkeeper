@@ -454,7 +454,7 @@ describe('the component page (7)', () => {
     await upcoming.getByText('Nothing coming up.').waitFor()
     expect(await page.getByText('No active schedules.').count()).toBe(0)
     await upcoming.getByRole('link', { name: 'All schedules of this unit itself' }).click()
-    await page.getByRole('list', { name: 'Schedules' }).getByRole('link', { name: /Overdue service/ }).waitFor()
+    await page.getByRole('list', { name: 'Schedules', exact: true }).getByRole('link', { name: /^Overdue service/ }).waitFor()
     await page.context().close()
   })
 })
@@ -519,8 +519,8 @@ describe('retiring and replacing', () => {
     await settles(() => focused(page)).toContain('Crowded part 2')
     await settles(() => page.getByRole('radiogroup', { name: 'Crowded part 2' }).evaluate((g) => g.getBoundingClientRect().top >= -80 && g.getBoundingClientRect().top < innerHeight - 120)).toBe(true)
 
-    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${e.alternator}/replace`)
     page.on('dialog', (d) => void d.accept())
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${e.alternator}/replace`)
     await page.getByLabel('Name').fill('')
     await next(page)
     await settles(() => focused(page)).toBe('displayName')

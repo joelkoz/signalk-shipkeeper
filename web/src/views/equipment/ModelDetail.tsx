@@ -22,7 +22,7 @@ import { ModelForm } from './pickers'
 export function ModelDetail({ id, search }: { id: string; search?: string }) {
   const model = useRecord('shipkeeperModels', id)
   return (
-    <QueryState query={model} what="this model">
+    <QueryState query={model} what="this model" header={<PageHeader title="Equipment type" back={{ label: 'Equipment types', href: link('models', { search }) }} />}>
       {(m) => <Detail model={m} search={search} />}
     </QueryState>
   )
@@ -51,7 +51,7 @@ function Detail({ model, search }: { model: Model; search?: string }) {
   if (edit.editing) {
     return (
       <div className={classes.form} ref={edit.form}>
-        <PageHeader title={`Edit ${name}`} />
+        <PageHeader title={`Edit ${name}`} name={name} />
         <Panel>
           <Text mb="md">The new name shows on every unit of this model.</Text>
           <ModelForm model={model} onCancel={edit.stop} onSaved={edit.stop} />

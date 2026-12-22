@@ -368,7 +368,7 @@ Use React, TypeScript and Vite with [Mantine](docs/webapp.md#component-library-d
 
 ## List and details (D82)
 
-Show a [list beside its selected record](docs/webapp.md#list-and-details-d82) on every screen that lists records, wherever both fit. Choosing entries in the list adds nothing to the browser history.
+Show a [list beside its selected record](docs/webapp.md#list-and-details-d82) on every screen that lists records, wherever both fit. Choosing entries in the list adds nothing to the browser history. Above every page show a breadcrumb of the pages that led to it, each of which leads back to its page. Choosing an entry after going to its list in the menu clears it on every tab.
 
 ## Equipment explorer (D56, D83)
 
@@ -378,7 +378,7 @@ Meters have no screen of their own. Show each unit's meters, with their readings
 
 ## Schedules by rule (D85)
 
-List [each model recommendation once](docs/webapp.md#schedules-by-rule-d85), under its model, with the schedule of every unit that inherits it beneath it. List the owner's own schedules by what they are for. Each model, recommendation and group folds. Adding a schedule asks first whether it is for every unit of a model or for one thing.
+List [each model recommendation once](docs/webapp.md#schedules-by-rule-d85), under its model, with the schedule of every unit that inherits it beneath it. List the owner's own schedules by what they are for. Each model, recommendation and group opens its own details, and folds with an arrow beside it. Adding a schedule asks first whether it is for every unit of a model or for one thing.
 
 ## Component detail (D57)
 

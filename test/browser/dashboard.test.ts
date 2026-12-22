@@ -91,7 +91,8 @@ describe('D52: with work outstanding', () => {
     await page.goBack()
     await row.waitFor()
     await settles(() => row.count()).toBe(1)
-    expect(await row.getByText('Task created').count()).toBe(0)
+    // The row shows what it had until the new forecast arrives.
+    await settles(() => row.getByText('Task created').count()).toBe(0)
     await page.context().close()
   })
 })

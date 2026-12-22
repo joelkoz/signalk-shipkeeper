@@ -38,7 +38,7 @@ export default function ChangeModelView() {
   const unit = useRecord('shipkeeperComponents', params.id)
   return (
     <div className={forms.form}>
-      <QueryState query={unit} what="this equipment">
+      <QueryState query={unit} what="this equipment" header={<PageHeader title="Change the model" back={{ label: 'Equipment', href: link('component', { id: params.id }) }} />}>
         {(u) => <Change unit={u} />}
       </QueryState>
     </div>

@@ -34,7 +34,7 @@ export function PlaceDetail({ kind, id, search }: { kind: View; id: string; sear
   const found = places?.find((p) => p.id === id)
   if (found) held.current = found
   return (
-    <QueryState<unknown> query={query} what={`this ${kind}`}>
+    <QueryState<unknown> query={query} what={`this ${kind}`} header={<PageHeader title={PLACE[kind].name} back={back} />}>
       {() => {
         const place = found ?? (edit.editing ? held.current : undefined)
         if (place) return <Detail kind={kind} place={place} places={places!} back={back} edit={edit} />
@@ -71,7 +71,7 @@ function Detail({ kind, place, places, back, edit }: { kind: View; place: Editab
   if (edit.editing) {
     return (
       <div className={classes.form} ref={edit.form}>
-        <PageHeader title={`Edit ${name}`} />
+        <PageHeader title={`Edit ${name}`} name={name} />
         <Panel>
           <PlaceForm kind={kind} place={place} onCancel={edit.stop} onSaved={() => (edit.stop(), toast.success('Changes saved.'))} />
         </Panel>

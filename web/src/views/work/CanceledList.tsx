@@ -76,7 +76,7 @@ export function CanceledList({ search, selected }: { search: WorkSearch; selecte
   )
   return (
     <>
-      <PageHeader title="Canceled tasks" back={{ label: 'Tasks', href: link('work') }} />
+      <PageHeader title="Canceled tasks" back={{ label: 'Tasks', href: link('work'), within: true }} />
       {list}
       <FilterPanel opened={filtering} onClose={() => setFiltering(false)} value={filters} onChange={change} total={canceled.error ? undefined : canceled.data?.total} canceled />
     </>

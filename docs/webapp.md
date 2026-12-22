@@ -86,6 +86,10 @@ Tasks, Canceled tasks, Schedules, History, Documents, People, Models and Equipme
 - Choosing an entry, changing a filter or editing the open record replaces the current address. Back then leaves the screen. A link inside a record to another record, or to another screen, adds to the browser history.
 - Opening a screen without a selection shows the entry viewed there last, or the first one listed. Remember it for the browser session, and never reopen a deleted record. On a compact layout, show the list.
 - Choosing an entry with the keyboard keeps focus in the list. Ask before leaving unsaved entries.
+- Above the title of every page, show a breadcrumb: the pages that led to it, the first one first. Each goes straight back to its page and takes the later ones off. The arrow before them goes back one page. Every link that opens another page adds one, also within a tab. The menu adds one while there is a breadcrumb, but never starts one. A form that was saved, a page that only changed its filters and the link up to a page's list or equipment add none. When a page in the breadcrumb has the same name as another one or as the open page, say what kind of page it is, as in **Schedule: Change engine oil and filter**.
+- There is one breadcrumb for the whole app. Choosing an entry in the list clears it everywhere, also on earlier pages in the browser history, when the owner went to that list in the menu, and so does choosing the open tab in the menu. **Equipment list** and **Equipment types** count as such tabs, and so do **Tasks** and **Canceled tasks**. Another page or filter of the same list changes nothing. When a link led to the list, the breadcrumb stays, because the entry is still part of what the link was followed for.
+- Show the last three pages, or the last one on a compact layout, on one line. A button shows the earlier ones. On a compact layout the list an entry was chosen from is one of them. Without a breadcrumb, as from a bookmark, show a link to the list there.
+- The breadcrumb belongs to each entry of the browser history, so it survives a reload and agrees with the browser's own Back and Forward.
 
 ### Interaction rules
 
@@ -150,9 +154,20 @@ For Port Engine → Raw Water Pump → Impeller, record USD 300 on the engine an
 
 ## Schedules by rule (D85)
 
-The Schedules list has two parts. **From models** groups each model that has recommendations. Under the model, each recommendation shows its title and terms once. Its terms are changed at the model (D33). Beneath it, one row per unit that inherits it shows that unit's schedule and when it is due. **Your own** groups the schedules the owner made by what they are for: a unit, a system, a location or the vessel. Selecting a unit's row, or one of your own, shows that schedule's details. Search and the status filter apply to these rows. A recommendation or group with no row left is hidden.
+The Schedules list has two parts. **From models** groups each model that has recommendations. Under the model, each recommendation shows its title and terms once. Beneath it, one row per unit that inherits it shows that unit's schedule and when it is due. **Your own** groups the schedules the owner made by what they are for: a unit, a system, a location or the vessel. What a heading holds is set in beneath it. Search and the status filter apply to these rows. A recommendation or group with no row left is hidden.
 
-A model, a recommendation and each group of your own fold and unfold. They start folded, except those holding the open schedule, and stay as left until the browser tab is closed. A folded group says how many it holds and how many of them are overdue or due. A search or a filter unfolds everything it found.
+Every row, headings included, selects what the details show:
+
+| Row | Its details |
+|---|---|
+| Model | Its recommendations, each with its terms, how many units it covers and how many are overdue or due, and a link to the model |
+| Recommendation | Its terms and description, every unit it covers with when that unit is due, and its sources. **Edit** changes or removes it for the model, and so for all of them (D33, D34). |
+| Unit under a recommendation, or one of your own schedules | That schedule |
+| What your own schedules are for | Every schedule of it, including those recommended for its model, and a link to it |
+
+The details always show the schedules in use, whatever the list's filters, and any retired ones apart from them. A retired schedule whose recommendation was removed is listed by what it is for.
+
+An arrow beside each heading folds and unfolds it, and changes nothing else. Headings start folded, except those above the selected row, and stay as left until the browser tab is closed. A heading says how many it holds and how many of them are overdue or due. A search or a filter unfolds everything it found.
 
 A schedule of a unit with a meter of its kind shows that meter as its default and offers no empty choice, because the rule would bind it again (D84).
 
@@ -160,7 +175,7 @@ A schedule of a unit with a meter of its kind shows that meter as its default an
 
 ### Schedules acceptance
 
-Give two engines the same model with an oil-change recommendation, and add an owner-made schedule for the vessel. The oil change is listed once, under the model, with both engines beneath it. Selecting an engine shows its own schedule. The vessel schedule is listed under the vessel.
+Give two engines the same model with an oil-change recommendation, and add an owner-made schedule for the vessel. The oil change is listed once, under the model, with both engines beneath it. Selecting the oil change shows its terms and both engines. Selecting an engine shows its own schedule. The vessel schedule is listed under the vessel.
 
 ## Task list sorting (D59)
 
@@ -330,6 +345,17 @@ Verify that a multi-page export contains every matching task once, including a s
 Offer **Include supporting documents (ZIP)** when exporting CSV or PDF. Leave the report available as a standalone download. When ZIP is selected, show how many distinct files will be included and identify external references and unavailable uploads separately. Make clear that shared invoices are included in full and can describe other work.
 
 Include a readable index with the service IDs, document titles and relative file paths inside the archive. Distinguish reference-only documents from missing uploads. Verify that the report and included files open without a connection to the vessel.
+
+## Reading documents (D29)
+
+An uploaded Markdown document has a **View Document** button wherever another file has **Open file**. It opens the document, formatted, in a dialog with a link to download the original. An upload is Markdown if its media type says so or its file name ends in `.md` or `.markdown`, because browsers often upload Markdown as plain text or without a type. Web links keep **Open link**, whatever they lead to.
+
+- The dialog fills the screen on a compact layout. Long documents scroll inside it. Wide tables and code scroll by themselves.
+- Treat the file as untrusted. HTML in it is shown as text, except that line breaks work. Comments are hidden, except in code or when they never end. Only web, email and telephone addresses become links, and they open in a new tab. Links to headings and footnotes move within the dialog.
+- Never fetch an image. Show its description instead.
+- Offer only the original when the file is larger than 1 MB.
+
+The formatter is `markdown-to-jsx`. It makes React elements, never HTML strings, has no dependencies of its own, and is fast enough for long manuals on a phone. It loads when the first document is viewed, so it adds nothing to the start of the app.
 
 ## Document selection (D76)
 

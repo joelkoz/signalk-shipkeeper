@@ -3,6 +3,7 @@ import { IconAlertOctagon, IconAlertTriangle, IconChevronDown, IconChevronRight,
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../../lib/store'
 import { Tag } from '../../components/labels'
+import { useShowCurrent } from '../../components/useShowCurrent'
 import classes from './Equipment.module.css'
 import { type Node, allNodes, chosenRow, openRows, setOpen } from './tree'
 import type { Summary } from './UnitRow'
@@ -36,17 +37,8 @@ export function EquipmentTree({ tree, here, unfolded, marks, readings, href }: T
     if (above && !unfolded) setOpen(above.split(' '), true)
   }, [above, unfolded])
   const current = here.at(-1)?.key
-  // Once the way to it is open, the selected row is scrolled into the list's sight, once.
   const root = useRef<HTMLUListElement>(null)
-  const shown = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    const row = root.current?.querySelector<HTMLElement>('[aria-current="true"]')
-    const pane = row?.closest<HTMLElement>('[data-list-pane]')
-    if (!row || !pane || shown.current === current) return
-    shown.current = current
-    const [a, b] = [row.getBoundingClientRect(), pane.getBoundingClientRect()]
-    if (a.top < b.top || a.bottom > b.bottom) pane.scrollTop += a.top - b.top - b.height / 3
-  })
+  useShowCurrent(root, current)
 
   const row = (node: Node) => {
     const open = isOpen(node.key)

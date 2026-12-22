@@ -50,16 +50,17 @@ export function MeterDetail({ id }: { id: string }) {
   const vessel = useVessel()
   // The page follows a changed unit preference. Its dialogs keep the unit they opened with.
   const live = useMeters()?.get(id)
+  const header = <PageHeader title="Meter" back={{ label: 'Equipment', href: link('equipment') }} />
   return (
-    <QueryState query={record} what="this meter">
+    <QueryState query={record} what="this meter" header={header}>
       {(meter) =>
         vessel ? (
-          <Lookups>
+          <Lookups header={header}>
             {/* The list can be a moment behind a meter that was just added. */}
-            {() => (live ? <Detail info={{ meter, unit: live.unit }} vessel={vessel} /> : <LoadingState />)}
+            {() => (live ? <Detail info={{ meter, unit: live.unit }} vessel={vessel} /> : <>{header}<LoadingState /></>)}
           </Lookups>
         ) : (
-          <PendingState queries={[status]} what="this meter" />
+          <>{header}<PendingState queries={[status]} what="this meter" /></>
         )
       }
     </QueryState>

@@ -9,7 +9,7 @@ import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useOperation, useRecord, useRecords } from '../../api/queries'
 import type { Model, Recommendation, Result } from '../../api/types'
-import { back, link } from '../../app/router'
+import { back, link, navigate } from '../../app/router'
 import { modelText, targetValue, useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
@@ -19,6 +19,7 @@ import { QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
+import { forget } from '../../lib/last-viewed'
 import { looksTheSame } from '../../lib/shown'
 import { uuid } from '../../lib/uuid'
 import { useOffline } from '../../session/live'
@@ -32,16 +33,24 @@ import { DocumentLinks } from './DocumentLinks'
 import classes from './Equipment.module.css'
 import forms from './Form.module.css'
 
+/** The page a form was opened from, when that is not the model's, and where to go once the recommendation is removed. */
+interface From {
+  label: string
+  home: string
+  gone: string
+}
+
 /** Adds, edits or removes one recommendation of a model (D32 to D34, D80). */
-export function RecommendationPage({ model: modelId, id, search }: { model: string; id: string | null; search?: string }) {
+export function RecommendationPage({ model: modelId, id, search, from }: { model: string; id: string | null; search?: string; from?: From }) {
   const model = useRecord('shipkeeperModels', modelId)
   const existing = useRecord('shipkeeperTemplates', id)
   const home = link('model', { id: modelId, search })
+  const header = <PageHeader title="Recommended maintenance" back={{ label: from?.label ?? 'Equipment type', href: from?.home ?? home, within: true }} />
   return (
     <div className={forms.form}>
-      <QueryState query={model} what="this model">
+      <QueryState query={model} what="this model" header={header}>
         {(m) =>
-          id === null ? <New model={m} home={home} /> : <QueryState query={existing} what="this recommendation">{(t) => <Existing model={m} template={t} home={home} />}</QueryState>
+          id === null ? <New model={m} home={home} /> : <QueryState query={existing} what="this recommendation" header={header}>{(t) => <Existing model={m} template={t} from={from ?? { label: modelText(m), home, gone: home }} />}</QueryState>
         }
       </QueryState>
     </div>
@@ -81,7 +90,8 @@ function New({ model, home }: { model: Model; home: string }) {
   )
 }
 
-function Existing({ model, template, home }: { model: Model; template: Recommendation; home: string }) {
+function Existing({ model, template, from }: { model: Model; template: Recommendation; from: From }) {
+  const { home, gone } = from
   const { canWrite } = useSession()
   // Once open for editing it stays, so a draft survives signing in again.
   const editable = useRef(canWrite)
@@ -90,11 +100,13 @@ function Existing({ model, template, home }: { model: Model; template: Recommend
   const removed = () => {
     // The recommendation is gone, and edits to it with it, so leaving must not ask about them.
     flushSync(() => setStep('removed'))
-    back(home)
+    forget(template.id)
+    if (gone === home) back(home)
+    else navigate(gone, { replace: true })
   }
   return (
     <>
-      <PageHeader title={step === 'edit' ? 'Recommended maintenance' : 'Remove a recommendation'} subtitle={modelText(model)} back={{ label: modelText(model), href: home, within: true }} />
+      <PageHeader title={step === 'edit' ? 'Recommended maintenance' : 'Remove a recommendation'} name="Recommended maintenance" subtitle={modelText(model)} back={{ label: from.label, href: home, within: true }} />
       {step === 'remove' && <Removal template={template} onCancel={() => setStep('edit')} onDone={removed} />}
       {step !== 'removed' && (
         // Hidden, not removed, while a removal is reviewed. Edits are still there afterwards.

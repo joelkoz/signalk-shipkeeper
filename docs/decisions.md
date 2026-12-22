@@ -957,6 +957,8 @@ Settled with the owner on December 20, 2026. Offer **Delete entry**, with confir
 
 Settled with the owner on December 20, 2026, after trying the first version. Tasks, Schedules, History, Documents, People, Models and Equipment each show [a list beside the selected record](webapp.md#list-and-details-d82) wherever both fit. There is no separate list-only page at those widths. Choosing another entry in the list replaces the current address, so Back leaves the screen instead of stepping through earlier selections. A tab opens the entry last viewed there, or the first one listed. Below that width, as on a phone, the list and the record remain separate pages.
 
+On December 22, 2026 the owner asked for a way back after following a link, such as from a piece of equipment to its schedule or its model. Every page shows a breadcrumb that grows with each page opened and leads back one at a time. Going to a tab and choosing an entry in its list clears it, on every tab, and it stays empty until another link is followed.
+
 ## D83 · Equipment tree (accepted)
 
 Settled with the owner on December 20, 2026. It replaces the separate results list, the assembly view and the Systems and locations page of D56. Equipment, its parts, and the systems or locations around it form [one tree](webapp.md#equipment-explorer-d56-d83) that selects what the details show. A part appears under the unit it belongs to. It also appears under its own system or location when that differs from its parent's. The webapp no longer combines a system with a location. The API, MCP and toolkit still do.
@@ -972,6 +974,8 @@ A recommendation applies to the units of its own model, so work on a part goes o
 ## D85 · Schedules listed by rule (accepted)
 
 Settled with the owner on December 20, 2026. The Schedules tab lists [each model recommendation once](webapp.md#schedules-by-rule-d85), under its model, with the schedule of every unit that inherits it beneath it. A schedule the owner made for one unit, system, location or the vessel is listed under what it is for. Adding a schedule first asks whether it is for every unit of a model, which adds a recommendation to the model (D32), or for one thing.
+
+On December 22, 2026 the owner asked that the headings follow the rule of every other list, that the details show what is selected in it. A model, a recommendation and what the owner's schedules are for each open details of their own. An arrow beside the heading folds it, as in the equipment tree (D83).
 
 ## Review status
 

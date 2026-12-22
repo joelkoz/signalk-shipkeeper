@@ -218,3 +218,16 @@ describe('refreshing', () => {
     stop()
   })
 })
+
+it('reads everything again after a reconnect, except a file that is already here', async () => {
+  const client = new QueryClient()
+  client.setQueryData(['records', 'shipkeeperDocuments', {}], [])
+  client.setQueryData(['file', 'loaded'], '# Winter')
+  await client.prefetchQuery({ queryKey: ['file', 'failed'], queryFn: () => Promise.reject(new Error('no answer')), retry: false })
+  await refreshAll(client)
+  const stale = (...key: unknown[]) => client.getQueryState(key)!.isInvalidated
+  expect(stale('records', 'shipkeeperDocuments', {})).toBe(true)
+  expect(stale('file', 'loaded')).toBe(false)
+  expect(stale('file', 'failed')).toBe(true)
+  client.clear()
+})

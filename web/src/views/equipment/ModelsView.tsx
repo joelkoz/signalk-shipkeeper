@@ -102,7 +102,7 @@ function ModelList({ search, selected }: { search: string; selected: string | nu
 
 function NewModel({ like }: { like?: string }) {
   const base = useRecord('shipkeeperModels', like)
-  if (like) return <QueryState query={base} what="the model to copy">{(m) => <NewModelForm base={m} />}</QueryState>
+  if (like) return <QueryState query={base} what="the model to copy" header={<PageHeader title="Add a variant" back={{ label: 'Equipment types', href: link('models') }} />}>{(m) => <NewModelForm base={m} />}</QueryState>
   return <NewModelForm />
 }
 

@@ -14,7 +14,7 @@ import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
-import { EmptyState, ErrorState, QueryState } from '../../components/states'
+import { EmptyState, ErrorState, QueryState, isShown } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
@@ -115,11 +115,10 @@ function PersonDetail({ id, search, uses }: { id: string; search?: string; uses:
   // While it is being edited, a removal elsewhere leaves the entries to be copied. Saving then says why it fails.
   const held = useRef<Party | undefined>(undefined)
   if (party.data) held.current = party.data
-  if (edit.editing && held.current && !party.data) return <Found party={held.current} back={back} uses={undefined} loaded={false} edit={edit} />
+  if (edit.editing && held.current && !isShown(party)) return <Found party={held.current} back={back} uses={undefined} loaded={false} edit={edit} />
   return (
     <>
-      {!party.data && <PageHeader title="Person" back={back} />}
-      <QueryState query={party} what="this person">
+      <QueryState query={party} what="this person" header={<PageHeader title="Person" back={back} />}>
         {(p) => <Found party={p} back={back} uses={uses?.get(id)} loaded={uses !== undefined} edit={edit} />}
       </QueryState>
     </>
@@ -134,7 +133,7 @@ function Found({ party, back, uses, loaded, edit }: { party: Party; back: { labe
   if (edit.editing) {
     return (
       <div className={classes.form} ref={edit.form}>
-        <PageHeader title={`Edit ${party.displayName}`} />
+        <PageHeader title={`Edit ${party.displayName}`} name={party.displayName} />
         <Panel>
           <PartyForm party={party} onCancel={edit.stop} onSaved={edit.stop} />
         </Panel>

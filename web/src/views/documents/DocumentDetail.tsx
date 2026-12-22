@@ -37,8 +37,7 @@ export function DocumentDetail({ id, search }: { id: string; search?: string }) 
   if (removed) return null
   return (
     <>
-      {!query.data && <PageHeader title="Document" back={back} />}
-      <QueryState query={query} what="this document">{(document) => <Found document={document} back={back} onRemoved={() => setRemoved(true)} />}</QueryState>
+      <QueryState query={query} what="this document" header={<PageHeader title="Document" back={back} />}>{(document) => <Found document={document} back={back} onRemoved={() => setRemoved(true)} />}</QueryState>
     </>
   )
 }

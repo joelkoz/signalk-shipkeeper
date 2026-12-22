@@ -16,4 +16,9 @@ export function webAddress(locator: string | null): string | null {
     return null
   }
 }
+/** Where a link inside a document may lead. One relative to the file has nowhere to go. */
+export const linkAddress = (href: string): string | null => webAddress(href) ?? (/^(mailto|tel):/i.test(href) ? href : null)
+/** By name as well as type, because browsers often upload Markdown as plain text or without a type. */
+export const isMarkdown = (file: { mediaType: string | null; originalFilename: string | null }) =>
+  /^text\/(x-)?markdown$/i.test(file.mediaType ?? '') || /\.(md|markdown)$/i.test(file.originalFilename ?? '')
 export const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1)

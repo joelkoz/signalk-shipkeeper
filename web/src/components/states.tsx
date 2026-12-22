@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { ApiError, explain } from '../api/errors'
 import { useOffline } from '../session/live'
 import classes from './states.module.css'
+import { StandIn } from './standIn'
 
 export function LoadingState({ label = 'Loading', rows = 3 }: { label?: string; rows?: number }) {
   return (
@@ -55,6 +56,9 @@ export function PendingState({ queries, what, rows }: { queries: UseQueryResult<
   return <ErrorState error={failed[0]!.error} what={what} retry={() => failed.forEach((q) => void q.refetch())} />
 }
 
+/** Whether QueryState shows the data. What was loaded before a record was deleted is not shown any more. */
+export const isShown = (query: UseQueryResult<unknown, Error>) => query.data !== undefined && !(query.error instanceof ApiError && query.error.code === 'notFound')
+
 /**
  * Shows a query's data, or its loading or error state. Data that was already
  * loaded stays visible when a refresh fails, and the connection notice explains
@@ -65,10 +69,16 @@ export function QueryState<T>(props: {
   /** What is loading, for the messages: "tasks", "this task". */
   what: string
   rows?: number
+  /** The page's heading and its way back, for while its own cannot be shown. */
+  header?: ReactNode
   children: (data: T) => ReactNode
 }) {
-  const { query, what, rows, children } = props
-  if (query.data !== undefined && !(query.error instanceof ApiError && query.error.code === 'notFound')) return children(query.data)
-  if (query.error) return <ErrorState error={query.error} what={what} retry={() => void query.refetch()} />
-  return <LoadingState label={`Loading ${what}`} rows={rows} />
+  const { query, what, rows, header, children } = props
+  if (isShown(query)) return children(query.data as T)
+  return (
+    <>
+      <StandIn value={true}>{header}</StandIn>
+      {query.error ? <ErrorState error={query.error} what={what} retry={() => void query.refetch()} /> : <LoadingState label={`Loading ${what}`} rows={rows} />}
+    </>
+  )
 }

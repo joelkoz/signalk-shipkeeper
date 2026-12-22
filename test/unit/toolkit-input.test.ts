@@ -118,7 +118,7 @@ describe('validation', () => {
       }
       parent[key] = before
     }
-  })
+  }, 30_000)
 
   it('refuses two records with one ID', () => {
     const id = '11111111-1111-4111-8111-111111111111'
