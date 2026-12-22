@@ -83,7 +83,8 @@ it('1: says a service still needs a decision to someone who has left, and leads 
   const notice = page.getByRole('alert').filter({ hasText: 'Not recorded yet' })
   await notice.getByText(/Service the life raft needs your decision first/).waitFor()
   expect(await page.getByText('Your earlier change was saved.').count()).toBe(0)
-  expect(hash(page)).toBe('#/people')
+  // Its first entry may have opened by now.
+  expect(hash(page)).toMatch(/^#\/people(\/|$)/)
   await notice.getByRole('link', { name: 'Review and decide' }).click()
   await page.getByRole('heading', { name: 'Review a past service' }).waitFor()
   await page.context().close()

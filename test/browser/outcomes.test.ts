@@ -181,7 +181,7 @@ it('7: leaves a question standing, and the dialog working, when the account turn
 
 it('7: answers no to a question when the page is left, and never asks it again elsewhere', async () => {
   const page = await app.open('#/more')
-  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tasks', exact: true }).click()
   await page.evaluate((to) => void (window.location.hash = to), `#/tasks/${id}/edit`)
   await page.getByLabel('Notes').fill('Never sent')
   page.on('dialog', (native) => void native.accept())

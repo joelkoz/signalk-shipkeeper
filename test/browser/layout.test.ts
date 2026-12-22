@@ -25,7 +25,7 @@ describe('D82: a list beside its record', () => {
   it.each([
     ['Tasks', 'Task list', /^\/tasks\/[0-9a-f-]{36}$/],
     ['Equipment', 'Equipment list', /^\/equipment\/systems\/[0-9a-f-]{36}$/],
-    ['Schedules', 'Schedule list', /^\/schedules\/[0-9a-f-]{36}$/],
+    ['Schedules', 'Schedule list', /^\/schedules\/models\/[0-9a-f-]{36}$/],
     ['History', 'History', /^\/history\/[0-9a-f-]{36}$/],
     ['Documents', 'Documents', /^\/documents\/[0-9a-f-]{36}$/],
     ['People', 'People list', /^\/people\/[0-9a-f-]{36}$/]
@@ -106,7 +106,7 @@ describe('D82: a list beside its record', () => {
     await page.getByRole('link', { name: /Renew the vessel registration/ }).click()
     await title(page, 'Renew the vessel registration').waitFor()
     await expect.poll(() => title(page, 'Tasks').count()).toBe(0)
-    await page.getByRole('link', { name: 'Tasks', exact: true }).first().click()
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tasks', exact: true }).click()
     await title(page, 'Tasks').waitFor()
     await page.context().close()
   })

@@ -1,9 +1,9 @@
 import { Alert, Anchor, Button, Group, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
-import { useRef, useState } from 'react'
+import { type MouseEvent, useRef, useState } from 'react'
 import { ApiError } from '../../api/errors'
 import { useRecords } from '../../api/queries'
 import type { Category, Schedule, Task, TaskTarget } from '../../api/types'
-import { type Search, back, link } from '../../app/router'
+import { type Search, back, finish, finished, isPlain, link, navigate } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { DateText } from '../../components/DateField'
 import { lastCurrency, rememberCurrency } from '../../components/MoneyField'
@@ -43,6 +43,10 @@ interface Values extends ServiceValues {
 type Outcome = { recorded: string } | { review: string; title: string }
 /** What carries over to the next service on the same invoice. */
 type Carried = Pick<Values, 'documentIds' | 'performerId'>
+interface Done {
+  outcome: Outcome | null
+  carried: Carried
+}
 
 /** Enters one past service at a time, after looking for it in the records (D43). */
 export function NewService({ search }: { search: Search<'newService'> }) {
@@ -50,11 +54,17 @@ export function NewService({ search }: { search: Search<'newService'> }) {
   // Asked when the page opens. Later, signing out must not take the entries away.
   const allowed = useRef(false)
   if (canWrite) allowed.current = true
-  const [outcome, setOutcome] = useState<Outcome | null>(null)
-  const [carried, setCarried] = useState<Carried>({ documentIds: [], performerId: null })
+  // Kept with the page, so that coming back to it does not offer the same service again.
+  const [{ outcome, carried }, setDone] = useState(() => (finished() as Done | undefined) ?? { outcome: null, carried: { documentIds: [], performerId: null } })
+  const saved = (done: Done) => {
+    finish(done)
+    setDone(done)
+    window.scrollTo(0, 0)
+  }
   const [entry, setEntry] = useState(0)
   const again = () => {
-    setOutcome(null)
+    finish(undefined)
+    setDone({ outcome: null, carried })
     setEntry(entry + 1)
     window.scrollTo(0, 0)
   }
@@ -68,7 +78,7 @@ export function NewService({ search }: { search: Search<'newService'> }) {
       ) : outcome ? (
         <After outcome={outcome} carried={carried} onAgain={again} />
       ) : (
-        <Form key={entry} schedule={entry ? undefined : search.schedule} target={parseTarget(search.target)} carried={carried} onSaved={(o, c) => (setOutcome(o), setCarried(c), window.scrollTo(0, 0))} />
+        <Form key={entry} schedule={entry ? undefined : search.schedule} target={parseTarget(search.target)} carried={carried} onSaved={(outcome, carried) => saved({ outcome, carried })} />
       )}
     </div>
   )
@@ -76,6 +86,17 @@ export function NewService({ search }: { search: Search<'newService'> }) {
 
 /** Without the tasks, nothing could be checked against what is already recorded. */
 const NEEDED = [...NAMES, 'shipkeeperDefinitions', 'shipkeeperTasks'] as const
+
+/** Takes the place of the form, so that nothing leads back to it empty. */
+const instead = (href: string) => ({
+  component: 'a' as const,
+  href,
+  onClick: (event: MouseEvent) => {
+    if (!isPlain(event)) return
+    event.preventDefault()
+    navigate(href, { replace: true })
+  }
+})
 
 function After({ outcome, carried, onAgain }: { outcome: Outcome; carried: Carried; onAgain(): void }) {
   const more = (
@@ -92,7 +113,7 @@ function After({ outcome, carried, onAgain }: { outcome: Outcome; carried: Carri
             service is recorded together with your decision.
           </Text>
           <Group>
-            <Button component="a" href={link('reviewConflict', { id: outcome.review })}>Review and decide</Button>
+            <Button {...instead(link('reviewConflict', { id: outcome.review }))}>Review and decide</Button>
             {more}
           </Group>
         </Stack>
@@ -102,7 +123,7 @@ function After({ outcome, carried, onAgain }: { outcome: Outcome; carried: Carri
   return (
     <Alert color="teal" title="Service recorded" role="status">
       <Group>
-        <Button component="a" href={link('service', { id: outcome.recorded })}>Open the record</Button>
+        <Button {...instead(link('service', { id: outcome.recorded }))}>Open the record</Button>
         {more}
       </Group>
     </Alert>

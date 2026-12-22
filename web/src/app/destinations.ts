@@ -22,7 +22,7 @@ export const DESTINATIONS: Destination[] = [
     'equipment', 'component', 'meter', 'newComponent', 'editComponent', 'changeModel', 'retire', 'replace', 'system', 'location', 'models', 'model', 'newModel',
     'newRecommendation', 'recommendation'
   ], primary: true },
-  { label: 'Schedules', icon: IconRepeat, href: link('schedules'), routes: ['schedules', 'schedule', 'newSchedule', 'editSchedule', 'reviewConflict'] },
+  { label: 'Schedules', icon: IconRepeat, href: link('schedules'), routes: ['schedules', 'schedule', 'newSchedule', 'editSchedule', 'scheduleModel', 'scheduleRule', 'editRule', 'scheduleTarget', 'reviewConflict'] },
   { label: 'History', icon: IconHistory, href: link('history'), routes: ['history', 'service', 'newService'], primary: true },
   { label: 'Documents', icon: IconFileText, href: link('documents'), routes: ['documents', 'document'] },
   { label: 'People', icon: IconAddressBook, href: link('people'), routes: ['people', 'person'] },

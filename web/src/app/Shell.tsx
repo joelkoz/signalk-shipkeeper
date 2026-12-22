@@ -12,7 +12,7 @@ import { DESTINATIONS, type Destination } from './destinations'
 import { formatMoment } from '../lib/dates'
 import { useLayout } from './layout'
 import { Logo } from './Logo'
-import { chosenInList, currentHash, link, navigate, useLocation } from './router'
+import { chooseScreen, chosenInList, currentHash, link, samePage, useLocation } from './router'
 import classes from './Shell.module.css'
 import { useVessel } from './vessel-day'
 import { VIEWS, preloadViews } from './views'
@@ -24,17 +24,18 @@ export function Shell() {
   const [expanded, setExpanded] = useLocalStorage({ key: 'shipkeeper:rail', defaultValue: false, getInitialValueInEffect: false })
   const open = layout === 'wide' || expanded
   const main = useRef<HTMLElement>(null)
-  const path = currentHash().split('?', 1)[0]
-  const shownPath = useRef(path)
+  const address = currentHash()
+  const shown = useRef(address)
 
   // A new page starts at its heading, for keyboards and screen readers.
   useEffect(() => {
-    if (shownPath.current === path) return
-    shownPath.current = path
+    const previous = shown.current
+    shown.current = address
+    if (samePage(previous, address)) return
     // Choosing from a list beside its record keeps the place in the list. Anything else goes to what opened beside it.
     if (chosenInList() && document.activeElement?.closest('[data-list-pane]')) return
     ;(main.current?.querySelector<HTMLElement>('[data-detail-pane]') ?? main.current)?.focus({ preventScroll: true })
-  }, [path])
+  }, [address])
 
   const started = identity !== null
   useEffect(() => {
@@ -64,12 +65,7 @@ export function Shell() {
           {DESTINATIONS.map((d) => (
             <a
               key={d.label} href={d.href} className={classes.link} aria-current={isCurrent(d) ? 'page' : undefined}
-              onClick={(event) => {
-                // Already there, so this only starts its list afresh.
-                if (!isCurrent(d) || event.metaKey || event.ctrlKey || event.shiftKey) return
-                event.preventDefault()
-                navigate(d.href, { replace: true })
-              }}
+              onClick={(event) => chooseScreen(event, d.href, isCurrent(d), true)}
             >
               <d.icon size={22} stroke={1.6} aria-hidden />
               <span>{d.label}</span>
@@ -94,7 +90,7 @@ export function Shell() {
         <div hidden={!canRead}>
           {View ? (
             // One boundary per view, so the last view is gone while the next one loads.
-            <Broken key={Object.values(VIEWS).indexOf(View)} path={path!}>
+            <Broken key={Object.values(VIEWS).indexOf(View)} path={address.split('?', 1)[0]!}>
               <Suspense fallback={<LoadingState label="Opening page" />}>
                 <View />
               </Suspense>
@@ -108,13 +104,14 @@ export function Shell() {
       {layout === 'compact' && (
         <nav className={classes.bottom} aria-label="Main">
           {DESTINATIONS.filter((d) => d.primary).map((d) => (
-            <a key={d.label} href={d.href} className={classes.tab} aria-current={isCurrent(d) ? 'page' : undefined}>
+            <a key={d.label} href={d.href} className={classes.tab} aria-current={isCurrent(d) ? 'page' : undefined} onClick={(event) => chooseScreen(event, d.href, isCurrent(d), false)}>
               <d.icon size={24} stroke={1.6} aria-hidden />
               <span>{d.label}</span>
             </a>
           ))}
           <a
             href={link('more')}
+            onClick={(event) => chooseScreen(event, link('more'), false, false)}
             className={classes.tab}
             aria-current={here?.name === 'more' || DESTINATIONS.some((d) => !d.primary && isCurrent(d)) ? 'page' : undefined}
           >

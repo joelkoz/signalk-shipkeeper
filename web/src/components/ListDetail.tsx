@@ -1,6 +1,6 @@
 import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLayout } from '../app/layout'
-import { type RouteName, hasDraft, listPart, match, navigate } from '../app/router'
+import { type RouteName, currentHash, hasDraft, isPlain, listOf, listPart, match, navigate } from '../app/router'
 import { firstToOpen, lastViewed, remember } from '../lib/last-viewed'
 import classes from './ListDetail.module.css'
 
@@ -62,26 +62,39 @@ export function ListDetail({ label, tab, routes, selected, remembered = selected
   useEffect(() => {
     if (!split || shown.current === selected) return
     const row = pane.current?.querySelector<HTMLElement>('[aria-current="true"]')
-    // The equipment tree opens the way to its row first, and scrolls to it itself.
+    // A tree opens the way to its row first, and scrolls to it itself.
     if (!row || row.closest('[data-tree]')) return
     shown.current = selected
     const [a, b] = [row.getBoundingClientRect(), pane.current!.getBoundingClientRect()]
     if (a.top < b.top || a.bottom > b.bottom) pane.current!.scrollTop += a.top - b.top - b.height / 3
   })
 
-  /** Side by side, choosing an entry or editing the open one is a change of the same page, not a new one. */
+  /**
+   * Side by side, choosing an entry or editing the open one is a change of the same page, not a new one.
+   * One at a time it is a new page, and only how it was reached matters.
+   */
   function follow(event: MouseEvent, side: 'list' | 'detail') {
-    if (!split || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (event.defaultPrevented || event.button !== 0 || !isPlain(event)) return
     const anchor = (event.target as Element).closest('a')
     const href = anchor?.getAttribute('href')
     if (!href?.startsWith('#') || anchor!.target) return
     const to = match(href)
     if (!to) return
+    // An entry, not a filter, another list or an add form.
+    const chosen = side === 'list' && routes.includes(to.name) && 'id' in to.params
+    // From tasks to canceled ones and back, in either layout, which is like choosing another tab.
+    if (side === 'list' && !('id' in to.params) && !to.name.startsWith('new') && listOf(href) !== listOf(currentHash())) {
+      event.preventDefault()
+      return navigate(href, { by: 'menu' })
+    }
+    if (!split) return void (chosen && (event.preventDefault(), navigate(href, { by: 'list' })))
     event.preventDefault()
     // One add form for another takes its place too, without counting as chosen from the list.
     if (side === 'list' && isNew(selected) && to.name.startsWith('new')) return navigate(href, { replace: true })
-    if (!routes.includes(to.name) || (side === 'detail' && (to.params as { id?: string }).id !== selected)) return navigate(href)
-    navigate(href, { replace: true, listed: true })
+    // From a meter to its unit is a step too, though both have the unit selected.
+    const open = match(currentHash())?.params as { id?: string } | undefined
+    if (!routes.includes(to.name) || (side === 'detail' && (to.params as { id?: string }).id !== open?.id)) return navigate(href)
+    navigate(href, { replace: true, listed: true, by: chosen ? 'list' : 'link' })
   }
 
   const context = { split, tab, selected }
@@ -93,7 +106,9 @@ export function ListDetail({ label, tab, routes, selected, remembered = selected
         </section>
       ) : (
         selected === null && (
-          <PanesContext key="list" value={{ ...context, pane: null }}>{list}</PanesContext>
+          <div key="list" onClick={(event) => follow(event, 'list')}>
+            <PanesContext value={{ ...context, pane: null }}>{list}</PanesContext>
+          </div>
         )
       )}
       {selected !== null && (
