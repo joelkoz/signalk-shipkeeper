@@ -231,17 +231,61 @@ describe('configuration', () => {
     expect(() => meters.put('hand', { revision: 2, currentOffset: 7 } as never)).toThrow(refusal('managedField'))
   })
 
-  it('keeps an hour of live samples and one a day before that, so a feed cannot fill the disk', () => {
-    const start = Date.parse('2027-02-26T00:00:00Z')
-    const samples = 3 * 24 * 60
-    for (let i = 0; i < samples; i++) {
-      meters.observeSignalK('feed', 900 * H + i * 60, new Date(start + i * 60_000).toISOString())
-    }
-    const kept = meters.observations('feed', 1000).map((o) => o.observedAt.slice(0, 10))
-    const count = (day: string) => kept.filter((d) => d === day).length
-    expect(count('2027-02-28')).toBe(61)
-    expect([count('2027-02-26'), count('2027-02-27')]).toEqual([1, 1])
-    expect(changed.filter((c) => c === 'feed:reading')).toHaveLength(samples)
+  describe('a number that Signal K reports again (D21)', () => {
+    const day = (n: number, time = '00:00:00') => `2027-02-${String(n).padStart(2, '0')}T${time}.000Z`
+
+    it('adds no reading, and counts the current one as seen then', () => {
+      meters.observeSignalK('feed', 900 * H, day(1))
+      expect(meters.observeSignalK('feed', 900 * H, day(2))).toMatchObject({ status: 'accepted', current: true })
+      expect(meters.observations('feed')).toMatchObject([{ observedAt: day(1), confirmedAt: day(2) }])
+      expect(meters.get('feed').observedAt).toBe(day(2))
+      expect(meters.view('feed').observedAt).toBe(day(2))
+      expect(meters.observeSignalK('feed', 901 * H, day(1, '12:00:00'))).toBeNull()
+      // Schedules are checked again, because an old reading may have become a usable one.
+      expect(changed).toEqual(['feed:reading', 'feed:reading'])
+    })
+
+    it('does the same for a reading typed in, which stays the person’s own', () => {
+      read('both', 500, day(1))
+      meters.observeSignalK('both', 500 * H, day(2))
+      expect(meters.observations('both')).toMatchObject([{ source: 'manual', recorderId: 'ann', observedAt: day(1), confirmedAt: day(2) }])
+    })
+
+    it('answers a repeated entry with the reading it made, although Signal K has confirmed it since', () => {
+      const { observationId } = read('both', 500, day(1))
+      meters.observeSignalK('both', 500 * H, day(2))
+      expect(read('both', 500, day(1)).observationId).toBe(observationId)
+    })
+
+    it('keeps an older sample from a new path beside the one that waits, though both show the same number', () => {
+      meters.observeSignalK('feed', 900 * H, day(1))
+      meters.observeSignalK('feed', 5 * H, day(5))
+      meters.put('feed', { revision: 1, path: 'other.runTime' })
+      expect(meters.observeSignalK('feed', 5 * H, day(3))).toMatchObject({ status: 'held' })
+      expect(meters.observations('feed').map((o) => o.observedAt)).toEqual([day(5), day(3), day(1)])
+    })
+
+    it('goes back to the reading that was seen last when a wrong one is taken back', () => {
+      meters.observeSignalK('both', 100 * H, day(1))
+      meters.observeSignalK('both', 100 * H, day(10))
+      read('both', 98, day(5))
+      const { observationId } = meters.observeSignalK('both', 900 * H, day(11))!
+      meters.dismissReadings('both', 1, 'lastAccepted', observationId)
+      expect(meters.get('both')).toMatchObject({ physicalReading: 100 * H, observedAt: day(10) })
+    })
+
+    it('refuses a counter change from before the old counter was last seen (D20)', () => {
+      meters.observeSignalK('feed', 900 * H, day(1))
+      meters.observeSignalK('feed', 900 * H, day(5))
+      const reset = (effectiveAt: string) =>
+        meters.confirmReset(ann, 'feed', { expectedRevision: 1, kind: 'reset', effectiveAt, reason: 'Test', finalCumulative: 900 * H, initialPhysical: 0 })
+      expect(() => reset(day(3))).toThrow(refusal('invalidInput'))
+      reset(day(6))
+      // The new counter shows the number of the old one by chance. It is still a reading of its own.
+      meters.observeSignalK('feed', 900 * H, day(7))
+      expect(meters.observations('feed')).toHaveLength(2)
+      expect(hours('feed')).toEqual([900, 900, 1800])
+    })
   })
 
   it('removes an unused meter with its readings', () => {

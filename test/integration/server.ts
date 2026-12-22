@@ -46,7 +46,13 @@ async function freePort(): Promise<number> {
   return port
 }
 
-export async function startServer({ secure = true, env: extra = {} as Record<string, string> } = {}): Promise<TestServer> {
+/** `extra` is read at each start. With `start: false`, the caller prepares the directory and starts the server. */
+export async function startServer({
+  secure = true,
+  env: extra = {} as Record<string, string>,
+  preload = [] as string[],
+  start = true
+} = {}): Promise<TestServer> {
   const port = await freePort()
   const secret = randomBytes(32).toString('hex')
   const { configDir, env } = prepareConfig({
@@ -95,7 +101,12 @@ export async function startServer({ secure = true, env: extra = {} as Record<str
     },
     async start() {
       const proc = spawn(process.execPath, [serverBin(), '-c', configDir], {
-        env: { ...env, SECRETKEY: secret, ...extra },
+        env: {
+          ...env,
+          NODE_OPTIONS: [env.NODE_OPTIONS, ...preload.map((file) => `--require ${JSON.stringify(file)}`)].join(' '),
+          SECRETKEY: secret,
+          ...extra
+        },
         stdio: ['ignore', 'pipe', 'pipe']
       })
       child = proc
@@ -130,7 +141,7 @@ export async function startServer({ secure = true, env: extra = {} as Record<str
     }
   }
   try {
-    await server.start()
+    if (start) await server.start()
   } catch (error) {
     await server.dispose()
     throw error

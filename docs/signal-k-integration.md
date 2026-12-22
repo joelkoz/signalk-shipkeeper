@@ -48,6 +48,22 @@ For plugin routes, the inspected server supports `router.access('readonly')` and
 3. Switch users in the Admin UI while a draft is open. Verify the stream reconnects and the earlier draft is not silently submitted under the new account.
 4. With security disabled, verify shared access without creating a fictitious named recorder. With two authenticated clients, verify each attributed write uses its own request principal.
 
+## Reading meters (D19, D21)
+
+Connected meters are read once a day, as the first step of the nightly run at 00:05 (D69). `src/api/telemetry.ts` reads them one after another. A new reading then evaluates the schedules that use the meter, and the nightly run evaluates all of them.
+
+For each meter:
+
+1. Ask one provider, the default one chosen in the Signal K server, of the [History API](https://github.com/SignalK/signalk-server/blob/master/packages/server-api/src/history.ts), through `app.getHistoryApi`, for the last value since the newest sample already known, at most two years back. The search starts with the last day and goes back 30 days at a time. Providers answer in time buckets, date each by its edge and may average long ones. So a query over a long range only shows where the last value is, and the value itself comes from a query in buckets of one second.
+2. Otherwise use the last value received from the subscription to the path, which ShipKeeper keeps in memory only. This applies without a provider, when it fails or has nothing new, when it takes more than 30 seconds for a meter or 5 minutes for all of them, and when it is more than 10 minutes behind the value received, because it is then not recording the path. A server with several history plugins needs the one that records the engines as its default.
+3. Check the unit, then record the value with the time it was reported. If the number equals the current reading, only set `confirmedAt` on that reading. If it is lower, hold it for review (D20). Ignore a sample that is no newer than the newest one known, including one the owner discarded.
+
+A meter is also read when it is added or given another path.
+
+If a meter had nothing new when it was read, the next value received is recorded when it arrives. Without this, a server that is off at night and has no history provider would never record the hours run during the day. The next value is usually the number already known, so it adds no reading. For the same reason, the last values received are recorded when the plugin stops.
+
+If the server was off at 00:05, or stopped before the readings were finished, the startup evaluation uses the stored readings. The meters are read two minutes later, so that history plugins have started, and new readings evaluate their schedules. Several missed nights are made up for once. Readings already made that day are not repeated.
+
 ## Write boundary (D44)
 
 The [signalk-wiring](https://github.com/BoatHacks/signalk-wiring) implementation (version 0.9.5) provides a precedent for exposing both interfaces over one store.

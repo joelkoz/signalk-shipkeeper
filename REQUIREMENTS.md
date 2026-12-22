@@ -131,6 +131,8 @@ Choose the [source mode](docs/webapp.md#meter-source-selection-d19) per logical 
 
 For read-only feeds, reject manual current observations through every interface, including task completion. Missing or stale data never changes the selected mode. Allow the owner to adjust the ShipKeeper offset under D20. Never write a reading or offset back to the source path. Historical service readings remain independent of the current meter.
 
+Read every connected meter [once a day](docs/signal-k-integration.md#reading-meters-d19-d21), before the nightly evaluation (D69), and when it is added or given another path. Take the latest value from the Signal K History API when a provider exists. Otherwise, or when it fails or does not record the path, use the last value received on the path. Add a reading only when the number differs from the most recent one. A meter that cannot be read must not stop the others or the nightly run. If it had nothing new, record the next value received. Record the last values received when the plugin stops, so that hours run during the day are not lost on a server without a history provider.
+
 Apply the same validation and scheduling rules to accepted current readings from either source. Manual entry of an observed value does not by itself make that value an estimate.
 
 Record the meter ID, normalized value, source (`manual` or `signalk`), observation time and server recording time for each accepted reading. Retain the recorder identity when available for manual entries and the source path for Signal K readings. Expose the current value, source and observation time to clients. A late observation must not replace a more recent current reading solely because it arrived later. Entering a historical service reading does not update the live meter.
@@ -149,13 +151,13 @@ On confirmation, record the effective time, reason, recorder, final cumulative v
 
 Each meter may specify a positive maximum reading age in seconds. Default to no age limit. Compare the server evaluation time with the current reading’s observation time. Flag the reading as stale when its age exceeds the limit. A missing reading is unknown regardless of this setting. Retain the last accepted value, source and observation time across restarts.
 
-Expose freshness separately from estimate quality. Show stale forecasts as of the observation time. Below threshold, report the remaining usage at that observation and flag current due status as uncertain. Do not extrapolate usage or generate work from elapsed time alone on a meter-only rule. At or above threshold, the last accepted reading suffices to generate due work even if stale. Evaluate calendar deadlines independently. Reassess freshness when a new reading is accepted.
+Expose freshness separately from estimate quality. Show stale forecasts as of the observation time. Below threshold, report the remaining usage at that observation and flag current due status as uncertain. Do not extrapolate usage or generate work from elapsed time alone on a meter-only rule. At or above threshold, the last accepted reading suffices to generate due work even if stale. Evaluate calendar deadlines independently. Reassess freshness when a new reading is accepted. When Signal K reports the current number again, add no reading and measure its age from that later time. Never move it because nothing was reported.
 
 ## Automatic evaluation triggers (D22)
 
 Persist the vessel-wide generation switch, initially off. While off, keep recording readings and showing forecasts without creating automatic tasks. When enabled, evaluate immediately, reconcile nightly at 00:05 server-local time (D69) and run one catch-up evaluation at startup. Evaluate the current state once after downtime instead of replaying missed nights.
 
-On acceptance of a manual or Signal K reading, immediately evaluate affected eligible definitions whose generation or due thresholds are newly met or exceeded. Include the first usable observation already at or above a threshold. Do not wait for the nightly run. Evaluate against the accepted cumulative value, including any confirmed offset. Unrelated definitions need no event-driven scan.
+On acceptance of a manual or Signal K reading, evaluate affected eligible definitions whose generation or due thresholds are newly met or exceeded. Include the first usable observation already at or above a threshold. Do not wait for the nightly run after a manual reading. Signal K readings come with that run (D19). Evaluate against the accepted cumulative value, including any confirmed offset. Unrelated definitions need no event-driven scan.
 
 Use the same evaluation logic for every trigger. Recheck eligibility, generation state, current service baseline and existing work before committing. Enforce one pending occurrence per definition and cycle in storage. Preserve the original due point, assignment and notes when reusing pending tasks.
 
@@ -432,7 +434,7 @@ Keep calendar dates unchanged across time zones. Preserve exact instants for obs
 
 ## Nightly reconciliation time (D69)
 
-While automatic generation is enabled, schedule one nightly reconciliation at 00:05 each server-local day under D68. The time is fixed. Calendar due dates still begin at midnight. Preserve immediate evaluation on enablement and qualifying meter updates. If the server is offline at 00:05, use the D22 startup catch-up without replaying missed runs.
+While automatic generation is enabled, schedule one nightly reconciliation at 00:05 each server-local day under D68. The time is fixed. Read the connected meters first (D19), whether or not generation is enabled, and evaluate with those readings. Calendar due dates still begin at midnight. Preserve immediate evaluation on enablement and qualifying meter updates. If the server is offline at 00:05, use the D22 startup catch-up without replaying missed runs. If the meters were not read that day, read them shortly after startup and evaluate the schedules that the new readings affect.
 
 ## Manual reconciliation (D70)
 
@@ -554,7 +556,7 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D25 | A pending oil change is due at 1,000 h. A late invoice documents service at 975 h on a 100 h interval. | Show the proposed 1,075 h threshold without silently changing the pending task. Run each resolution separately and retry. Expect one service at 975 h and a next due point of 1,075 h. Verify the original task is respectively rescheduled, canceled or completed. |
 | D24 | Return an assigned task to forecast at 985 h with a 20 h lead and 1,000 h due point | Restart and reconcile at 990 h. Keep it off the active list. At 1,000 h reactivate the same ID with notes and assignee intact. Reject another return at 1,000 h. |
 | D23 | Due at 1,000 h with 20 h lead | At 979 h show a forecast only. At 980 h create one pending task due at 1,000 h. Alternatively create it manually at 950 h and assign it. At 980 h and 1,000 h retain its ID, original due point, notes and assignee. |
-| D22 | With generation enabled, observe 999 h then 1,001 h for service due at 1,000 h | Immediately create one pending task due at 1,000 h. Race the crossing with nightly reconciliation, repeat the reading and restart. Verify one unchanged task ID. With generation off, create none until enablement. |
+| D22 | With generation enabled, observe 999 h then 1,001 h for service due at 1,000 h | Create one pending task due at 1,000 h as soon as the reading is recorded. With a Signal K meter, that is the same night the crossing is read. Race the crossing with nightly reconciliation, repeat the reading and restart. Verify one unchanged task ID. With generation off, create none until enablement. |
 | D21 | With a 7-day age limit and service due at 1,000 h, evaluate a 21-day-old reading | At 995 h show 5 h remaining as of the observation, stale status and no usage-triggered task. At 1,000 h generate one task despite staleness. A reached calendar deadline independently triggers the same occurrence. |
 | D20 | Replace a physical meter at 2,450 h with one starting at zero. Service was last done at 2,400 h on a 100 h interval. | A decrease alone changes no offset or schedule. After confirmation, 49 h physical reads as 2,499 h cumulative. At 50 h, generate one task due at 2,500 h. Restart and retry confirmation without doubling the offset. |
 | D20 | A replacement counter starts at 10 h when cumulative usage is 2,450 h | Offset is 2,440 h. A physical reading of 60 h means 2,500 h. Historical service readings remain unchanged. |

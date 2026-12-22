@@ -1,0 +1,74 @@
+// The nightly reading on a real server, with a small history provider and a
+// clock that starts just before 00:05.
+import { randomUUID } from 'node:crypto'
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { PLUGIN_BASE, RESOURCE_BASE } from '../../src/api/openapi.js'
+import { type TestServer, startServer } from './server.js'
+
+const HOUR = 3600
+const PATH = 'propulsion.port.runTime'
+const FIXTURES = resolve('test/integration/fixtures')
+let server: TestServer | undefined
+afterEach(async () => {
+  await server?.dispose()
+  server = undefined
+})
+
+it('reads the meters from the history at 00:05, then creates the work that has come due (D19, D22, D69)', async () => {
+  const env: Record<string, string> = { TZ: 'UTC', TEST_CLOCK: '2027-03-01T17:00:00Z' }
+  const s = (server = await startServer({ env, preload: [join(FIXTURES, 'clock.cjs')], start: false }))
+  symlinkSync(join(FIXTURES, 'fake-history'), join(s.configDir, 'node_modules', 'shipkeeper-test-history'), 'dir')
+  // The server directory may hold other plugins that keep a history.
+  const settingsFile = join(s.configDir, 'settings.json')
+  const serverSettings = JSON.parse(readFileSync(settingsFile, 'utf8'))
+  writeFileSync(settingsFile, JSON.stringify({ ...serverSettings, historyApi: { defaultProvider: 'shipkeeper-test-history' } }))
+  const record = (samples: object) => writeFileSync(join(s.configDir, 'history.json'), JSON.stringify(samples))
+  record({ [PATH]: [['2027-02-20T09:00:00.000Z', 998 * HOUR], ['2027-02-20T10:00:07.000Z', 999 * HOUR]] })
+  await s.start()
+
+  const get = async (path: string) => (await s.request(path, { as: 'reader' })).body
+  // ShipKeeper may answer before the other plugin has started.
+  await expect.poll(async () => Object.keys(await get('/signalk/v2/api/history/_providers')), { timeout: 20_000 }).toContain('shipkeeper-test-history')
+  const create = async (type: string, body: object) => {
+    const id = randomUUID()
+    expect((await s.request(`${RESOURCE_BASE}/${type}/${id}`, { as: 'writer', method: 'PUT', body })).status).toBe(200)
+    return id
+  }
+  const post = async (path: string, body: object) => {
+    const result = await s.request(PLUGIN_BASE + path, { as: 'writer', method: 'POST', body: { requestId: randomUUID(), ...body } })
+    expect(result.status, JSON.stringify(result.body)).toBe(200)
+    return result.body
+  }
+  const locationId = await create('shipkeeperLocations', { name: 'Engine room' })
+  const systemIds = [await create('shipkeeperSystems', { name: 'Propulsion' })]
+  const componentId = await create('shipkeeperComponents', { displayName: 'Port engine', locationId, systemIds })
+  const meterId = await create('shipkeeperMeters', { componentId, displayName: 'Port hours', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: PATH })
+  const meter = () => get(`${RESOURCE_BASE}/shipkeeperMeters/${meterId}`)
+  // Added while the engine is off. Signal K has no value, but the history does.
+  await expect.poll(async () => (await meter()).physicalReading).toBe(999 * HOUR)
+  expect((await meter()).observedAt).toBe('2027-02-20T10:00:07.000Z')
+
+  const definition = await create('shipkeeperDefinitions', {
+    target: { kind: 'component', id: componentId }, meterId,
+    ownProcedure: { title: 'Port oil', usage: { quantity: { kind: 'runtime' }, interval: 100 * HOUR } }
+  })
+  await post(`/schedules/${definition}/baseline`, { expectedRevision: 1, choice: 'baseline', cumulativeReading: 900 * HOUR })
+  const { settings } = await get(`${PLUGIN_BASE}/generation`)
+  await s.request(`${PLUGIN_BASE}/generation/settings`, { as: 'writer', method: 'POST', body: { expectedRevision: settings.revision, enabled: true } })
+  const work = async () => (await get(`${PLUGIN_BASE}/tasks/outstanding`)).items
+  expect(await work()).toEqual([])
+
+  // The engine runs that evening, and the server restarts, so Signal K forgets the value.
+  record({ [PATH]: [['2027-02-20T10:00:07.000Z', 999 * HOUR], ['2027-03-01T21:29:00.000Z', 1000 * HOUR], ['2027-03-01T21:30:12.000Z', 1001 * HOUR]] })
+  await s.stop()
+  env.TEST_CLOCK = '2027-03-02T00:04:45Z'
+  await s.start()
+  expect(await work()).toEqual([])
+  await expect.poll(work, { timeout: 40_000, interval: 250 }).toHaveLength(1)
+  expect(await meter()).toMatchObject({ physicalReading: 1001 * HOUR, observedAt: '2027-03-01T21:30:12.000Z' })
+  await expect.poll(async () => (await get(`${PLUGIN_BASE}/generation/runs`)).items.map((r: any) => r.trigger)).toContain('nightly')
+  const readings = await get(`${PLUGIN_BASE}/meters/${meterId}/readings`)
+  expect(readings.map((r: any) => r.physicalReading / HOUR)).toEqual([1001, 999])
+})

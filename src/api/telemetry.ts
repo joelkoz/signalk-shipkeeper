@@ -1,48 +1,92 @@
-// Feeds connected meters from this vessel's Signal K data.
+// Reads connected meters: from Signal K's history if there is one, or else the
+// last value received.
 import type { ServerAPI } from '@signalk/server-api'
-import type { Meter } from '../domain/types.js'
 import type { Services } from '../service/services.js'
+import { type Sample, lastRecorded, unlessAborted } from './history.js'
 
-/** Running time changes every second. Storing one sample a minute is plenty. */
-const MIN_INTERVAL_MS = 60_000
+/** A provider this far behind the live value isn't recording the path. */
+const HISTORY_LAG_MS = 10 * 60_000
+/** How long to wait for the history of one meter, and of all of them on one night. */
+const LIMITS = { meter: 30_000, pass: 5 * 60_000 }
 
 export class Telemetry {
   #unsubscribes: Array<() => void> = []
   #stopListening: () => void = () => {}
-  #meters = new Map<string, Meter[]>()
+  /** The path of every connected meter, by meter. */
+  #paths = new Map<string, string>()
   #signature = ''
-  /** The next value at which work could appear, by meter. Recomputed after any change. */
-  #thresholds = new Map<string, number>()
-  /** The last sample passed on for each meter, whatever became of it. */
-  #stored = new Map<string, { at: number; value: number }>()
-  /** Why the last sample was refused, by meter, so that a feed doesn't fill the log. */
-  #refused = new Map<string, string>()
+  /** The last value received on each path. Equipment that is switched off, or a restart, clears it from Signal K. */
+  #live = new Map<string, Sample>()
+  /**
+   * Meters that had nothing new when they were read. They take the next value that
+   * arrives, which has the hours run since, even if they are never seen at night.
+   */
+  #waiting = new Set<string>()
+  /** Meters whose last value was refused. They wait for a new one once the meter is changed. */
+  #refused = new Set<string>()
+  /** Meters are read one at a time. */
+  #queue: Promise<void> = Promise.resolve()
+  #reading: AbortController | null = null
+  #stopped = false
 
   constructor(
     private readonly app: ServerAPI,
-    private readonly services: Services
+    private readonly services: Services,
+    private readonly limits = LIMITS
   ) {}
 
   start() {
+    this.#paths = this.#connected()
+    for (const id of this.#paths.keys()) if (this.services.meters.newestSample(id) === null) this.#waiting.add(id)
     this.#subscribe()
     this.#stopListening = this.services.core.onChanges((changes) => {
-      this.#thresholds.clear()
-      if (changes.some((c) => c.type === 'shipkeeperMeters')) this.#subscribe()
+      const changed = changes.filter((c) => c.type === 'shipkeeperMeters').map((c) => c.id)
+      if (!changed.length) return
+      for (const id of changed) if (this.#refused.delete(id)) this.#waiting.add(id)
+      const before = this.#paths
+      this.#paths = this.#connected()
+      this.#subscribe()
+      for (const [id, path] of this.#paths) if (before.get(id) !== path) void this.#enqueue(() => this.#read(id))
     })
   }
 
   stop() {
+    // Only this server run knows these values, and Signal K forgets them too.
+    for (const [id, path] of this.#paths) {
+      const live = this.#live.get(path)
+      if (live && !this.#refused.has(id)) this.#record(id, path, live)
+    }
+    this.#stopped = true
+    this.#reading?.abort()
     this.#stopListening()
     this.#unsubscribes.forEach((u) => u())
     this.#unsubscribes = []
   }
 
+  /** Reads every connected meter. One that can't be read leaves the others, and never rejects. */
+  readAll(): Promise<void> {
+    return this.#enqueue(async () => {
+      const end = performance.now() + this.limits.pass
+      for (const id of [...this.#paths.keys()]) {
+        if (this.#stopped) return
+        await this.#read(id, end - performance.now())
+      }
+    })
+  }
+
+  #enqueue(work: () => Promise<void>): Promise<void> {
+    this.#queue = this.#queue
+      .then(() => (this.#stopped ? undefined : work()))
+      .catch((error: unknown) => this.app.error(`Could not read the meters: ${messageOf(error)}`))
+    return this.#queue
+  }
+
+  #connected(): Map<string, string> {
+    return new Map(this.services.meters.list().flatMap(({ id, path }) => (path === null ? [] : [[id, path]])))
+  }
+
   #subscribe() {
-    this.#meters = new Map()
-    for (const meter of this.services.meters.list()) {
-      if (meter.path !== null) this.#meters.set(meter.path, [...(this.#meters.get(meter.path) ?? []), meter])
-    }
-    const signature = [...this.#meters.keys()].sort().join('\n')
+    const signature = [...new Set(this.#paths.values())].sort().join('\n')
     if (signature === this.#signature) return
     this.#signature = signature
     this.#unsubscribes.forEach((u) => u())
@@ -58,62 +102,77 @@ export class Telemetry {
       (delta) => {
         for (const update of delta.updates) {
           if (!('values' in update)) continue
-          for (const { path, value } of update.values) this.#sample(path as string, value, update.timestamp as string)
+          for (const { path, value } of update.values) this.#receive(path as string, value, update.timestamp as string)
         }
       }
     )
   }
 
-  #sample(path: string, value: unknown, timestamp: string | undefined) {
+  #receive(path: string, value: unknown, timestamp: string | undefined) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return
-    for (const meter of this.#meters.get(path) ?? []) {
-      try {
-        const units = unitsOf(this.app, path)
-        if (units !== undefined && units !== meter.quantity.unit) continue
-        if (this.#worthStoring(meter.id, value)) {
-          this.#stored.set(meter.id, { at: this.services.core.clock.now().getTime(), value })
-          this.services.meters.observeSignalK(meter.id, value, timestamp ?? new Date().toISOString())
-          this.#refused.delete(meter.id)
-        }
-      } catch (error) {
-        const { message } = error as Error
-        if (this.#refused.get(meter.id) === message) continue
-        this.#refused.set(meter.id, message)
-        this.app.error(`Could not record a reading for ${meter.displayName}: ${message}`)
-      }
+    const now = this.services.core.clock.now().getTime()
+    const sample = { value, at: Math.min(Date.parse(timestamp ?? '') || now, now) }
+    this.#live.set(path, sample)
+    for (const id of this.#waiting) {
+      if (this.#paths.get(id) === path && this.services.meters.isNewSample(id, sample.at)) this.#record(id, path, sample)
     }
   }
 
-  /**
-   * One sample a minute, plus any that matters sooner: the first decrease, and a
-   * value that makes work due. The limit holds even while a meter awaits review.
-   */
-  #worthStoring(id: string, value: number): boolean {
-    const last = this.#stored.get(id)
-    if (!last || this.services.core.clock.now().getTime() - last.at >= MIN_INTERVAL_MS) return true
-    if (value === last.value || this.#refused.has(id)) return false
-    const { physicalReading, currentOffset, reviewPending } = this.services.meters.get(id)
-    if (reviewPending) return false
-    if (physicalReading === null || value < physicalReading) return true
-    return value + currentOffset >= this.#threshold(id, physicalReading + currentOffset)
+  async #read(id: string, remaining = Infinity) {
+    const path = this.#paths.get(id)
+    if (path === undefined) return
+    const recorded = remaining > 0 ? await this.#fromHistory(id, path, Math.min(remaining, this.limits.meter)) : null
+    // The meter may have been removed or connected to another path meanwhile.
+    if (this.#stopped || this.#paths.get(id) !== path) return
+    const isNew = (sample: Sample | null | undefined): sample is Sample => !!sample && this.services.meters.isNewSample(id, sample.at)
+    const live = this.#live.get(path)
+    const useHistory = isNew(recorded) && !(live && live.at - recorded.at > HISTORY_LAG_MS)
+    const sample = useHistory ? recorded : live
+    if (isNew(sample)) this.#record(id, path, sample)
+    else this.#waiting.add(id)
   }
 
-  /** The lowest due or lead point above the stored reading. */
-  #threshold(meterId: string, cumulative: number): number {
-    let next = this.#thresholds.get(meterId)
-    if (next === undefined) {
-      next = Infinity
-      for (const d of this.services.schedules.list({ status: 'active' })) {
-        if (d.meterId !== meterId) continue
-        const { usage } = this.services.schedules.forecast(d.id).due
-        if (usage === null) continue
-        for (const point of [usage - d.usageLead, usage]) if (point > cumulative && point < next) next = point
-      }
-      this.#thresholds.set(meterId, next)
+  /** Null if there is no provider, or it has nothing new or doesn't answer in time. */
+  async #fromHistory(id: string, path: string, limit: number): Promise<Sample | null> {
+    if (!this.app.getHistoryApi) return null
+    const { meters, core } = this.services
+    const reading = (this.#reading = new AbortController())
+    const timer = setTimeout(() => reading.abort(new Error('It did not answer in time')), limit)
+    try {
+      // Rejects if no provider is installed, which is nothing to report.
+      const history = await unlessAborted(reading.signal, () => this.app.getHistoryApi!()).catch(() => null)
+      if (!history) return null
+      const newest = meters.newestSample(id)
+      const since = newest === null ? null : Date.parse(newest)
+      return await lastRecorded(history, path, { since, now: core.clock.now().getTime(), signal: reading.signal })
+    } catch (error) {
+      if (this.#stopped) return null
+      this.app.error(`Signal K history could not be read for ${path}. ShipKeeper uses the last value received instead.`)
+      // What a provider reports may name its server or account.
+      this.app.debug(messageOf(error))
+      return null
+    } finally {
+      clearTimeout(timer)
+      this.#reading = null
     }
-    return next
+  }
+
+  #record(id: string, path: string, { value, at }: Sample) {
+    try {
+      const { meters } = this.services
+      const units = unitsOf(this.app, path)
+      if (units !== undefined && units !== meters.quantity(id).unit) return
+      meters.observeSignalK(id, value, new Date(at).toISOString())
+      this.#waiting.delete(id)
+    } catch (error) {
+      this.#waiting.delete(id)
+      this.#refused.add(id)
+      this.app.error(`Could not record a reading from ${path}: ${messageOf(error)}`)
+    }
   }
 }
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function unitsOf(app: ServerAPI, path: string): string | undefined {
   return (app.getMetadata?.(`vessels.self.${path}`) as { units?: string } | undefined)?.units

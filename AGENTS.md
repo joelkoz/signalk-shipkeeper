@@ -23,7 +23,7 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 | `src/domain` | Record types and pure scheduling rules. No clock, database or transport. |
 | `src/storage` | The SQLite schema, migrations and transactions |
 | `src/service` | Every business rule, and the only code that writes. `services.ts` wires it together. |
-| `src/api` | The contract, HTTP routes, resource providers and live meter feeds |
+| `src/api` | The contract, HTTP routes, resource providers and the daily reading of connected meters |
 | `src/export`, `src/files` | History exports and stored uploads |
 | `src/mcp`, `skills` | The MCP endpoint and the setup skill it serves |
 | `web` | The webapp |

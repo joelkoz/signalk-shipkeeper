@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Telemetry } from '../../src/api/telemetry.js'
 import { Services } from '../../src/service/services.js'
 import { Database } from '../../src/storage/database.js'
+import { FakeHistory } from './fake-history.js'
 import { unitFor } from './harness.js'
 
 const H = 3600
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
 const PATH = 'propulsion.port.runTime'
 let db: Database
 let s: Services
@@ -13,20 +16,29 @@ let now: number
 let units: string | undefined
 let subscription: { subscribe: Array<{ path: string; period: number; policy: string }> } | undefined
 let deliver: (delta: unknown) => void
-let meter: string
-let stored: number
+let history: FakeHistory
+/** What the server offers. Older ones have no History API, and it rejects without a provider. */
+let provider: 'none' | 'missing' | 'installed'
 let problems: string[]
+let app: unknown
 
 beforeEach(() => {
-  now = Date.parse('2027-01-15T12:00:00Z')
+  now = Date.parse('2027-01-15T00:05:00Z')
   units = 's'
   problems = []
   subscription = undefined
+  provider = 'missing'
+  history = new FakeHistory()
   db = new Database(':memory:')
   s = new Services(db, { clock: { now: () => new Date(now), timeZone: () => 'UTC' } })
-  const app = {
+  app = {
     error: (m: string) => problems.push(m),
+    debug: () => {},
     getMetadata: () => (units ? { units } : undefined),
+    get getHistoryApi() {
+      if (provider === 'none') return undefined
+      return () => (provider === 'installed' ? Promise.resolve(history) : Promise.reject(new Error('No history api provider configured')))
+    },
     subscriptionmanager: {
       subscribe(command: typeof subscription, unsubscribes: Array<() => void>, _error: unknown, callback: typeof deliver) {
         subscription = command
@@ -37,74 +49,327 @@ beforeEach(() => {
   }
   telemetry = new Telemetry(app as never, s)
   telemetry.start()
-  meter = s.core.newId()
-  s.put('shipkeeperMeters', meter, { componentId: unitFor(db), displayName: 'Port', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: PATH })
-  stored = 0
-  s.core.onChanges((c) => (stored += c.filter((x) => x.id === meter).length))
 })
 afterEach(() => {
   telemetry.stop()
   expect(problems).toEqual([])
   db.close()
 })
-const feed = (hours: number, path = PATH) =>
-  deliver({ updates: [{ timestamp: new Date(now).toISOString(), values: [{ path, value: hours * H }] }] })
+const add = async (path = PATH, extra: object = {}) => {
+  const id = s.core.newId()
+  s.put('shipkeeperMeters', id, { componentId: unitFor(db), displayName: path, quantity: { kind: 'runtime' }, sourceMode: 'signalk', path, ...extra })
+  await settled()
+  return id
+}
+/** Lets a meter that was just added be read. */
+const settled = () => new Promise((done) => setTimeout(done, 5))
+const feed = (hours: number, path = PATH, at = now) =>
+  deliver({ updates: [{ timestamp: new Date(at).toISOString(), values: [{ path, value: hours * H }] }] })
+const recorded = (id: string) => s.meters.observations(id).map((o) => o.physicalReading / H)
+const night = async () => {
+  now += DAY
+  await telemetry.readAll()
+}
 
-it('subscribes at a fixed rate when a connected meter appears, and stops cleanly', () => {
+it('subscribes at a fixed rate when a connected meter appears, and stops cleanly', async () => {
+  await add()
   expect(subscription!.subscribe).toEqual([{ path: PATH, period: 1000, policy: 'fixed' }])
   telemetry.stop()
   expect(subscription).toBeUndefined()
 })
 
-it('stores one sample a minute from a counter that changes every second', () => {
-  for (let i = 0; i < 600; i++) {
-    feed(100 + i / H)
-    now += 1000
+describe('without a history provider', () => {
+  it.each(['none', 'missing'] as const)('records the first value, then the last one received each night (%s)', async (kind) => {
+    provider = kind
+    const id = await add()
+    for (let i = 0; i < 600; i++) {
+      feed(100 + i / H)
+      now += 1000
+    }
+    expect(recorded(id)).toEqual([100])
+    await telemetry.readAll()
+    expect(recorded(id)).toEqual([100 + 599 / H, 100])
+    expect(s.meters.get(id).observedAt).toBe(new Date(now - 1000).toISOString())
+  })
+
+  it('keeps the last value of an engine that has been switched off, with its own time', async () => {
+    const id = await add()
+    feed(100)
+    now += 60 * MINUTE
+    feed(101)
+    const stopped = now
+    deliver({ updates: [{ timestamp: new Date(now).toISOString(), values: [{ path: PATH, value: null }] }] })
+    await night()
+    expect(s.meters.get(id)).toMatchObject({ physicalReading: 101 * H, observedAt: new Date(stopped).toISOString() })
+  })
+
+  /** What a restart leaves: nothing but the database. A power cut does not even stop the plugin. */
+  const restart = async ({ cleanly = true } = {}) => {
+    if (cleanly) telemetry.stop()
+    telemetry = new Telemetry(app as never, s)
+    telemetry.start()
+    now += 2 * MINUTE
+    await telemetry.readAll()
   }
-  expect(stored).toBe(10)
+
+  it('keeps the hours run before the server was restarted', async () => {
+    const id = await add()
+    feed(100)
+    now += 6 * 60 * MINUTE
+    feed(106)
+    const stopped = new Date(now).toISOString()
+    now += 60 * MINUTE
+    await restart()
+    expect(s.meters.get(id)).toMatchObject({ physicalReading: 106 * H, observedAt: stopped })
+  })
+
+  it.each([true, false])('keeps up on a boat whose server is off at night (clean shutdown: %s)', async (cleanly) => {
+    const id = await add()
+    feed(100)
+    for (let day = 1; day <= 10; day++) {
+      now += DAY - 2 * MINUTE
+      await restart({ cleanly })
+      const hours = 100 + (day - 1) * 6
+      // The engine starts with the total of the day before.
+      feed(hours)
+      expect(s.meters.get(id).physicalReading).toBe(hours * H)
+      now += 6 * 60 * MINUTE
+      feed(hours + 6)
+      now -= 6 * 60 * MINUTE
+    }
+    expect(recorded(id).length).toBeLessThanOrEqual(11)
+  })
+
+  it('leaves a reading as old as it is when nothing arrives (D21)', async () => {
+    const id = await add(PATH, { maxAgeSeconds: 2 * 86_400 })
+    feed(100)
+    const { observedAt } = s.meters.get(id)
+    for (let i = 0; i < 3; i++) await night()
+    expect(s.meters.get(id)).toMatchObject({ physicalReading: 100 * H, observedAt, freshness: 'stale' })
+    expect(recorded(id)).toEqual([100])
+  })
+
+  it('adds nothing for an unchanged number, but counts it as seen (D21)', async () => {
+    const id = await add(PATH, { maxAgeSeconds: 2 * 86_400 })
+    feed(100)
+    const first = new Date(now).toISOString()
+    for (let i = 0; i < 5; i++) {
+      now += DAY
+      feed(100)
+      await telemetry.readAll()
+    }
+    const last = new Date(now).toISOString()
+    expect(s.meters.get(id)).toMatchObject({ observedAt: last, freshness: 'current' })
+    expect(s.meters.observations(id)).toMatchObject([{ observedAt: first, confirmedAt: last }])
+  })
 })
 
-it('stores no more than that while a lower reading waits for review (D20)', () => {
+describe('with a history provider', () => {
+  beforeEach(() => {
+    provider = 'installed'
+  })
+
+  it('takes the last recorded value, although Signal K no longer has it', async () => {
+    const at = now - 5 * 60 * MINUTE + 17_000
+    history.add(PATH, at - 90_000, 499 * H)
+    history.add(PATH, at, 500 * H)
+    const id = await add()
+    expect(s.meters.get(id)).toMatchObject({ physicalReading: 500 * H, observedAt: new Date(at).toISOString() })
+  })
+
+  it('goes before the live value', async () => {
+    history.add(PATH, now - 2 * MINUTE, 500 * H)
+    const id = await add()
+    history.add(PATH, now + DAY - 2 * MINUTE, 501 * H)
+    now += DAY
+    feed(502)
+    await telemetry.readAll()
+    expect(recorded(id)).toEqual([501, 500])
+  })
+
+  it('gives way to the live value if the path is not being recorded', async () => {
+    history.add(PATH, now - 30 * DAY, 400 * H)
+    const id = await add()
+    expect(recorded(id)).toEqual([400])
+    feed(500)
+    await telemetry.readAll()
+    expect(recorded(id)).toEqual([500, 400])
+  })
+
+  it('uses a slightly newer live value once the history has nothing more', async () => {
+    history.add(PATH, now - 9 * MINUTE, 105 * H)
+    const id = await add()
+    feed(105.15)
+    await night()
+    expect(recorded(id)).toEqual([105.15, 105])
+  })
+
+  it('finds an engine that has been idle for months, and keeps its real time', async () => {
+    const at = now - 400 * DAY + 5_000
+    history.add(PATH, at, 700 * H)
+    const id = await add()
+    expect(s.meters.get(id)).toMatchObject({ physicalReading: 700 * H, observedAt: new Date(at).toISOString() })
+    await night()
+    expect(recorded(id)).toEqual([700])
+    expect(s.meters.get(id).observedAt).toBe(new Date(at).toISOString())
+  })
+
+  it('takes no average for a reading', async () => {
+    for (let i = 0; i < 600; i++) history.add(PATH, now - DAY / 2 + i * 1000, 100 * H + i)
+    const id = await add()
+    expect(s.meters.get(id).physicalReading).toBe(100 * H + 599)
+  })
+
+  it('looks no further back than the newest sample it knows', async () => {
+    history.add(PATH, now - MINUTE, 500 * H)
+    await add()
+    history.queries = []
+    await night()
+    expect(Math.min(...history.queries.map((q) => q.from))).toBeGreaterThanOrEqual(now - DAY - MINUTE)
+  })
+
+  it('falls back for a meter whose history fails, reads the others, and says so without the details', async () => {
+    const other = 'electrical.generators.0.runTime'
+    const [port, generator] = [await add(), await add(other)]
+    feed(100)
+    feed(200, other)
+    await night()
+    history.add(other, now, 201 * H)
+    history.fail = (path) => {
+      if (path === PATH) throw new Error('http://ann:secret@influx refused')
+    }
+    feed(101)
+    now += MINUTE
+    feed(102)
+    await telemetry.readAll()
+    expect([recorded(port)[0], recorded(generator)[0]]).toEqual([102, 201])
+    expect(problems.splice(0)).toEqual([expect.stringMatching(/could not be read for propulsion\.port\.runTime/)])
+  })
+
+  it('does not wait for one that never answers', async () => {
+    telemetry.stop()
+    telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30 })
+    telemetry.start()
+    const paths = [PATH, 'a.runTime', 'b.runTime', 'c.runTime']
+    history.fail = () => new Promise<never>(() => {})
+    const ids = []
+    for (const path of paths) ids.push(await add(path))
+    await telemetry.readAll()
+    problems.length = 0
+    now += DAY
+    for (const path of paths) feed(100, path)
+    now += DAY
+    for (const path of paths) feed(101, path)
+    const asked = history.queries.length
+    await telemetry.readAll()
+    expect(ids.map((id) => recorded(id)[0])).toEqual([101, 101, 101, 101])
+    // The night as a whole has a limit too, after which no more history is asked for.
+    expect(history.queries.length - asked).toBeLessThan(4)
+    expect(problems.splice(0).length).toBeGreaterThan(0)
+  })
+
+  it('writes nothing once the plugin has stopped', async () => {
+    const id = await add()
+    feed(100)
+    let answer = () => {}
+    history.fail = () => new Promise<void>((done) => (answer = done))
+    history.add(PATH, now + DAY, 101 * H)
+    now += DAY
+    const reading = telemetry.readAll()
+    await settled()
+    telemetry.stop()
+    answer()
+    await reading
+    expect(recorded(id)).toEqual([100])
+  })
+
+  it('drops the answer for a meter that was removed or given another path meanwhile', async () => {
+    const [gone, moved] = [await add(), await add('b.runTime')]
+    now += DAY
+    history.add(PATH, now, 100 * H)
+    history.add('b.runTime', now, 200 * H)
+    history.fail = (path) => {
+      if (path === PATH && s.core.exists('shipkeeperMeters', gone)) s.meters.remove(gone, 1)
+      if (path === 'b.runTime' && s.meters.get(moved).path === path) s.meters.put(moved, { revision: 1, path: 'c.runTime' })
+    }
+    await telemetry.readAll()
+    expect(s.meters.list().map((m) => [m.path, m.physicalReading])).toEqual([['c.runTime', null]])
+  })
+
+  it('does not bring a discarded reading back the next night (D20)', async () => {
+    history.add(PATH, now - 3 * MINUTE, 500 * H)
+    const id = await add()
+    history.add(PATH, now + 1500, 5 * H)
+    await night()
+    expect(s.meters.get(id).reviewPending).toBe(true)
+    s.meters.dismissReadings(id, s.meters.get(id).revision)
+    await night()
+    expect(s.meters.get(id)).toMatchObject({ reviewPending: false, physicalReading: 500 * H })
+  })
+})
+
+it('holds a lower reading, and keeps only the first and the newest (D20)', async () => {
+  const id = await add()
   feed(100)
-  now += 5 * 60_000
-  for (let i = 0; i < 600; i++) {
-    feed(5 + i / H)
-    now += 1000
+  for (let i = 0; i < 6; i++) {
+    now += DAY
+    feed(5 + i)
+    await telemetry.readAll()
   }
-  expect(s.meters.get(meter)).toMatchObject({ physicalReading: 100 * H, reviewPending: true })
-  expect(stored).toBeLessThanOrEqual(11)
-  expect(s.meters.observations(meter).length).toBeLessThanOrEqual(3)
+  expect(s.meters.get(id)).toMatchObject({ physicalReading: 100 * H, reviewPending: true })
+  expect(recorded(id)).toEqual([10, 5, 100])
+  now += DAY
+  feed(10)
+  await telemetry.readAll()
+  expect(recorded(id)).toEqual([10, 5, 100])
 })
 
-it('reports a decrease at once, even within the same minute', () => {
+it('reads a meter at once when it is given another path', async () => {
+  const id = await add()
   feed(100)
-  now += 1000
-  feed(5)
-  expect(s.meters.get(meter).reviewPending).toBe(true)
+  await add('b.runTime')
+  now += MINUTE
+  feed(120, 'b.runTime')
+  s.meters.put(id, { revision: 1, path: 'b.runTime' })
+  await settled()
+  expect(recorded(id)).toEqual([120, 100])
 })
 
-it('ignores a path that reports another unit (D18)', () => {
+it('ignores a path that reports another unit (D18)', async () => {
   units = 'm'
+  provider = 'installed'
+  history.add(PATH, now, 100)
+  units = undefined
+  const id = s.core.newId()
+  s.put('shipkeeperMeters', id, { componentId: unitFor(db), displayName: 'Port', quantity: { kind: 'runtime' }, sourceMode: 'signalk', path: PATH })
+  units = 'm'
+  await settled()
   feed(100)
-  expect(s.meters.get(meter).physicalReading).toBeNull()
+  await telemetry.readAll()
+  expect(s.meters.get(id).physicalReading).toBeNull()
 })
 
-it('ignores values that are not readings', () => {
+it('ignores values that are not readings', async () => {
+  const id = await add()
   for (const value of [null, 'x', NaN, -1, { a: 1 }]) deliver({ updates: [{ values: [{ path: PATH, value }] }] })
-  expect(stored).toBe(0)
+  await telemetry.readAll()
+  expect(recorded(id)).toEqual([])
 })
 
-it('logs once when a feed cannot be used with the offset, and works again after it is corrected', () => {
+it('logs once when a feed cannot be used with the offset, and works again after it is corrected', async () => {
+  const id = await add()
   const adjust = (hours: number) =>
-    s.meters.adjustOffset({ principal: 'ann' }, meter, { expectedRevision: s.meters.get(meter).revision, offset: hours * H, reason: 'Test' })
+    s.meters.adjustOffset({ principal: 'ann' }, id, { expectedRevision: s.meters.get(id).revision, offset: hours * H, reason: 'Test' })
   adjust(-500)
+  const observe = vi.spyOn(s.meters, 'observeSignalK')
   for (let i = 0; i < 300; i++) {
     feed(100 + i / H)
     now += 1000
   }
+  expect(observe).toHaveBeenCalledTimes(1)
   expect(problems.splice(0)).toEqual([expect.stringContaining('Correct the offset first')])
   adjust(0)
-  now += 60_000
+  now += MINUTE
   feed(101)
-  expect(s.meters.get(meter).physicalReading).toBe(101 * H)
+  expect(recorded(id)).toEqual([101])
 })

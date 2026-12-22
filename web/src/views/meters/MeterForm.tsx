@@ -153,7 +153,7 @@ function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; co
             />
           )}
           {/* One label for the pair, and one line, as in "4 Minutes": the unit belongs to the number. */}
-          <Input.Wrapper id={`${id}-age`} label="Reading counts as old after" description="Leave empty for never.">
+          <Input.Wrapper id={`${id}-age`} label="Reading counts as old after" description={connected ? 'Leave empty for never. Allow for more than a day, and for the time that the equipment may sit idle.' : 'Leave empty for never.'}>
             <div className={classes.age}>
               <TextInput
                 id={`${id}-age`} aria-describedby={`${id}-age-description`} inputMode="decimal" autoComplete="off" {...form.getInputProps('age')}

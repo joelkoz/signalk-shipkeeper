@@ -108,6 +108,8 @@ const DAY = 86_400_000
 const NIGHTLY_TIME = '00:05'
 const MAX_RETRIES = 3
 const RETRY_DELAY = 15 * MINUTE
+/** Leaves history plugins time to start before a missed reading is made up for. */
+const CATCH_UP_DELAY = 2 * MINUTE
 // Waking hourly also notices a corrected clock, a changed time zone, or sleep.
 const MAX_WAIT = 60 * MINUTE
 const DEFAULT_PAGE_SIZE = 50
@@ -169,21 +171,31 @@ export class Generation {
   readonly #onWarning: (warning: GenerationWarning | null) => void
   /** Settings changed or a run finished, so clients should read the status again. */
   readonly #onChange: () => void
+  readonly #readMeters: (() => Promise<void>) | undefined
   #timer: unknown
   #nextNightly = 0
+  /** When to read the meters, if that was missed last night. */
+  #catchUpAt = Infinity
   /** Set while started. */
   #unsubscribe: (() => void) | null = null
 
   constructor(
     core: Core,
     schedules: Pick<Schedules, 'evaluate'>,
-    options: { timers?: Timers; onWarning(warning: GenerationWarning | null): void; onChange?(): void }
+    options: {
+      timers?: Timers
+      onWarning(warning: GenerationWarning | null): void
+      onChange?(): void
+      /** Reads the meters connected to Signal K. Whether or not generation is on, each night starts with it. */
+      readMeters?(): Promise<void>
+    }
   ) {
     this.#core = core
     this.#schedules = schedules
     this.#timers = options.timers ?? globalTimers
     this.#onWarning = (warning) => options.onWarning(warning)
     this.#onChange = () => options.onChange?.()
+    this.#readMeters = options.readMeters
   }
 
   // Settings
@@ -258,6 +270,8 @@ export class Generation {
     } catch (error) {
       this.#core.db.onCallbackError(error)
     }
+    const missed = this.#readMeters && this.#scheduler().lastReadingDate !== this.#core.vesselDate()
+    this.#catchUpAt = missed ? this.#core.clock.now().getTime() + CATCH_UP_DELAY : Infinity
     this.#arm()
   }
 
@@ -272,18 +286,40 @@ export class Generation {
     this.#timer = undefined
   }
 
-  /** Waits for whichever comes first: the next nightly run or the next retry. */
+  /** Waits for whichever comes first: the next nightly run, a missed reading or the next retry. */
   #arm(minimum = 0) {
     this.#disarm()
     if (!this.#unsubscribe) return
     const retryAt = this.#scheduler().retry?.nextRetryAt
-    const next = Math.min(this.#nextNightly, retryAt ? Date.parse(retryAt) : Infinity)
+    const next = Math.min(this.#nextNightly, this.#catchUpAt, retryAt ? Date.parse(retryAt) : Infinity)
     const wait = Math.max(next - this.#core.clock.now().getTime(), minimum)
     this.#timer = this.#timers.set(() => this.#wake(), Math.min(wait, MAX_WAIT))
   }
 
   #wake() {
     this.#timer = undefined
+    const now = this.#core.clock.now().getTime()
+    if (!this.#readMeters || now < Math.min(this.#nextNightly, this.#catchUpAt)) return this.#work()
+    const session = this.#unsubscribe
+    const isRunning = () => session !== null && this.#unsubscribe === session
+    this.#catchUpAt = Infinity
+    void this.#readMeters()
+      .then(() => {
+        if (!isRunning()) return
+        this.#core.write(() =>
+          this.#core.db.run('UPDATE scheduler SET last_reading_date = ?, revision = revision + 1', this.#core.vesselDate())
+        )
+      })
+      .catch((error: unknown) => {
+        if (isRunning()) this.#core.db.onCallbackError(error)
+      })
+      // Schedules are checked either way. Nothing may run once the plugin stopped or started again.
+      .then(() => {
+        if (isRunning()) this.#work()
+      })
+  }
+
+  #work() {
     let failed = false
     try {
       const now = this.#core.clock.now().getTime()
@@ -576,6 +612,7 @@ export class Generation {
     return {
       lastSuccessAt: row.last_success_at as Instant | null,
       lastNightlyDate: row.last_nightly_date as LocalDate | null,
+      lastReadingDate: row.last_reading_date as LocalDate | null,
       failure: parse<GenerationWarning>(row.failure),
       retry: parse<RetryState>(row.retry)
     }
