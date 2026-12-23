@@ -27,6 +27,8 @@ export interface LiveHandlers {
 
 const PREFIX = 'resources.'
 const COALESCE_MS = 120
+/** Reading waits for the stream this long at most. Longer, and someone would look at an empty page. After that, all of it is read twice. */
+const BEGIN_MS = 1000
 /** A connection that takes longer than this is stuck. */
 const CONNECT_MS = 10_000
 /** A live server echoes within this. */
@@ -39,11 +41,18 @@ const LIMITED_GAP_MS = 25_000
 
 export class Live {
   readonly connection = new Store<Connection>('connecting')
+  /**
+   * Reading can begin. What is read before the stream is open has to be read again, in case it changed
+   * in between, and the stream is slowest when the server is busy. So reading waits for the stream, unless
+   * it is slow or there is none.
+   */
+  readonly begun = new Store(false)
   /** When the server last answered anything, for "as of" wording. */
   heardAt: Date | null = null
   #running = false
   #socket: WebSocket | null = null
   #failures = 0
+  #beginTimer: Timer
   #retryTimer: Timer
   #connectTimer: Timer
   #stableTimer: Timer
@@ -67,6 +76,8 @@ export class Live {
     if (this.#running) return
     this.#running = true
     this.connection.set('connecting')
+    this.begun.set(false)
+    this.#beginTimer = setTimeout(this.#begin, BEGIN_MS)
     window.addEventListener('online', this.retry)
     document.addEventListener('visibilitychange', this.#visible)
     this.#probeTimer = setInterval(() => {
@@ -80,11 +91,15 @@ export class Live {
     this.#answered = this.#asked
     window.removeEventListener('online', this.retry)
     document.removeEventListener('visibilitychange', this.#visible)
-    for (const timer of [this.#retryTimer, this.#refreshTimer, this.#pendingTimer]) clearTimeout(timer)
+    for (const timer of [this.#beginTimer, this.#retryTimer, this.#refreshTimer, this.#pendingTimer]) clearTimeout(timer)
     this.#pending = null
     clearInterval(this.#probeTimer)
     this.#drop()
     this.connection.set('stopped')
+  }
+  #begin = () => {
+    clearTimeout(this.#beginTimer)
+    this.begun.set(true)
   }
   /** Opens a new stream, for a changed account. The old one keeps its old identity. */
   restart() {
@@ -149,6 +164,8 @@ export class Live {
     this.#stableTimer = setTimeout(() => (this.#failures = 0), STABLE_MS)
     this.connection.set('open')
     this.#refresh(REFRESH_GAP_MS)
+    // After the refresh, which would read again what is on its way.
+    this.#begin()
   }
   /** A stream that is gone no longer counts as open, even before it is known why. */
   #broke() {
@@ -189,6 +206,7 @@ export class Live {
     if (reachable) this.heard()
     this.connection.set(reachable ? 'limited' : 'lost')
     if (reachable) this.#refresh(LIMITED_GAP_MS)
+    this.#begin()
   }
   /** Refreshes now, or as soon as the last refresh is far enough back. A stream that flaps must not flood the server. */
   #refresh(gap: number) {
@@ -216,6 +234,9 @@ export class Live {
       this.#echo = null
       answered()
     }
+    // Signal K tells every new subscriber the last value of all that changed since it started. The echo
+    // normally comes after that, and with it a refresh, which covers it all.
+    if (this.connection.get() !== 'open') return
     for (const update of message.updates ?? []) {
       for (const { path } of update.values ?? []) {
         const changes = (this.#pending ??= this.#later())

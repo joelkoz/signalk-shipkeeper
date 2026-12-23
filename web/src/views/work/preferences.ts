@@ -4,6 +4,7 @@
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from '../../api/client'
 import { ApiError, ConnectionError } from '../../api/errors'
+import { useCanRead } from '../../api/queries'
 import { toast } from '../../components/toast'
 import { confirmIdentity, useSession } from '../../session/session'
 import type { Criteria } from './criteria'
@@ -111,7 +112,8 @@ export interface PreferencesState {
 }
 export function usePreferences(): PreferencesState {
   const client = useQueryClient()
-  const { identity, canRead } = useSession()
+  const { identity } = useSession()
+  const canRead = useCanRead()
   const query = useQuery({
     queryKey: keyFor(identity),
     queryFn: async () => withWaiting(identity!, await read(identity!)),

@@ -10,7 +10,7 @@ Build a single React webapp with strict TypeScript, Vite and the React plugin fo
 | Development | Serve at `/` and proxy `/signalk`, `/plugins` and `/skServer` to the configured development Signal K origin. Forward WebSocket upgrades on the stream path. Use the same application requests and session behavior in development and production. |
 | Navigation | Use hash routing beneath the package URL so reloading a record or filtered view requires only the static index page. For example, `/signalk-shipkeeper/#/tasks?severity=critical` opens the filtered work list. |
 | Data access | Use one browser client with TypeScript request and response types derived from the OpenAPI contract. Resolve API URLs from the server origin. Share record identities and cache invalidation across all layouts. Keep scheduling and domain validation authoritative on the provider. |
-| Change handling | Own one Signal K resource stream per app instance. Refresh affected records and lists after notifications. Keep unsaved form state separate from server data. If an edited record changes remotely, retain the draft and require reconciliation before overwriting newer data. |
+| Change handling | Own one Signal K resource stream per app instance. Start reading once it is open, so that nothing has to be read twice. If it takes longer than a second, start without it, and read everything again once it is open. Refresh affected records and lists after notifications. Keep unsaved form state separate from server data. If an edited record changes remotely, retain the draft and require reconciliation before overwriting newer data. |
 
 ### Build acceptance
 

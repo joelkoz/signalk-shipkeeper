@@ -79,6 +79,48 @@ describe('the change stream', () => {
     newest().echo()
     expect([live.connection.get(), events]).toEqual(['open', ['refresh']])
   })
+  it('passes over what Signal K sends again to every new subscriber, and hears what changes after that', async () => {
+    const change = (id: string) => newest().onmessage!({ data: JSON.stringify({ updates: [{ values: [{ path: `resources.shipkeeperTasks.${id}` }] }] }) })
+    newest().open()
+    change('old')
+    // Many can take longer than the wait that gathers them.
+    await vi.advanceTimersByTimeAsync(500)
+    change('older')
+    newest().echo()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(events).toEqual(['refresh'])
+    change('new')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(events).toEqual(['refresh', 'changes'])
+  })
+  it('lets reading begin once the stream is open, after the refresh that goes with it', () => {
+    live.begun.subscribe((begun) => void events.push(`begun ${begun}`))
+    newest().open()
+    expect(live.begun.get()).toBe(false)
+    newest().echo()
+    expect(events).toEqual(['refresh', 'begun true'])
+    // What is on screen stays readable while the account changes.
+    live.restart()
+    expect(live.begun.get()).toBe(true)
+    live.stop()
+    live.start()
+    expect(live.begun.get()).toBe(false)
+  })
+  it.each([true, false])('lets reading begin when there is no stream, whether the boat answers or not: %s', async (reachable) => {
+    newest().onclose!()
+    expect(live.begun.get()).toBe(false)
+    await answer(0, reachable)
+    expect(live.begun.get()).toBe(true)
+  })
+  it('does not keep anyone waiting for a slow stream', async () => {
+    await vi.advanceTimersByTimeAsync(999)
+    expect(live.begun.get()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect([live.begun.get(), live.connection.get(), events]).toEqual([true, 'connecting', []])
+    // What was read meanwhile can be out of date.
+    newest().accept()
+    expect(events).toEqual(['refresh'])
+  })
   it('gives up on a connection that is stuck', async () => {
     const stuck = newest()
     await vi.advanceTimersByTimeAsync(10_000)

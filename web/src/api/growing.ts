@@ -3,8 +3,8 @@
 import { type UseQueryResult, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { BLOCK, type Page, counted, readUpTo } from '../lib/blocks'
-import { useSession } from '../session/session'
 import { call } from './client'
+import { useCanRead } from './queries'
 import type { Args, ReadId, Result } from './types'
 
 /** Operations that give their results in pages. */
@@ -39,7 +39,7 @@ interface Options {
  * that is returned to.
  */
 export function useGrowing<K extends PagedId>(id: K, args: Omit<Args<K>, Paging>, idOf: (item: Item<K>) => string, start: () => number | undefined, { enabled = true, keepPrevious, largest }: Options = {}): Growing<Result<K>> {
-  const { canRead } = useSession()
+  const canRead = useCanRead()
   const client = useQueryClient()
   const queryKey = ['op', id, args, 'growing']
   const listed = JSON.stringify(queryKey)

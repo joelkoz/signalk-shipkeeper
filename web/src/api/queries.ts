@@ -9,7 +9,8 @@
 //   ['current', meterId, path, offset, opening]  what Signal K shows for a meter, once for each form
 //   ['code', name]              a part of the app that loads on first use
 import { type Query, type QueryClient, type UseQueryOptions, type UseQueryResult, keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
-import type { Changes } from '../session/live'
+import { useStore } from '../lib/store'
+import { type Changes, live } from '../session/live'
 import { useSession } from '../session/session'
 import { call, listRecords, readRecord } from './client'
 import { ApiError } from './errors'
@@ -25,9 +26,15 @@ const settings = <T>(extra: Extra<T>, canRead: boolean) => ({
   placeholderData: extra.keepPrevious ? (keepPreviousData as never) : undefined
 })
 
+/** Someone may read, and reading has begun. */
+export function useCanRead(): boolean {
+  const { canRead } = useSession()
+  return useStore(live().begun) && canRead
+}
+
 /** The result of a read operation, kept fresh. */
 export function useOperation<K extends ReadId>(id: K, args: Args<K>, extra: Extra<Result<K>> = {}): UseQueryResult<Result<K>, Error> {
-  const { canRead } = useSession()
+  const canRead = useCanRead()
   return useQuery<Result<K>, Error>({
     queryKey: ['op', id, args],
     queryFn: ({ signal }) => call(id, args, { signal }),
@@ -36,7 +43,7 @@ export function useOperation<K extends ReadId>(id: K, args: Args<K>, extra: Extr
 }
 /** The same read with each of several arguments, sharing the cache of `useOperation`. */
 export function useOperations<K extends ReadId>(id: K, list: Args<K>[]): UseQueryResult<Result<K>, Error>[] {
-  const { canRead } = useSession()
+  const canRead = useCanRead()
   return useQueries({
     queries: list.map((args) => ({
       queryKey: ['op', id, args],
@@ -47,7 +54,7 @@ export function useOperations<K extends ReadId>(id: K, list: Args<K>[]): UseQuer
 }
 /** Every record in a collection, or those that match its query. */
 export function useRecords<C extends Collection>(type: C, query?: QueryFor<C>, extra: Extra<Records[C][]> = {}): UseQueryResult<Records[C][], Error> {
-  const { canRead } = useSession()
+  const canRead = useCanRead()
   return useQuery<Records[C][], Error>({
     queryKey: ['records', type, query ?? {}],
     queryFn: ({ signal }) => listRecords(type, query, signal),
@@ -56,7 +63,7 @@ export function useRecords<C extends Collection>(type: C, query?: QueryFor<C>, e
 }
 /** One record. A missing one is an error with code `notFound`. Pass null for "none yet". */
 export function useRecord<C extends Collection>(type: C, id: string | null | undefined): UseQueryResult<Records[C], Error> {
-  const { canRead } = useSession()
+  const canRead = useCanRead()
   return useQuery<Records[C], Error>({
     queryKey: ['record', type, id],
     queryFn: async ({ signal }) => {
@@ -69,7 +76,7 @@ export function useRecord<C extends Collection>(type: C, id: string | null | und
 }
 /** The text of an uploaded file. */
 export function useFileText(documentId: string): UseQueryResult<string, Error> {
-  const { canRead } = useSession()
+  const canRead = useCanRead()
   return useQuery<string, Error>({
     queryKey: ['file', documentId],
     queryFn: ({ signal }) => readText(documentId, signal),
@@ -79,7 +86,7 @@ export function useFileText(documentId: string): UseQueryResult<string, Error> {
 }
 /** An uploaded file, as the type given. Pass null while it is not wanted, which also stops a download that nothing else waits for. */
 export function useFile(documentId: string | null, type: string): UseQueryResult<Blob, Error> {
-  const { canRead } = useSession()
+  const canRead = useCanRead()
   return useQuery<Blob, Error>({
     queryKey: ['file', documentId, type],
     queryFn: ({ signal }) => readFile(documentId!, type, signal),
@@ -91,7 +98,7 @@ export function useFile(documentId: string | null, type: string): UseQueryResult
 }
 /** Whether an uploaded PDF can be opened. Asked again each time, because the browser then loads it by itself. */
 export function useServedPdf(documentId: string): UseQueryResult<true, Error> {
-  const { canRead } = useSession()
+  const canRead = useCanRead()
   return useQuery<true, Error>({
     queryKey: ['file', documentId, 'served'],
     queryFn: ({ signal }) => checkPdf(documentId, signal),
