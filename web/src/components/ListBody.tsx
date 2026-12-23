@@ -46,7 +46,13 @@ export function ListBody({ listed, children }: {
       const above = pane.scrollHeight - entries.offsetHeight
       // Comes out the same whether the heading gives way or not.
       const whole = parseFloat(getComputedStyle(pane).maxHeight) - above < ROOM
-      if (whole === pane.hasAttribute('data-whole')) return
+      if (whole !== pane.hasAttribute('data-whole')) give(whole)
+      const scroller = scrollerOf(entries)
+      // Zoomed in with two fingers, scrolling on from the end is what moves the view to the rest.
+      pane.toggleAttribute('data-ends', beside && scroller.scrollHeight > scroller.clientHeight && (visualViewport?.scale ?? 1) < 1.01)
+    }
+    const give = (whole: boolean) => {
+      const entries = body.current!
       // Every entry stays where it is on the screen. The one just used stays in sight too,
       // though a new bar pushed it down or the heading comes back over it.
       const place = scrollerOf(entries).scrollTop
@@ -59,14 +65,17 @@ export function ListBody({ listed, children }: {
     // The heading too: a list that fills the window keeps its height when that changes.
     for (const e of [pane, ...pane.children, body.current!.parentElement!, body.current!]) observer.observe(e)
     window.addEventListener('resize', measure)
+    visualViewport?.addEventListener('resize', measure)
     for (const type of ['click', 'focusin']) pane.addEventListener(type, use)
     pane.addEventListener('scroll', scrolled, { capture: true, passive: true })
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', measure)
+      visualViewport?.removeEventListener('resize', measure)
       for (const type of ['click', 'focusin']) pane.removeEventListener(type, use)
       pane.removeEventListener('scroll', scrolled, { capture: true })
       pane.removeAttribute('data-whole')
+      pane.removeAttribute('data-ends')
       pane.removeAttribute('data-filled')
     }
   }, [fixed])

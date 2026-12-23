@@ -60,6 +60,75 @@ it.each([
 })
 
 it.each([
+  ['its entries scroll', 500, false],
+  ['all of it scrolls, in a low window', 340, true]
+])('D91: the end of the list does not scroll the page beside it, where %s', async (_, height, whole) => {
+  const page = await app.open('#/equipment?search=pump')
+  await page.setViewportSize({ width: 1280, height })
+  const pane = page.locator('[data-list-pane]')
+  await settles(() => pane.evaluate((e) => e.hasAttribute('data-whole'))).toBe(whole)
+  await settles(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(100)
+  // All of the pane is in the window, so nothing in it needs the page to scroll.
+  const box = (await pane.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(height)
+  const scroller = whole ? pane : body(page)
+  await settles(() => scroller.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(300)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 40)
+  await page.mouse.wheel(0, 50_000)
+  await settles(() => scroller.evaluate((e) => Math.round(e.scrollHeight - e.clientHeight - e.scrollTop))).toBeLessThan(2)
+  // A new gesture, which starts at the end.
+  await page.waitForTimeout(500)
+  await page.mouse.wheel(0, 300)
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  // Over the details, the page scrolls.
+  await page.mouse.move(box.x + box.width + 200, height / 2)
+  await page.mouse.wheel(0, 300)
+  await settles(() => page.evaluate(() => scrollY)).toBeGreaterThan(90)
+  await page.context().close()
+})
+
+it('D91: the page still scrolls from what cannot scroll in the list, and from all of it when zoomed in', async () => {
+  const page = await app.open('#/equipment?search=pump')
+  await page.setViewportSize({ width: 1280, height: 500 })
+  const pane = page.locator('[data-list-pane]')
+  await settles(() => body(page).evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(300)
+  await settles(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(100)
+  const box = (await pane.boundingBox())!
+  const scrolls = async (y: number) => {
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.mouse.move(box.x + 60, y)
+    await page.waitForTimeout(500)
+    await page.mouse.wheel(0, 300)
+    await settles(() => page.evaluate(() => scrollY)).toBeGreaterThan(90)
+  }
+  await scrolls(box.y + 15)
+  // Pinched, what is out of sight is reached by scrolling on from the end of the list.
+  const client = await page.context().newCDPSession(page)
+  await client.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.5 })
+  await settles(() => pane.getAttribute('data-ends')).toBeNull()
+  await page.evaluate(() => scrollTo(0, 0))
+  const list = (await body(page).boundingBox())!
+  // Within the part that is still in sight.
+  expect(list.y + 30).toBeLessThan(500 / 1.5)
+  await page.mouse.move(list.x + 60, list.y + 30)
+  await page.mouse.wheel(0, 50_000)
+  await settles(() => body(page).evaluate((e) => Math.round(e.scrollHeight - e.clientHeight - e.scrollTop))).toBeLessThan(2)
+  await page.waitForTimeout(500)
+  await page.mouse.wheel(0, 300)
+  await settles(() => page.evaluate(() => visualViewport!.pageTop)).toBeGreaterThan(90)
+  await client.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
+  await settles(() => pane.getAttribute('data-ends')).toBe('')
+  // One entry.
+  await pane.getByRole('searchbox').fill('Pump 07')
+  await settles(() => body(page).evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
+  await settles(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(100)
+  const short = (await body(page).boundingBox())!
+  await scrolls(short.y + short.height / 2)
+  await page.context().close()
+})
+
+it.each([
   ['Dashboard', '#/', 'button, a[href*="tasks/new"]'],
   ['Upcoming', '#/upcoming?show=unclear', '[role=radiogroup]'],
   ['Settings', '#/settings', 'h1']

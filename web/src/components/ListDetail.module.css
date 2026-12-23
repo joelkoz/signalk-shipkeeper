@@ -27,6 +27,11 @@
 .pane[data-whole] .body {
   overflow-y: visible;
 }
+/* At its end, the page beside it stays too. Only on what scrolls: elsewhere it would keep the page from scrolling. */
+.pane[data-ends]:not([data-whole]) .body,
+.pane[data-ends][data-whole] {
+  overscroll-behavior-y: contain;
+}
 .detail {
   min-width: 0;
   max-width: 60rem;
