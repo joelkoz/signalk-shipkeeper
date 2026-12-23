@@ -5,6 +5,7 @@ import type { Database } from '../storage/database.js'
 import { Catalog, type CatalogType } from './catalog.js'
 import { type Clock, Core, RESOURCES, type ResourceType, type ResourceVersion, systemClock } from './core.js'
 import { ServiceError, notFound } from './errors.js'
+import { narrow } from './filters.js'
 import { Generation, type GenerationWarning, type ReadOutcome, type Timers } from './generation.js'
 import { Lifecycle } from './lifecycle.js'
 import { Meters } from './meters.js'
@@ -93,7 +94,11 @@ export class Services {
   // The ordinary resource operations, alike for every collection
 
   list(type: ResourceType, query: Record<string, unknown> = {}): Array<{ id: string }> {
-    return this.#stores[type].list(query)
+    if (type === 'shipkeeperComponents' && Object.keys(query).length) {
+      const { status, ...where } = query as Record<string, string | undefined>
+      return this.catalog.units(where).filter((unit) => status === undefined || unit.status === status)
+    }
+    return narrow(type, this.#stores[type].list(query), query, this)
   }
   get(type: ResourceType, id: string): unknown {
     const record = this.core.read(type, id)

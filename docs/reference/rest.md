@@ -16,6 +16,12 @@ List systems, keyed by ID.
 
 Access: read. MCP tool: `list_systems`.
 
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name. |
+
 Returns `application/json`: object
 
 ### getSystem
@@ -64,6 +70,12 @@ Body, `application/json`
 List locations, keyed by ID.
 
 Access: read. MCP tool: `list_locations`.
+
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name. |
 
 Returns `application/json`: object
 
@@ -114,6 +126,12 @@ List parties, keyed by ID.
 
 Access: read. MCP tool: `list_parties`.
 
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name. |
+
 Returns `application/json`: object
 
 ### getParty
@@ -163,6 +181,12 @@ List models, keyed by ID.
 
 Access: read. MCP tool: `list_models`.
 
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the manufacturer, model number or variant. |
+
 Returns `application/json`: object
 
 ### getModel
@@ -211,9 +235,18 @@ Body, `application/json`
 
 `GET /signalk/v2/api/resources/shipkeeperComponents`
 
-List components, keyed by ID.
+List components, keyed by ID. Installed and retired units alike.
 
 Access: read. MCP tool: `list_components`.
+
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number. |
+| `status` | `installed`, `retired` |  | Only those with this status. Both when left out. |
+| `systemId` | string (uuid) |  | Only those in this system or one beneath it. |
+| `locationId` | string (uuid) |  | Only those in this location or one beneath it. |
 
 Returns `application/json`: object
 
@@ -271,7 +304,7 @@ Body, `application/json`
 
 `GET /signalk/v2/api/resources/shipkeeperTemplates`
 
-List recommendations, keyed by ID.
+List recommendations, keyed by ID. What models recommend. The schedules of each unit come from these.
 
 Access: read. MCP tool: `list_recommendations`.
 
@@ -280,6 +313,7 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `modelId` | string (uuid) |  | Only those of this model. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title or instructions. |
 
 Returns `application/json`: object
 
@@ -330,6 +364,15 @@ Body, `application/json`
 List documents, keyed by ID.
 
 Access: read. MCP tool: `list_documents`.
+
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, type, file name, edition or the place it is kept. |
+| `type` | string |  | Only those of this type, such as manual or invoice, ignoring case. |
+| `partyId` | string |  | Only those from or with this person or organization. Use none for records without one. |
+| `componentId` | string (uuid) |  | Only those about this unit or its parts: the manuals of their models, and what is linked to work on them. |
 
 Returns `application/json`: object
 
@@ -389,6 +432,13 @@ List meters, keyed by ID.
 
 Access: read. MCP tool: `list_meters`.
 
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `componentId` | string (uuid) |  | Only those that measure this unit itself. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name. |
+
 Returns `application/json`: object
 
 ### getMeter
@@ -446,7 +496,7 @@ Body, `application/json`
 
 `GET /signalk/v2/api/resources/shipkeeperDefinitions`
 
-List schedules, keyed by ID.
+List schedules, keyed by ID. Of any status, with when each is due. listUpcoming has them in the order they are due.
 
 Access: read. MCP tool: `list_schedules`.
 
@@ -455,6 +505,7 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `componentId` | string (uuid) |  | Only those of this unit. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the instructions or the name of the target. |
 | `status` | `active`, `suspended`, `retired` |  | Only those with this status. |
 
 Returns `application/json`: object
@@ -514,7 +565,7 @@ Body, `application/json`
 
 `GET /signalk/v2/api/resources/shipkeeperTasks`
 
-List tasks, keyed by ID.
+List tasks, keyed by ID. In any state, in the order they were entered. For open work listOutstandingTasks fits better, and for past service listServiceHistory.
 
 Access: read. MCP tool: `list_tasks`.
 
@@ -522,6 +573,7 @@ Parameters
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
+| `componentId` | string (uuid) |  | Only those for this unit itself, not for its parts. |
 | `state` | `pending`, `returned`, `completed`, `canceled` |  | Only those in this state. |
 | `definitionId` | string (uuid) |  | Only those of this schedule. |
 | `parentTaskId` | string (uuid) |  | Only the steps of this job. |
@@ -613,6 +665,41 @@ Parameters
 | `limit` | integer |  | Rows in each section. |
 
 Returns `application/json`: [Dashboard](#dashboard)
+
+### searchEverything
+
+`GET /plugins/signalk-shipkeeper/search`
+
+Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part. Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing.
+
+Access: read. MCP tool: `search_everything`.
+
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string | Yes | Words that must all occur in one record, in any order and ignoring case. |
+| `limit` | integer |  | Rows of each kind. |
+
+Returns `application/json`: [SearchResult](#searchresult)
+
+### getEquipmentOverview
+
+`GET /plugins/signalk-shipkeeper/components/{componentId}/overview`
+
+Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all.
+
+Access: read. MCP tool: `get_equipment_overview`.
+
+Parameters
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `componentId` | string (uuid) | Yes |  |
+| `includeSubcomponents` | boolean |  | Count the work and documents of its parts too. |
+| `limit` | integer |  | Rows of each kind. |
+
+Returns `application/json`: [EquipmentOverview](#equipmentoverview)
 
 ### exploreEquipment
 
@@ -2435,6 +2522,233 @@ A piece of a record in which words of a search were found.
 | `field` | string | Yes | The field, such as description, notes or completion.notes, which are the notes on the service. |
 | `text` | string | Yes | The text around the words, with … where something is left out. |
 
+### TaskBrief
+
+A task or service in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Name of the work. |
+| `state` | `pending`, `returned`, `completed`, `canceled` | Yes | completed means it is in the service history. |
+| `targetKind` | `component`, `system`, `location`, `vessel` | Yes | What kind of thing it is for. |
+| `targetId` | string (uuid) |  | What it is for. Left out for the vessel. |
+| `targetName` | string | Yes | Name of what it is for. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` |  | Kind of work. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` |  | Consequence of leaving it. |
+| `priority` | `low`, `normal`, `high`, `urgent` |  | Left out when it is normal. |
+| `dueStatus` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Open work only. Where it stands now. |
+| `dueDate` | string (date) |  | Open work only. |
+| `dueUsage` | number |  | Open work only. Cumulative threshold in the meter unit. |
+| `remainingUsage` | number |  | Usage left before the threshold. Negative is overdue. |
+| `serviceDate` | string (date) |  | When the work was done. |
+| `dateQuality` | `estimated`, `unknown` |  | Left out for an actual date. |
+| `reading` | number |  | Cumulative meter reading at the service, or the number on the counter if that is all there is. |
+| `doneBy` | string |  | Name of who did it. |
+| `cost` | string |  | Amount and currency. |
+| `canceledAt` | string (date-time) |  | When it was canceled. |
+| `reason` | string |  | Why it was canceled. |
+| `assignedTo` | string |  | Name of who is responsible. |
+| `hasNotes` | boolean |  | It has a description, notes or notes on the service, which the whole record holds. |
+| `documents` | integer |  | How many documents are linked to it. |
+| `steps` | integer |  | How many steps it has. |
+| `openSteps` | integer |  | How many of them are still open. |
+| `partOf` | string (uuid) |  | The job it is a step of. |
+| `context` | boolean |  | It does not match. It is the job of one that does, and is not in the total. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. |
+
+### ScheduleBrief
+
+A schedule in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Name of the work. |
+| `status` | `suspended`, `retired` |  | Left out for an active schedule. |
+| `targetKind` | `component`, `system`, `location`, `vessel` | Yes | What kind of thing it is for. |
+| `targetId` | string (uuid) |  | What it is for. Left out for the vessel. |
+| `targetName` | string | Yes | Name of what it is for. |
+| `every` | string | Yes | How often, in words. Whichever comes first applies. |
+| `dueStatus` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where it stands now. Left out for a retired schedule. |
+| `dueDate` | string (date) |  | When it is next due. |
+| `dueUsage` | number |  | Cumulative threshold in the meter unit. |
+| `remainingUsage` | number |  | Usage left before the threshold. Negative is overdue. |
+| `missing` | list of `missingCalendarBaseline`, `missingUsageBaseline`, `latestServiceHasNoReading`, `serviceReadingUnderReview`, `serviceReadingDismissed`, `ambiguousServiceOrder`, `missingMeterBinding`, `missingReading`, `staleReading`, `meterUnderReview`, `conflictUnresolved`, `suspended`, `retired`, `generationDisabled` |  | Why it cannot be told when it is due, or not fully. |
+| `taskId` | string (uuid) |  | Its open task. |
+| `meterId` | string (uuid) |  | The meter it counts by. |
+| `readingMeterId` | string (uuid) |  | A meter to read when the work is done. |
+| `fromModel` | boolean |  | It comes from a recommendation of the model. |
+| `needsReview` | boolean |  | Past service contradicts it, and someone has to decide. |
+
+### ComponentBrief
+
+A unit in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `displayName` | string | Yes | Name that tells this unit apart. |
+| `status` | `installed`, `retired` | Yes | Whether it is on board. |
+| `manufacturer` | string |  | From the model. |
+| `modelNumber` | string |  | From the model. |
+| `variant` | string |  | From the model. |
+| `serialNumber` | string |  | Serial number. |
+| `location` | string |  | Name of where it is, or last was. |
+| `systems` | list of string |  | Names of its systems. |
+| `partOf` | string |  | Name of the unit it is part of. |
+| `removedOn` | string (date) |  | When a retired unit was removed. |
+
+### DocumentBrief
+
+A document in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Title. |
+| `type` | string | Yes | For example manual, invoice or report. |
+| `documentRevision` | string |  | Edition printed on the document. |
+| `from` | string |  | Name of who it is from or with. |
+| `originalFilename` | string |  | Uploads only. The name the file had. |
+| `mediaType` | string |  | Uploads only. |
+| `byteLength` | integer |  | Uploads only. Size in bytes. |
+| `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
+| `fileMissing` | boolean |  | The stored file is missing. |
+
+### DocumentLinkBrief
+
+A linked document in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Title. |
+| `type` | string | Yes | For example manual, invoice or report. |
+| `documentRevision` | string |  | Edition printed on the document. |
+| `from` | string |  | Name of who it is from or with. |
+| `originalFilename` | string |  | Uploads only. The name the file had. |
+| `mediaType` | string |  | Uploads only. |
+| `byteLength` | integer |  | Uploads only. Size in bytes. |
+| `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
+| `fileMissing` | boolean |  | The stored file is missing. |
+| `section` | string |  | Page or section, for a recommendation. |
+
+### RelatedDocumentBrief
+
+A document about a unit or place, in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Title. |
+| `type` | string | Yes | For example manual, invoice or report. |
+| `documentRevision` | string |  | Edition printed on the document. |
+| `from` | string |  | Name of who it is from or with. |
+| `originalFilename` | string |  | Uploads only. The name the file had. |
+| `mediaType` | string |  | Uploads only. |
+| `byteLength` | integer |  | Uploads only. Size in bytes. |
+| `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
+| `fileMissing` | boolean |  | The stored file is missing. |
+| `manualFor` | list of string |  | The models it is a manual for. |
+| `uses` | integer |  | How many tasks and services it is linked to. |
+| `tasks` | list of { taskId: string (uuid); title: string; state: `pending`, `returned`, `completed`, `canceled`; serviceDate: string (date); targetName: string } |  | Up to three of them, open work first and then the latest service. |
+
+### MeterBrief
+
+A meter in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `displayName` | string | Yes | Name. |
+| `componentId` | string (uuid) | Yes | The equipment it measures. |
+| `componentName` | string | Yes | Name of that equipment. |
+| `quantity` | `runtime`, `distance`, `cycles`, `volume`, `custom` | Yes | What it counts. |
+| `unit` | string | Yes | The unit its readings are stored in. |
+| `physicalReading` | number |  | The number on the counter. |
+| `cumulativeReading` | number |  | Physical reading plus offset. Due points count by this one. |
+| `reads` | string |  | The cumulative reading in words, with running time in hours too. |
+| `observedAt` | string (date-time) |  | When the counter last showed it. |
+| `freshness` | `missing`, `stale`, `current` | Yes | missing without a reading, stale past the age limit. |
+| `sourceMode` | `manual`, `signalk`, `signalkWithFallback` | Yes | Where readings come from. |
+| `path` | string |  | Its Signal K path on this vessel, where the live value is. |
+| `reviewPending` | boolean |  | A lower reading is waiting for review. |
+
+### RecommendationBrief
+
+A recommendation in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Name of the work. |
+| `modelId` | string (uuid) | Yes | The model it applies to. |
+| `modelName` | string | Yes | Manufacturer, model number and variant. |
+| `every` | string | Yes | How often, in words. Whichever comes first applies. |
+| `sources` | integer |  | How many documents it cites. |
+
+### MaintenanceSummaryBrief
+
+Counts of one unit's own outstanding work, with its name.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `componentId` | string (uuid) | Yes | The unit. |
+| `displayName` | string | Yes | Its name. |
+| `overdue` | integer | Yes | Overdue tasks, and schedules overdue without a pending task. |
+| `due` | integer | Yes | Tasks due, and schedules due without a pending task. |
+| `critical` | integer | Yes | Outstanding tasks of critical severity. |
+| `uncertain` | integer | Yes | Schedules whose status cannot be told, or that have no date. |
+
+### RunDetailBrief
+
+What one evaluation did for one schedule, in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `definitionId` | string (uuid) | Yes | The schedule. |
+| `title` | string |  | Name of the work. Left out if the schedule was removed since. |
+| `targetName` | string |  | Name of what it is for. |
+| `outcome` | `created`, `reactivated`, `reused`, `forecast`, `skipped`, `failed` | Yes | What happened to it, or would in a preview. |
+| `taskId` | string (uuid) |  | The task created or kept. |
+| `dueDate` | string (date) |  | The due date at the time. |
+| `dueUsage` | number |  | The usage threshold at the time, in the meter unit. |
+| `reasons` | list of string |  | Why it was skipped or failed, and what could not be evaluated. |
+
+### EquipmentOverview
+
+Everything about one unit, the first rows of each kind. Totals count all of them.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `unit` | { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); modelId: string (uuid); installedOn: string (date); locationId: string (uuid); systemIds: list of string (uuid) } | Yes | The unit. |
+| `partOf` | list of [ComponentBrief](#componentbrief) |  | The unit it is part of, then the one that is part of, up to the top. |
+| `replaced` | [ComponentBrief](#componentbrief) |  | The retired unit whose place it took. That unit keeps its own history. |
+| `replacedBy` | [ComponentBrief](#componentbrief) |  | The unit that took its place. |
+| `parts` | { total: integer; items: list of [ComponentBrief](#componentbrief) } | Yes | Its parts and theirs, retired ones last. |
+| `openTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks. listOutstandingTasks has the rest. |
+| `comingUp` | { total: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | The next time each schedule is due, unless its task is already due. listUpcoming has the rest. |
+| `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Services, the latest first. listServiceHistory has the rest. |
+| `canceledTasks` | integer | Yes | How many tasks were canceled. listCanceledTasks has them. |
+| `meters` | list of [MeterBrief](#meterbrief) |  | The meters on it, on its parts and on the units it is part of. |
+| `documents` | { total: integer; items: list of [RelatedDocumentBrief](#relateddocumentbrief) } | Yes | Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest. |
+
+### SearchResult
+
+What a search finds, by kind. Each kind has its own total, and the first of its matches.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `total` | integer | Yes | Matches of every kind. |
+| `words` | list of { word: string; total: integer } |  | Only when nothing has all the words together. It tells which word to leave out or to replace. |
+| `equipment` | { total: integer; items: list of [ComponentBrief](#componentbrief) } | Yes | Units, retired ones last. |
+| `openTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks, and those that went back to the forecast. |
+| `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Completed work, the latest first. |
+| `canceledTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Canceled tasks, the latest first. |
+| `schedules` | { total: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | Schedules of any status. |
+| `documents` | { total: integer; items: list of [DocumentBrief](#documentbrief) } | Yes | Documents, by what is recorded about them and not by what they say. |
+
 ### TaskItem
 
 A task in a list.
@@ -2679,7 +2993,7 @@ What an export would contain.
 | `servicesVersion` | string | Yes | Send it with the export, so the file covers exactly these services. |
 | `costs` | object |  | Totals by currency. |
 | `missingCosts` | integer |  | Services with no recorded cost. |
-| `documents` | list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; serviceIds: list of string (uuid) } | Yes | Documents linked to these services. |
+| `documents` | list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; party: string or null; serviceIds: list of string (uuid) } | Yes | Documents linked to these services. |
 
 ### GenerationSettings
 

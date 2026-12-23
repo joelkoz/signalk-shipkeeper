@@ -6,6 +6,8 @@ import { type Caller, RESOURCE_TYPES, type ResourceType } from '../service/core.
 import { type Download, exportHistory, previewExport } from '../export/export.js'
 import { fileMissing } from '../files/store.js'
 import { previewMeterReview } from '../service/meter-preview.js'
+import type { BriefName } from '../service/briefs.js'
+import { equipmentOverview, searchEverything } from '../service/lookup.js'
 import type { Services } from '../service/services.js'
 import { type Property, type Schema, bool, date, inputList, instant, int, list, nullable, num, obj, oneOf, opt, ref, refTo, str, uuid } from './schema.js'
 import { resourceInput } from './validate.js'
@@ -37,7 +39,24 @@ export interface Operation {
   upload?: boolean
   /** `run` returns a Download instead of JSON, in one of these media types. */
   download?: string[]
+  /** How MCP sends a result that can grow long. REST sends all of it (D102). */
+  agent?: AgentView
   run(context: Context, args: Args): unknown
+}
+/**
+ * A result in a form that an agent can afford to read: rows in pages, and short
+ * ones unless it asks for whole ones. Every result that can grow needs one, or
+ * test/unit/mcp.test.ts fails.
+ */
+export interface AgentView {
+  /** The field with the rows to page, such as details or run.details. It is items for an operation that returns a list. One that pages by itself goes on doing so. */
+  page?: string
+  /** Fields whose rows are sent short, and what makes them so. A field can hold the rows, or a section with some of them. */
+  brief?: Record<string, BriefName>
+  /** For a write, which must not be repeated to see the next page: the operation that reads the rest. */
+  rest?: string
+  /** Arguments that make the operation return every row. They take the place of its own limit. */
+  all?: Args
 }
 
 const requestId = uuid('New for each intent. Send the same one again to retry safely.')
@@ -163,9 +182,37 @@ export const OPERATIONS: Operation[] = [
     summary: 'Summarize what is overdue, due, critical and coming up, with recent services and meter status.',
     query: { limit: opt(int('Rows in each section.', { minimum: 1, maximum: 50, default: 5 })) },
     response: ref('Dashboard'),
+    agent: {
+      brief: {
+        overdue: 'task', due: 'task', critical: 'task', recent: 'task', upcoming: 'schedule', dueWithoutTask: 'schedule', uncertain: 'schedule', meters: 'meter'
+      }
+    },
     run: ({ services }, a) => services.queries.dashboard(a.limit)
   },
+  {
+    id: 'searchEverything', method: 'get', path: '/search', access: 'read', tag: 'Overview',
+    summary: 'Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.',
+    description:
+      'Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing.',
+    query: {
+      search: str('Words that must all occur in one record, in any order and ignoring case.', { minLength: 1, maxLength: 200 }),
+      limit: opt(int('Rows of each kind.', { minimum: 1, maximum: 50, default: 10 }))
+    },
+    response: ref('SearchResult'),
+    run: ({ services }, a) => searchEverything(services, a.search, a.limit)
+  },
   // Equipment
+  {
+    id: 'getEquipmentOverview', method: 'get', path: '/components/{componentId}/overview', access: 'read', tag: 'Equipment',
+    summary: 'Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.',
+    description: 'It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all.',
+    query: {
+      includeSubcomponents: opt(bool('Count the work and documents of its parts too.', { default: true })),
+      limit: opt(int('Rows of each kind.', { minimum: 1, maximum: 50, default: 10 }))
+    },
+    response: ref('EquipmentOverview'),
+    run: ({ services }, a) => equipmentOverview(services, a.componentId, a)
+  },
   {
     id: 'exploreEquipment', method: 'get', path: '/equipment', access: 'read', tag: 'Equipment',
     summary: 'Find equipment by system, location, assembly and text. Filters combine, and each unit appears once.',
@@ -179,6 +226,7 @@ export const OPERATIONS: Operation[] = [
       ...page
     },
     response: ref('ComponentPage'),
+    agent: { page: 'items', brief: { items: 'component' } },
     run: ({ services }, a) => services.catalog.explore(a)
   },
   {
@@ -186,6 +234,7 @@ export const OPERATIONS: Operation[] = [
     summary: 'Count overdue, due, critical and uncertain tasks on each unit.',
     query: { componentIds: opt(inputList(uuid(), 'The units to count. Every unit when left out.')) },
     response: list(ref('MaintenanceSummary')),
+    agent: { page: 'items', brief: { items: 'summary' } },
     run: ({ services }, a) => services.queries.componentSummaries(a.componentIds)
   },
   {
@@ -363,6 +412,7 @@ export const OPERATIONS: Operation[] = [
       status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], STATUSES))
     },
     response: list(ref('UpcomingItem')),
+    agent: { page: 'items', brief: { items: 'schedule' } },
     run: ({ services }, a) => services.queries.upcoming(a as { status?: WorkStatus })
   },
   // Meters
@@ -396,12 +446,14 @@ export const OPERATIONS: Operation[] = [
     summary: 'List stored readings, newest first, including any held for review.',
     query: { limit: opt(int('How many to list.', { minimum: 1, maximum: 1000, default: 100 })) },
     response: list(ref('MeterObservation')),
+    agent: { page: 'items', all: { limit: 1_000_000 } },
     run: ({ services }, a) => services.meters.observations(a.meterId, a.limit)
   },
   {
     id: 'listMeterOffsets', method: 'get', path: '/meters/{meterId}/offsets', access: 'read', tag: 'Meters',
     summary: 'List the adjustments, resets and replacements of a meter.',
     response: list(ref('MeterOffset')),
+    agent: { page: 'items' },
     run: ({ services }, a) => services.meters.offsets(a.meterId)
   },
   {
@@ -479,6 +531,7 @@ export const OPERATIONS: Operation[] = [
       ...page
     },
     response: ref('TaskPage'),
+    agent: { page: 'items', brief: { items: 'task' } },
     run: ({ services }, a) =>
       services.queries.work(
         {
@@ -499,6 +552,7 @@ export const OPERATIONS: Operation[] = [
     summary: 'List canceled tasks with their reasons, newest first. They are in no other list.',
     query: { ...canceledCriteria, search: words('the title, the name of the target, the reason, the description or the notes'), ...page },
     response: ref('CanceledPage'),
+    agent: { page: 'items', brief: { items: 'task' } },
     run: ({ services }, a) =>
       services.queries.canceledWork(
         {
@@ -584,6 +638,7 @@ export const OPERATIONS: Operation[] = [
       ...page
     },
     response: ref('HistoryPage'),
+    agent: { page: 'items', brief: { items: 'task' } },
     run: ({ services }, a) => services.queries.history(toHistoryCriteria(a), a)
   },
   {
@@ -649,6 +704,7 @@ export const OPERATIONS: Operation[] = [
     id: 'listDocumentLinks', method: 'get', path: '/links/{ownerKind}/{ownerId}', access: 'read', tag: 'Documents',
     summary: 'List the documents linked to a model, recommendation or task.',
     response: list(ref('DocumentLink')),
+    agent: { page: 'items', brief: { items: 'documentLink' } },
     run: ({ services }, a) => services.catalog.linksFor(a.ownerKind, a.ownerId)
   },
   {
@@ -662,6 +718,7 @@ export const OPERATIONS: Operation[] = [
       includeSubcomponents: opt(bool('Include parts of a component target.', { default: true }))
     },
     response: list(ref('RelatedDocument')),
+    agent: { page: 'items', brief: { items: 'relatedDocument' } },
     run: ({ services }, a) => services.queries.relatedDocuments(target(a) as never, a.includeSubcomponents)
   },
   {
@@ -720,6 +777,7 @@ export const OPERATIONS: Operation[] = [
     summary: 'Count the services an export would cover, and list the documents that support them.',
     body: { export: refTo('ExportRequest', 'What to export, and how.') },
     response: ref('ExportPreview'),
+    agent: { page: 'documents' },
     run: ({ services }, a) => previewExport(services, a.export)
   },
   {
@@ -752,6 +810,7 @@ export const OPERATIONS: Operation[] = [
       settings: refTo('GenerationSettings', 'The settings now.'),
       run: nullable(refTo('GenerationRun', 'The run that turning generation on started, if any.'))
     }),
+    agent: { page: 'run.details', brief: { 'run.details': 'runDetail' }, rest: 'getGenerationRun' },
     run: ({ services }, a) => services.generation.updateSettings(a as never)
   },
   {
@@ -759,6 +818,7 @@ export const OPERATIONS: Operation[] = [
     summary: 'Show what generation would do now, even while it is off. Saves nothing.',
     description: 'It counts with the stored readings of the meters, which can be a day old. Call readMeters first to count with current ones.',
     response: ref('GenerationPreview'),
+    agent: { page: 'details', brief: { details: 'runDetail' } },
     run: ({ services }) => services.generation.preview()
   },
   {
@@ -766,6 +826,7 @@ export const OPERATIONS: Operation[] = [
     summary: 'Read the meters connected to Signal K, then evaluate every schedule. Refused while generation is off. Safe to repeat.',
     description: 'Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.',
     response: ref('GenerationRun'),
+    agent: { page: 'details', brief: { details: 'runDetail' }, rest: 'getGenerationRun' },
     run: ({ services }) => services.generation.runNow()
   },
   {
@@ -773,12 +834,14 @@ export const OPERATIONS: Operation[] = [
     summary: 'List past runs, newest first.',
     query: { ...page, pageSize: opt(int('Rows on each page.', { minimum: 1, maximum: 200, default: 50 })) },
     response: ref('GenerationRunPage'),
+    agent: { page: 'items' },
     run: ({ services }, a) => services.generation.runs(a)
   },
   {
     id: 'getGenerationRun', method: 'get', path: '/generation/runs/{runId}', access: 'read', tag: 'Generation',
     summary: 'Read one run with its result for every schedule.',
     response: ref('GenerationRun'),
+    agent: { page: 'details', brief: { details: 'runDetail' } },
     run: ({ services }, a) => services.generation.run(a.runId)
   }
 ]
@@ -813,45 +876,73 @@ export interface Collection {
   tag: string
   /** What an ordinary write may change. */
   writes: string
+  /** What the list holds, where that is not plain, and which other list may fit better. */
+  lists?: string
   /** Fields that only ShipKeeper sets, besides the ID. A write accepts them as they were read, and an agent is not offered them (D101). */
   managed?: string[]
+  /** What makes the short rows that an agent gets. Without it the records are short enough (D102). */
+  brief?: BriefName
   query?: Record<string, Property>
 }
+/** Every collection can grow, so an agent gets it in pages. */
+export const collectionView = ({ brief }: Collection): AgentView => ({ page: 'items', ...(brief ? { brief: { items: brief } } : {}) })
 export const COLLECTIONS: Record<ResourceType, Collection> = {
-  shipkeeperSystems: { schema: 'System', one: 'System', many: 'Systems', tag: 'Equipment', writes: 'Name and parent.' },
-  shipkeeperLocations: { schema: 'Location', one: 'Location', many: 'Locations', tag: 'Equipment', writes: 'Name and parent.' },
-  shipkeeperParties: { schema: 'Party', one: 'Party', many: 'Parties', tag: 'People', writes: 'People and organizations.' },
+  shipkeeperSystems: { schema: 'System', one: 'System', many: 'Systems', tag: 'Equipment', writes: 'Name and parent.', query: { search: words('the name') } },
+  shipkeeperLocations: { schema: 'Location', one: 'Location', many: 'Locations', tag: 'Equipment', writes: 'Name and parent.', query: { search: words('the name') } },
+  shipkeeperParties: { schema: 'Party', one: 'Party', many: 'Parties', tag: 'People', writes: 'People and organizations.', query: { search: words('the name') } },
   shipkeeperModels: {
     schema: 'ComponentModel', one: 'Model', many: 'Models', tag: 'Equipment',
     writes: 'Manufacturer, model number and variant.',
-    managed: ['manualIds', 'templateIds']
+    managed: ['manualIds', 'templateIds'],
+    query: { search: words('the manufacturer, model number or variant') }
   },
   shipkeeperComponents: {
     schema: 'ComponentInstance', one: 'Component', many: 'Components', tag: 'Equipment',
     writes: 'Registering needs a name, a location and at least one system.',
-    managed: ['status', 'replacesId', 'manufacturer', 'modelNumber', 'variant']
+    lists: 'Installed and retired units alike.',
+    managed: ['status', 'replacesId', 'manufacturer', 'modelNumber', 'variant'],
+    brief: 'component',
+    query: {
+      search: words('the name, manufacturer, model number, variant or serial number'),
+      status: opt(oneOf(['installed', 'retired'], 'Only those with this status. Both when left out.')),
+      systemId: opt(uuid('Only those in this system or one beneath it.')),
+      locationId: opt(uuid('Only those in this location or one beneath it.'))
+    }
   },
   shipkeeperTemplates: {
     schema: 'ScheduleTemplate', one: 'Recommendation', many: 'Recommendations', tag: 'Schedules',
     writes: 'New terms that affect outstanding tasks need changeRecommendation.',
     managed: ['sourceDocumentIds'],
-    query: { modelId: opt(uuid('Only those of this model.')) }
+    lists: 'What models recommend. The schedules of each unit come from these.',
+    brief: 'recommendation',
+    query: { modelId: opt(uuid('Only those of this model.')), search: words('the title or instructions') }
   },
   shipkeeperDocuments: {
     schema: 'Document', one: 'Document', many: 'Documents', tag: 'Documents',
     writes: 'Creates external references and edits descriptions, including who a document is from.',
-    managed: ['originalFilename', 'mediaType', 'byteLength', 'contentDigest', 'available']
+    managed: ['originalFilename', 'mediaType', 'byteLength', 'contentDigest', 'available'],
+    brief: 'document',
+    query: {
+      search: words('the title, type, file name, edition or the place it is kept'),
+      type: opt(str('Only those of this type, such as manual or invoice, ignoring case.')),
+      partyId: idOrNone('Only those from or with this person or organization.'),
+      componentId: opt(uuid('Only those about this unit or its parts: the manuals of their models, and what is linked to work on them.'))
+    }
   },
   shipkeeperMeters: {
     schema: 'Meter', one: 'Meter', many: 'Meters', tag: 'Meters',
     writes: 'Configuration only. Readings and offsets have their own operations.',
-    managed: ['currentObservationId', 'currentOffset', 'physicalReading', 'cumulativeReading', 'observedAt', 'source', 'freshness', 'reviewPending']
+    managed: ['currentObservationId', 'currentOffset', 'physicalReading', 'cumulativeReading', 'observedAt', 'source', 'freshness', 'reviewPending'],
+    brief: 'meter',
+    query: { componentId: opt(uuid('Only those that measure this unit itself.')), search: words('the name') }
   },
   shipkeeperDefinitions: {
     schema: 'TaskDefinition', one: 'Schedule', many: 'Schedules', tag: 'Schedules',
     writes: 'Your own schedules, plus the meter, lead times and defaults of any schedule.',
     managed: ['templateId', 'procedure', 'status', 'schedule'],
-    query: { componentId: opt(uuid('Only those of this unit.')), status: opt(oneOf(['active', 'suspended', 'retired'], 'Only those with this status.')) }
+    lists: 'Of any status, with when each is due. listUpcoming has them in the order they are due.',
+    brief: 'schedule',
+    query: { componentId: opt(uuid('Only those of this unit.')), search: words('the title, the instructions or the name of the target'), status: opt(oneOf(['active', 'suspended', 'retired'], 'Only those with this status.')) }
   },
   shipkeeperTasks: {
     schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Tasks',
@@ -860,7 +951,10 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
       'definitionId', 'occurrenceId', 'followUpOfTaskId', 'state', 'backfilled', 'completion', 'cancellation', 'evidenceIds', 'childCount',
       'completedChildCount', 'canceledChildCount'
     ],
+    lists: 'In any state, in the order they were entered. For open work listOutstandingTasks fits better, and for past service listServiceHistory.',
+    brief: 'task',
     query: {
+      componentId: opt(uuid('Only those for this unit itself, not for its parts.')),
       state: opt(oneOf(['pending', 'returned', 'completed', 'canceled'], 'Only those in this state.')),
       definitionId: opt(uuid('Only those of this schedule.')),
       parentTaskId: opt(uuid('Only the steps of this job.'))

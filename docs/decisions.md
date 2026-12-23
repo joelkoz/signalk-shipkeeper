@@ -24,7 +24,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
-| D100–D101 | Searching, and MCP for agents that look into a problem |
+| D100–D103 | Searching, and MCP for agents that look into a problem |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1218,6 +1218,47 @@ A would hide what ShipKeeper can do and break the rule that REST and MCP offer t
 
 **Decision.** The tool list has no output schemas, and a result comes once, as text. MCP requires neither an output schema nor structured content, and ties them together only in one direction: a tool that has a schema must send structured content. The schemas stay in the OpenAPI document and in the generated reference. Tools that write a record no longer list the fields that only ShipKeeper sets, which were three quarters of `put_schedule`. The list now has about 120 KB for a writer and 40 KB for a reader, and a test keeps it from growing unnoticed.
 
+## D102 · Lists over MCP come in pages of short rows (accepted)
+
+This was settled during implementation. Without a filter, `list_tasks` returned 2.7 MB for a boat with a full history, and the lists of documents, schedules and equipment 250 KB or more each. A client then refuses the result or cuts it off, and an agent that sees half a list takes it for the whole.
+
+**Question.** How does an agent get a list that it can read?
+
+- A. Page every list, also over REST. (rejected)
+- **B. Page and shorten lists over MCP only, by a rule that each operation declares.** (chosen)
+- C. Leave the lists as they are and tell agents to use filters. (rejected)
+
+A would make the webapp and the setup toolkit collect pages for screens and comparisons that need everything, and Signal K clients expect a resource list to be complete. C fails on the first call, before an agent can know better.
+
+**Decision.** Over MCP every list that can grow comes in [pages of short rows](mcp.md#what-an-agent-is-sent), with the total and a sentence that says whether there is more. The rest:
+
+- That sentence is the first thing in the result. A total beside a page number is easy to pass over.
+- A short row names people and equipment, because an ID says nothing to someone who is choosing what to read. It leaves out fields without a value.
+- It also leaves out the revision. An edit needs that, so whoever edits has read the whole record. A short row with a revision would invite sending it back, and with it every field it does not show as unknown.
+- `full` gives whole records for those who need many of them, fewer to a page.
+- The reviews before a retirement or a change of terms are not paged, because the decision has to cover all of it.
+- Every record list can be narrowed by words, and the larger ones also by what they are about: documents by type, person and unit, equipment by status, system and location. These filters are part of the resources API too.
+
+## D103 · One question, one call (accepted)
+
+This was settled during implementation. An agent that was given a symptom needed up to a dozen calls to learn about one unit, and as many searches to find out which unit it was about. Each step was a chance to stop too early, for instance before looking at the unit that was there before.
+
+**Question.** How does an agent get from a symptom to what is on record?
+
+- A. Describe the best order of calls in a skill. (rejected as the only answer)
+- **B. Add one operation that searches everything, and one that gathers all there is about a unit.** (chosen)
+- C. Let one call carry several operations. (rejected)
+
+A client that cannot load skills would never learn the order in A, and C leaves the choice of calls where it was.
+
+**Decision.** `searchEverything` looks for the words in equipment of any status, tasks in any state, services, schedules and documents. `getEquipmentOverview` gives one unit with its place, parts, work, meters, due dates and documents, and names the unit that it replaced or that replaced it. Both are ordinary read operations, so REST has them too. The rest:
+
+- Every section holds the first rows and the total. The descriptions name the operation that has the rest.
+- The rows are the short ones of D102, over REST too. These operations answer a question, and do not hand out records to edit.
+- When no record has all the words, the search says how many have each word alone. Otherwise an agent cannot tell a boat without a problem on record from a word that nobody used.
+- Schedules are searched as well, because work that was never done yet is only there.
+- The search does not look inside documents. That would need an index of all their text, and is a decision of its own.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, and D101 shortens what the MCP endpoint sends. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, and D103 adds one search over everything and an overview of one unit. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

@@ -141,6 +141,32 @@ const outcomeCounts = {
   failedCount: int('Schedules whose evaluation failed. A run that failed as a whole may count none.')
 }
 
+const componentBrief = {
+  id,
+  displayName: str('Name that tells this unit apart.'),
+  status: oneOf(['installed', 'retired'], 'Whether it is on board.'),
+  manufacturer: opt(str('From the model.')),
+  modelNumber: opt(str('From the model.')),
+  variant: opt(str('From the model.')),
+  serialNumber: opt(str('Serial number.')),
+  location: opt(str('Name of where it is, or last was.')),
+  systems: opt(list(str(), 'Names of its systems.')),
+  partOf: opt(str('Name of the unit it is part of.')),
+  removedOn: opt(date('When a retired unit was removed.'))
+}
+const documentBrief = {
+  id,
+  title: str('Title.'),
+  type: str('For example manual, invoice or report.'),
+  documentRevision: opt(str('Edition printed on the document.')),
+  from: opt(str('Name of who it is from or with.')),
+  originalFilename: opt(str('Uploads only. The name the file had.')),
+  mediaType: opt(str('Uploads only.')),
+  byteLength: opt(int('Uploads only. Size in bytes.')),
+  locator: opt(str('Where an external document is. ShipKeeper has no file for it.')),
+  fileMissing: opt(bool('The stored file is missing.'))
+}
+
 export const SCHEMAS: Record<string, Schema> = {
   Error: {
     type: 'object',
@@ -687,6 +713,184 @@ export const SCHEMAS: Record<string, Schema> = {
     },
     'A piece of a record in which words of a search were found.'
   ),
+  // Short rows, for lists sent to agents (D102). A field without a value is left out.
+  TaskBrief: obj(
+    {
+      id,
+      title: str('Name of the work.'),
+      state: oneOf(['pending', 'returned', 'completed', 'canceled'], 'completed means it is in the service history.'),
+      targetKind: oneOf(['component', 'system', 'location', 'vessel'], 'What kind of thing it is for.'),
+      targetId: opt(uuid('What it is for. Left out for the vessel.')),
+      targetName: str('Name of what it is for.'),
+      category: opt(oneOf(CATEGORIES, 'Kind of work.')),
+      severity: opt(oneOf(SEVERITIES, 'Consequence of leaving it.')),
+      priority: opt(oneOf(PRIORITIES, 'Left out when it is normal.')),
+      dueStatus: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], 'Open work only. Where it stands now.')),
+      dueDate: opt(date('Open work only.')),
+      dueUsage: opt(num('Open work only. Cumulative threshold in the meter unit.')),
+      remainingUsage: opt(num('Usage left before the threshold. Negative is overdue.')),
+      serviceDate: opt(date('When the work was done.')),
+      dateQuality: opt(oneOf(['estimated', 'unknown'], 'Left out for an actual date.')),
+      reading: opt(num('Cumulative meter reading at the service, or the number on the counter if that is all there is.')),
+      doneBy: opt(str('Name of who did it.')),
+      cost: opt(str('Amount and currency.')),
+      canceledAt: opt(instant('When it was canceled.')),
+      reason: opt(str('Why it was canceled.')),
+      assignedTo: opt(str('Name of who is responsible.')),
+      hasNotes: opt(bool('It has a description, notes or notes on the service, which the whole record holds.')),
+      documents: opt(int('How many documents are linked to it.')),
+      steps: opt(int('How many steps it has.')),
+      openSteps: opt(int('How many of them are still open.')),
+      partOf: opt(uuid('The job it is a step of.')),
+      context: opt(bool('It does not match. It is the job of one that does, and is not in the total.')),
+      foundIn
+    },
+    'A task or service in a short row.'
+  ),
+  ScheduleBrief: obj(
+    {
+      id,
+      title: str('Name of the work.'),
+      status: opt(oneOf(['suspended', 'retired'], 'Left out for an active schedule.')),
+      targetKind: oneOf(['component', 'system', 'location', 'vessel'], 'What kind of thing it is for.'),
+      targetId: opt(uuid('What it is for. Left out for the vessel.')),
+      targetName: str('Name of what it is for.'),
+      every: str('How often, in words. Whichever comes first applies.'),
+      dueStatus: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], 'Where it stands now. Left out for a retired schedule.')),
+      dueDate: opt(date('When it is next due.')),
+      dueUsage: opt(num('Cumulative threshold in the meter unit.')),
+      remainingUsage: opt(num('Usage left before the threshold. Negative is overdue.')),
+      missing: opt(list(oneOf(REASONS), 'Why it cannot be told when it is due, or not fully.')),
+      taskId: opt(uuid('Its open task.')),
+      meterId: opt(uuid('The meter it counts by.')),
+      readingMeterId: opt(uuid('A meter to read when the work is done.')),
+      fromModel: opt(bool('It comes from a recommendation of the model.')),
+      needsReview: opt(bool('Past service contradicts it, and someone has to decide.'))
+    },
+    'A schedule in a short row.'
+  ),
+  ComponentBrief: obj(componentBrief, 'A unit in a short row.'),
+  DocumentBrief: obj(documentBrief, 'A document in a short row.'),
+  DocumentLinkBrief: obj({ ...documentBrief, section: opt(str('Page or section, for a recommendation.')) }, 'A linked document in a short row.'),
+  RelatedDocumentBrief: obj(
+    {
+      ...documentBrief,
+      manualFor: opt(list(str(), 'The models it is a manual for.')),
+      uses: opt(int('How many tasks and services it is linked to.')),
+      tasks: opt(
+        list(
+          obj({
+            taskId: uuid('The task.'),
+            title: str('Name of the work.'),
+            state: oneOf(['pending', 'returned', 'completed', 'canceled'], 'completed means it is in the service history.'),
+            serviceDate: opt(date('When the work was done.')),
+            targetName: str('Name of what it is for.')
+          }),
+          'Up to three of them, open work first and then the latest service.'
+        )
+      )
+    },
+    'A document about a unit or place, in a short row.'
+  ),
+  MeterBrief: obj(
+    {
+      id,
+      displayName: str('Name.'),
+      componentId: uuid('The equipment it measures.'),
+      componentName: str('Name of that equipment.'),
+      quantity: oneOf(['runtime', 'distance', 'cycles', 'volume', 'custom'], 'What it counts.'),
+      unit: str('The unit its readings are stored in.'),
+      physicalReading: opt(num('The number on the counter.')),
+      cumulativeReading: opt(num('Physical reading plus offset. Due points count by this one.')),
+      reads: opt(str('The cumulative reading in words, with running time in hours too.')),
+      observedAt: opt(instant('When the counter last showed it.')),
+      freshness: oneOf(['missing', 'stale', 'current'], 'missing without a reading, stale past the age limit.'),
+      sourceMode: oneOf(['manual', 'signalk', 'signalkWithFallback'], 'Where readings come from.'),
+      path: opt(str('Its Signal K path on this vessel, where the live value is.')),
+      reviewPending: opt(bool('A lower reading is waiting for review.'))
+    },
+    'A meter in a short row.'
+  ),
+  RecommendationBrief: obj(
+    {
+      id,
+      title: str('Name of the work.'),
+      modelId: uuid('The model it applies to.'),
+      modelName: str('Manufacturer, model number and variant.'),
+      every: str('How often, in words. Whichever comes first applies.'),
+      sources: opt(int('How many documents it cites.'))
+    },
+    'A recommendation in a short row.'
+  ),
+  MaintenanceSummaryBrief: obj(
+    {
+      componentId: uuid('The unit.'),
+      displayName: str('Its name.'),
+      overdue: int('Overdue tasks, and schedules overdue without a pending task.'),
+      due: int('Tasks due, and schedules due without a pending task.'),
+      critical: int('Outstanding tasks of critical severity.'),
+      uncertain: int('Schedules whose status cannot be told, or that have no date.')
+    },
+    "Counts of one unit's own outstanding work, with its name."
+  ),
+  RunDetailBrief: obj(
+    {
+      definitionId: uuid('The schedule.'),
+      title: opt(str('Name of the work. Left out if the schedule was removed since.')),
+      targetName: opt(str('Name of what it is for.')),
+      outcome: oneOf(['created', 'reactivated', 'reused', 'forecast', 'skipped', 'failed'], 'What happened to it, or would in a preview.'),
+      taskId: opt(uuid('The task created or kept.')),
+      dueDate: opt(date('The due date at the time.')),
+      dueUsage: opt(num('The usage threshold at the time, in the meter unit.')),
+      reasons: opt(list(str(), 'Why it was skipped or failed, and what could not be evaluated.'))
+    },
+    'What one evaluation did for one schedule, in a short row.'
+  ),
+  EquipmentOverview: obj(
+    {
+      unit: obj(
+        {
+          ...componentBrief,
+          modelId: opt(uuid('Its model.')),
+          installedOn: opt(date('When it was installed, if known.')),
+          locationId: opt(uuid('Where it is, or last was.')),
+          location: opt(str('That location with those above it, such as Engine Room > Aft.')),
+          systemIds: opt(list(uuid(), 'Its systems.')),
+          systems: opt(list(str(), 'Those systems, each with the ones above it.'))
+        },
+        'The unit.'
+      ),
+      partOf: opt(list(ref('ComponentBrief'), 'The unit it is part of, then the one that is part of, up to the top.')),
+      replaced: opt(refTo('ComponentBrief', 'The retired unit whose place it took. That unit keeps its own history.')),
+      replacedBy: opt(refTo('ComponentBrief', 'The unit that took its place.')),
+      parts: section('ComponentBrief', 'Its parts and theirs, retired ones last.'),
+      openTasks: section('TaskBrief', 'Outstanding tasks. listOutstandingTasks has the rest.'),
+      comingUp: section('ScheduleBrief', 'The next time each schedule is due, unless its task is already due. listUpcoming has the rest.'),
+      services: section('TaskBrief', 'Services, the latest first. listServiceHistory has the rest.'),
+      canceledTasks: int('How many tasks were canceled. listCanceledTasks has them.'),
+      meters: opt(list(ref('MeterBrief'), 'The meters on it, on its parts and on the units it is part of.')),
+      documents: section('RelatedDocumentBrief', 'Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest.')
+    },
+    'Everything about one unit, the first rows of each kind. Totals count all of them.'
+  ),
+  SearchResult: obj(
+    {
+      total: int('Matches of every kind.'),
+      words: opt(
+        list(
+          obj({ word: str('One word of the search.'), total: int('What has this word alone, of every kind.') }),
+          'Only when nothing has all the words together. It tells which word to leave out or to replace.'
+        )
+      ),
+      equipment: section('ComponentBrief', 'Units, retired ones last.'),
+      openTasks: section('TaskBrief', 'Outstanding tasks, and those that went back to the forecast.'),
+      services: section('TaskBrief', 'Completed work, the latest first.'),
+      canceledTasks: section('TaskBrief', 'Canceled tasks, the latest first.'),
+      schedules: section('ScheduleBrief', 'Schedules of any status.'),
+      documents: section('DocumentBrief', 'Documents, by what is recorded about them and not by what they say.')
+    },
+    'What a search finds, by kind. Each kind has its own total, and the first of its matches.'
+  ),
   TaskItem: obj(
     {
       task: refTo('TaskInstance', 'The task.'),
@@ -912,6 +1116,7 @@ export const SCHEMAS: Record<string, Schema> = {
           originalFilename: nStr('The name an uploaded file had.'),
           byteLength: nullable(int('Size of an upload in bytes.')),
           available: bool('The file can be included.'),
+          party: opt(nStr('Name of who it is from or with. Left out when the export leaves people out.')),
           serviceIds: list(uuid(), 'The services it is evidence for.')
         }),
         'Documents linked to these services.'
@@ -997,3 +1202,17 @@ export const SCHEMAS: Record<string, Schema> = {
     'The state of automatic generation.'
   )
 }
+
+/** The shape of each kind of short row (D102), by the name of what makes it in src/service/briefs.ts. */
+export const BRIEF_SCHEMAS = {
+  task: 'TaskBrief',
+  schedule: 'ScheduleBrief',
+  component: 'ComponentBrief',
+  document: 'DocumentBrief',
+  documentLink: 'DocumentLinkBrief',
+  relatedDocument: 'RelatedDocumentBrief',
+  meter: 'MeterBrief',
+  recommendation: 'RecommendationBrief',
+  summary: 'MaintenanceSummaryBrief',
+  runDetail: 'RunDetailBrief'
+} as const

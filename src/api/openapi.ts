@@ -1,6 +1,6 @@
 // Builds the published OpenAPI document from the operation list.
-import { COLLECTIONS, OPERATIONS, type Operation, bodySchema, pathParameters } from './operations.js'
-import { SCHEMAS, type Schema, partial, ref } from './schema.js'
+import { type AgentView, COLLECTIONS, OPERATIONS, type Operation, bodySchema, collectionView, pathParameters } from './operations.js'
+import { BRIEF_SCHEMAS, SCHEMAS, type Schema, partial, ref } from './schema.js'
 
 export const PLUGIN_ID = 'signalk-shipkeeper'
 export const PLUGIN_BASE = `/plugins/${PLUGIN_ID}`
@@ -8,6 +8,14 @@ export const RESOURCE_BASE = '/signalk/v2/api/resources'
 
 /** completeTask becomes complete_task. */
 export const toolName = (id: string) => id.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
+
+/** The tool for an operation, and what it does to the result: which rows come in pages, and which are short (D102). */
+const mcp = (id: string, access: string, view: AgentView = {}) => ({
+  name: toolName(id),
+  access,
+  ...(view.page ? { pages: view.page } : {}),
+  ...(view.brief ? { brief: Object.fromEntries(Object.entries(view.brief).map(([field, name]) => [field, BRIEF_SCHEMAS[name]])) } : {})
+})
 
 const json = (schema: Schema) => ({ 'application/json': { schema } })
 const ERRORS: Record<string, string> = {
@@ -38,7 +46,7 @@ function describe(op: Operation) {
     tags: [op.tag],
     summary: op.summary,
     ...(op.description ? { description: op.description } : {}),
-    'x-mcp': { name: toolName(op.id), access: op.access },
+    'x-mcp': mcp(op.id, op.access, op.agent),
     parameters: [...parameters('path', pathParameters(op)), ...parameters('query', op.query ?? {})],
     ...(body ? { requestBody: { required: true, content: json(body) } } : {}),
     ...(op.upload
@@ -58,17 +66,17 @@ function resourcePaths() {
   const paths: Record<string, unknown> = {}
   for (const [type, c] of Object.entries(COLLECTIONS)) {
     const id = parameters('path', { id: { type: 'string', format: 'uuid' } })
-    const operation = (name: string, access: string, summary: string, description?: string) => ({
+    const operation = (name: string, access: string, summary: string, description?: string, view?: AgentView) => ({
       operationId: name,
       tags: [c.tag],
       summary,
       ...(description ? { description } : {}),
-      'x-mcp': { name: toolName(name), access }
+      'x-mcp': mcp(name, access, view)
     })
     const refused = { description: 'The write was refused. Use validateRecord to find out why.' }
     paths[`${RESOURCE_BASE}/${type}`] = {
       get: {
-        ...operation(`list${c.many}`, 'read', `List ${c.many.toLowerCase()}, keyed by ID.`),
+        ...operation(`list${c.many}`, 'read', `List ${c.many.toLowerCase()}, keyed by ID.`, c.lists, collectionView(c)),
         parameters: parameters('query', c.query ?? {}),
         responses: {
           200: {

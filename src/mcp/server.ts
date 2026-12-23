@@ -15,6 +15,8 @@ import { TOOLS, inlineFile, isDownload, standalone } from './tools.js'
 
 const SKILLS = join(__dirname, '..', '..', 'skills')
 const INSTRUCTIONS = `ShipKeeper holds this vessel's equipment, maintenance schedules, tasks and service history.
+Lists come in pages of short rows. "shown" says whether there is more, so never take one page for everything. A short row leaves out fields without a value, and others that only the whole record has. Read the whole record with its get_ tool before you edit it.
+Every search takes words. All of them must occur, in any order. Fewer words find more.
 Search before you create anything. Never invent a date, reading, serial number or cost: record it as unknown.
 Values are in storage units. Running time is in seconds, so 100 hours is 360000. Dates are the server's local dates.
 Do not turn on automatic task generation unless the owner asks for it.
@@ -69,9 +71,9 @@ export class McpEndpoint {
       server.registerTool(
         tool.name,
         {
-          title: tool.summary.split('. ')[0]!.replace(/\.$/, ''),
           description: [tool.summary, tool.description].filter(Boolean).join('\n'),
-          annotations: { readOnlyHint: tool.access === 'read', destructiveHint: tool.destructive, openWorldHint: false },
+          // A title would only repeat the description, and nothing that only reads can destroy.
+          annotations: { ...(tool.access === 'read' ? { readOnlyHint: true } : { destructiveHint: tool.destructive }), openWorldHint: false },
           inputSchema: inputs.get(tool.name)!
         },
         async (args: unknown): Promise<CallToolResult> => {

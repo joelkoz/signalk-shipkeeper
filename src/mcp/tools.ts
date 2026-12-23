@@ -3,11 +3,12 @@
 import { Readable } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
 import type { Download } from '../export/export.js'
-import { COLLECTIONS, OPERATIONS, type Operation } from '../api/operations.js'
+import { type AgentView, COLLECTIONS, OPERATIONS, type Operation, collectionView } from '../api/operations.js'
 import { recordInput, toolName } from '../api/openapi.js'
 import { perform } from '../api/http.js'
-import { SCHEMAS, type Schema, list, obj, ref, str, uuid } from '../api/schema.js'
+import { BRIEF_SCHEMAS, MAX_TEXT, SCHEMAS, type Schema, bool, int, list, obj, opt, ref, str, uuid } from '../api/schema.js'
 import { argumentSchema, checkArguments, checkRecord, checkValue, toJsonSchema } from '../api/validate.js'
+import { Briefs } from '../service/briefs.js'
 import type { Caller, ResourceType } from '../service/core.js'
 import { ServiceError, invalid } from '../service/errors.js'
 import type { Services } from '../service/services.js'
@@ -21,6 +22,8 @@ export interface Tool {
   description?: string
   input: Schema
   output: Schema | null
+  /** The field whose rows come in pages, if any. */
+  pages?: string
   /** Deletes or overwrites something that can't simply be entered again. */
   destructive: boolean
   run(services: Services, caller: Caller, args: Json): Promise<Json | Download> | Json
@@ -41,8 +44,111 @@ const DESTRUCTIVE = new Set([
   'dismissHeldReadings'
 ])
 
+/** Rows on one page, and whole records on one page, which are several times as long. */
+const MAX_ROWS = 200
+const MAX_WHOLE = 50
+const PAGE_ROWS = 50
+
 /** Tool results are objects, so a list is returned as `items`. */
 const wraps = (schema: Schema) => schema.type === 'array'
+
+/** Replaces what a path of fields leads to, and leaves the rest as it was. Nothing happens where it leads nowhere. */
+function replaceAt(whole: Json, path: string, change: (value: unknown) => unknown): Json {
+  const [field, ...more] = path.split('.') as [string, ...string[]]
+  const value = whole[field]
+  if (value === null || value === undefined) return whole
+  return { ...whole, [field]: more.length ? replaceAt(value as Json, more.join('.'), change) : change(value) }
+}
+const at = (whole: Json, path: string) => path.split('.').reduce<unknown>((value, field) => (value as Json | null | undefined)?.[field], whole)
+
+/** Says in words what part of a list this is. Nobody should take a page for all there is. */
+function shownText(total: number, page: number, pageSize: number, rest: string | undefined): string {
+  if (total === 0) return 'Nothing to list.'
+  const [first, last] = [(page - 1) * pageSize + 1, Math.min(total, page * pageSize)]
+  if (first > total) return `Page ${page} is past the end. There are only ${total}.`
+  if (first === 1 && last === total) return `All ${total}.`
+  return `${first} to ${last} of ${total}. ${last === total ? 'This is the last page.' : rest ? `Use ${toolName(rest)} for the rest.` : `There is more: ask for page ${page + 1}.`}`
+}
+
+/** Sends the rows of a result in pages, and short ones unless whole ones are asked for (D102). */
+function forReading(tool: Tool, { page: paged, brief, rest, all }: AgentView): Tool {
+  const { page: _page, pageSize: own, ...given } = tool.input.properties ?? {}
+  const options = {
+    ...(brief ? { full: opt(bool(`Whole records in place of short rows.${paged && !rest ? ` At most ${MAX_WHOLE} on a page.` : ''}`)) } : {}),
+    ...(paged && !rest
+      ? { page: opt(int('From 1.', { minimum: 1 })), pageSize: opt(int(`Rows on a page. Defaults to ${PAGE_ROWS}.`, { minimum: 1, maximum: MAX_ROWS })) }
+      : {})
+  }
+  const checked = obj(options)
+  const names = Object.keys(options)
+  const input = { ...tool.input, properties: { ...Object.fromEntries(Object.entries(given).filter(([name]) => !(all && name in all))), ...checked.properties } }
+  return {
+    ...tool,
+    input,
+    output: outputOf(tool.output!, { page: paged, brief }, own !== undefined),
+    ...(paged ? { pages: paged } : {}),
+    async run(services, caller, args) {
+      const chosen = Object.fromEntries(names.filter((name) => args[name] !== undefined).map((name) => [name, args[name]]))
+      checkValue(`${tool.name}:rows`, checked, chosen)
+      const { full = false, page = 1, pageSize = PAGE_ROWS } = chosen as { full?: boolean; page?: number; pageSize?: number }
+      if (full && pageSize > MAX_WHOLE) throw invalid('pageSize', `At most ${MAX_WHOLE} whole records fit on a page`)
+      const others = Object.fromEntries(Object.entries(args).filter(([name]) => !names.includes(name)))
+      for (const name of Object.keys(all ?? {})) if (name in others) throw invalid(name, 'Use page and pageSize')
+      let result = (await tool.run(services, caller, { ...others, ...all, ...(own && paged ? { page, pageSize } : {}) })) as Json
+      const rows = paged && (at(result, paged) as unknown[] | null | undefined)
+      let head: Json = {}
+      if (rows) {
+        const total = own ? (result.total as number) : rows.length
+        const place = { total, page, pageSize }
+        head = { shown: shownText(total, page, pageSize, rest), ...(own ? {} : paged === 'items' ? place : { listed: place }) }
+        if (!own) result = replaceAt(result, paged, () => rows.slice((page - 1) * pageSize, page * pageSize))
+      }
+      if (brief && !full) {
+        const briefs = new Briefs(services)
+        // Short rows look things up, and a schedule works out when it is due.
+        services.schedules.reading(() => {
+          for (const [field, name] of Object.entries(brief)) {
+            const shorten = (value: unknown[]) => value.map(briefs[name] as (row: unknown) => Json)
+            result = replaceAt(result, field, (value) => (Array.isArray(value) ? shorten(value) : { ...(value as Json), items: shorten((value as { items: unknown[] }).items) }))
+          }
+        })
+      }
+      // The rows last, after everything there is to say about them.
+      const { items, ...about } = result
+      return { ...head, ...about, ...(items === undefined ? {} : { items }) }
+    }
+  }
+}
+
+/** What a tool returns by default, for the reference. */
+function outputOf(output: Schema, { page, brief }: AgentView, own: boolean): Schema {
+  const open = (schema: Schema): Schema => {
+    const name = schema.$ref ?? (schema.allOf?.length === 1 ? schema.allOf[0]!.$ref : undefined)
+    return name ? { ...SCHEMAS[name.split('/').at(-1)!]!, ...(schema.nullable ? { nullable: true } : {}) } : schema
+  }
+  const change = (schema: Schema, path: string[], name: keyof typeof BRIEF_SCHEMAS): Schema => {
+    const whole = open(schema)
+    if (whole.type === 'array') return { ...whole, items: ref(BRIEF_SCHEMAS[name]) }
+    const field = path[0] ?? 'items'
+    return { ...whole, properties: { ...whole.properties, [field]: change(whole.properties![field]!, path.slice(1), name) } }
+  }
+  let result = open(output)
+  for (const [field, name] of Object.entries(brief ?? {})) result = change(result, field.split('.'), name)
+  if (!page) return result
+  const place = {
+    total: int('Matching rows on all pages.'),
+    page: int('This page, from 1.'),
+    pageSize: int('Rows on a page.')
+  }
+  const head: Schema = obj({
+    shown: page.includes('.') ? opt(str(SHOWN)) : str(SHOWN),
+    ...(own ? {} : page === 'items' ? place : { listed: page.includes('.') ? opt(obj(place, 'The rows that this lists.')) : obj(place, 'The rows that this lists.') })
+  })
+  return { ...result, properties: { ...head.properties, ...result.properties }, required: [...(head.required ?? []), ...(result.required ?? [])] }
+}
+const SHOWN = 'Which rows these are, and whether there are more.'
+
+const viewed = (tool: Tool, view: AgentView | undefined): Tool => (view ? forReading(tool, view) : tool)
 
 function operationTool(op: Operation): Tool {
   const input = argumentSchema(op)
@@ -50,7 +156,7 @@ function operationTool(op: Operation): Tool {
     input.properties = { ...input.properties, contentBase64: str('The file, up to about 7 MB. Send larger files over REST.', { maxLength: 10_000_000 }) }
     input.required = [...(input.required ?? []), 'contentBase64']
   }
-  return {
+  const tool: Tool = {
     name: toolName(op.id),
     operationId: op.id,
     access: op.access,
@@ -69,11 +175,13 @@ function operationTool(op: Operation): Tool {
         content = Readable.from([Buffer.from(contentBase64, 'base64')])
         args = rest
       }
-      checkArguments(op, args)
+      // A limit that is lifted to read every row is past what a caller may ask for.
+      checkArguments(op, Object.fromEntries(Object.entries(args).filter(([name]) => !(op.agent?.all && name in op.agent.all))))
       const result = await perform(op, services, caller, args, content)
       return (wraps(op.response) ? { items: result } : result) as Json | Download
     }
   }
+  return viewed(tool, op.agent)
 }
 
 /**
@@ -99,11 +207,12 @@ function collectionTools(type: ResourceType): Tool[] {
   const get = obj({ id: uuid() })
   const put = obj({ id: uuid('A new UUID to create, or the ID of the record to edit.'), record: offeredRecord(type) })
   return [
-    {
+    viewed({
       name: toolName(`list${c.many}`),
       operationId: `list${c.many}`,
       access: 'read',
       summary: `List ${c.many.toLowerCase()}.`,
+      description: c.lists,
       input: query,
       output: obj({ items: list(record) }),
       destructive: false,
@@ -111,7 +220,7 @@ function collectionTools(type: ResourceType): Tool[] {
         checkValue(`${type}:list`, query, args)
         return { items: services.list(type, args) }
       }
-    },
+    }, collectionView(c)),
     {
       name: toolName(`get${c.one}`),
       operationId: `get${c.one}`,
@@ -176,7 +285,13 @@ export function standalone(schema: Schema): Json {
   if (root.$ref) root = toJsonSchema(SCHEMAS[(root.$ref as string).split('/').at(-1)!]!)
   visit(root)
   const complete = Object.keys($defs).length ? { ...root, $defs } : root
-  return JSON.parse(JSON.stringify(complete, (key, value) => (key === 'description' && typeof value === 'string' ? forAgents(value) : value)))
+  return JSON.parse(
+    JSON.stringify(complete, (key, value) => {
+      // Every text has this limit, so saying it a hundred times helps nobody.
+      if (key === 'maxLength' && value === MAX_TEXT) return undefined
+      return key === 'description' && typeof value === 'string' ? forAgents(value) : value
+    })
+  )
 }
 
 export const isDownload = (value: object): value is Download => 'mediaType' in value && 'filename' in value && 'content' in value

@@ -1,0 +1,116 @@
+// Answers that take a client several calls otherwise: everything about one unit,
+// and one search over every kind of record (D103). Each part of an answer is
+// capped, and says how many there are in all.
+import type { Meter, TaskTarget } from '../domain/types.js'
+import { Briefs, compact } from './briefs.js'
+import { invalid } from './errors.js'
+import { finder, wordsOf } from './search.js'
+import type { Services } from './services.js'
+
+const DEFAULT_ROWS = 10
+/** Words that a search without a result is taken apart into. */
+const MAX_WORDS = 8
+
+type Row = Record<string, unknown>
+interface Section {
+  total: number
+  items: Row[]
+}
+const section = <T>(items: T[], limit: number, brief: (item: T) => Row, total = items.length): Section => ({ total, items: items.slice(0, limit).map(brief) })
+
+/** The names from the top down to this one, such as "Engine Room > Aft". */
+function pathOf(services: Services, table: 'systems' | 'locations', id: string): string {
+  return services.core.db
+    .all<{ name: string }>(
+      `WITH RECURSIVE up(id, name, parent_id, depth) AS (
+         SELECT id, name, parent_id, 0 FROM ${table} WHERE id = ?
+         UNION ALL SELECT t.id, t.name, t.parent_id, depth + 1 FROM ${table} t JOIN up ON t.id = up.parent_id
+       ) SELECT name FROM up ORDER BY depth DESC`,
+      id
+    )
+    .map((row) => row.name)
+    .join(' > ')
+}
+
+export function equipmentOverview(services: Services, componentId: string, { limit = DEFAULT_ROWS, includeSubcomponents = true } = {}) {
+  const { catalog, core, meters, queries, schedules } = services
+  const briefs = new Briefs(services)
+  const unit = catalog.components.get(componentId)
+  const target: TaskTarget = { kind: 'component', id: componentId }
+  const other = (id: string) => briefs.component(catalog.components.get(id))
+
+  const above: string[] = []
+  for (let up = unit.parentComponentId; up !== null; up = catalog.components.get(up).parentComponentId) above.push(up)
+  const below = catalog.descendants(componentId).filter((id) => id !== componentId)
+  const successor = core.db.get<{ id: string }>('SELECT id FROM components WHERE replaces_id = ?', componentId)
+
+  return schedules.reading(() => {
+    const work = queries.work({ target, includeSubcomponents }, { view: 'flat', sort: 'due', pageSize: limit })
+    const done = queries.history({ componentId, includeSubcomponents }, { pageSize: limit })
+    const parts = below.map((id) => catalog.components.get(id)).sort((a, b) => Number(a.status === 'retired') - Number(b.status === 'retired') || a.displayName.localeCompare(b.displayName))
+    // A part counts on the meter of the unit it is in, so those above count too (D84).
+    const counted = new Set([componentId, ...above, ...(includeSubcomponents ? below : [])])
+    return compact({
+      unit: compact({
+        ...briefs.component(unit),
+        modelId: unit.modelId,
+        installedOn: unit.installedOn,
+        locationId: unit.locationId,
+        location: unit.locationId && pathOf(services, 'locations', unit.locationId),
+        systemIds: unit.systemIds,
+        systems: unit.systemIds.map((id) => pathOf(services, 'systems', id))
+      }),
+      partOf: above.map(other),
+      replaced: unit.replacesId && other(unit.replacesId),
+      replacedBy: successor && other(successor.id),
+      parts: section(parts, limit, briefs.component),
+      openTasks: section(work.items, limit, briefs.task, work.total),
+      comingUp: section(queries.upcoming({ componentId, includeSubcomponents }), limit, briefs.schedule),
+      services: section(done.items, limit, briefs.task, done.total),
+      canceledTasks: queries.canceledWork({ target, includeSubcomponents }, { pageSize: 1 }).total,
+      meters: meters.list().filter((m: Meter) => counted.has(m.componentId)).map(briefs.meter),
+      documents: section(queries.relatedDocuments(target, includeSubcomponents), limit, briefs.relatedDocument)
+    })
+  })
+}
+
+/** One search over everything that is recorded, in any state. */
+export function searchEverything(services: Services, search: string, limit = DEFAULT_ROWS) {
+  const words = wordsOf(search)
+  if (!words.length) throw invalid('search', 'Give at least one word')
+  return services.schedules.reading(() => {
+    const { sections, total } = everywhere(services, search, limit)
+    // Says which word is the one that nothing has.
+    const alone = total === 0 && words.length > 1 ? { words: words.slice(0, MAX_WORDS).map((word) => ({ word, total: everywhere(services, word, 0).total })) } : {}
+    return { total, ...alone, ...sections }
+  })
+}
+
+function everywhere(services: Services, search: string, limit: number) {
+  const { catalog, core, queries } = services
+  const briefs = new Briefs(services)
+  const page = { pageSize: Math.max(1, limit) }
+  const find = finder(search)
+  // Retired units after those on board. The history of a boat is often about a unit that is gone.
+  const units = catalog.units({ search }).sort((a, b) => Number(a.status === 'retired') - Number(b.status === 'retired'))
+  const open = queries.work({ search }, { ...page, view: 'flat' })
+  // Work that went back to the forecast is on no list of its own.
+  const returned = core.db
+    .all<{ id: string }>("SELECT id FROM tasks WHERE state = 'returned' ORDER BY id")
+    .map(({ id }) => queries.workItem(id))
+    .flatMap((item) => {
+      const foundIn = find([item.task.title, item.targetName], { description: item.task.description, notes: item.task.notes })
+      return foundIn ? [{ ...item, foundIn }] : []
+    })
+  const history = queries.history({ search }, page)
+  const canceled = queries.canceledWork({ search }, page)
+  const sections = {
+    equipment: section(units, limit, briefs.component),
+    openTasks: section([...open.items, ...returned], limit, briefs.task, open.total + returned.length),
+    services: section(history.items, limit, briefs.task, history.total),
+    canceledTasks: section(canceled.items, limit, briefs.task, canceled.total),
+    schedules: section(services.list('shipkeeperDefinitions', { search }) as ReturnType<typeof services.schedules.list>, limit, briefs.schedule),
+    documents: section(services.list('shipkeeperDocuments', { search }) as ReturnType<typeof catalog.documents.list>, limit, briefs.document)
+  }
+  return { sections, total: Object.values(sections).reduce((sum, { total }) => sum + total, 0) }
+}

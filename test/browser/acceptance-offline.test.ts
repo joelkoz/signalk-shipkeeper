@@ -222,7 +222,7 @@ it('shows a boat set up through MCP with the same records, links and forecasts a
     // Each was worked out at its own moment.
     expect({ ...rest, evaluatedAt: null }).toEqual({ ...forecast, evaluatedAt: null })
     expect(await call('get_schedule', { id: schedule })).toEqual(await api.read('shipkeeperDefinitions', schedule))
-    expect(await call('list_service_history', { componentId: unit })).toEqual(await api.ok('listServiceHistory', { componentId: unit }))
+    expect(await call('list_service_history', { componentId: unit, full: true })).toEqual({ shown: 'All 1.', ...(await api.ok('listServiceHistory', { componentId: unit })) })
 
     await page.goto(`${server.origin}/signalk-shipkeeper/#/equipment?search=D100`)
     await list.getByRole('link', { name: new RegExp(`^${name} ,`) }).first().click()

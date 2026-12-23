@@ -27,8 +27,36 @@ Access: read. REST operation: getDashboard.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `limit` | integer |  | Rows in each section. |
+| `full` | boolean |  | Whole records in place of short rows. |
 
-Returns [Dashboard](#dashboard)
+Returns { evaluatedAt: string (date-time); vesselDate: string (date); outstanding: integer; overdue: { total: integer; items: list of [TaskBrief](#taskbrief) }; due: { total: integer; items: list of [TaskBrief](#taskbrief) }; critical: { total: integer; items: list of [TaskBrief](#taskbrief) }; upcoming: { total: integer; items: list of [ScheduleBrief](#schedulebrief) }; dueWithoutTask: { total: integer; items: list of [ScheduleBrief](#schedulebrief) }; uncertain: { total: integer; items: list of [ScheduleBrief](#schedulebrief) }; conflicts: list of string (uuid); recent: { total: integer; items: list of [TaskBrief](#taskbrief) }; meters: list of [MeterBrief](#meterbrief); empty: boolean }
+
+### search_everything
+
+Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part. Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing.
+
+Access: read. REST operation: searchEverything.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string | Yes | Words that must all occur in one record, in any order and ignoring case. |
+| `limit` | integer |  | Rows of each kind. |
+
+Returns [SearchResult](#searchresult)
+
+### get_equipment_overview
+
+Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all.
+
+Access: read. REST operation: getEquipmentOverview.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `componentId` | string (uuid) | Yes |  |
+| `includeSubcomponents` | boolean |  | Count the work and documents of its parts too. |
+| `limit` | integer |  | Rows of each kind. |
+
+Returns [EquipmentOverview](#equipmentoverview)
 
 ### explore_equipment
 
@@ -43,10 +71,11 @@ Access: read. REST operation: exploreEquipment.
 | `assemblyId` | string (uuid) |  | A unit and all of its parts. |
 | `search` | string |  | Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number. |
 | `status` | `installed`, `retired`, `all` |  | Defaults to installed. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  | Rows on each page. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns [ComponentPage](#componentpage)
+Returns { shown: string; items: list of [ComponentBrief](#componentbrief); total: integer; page: integer; pageSize: integer; hiddenByStatus: { installed: integer; retired: integer } }
 
 ### get_maintenance_summaries
 
@@ -57,8 +86,11 @@ Access: read. REST operation: getMaintenanceSummaries.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `componentIds` | list of string (uuid) |  | The units to count. Every unit when left out. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [MaintenanceSummary](#maintenancesummary) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [MaintenanceSummaryBrief](#maintenancesummarybrief) }
 
 ### review_model_change
 
@@ -340,8 +372,11 @@ Access: read. REST operation: listUpcoming.
 | `componentId` | string (uuid) |  | Scope to one unit. |
 | `includeSubcomponents` | boolean |  | Include its current parts. |
 | `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [UpcomingItem](#upcomingitem) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [ScheduleBrief](#schedulebrief) }
 
 ### record_reading
 
@@ -379,9 +414,10 @@ Access: read. REST operation: listReadings.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `meterId` | string (uuid) | Yes |  |
-| `limit` | integer |  | How many to list. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [MeterObservation](#meterobservation) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [MeterObservation](#meterobservation) }
 
 ### list_meter_offsets
 
@@ -392,8 +428,10 @@ Access: read. REST operation: listMeterOffsets.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `meterId` | string (uuid) | Yes |  |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [MeterOffset](#meteroffset) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [MeterOffset](#meteroffset) }
 
 ### read_meters
 
@@ -495,10 +533,11 @@ Access: read. REST operation: listOutstandingTasks.
 | `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description or the notes. |
 | `sort` | `priority`, `due`, `severity` |  | What comes first. Defaults to priority, then due status. |
 | `view` | `hierarchy`, `flat` |  | Defaults to hierarchy, which adds parent jobs for context. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  | Rows on each page. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns [TaskPage](#taskpage)
+Returns { shown: string; items: list of [TaskBrief](#taskbrief); total: integer; page: integer; pageSize: integer; evaluatedAt: string (date-time) }
 
 ### list_canceled_tasks
 
@@ -516,10 +555,11 @@ Access: read. REST operation: listCanceledTasks.
 | `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
 | `includeSubcomponents` | boolean |  | Include parts of a component target. |
 | `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the name of the target, the reason, the description or the notes. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  | Rows on each page. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns [CanceledPage](#canceledpage)
+Returns { shown: string; items: list of [TaskBrief](#taskbrief); total: integer; page: integer; pageSize: integer }
 
 ### get_task_item
 
@@ -623,10 +663,11 @@ Access: read. REST operation: listServiceHistory.
 | `includeUndated` | boolean |  | With a date range, also include services without a date. |
 | `sort` | `service`, `recorded` |  | By service date, or newest entry first. |
 | `view` | `hierarchy`, `flat` |  | Defaults to flat. hierarchy adds parent jobs for context. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  | Rows on each page. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns [HistoryPage](#historypage)
+Returns { shown: string; items: list of [TaskBrief](#taskbrief); total: integer; page: integer; pageSize: integer; undated: integer; costs: object; missingCosts: integer }
 
 ### record_service
 
@@ -716,8 +757,11 @@ Access: read. REST operation: listDocumentLinks.
 |---|---|---|---|
 | `ownerKind` | `model`, `template`, `task` | Yes |  |
 | `ownerId` | string (uuid) | Yes |  |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [DocumentLink](#documentlink) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [DocumentLinkBrief](#documentlinkbrief) }
 
 ### list_related_documents
 
@@ -730,8 +774,11 @@ Access: read. REST operation: listRelatedDocuments.
 | `targetKind` | `component`, `system`, `location`, `vessel` | Yes | What the documents are about. |
 | `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
 | `includeSubcomponents` | boolean |  | Include parts of a component target. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [RelatedDocument](#relateddocument) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [RelatedDocumentBrief](#relateddocumentbrief) }
 
 ### link_document
 
@@ -805,8 +852,10 @@ Access: read. REST operation: previewHistoryExport.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `export` | [ExportRequest](#exportrequest) | Yes | What to export, and how. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns [ExportPreview](#exportpreview)
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; total: integer; servicesVersion: string; costs: object; missingCosts: integer; documents: list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; party: string or null; serviceIds: list of string (uuid) } }
 
 ### export_history
 
@@ -842,8 +891,9 @@ Access: write. REST operation: updateGenerationSettings.
 | `enabled` | boolean |  | Automatic task generation. |
 | `retentionDays` | integer |  | Days to keep run summaries. |
 | `mcpEnabled` | boolean |  | The MCP endpoint. |
+| `full` | boolean |  | Whole records in place of short rows. |
 
-Returns { settings: [GenerationSettings](#generationsettings); run: [GenerationRun](#generationrun) or null }
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; settings: [GenerationSettings](#generationsettings); run: { id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean } or null }
 
 ### preview_generation
 
@@ -851,9 +901,13 @@ Show what generation would do now, even while it is off. Saves nothing. It count
 
 Access: read. REST operation: previewGeneration.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns [GenerationPreview](#generationpreview)
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; evaluatedAt: string (date-time); createdCount: integer; reactivatedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief) }
 
 ### run_generation
 
@@ -861,9 +915,11 @@ Read the meters connected to Signal K, then evaluate every schedule. Refused whi
 
 Access: write. REST operation: runGeneration.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `full` | boolean |  | Whole records in place of short rows. |
 
-Returns [GenerationRun](#generationrun)
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean }
 
 ### list_generation_runs
 
@@ -874,9 +930,9 @@ Access: read. REST operation: listGenerationRuns.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `page` | integer |  | From 1. |
-| `pageSize` | integer |  | Rows on each page. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns [GenerationRunPage](#generationrunpage)
+Returns { shown: string; items: list of [GenerationRun](#generationrun); total: integer; page: integer; pageSize: integer }
 
 ### get_generation_run
 
@@ -887,8 +943,11 @@ Access: read. REST operation: getGenerationRun.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `runId` | string (uuid) | Yes |  |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns [GenerationRun](#generationrun)
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean }
 
 ### validate_record
 
@@ -910,9 +969,13 @@ List systems.
 
 Access: read. REST operation: listSystems.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [System](#system) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [System](#system) }
 
 ### get_system
 
@@ -945,9 +1008,13 @@ List locations.
 
 Access: read. REST operation: listLocations.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [Location](#location) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [Location](#location) }
 
 ### get_location
 
@@ -980,9 +1047,13 @@ List parties.
 
 Access: read. REST operation: listParties.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [Party](#party) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [Party](#party) }
 
 ### get_party
 
@@ -1015,9 +1086,13 @@ List models.
 
 Access: read. REST operation: listModels.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the manufacturer, model number or variant. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [ComponentModel](#componentmodel) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [ComponentModel](#componentmodel) }
 
 ### get_model
 
@@ -1046,13 +1121,21 @@ Returns [ResourceVersion](#resourceversion)
 
 ### list_components
 
-List components.
+List components. Installed and retired units alike.
 
 Access: read. REST operation: listComponents.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number. |
+| `status` | `installed`, `retired` |  | Only those with this status. Both when left out. |
+| `systemId` | string (uuid) |  | Only those in this system or one beneath it. |
+| `locationId` | string (uuid) |  | Only those in this location or one beneath it. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [ComponentInstance](#componentinstance) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [ComponentBrief](#componentbrief) }
 
 ### get_component
 
@@ -1081,15 +1164,19 @@ Returns [ResourceVersion](#resourceversion)
 
 ### list_recommendations
 
-List recommendations.
+List recommendations. What models recommend. The schedules of each unit come from these.
 
 Access: read. REST operation: listRecommendations.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `modelId` | string (uuid) |  | Only those of this model. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title or instructions. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [ScheduleTemplate](#scheduletemplate) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [RecommendationBrief](#recommendationbrief) }
 
 ### get_recommendation
 
@@ -1122,9 +1209,17 @@ List documents.
 
 Access: read. REST operation: listDocuments.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, type, file name, edition or the place it is kept. |
+| `type` | string |  | Only those of this type, such as manual or invoice, ignoring case. |
+| `partyId` | string |  | Only those from or with this person or organization. Use none for records without one. |
+| `componentId` | string (uuid) |  | Only those about this unit or its parts: the manuals of their models, and what is linked to work on them. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [Document](#document) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [DocumentBrief](#documentbrief) }
 
 ### get_document
 
@@ -1157,9 +1252,15 @@ List meters.
 
 Access: read. REST operation: listMeters.
 
-None.
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `componentId` | string (uuid) |  | Only those that measure this unit itself. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [Meter](#meter) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [MeterBrief](#meterbrief) }
 
 ### get_meter
 
@@ -1188,16 +1289,20 @@ Returns [ResourceVersion](#resourceversion)
 
 ### list_schedules
 
-List schedules.
+List schedules. Of any status, with when each is due. list_upcoming has them in the order they are due.
 
 Access: read. REST operation: listSchedules.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `componentId` | string (uuid) |  | Only those of this unit. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the instructions or the name of the target. |
 | `status` | `active`, `suspended`, `retired` |  | Only those with this status. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [TaskDefinition](#taskdefinition) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [ScheduleBrief](#schedulebrief) }
 
 ### get_schedule
 
@@ -1226,17 +1331,21 @@ Returns [ResourceVersion](#resourceversion)
 
 ### list_tasks
 
-List tasks.
+List tasks. In any state, in the order they were entered. For open work list_outstanding_tasks fits better, and for past service list_service_history.
 
 Access: read. REST operation: listTasks.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
+| `componentId` | string (uuid) |  | Only those for this unit itself, not for its parts. |
 | `state` | `pending`, `returned`, `completed`, `canceled` |  | Only those in this state. |
 | `definitionId` | string (uuid) |  | Only those of this schedule. |
 | `parentTaskId` | string (uuid) |  | Only the steps of this job. |
+| `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
+| `page` | integer |  | From 1. |
+| `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { items: list of [TaskInstance](#taskinstance) }
+Returns { shown: string; total: integer; page: integer; pageSize: integer; items: list of [TaskBrief](#taskbrief) }
 
 ### get_task
 
@@ -1845,6 +1954,233 @@ A piece of a record in which words of a search were found.
 | `field` | string | Yes | The field, such as description, notes or completion.notes, which are the notes on the service. |
 | `text` | string | Yes | The text around the words, with … where something is left out. |
 
+### TaskBrief
+
+A task or service in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Name of the work. |
+| `state` | `pending`, `returned`, `completed`, `canceled` | Yes | completed means it is in the service history. |
+| `targetKind` | `component`, `system`, `location`, `vessel` | Yes | What kind of thing it is for. |
+| `targetId` | string (uuid) |  | What it is for. Left out for the vessel. |
+| `targetName` | string | Yes | Name of what it is for. |
+| `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` |  | Kind of work. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` |  | Consequence of leaving it. |
+| `priority` | `low`, `normal`, `high`, `urgent` |  | Left out when it is normal. |
+| `dueStatus` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Open work only. Where it stands now. |
+| `dueDate` | string (date) |  | Open work only. |
+| `dueUsage` | number |  | Open work only. Cumulative threshold in the meter unit. |
+| `remainingUsage` | number |  | Usage left before the threshold. Negative is overdue. |
+| `serviceDate` | string (date) |  | When the work was done. |
+| `dateQuality` | `estimated`, `unknown` |  | Left out for an actual date. |
+| `reading` | number |  | Cumulative meter reading at the service, or the number on the counter if that is all there is. |
+| `doneBy` | string |  | Name of who did it. |
+| `cost` | string |  | Amount and currency. |
+| `canceledAt` | string (date-time) |  | When it was canceled. |
+| `reason` | string |  | Why it was canceled. |
+| `assignedTo` | string |  | Name of who is responsible. |
+| `hasNotes` | boolean |  | It has a description, notes or notes on the service, which the whole record holds. |
+| `documents` | integer |  | How many documents are linked to it. |
+| `steps` | integer |  | How many steps it has. |
+| `openSteps` | integer |  | How many of them are still open. |
+| `partOf` | string (uuid) |  | The job it is a step of. |
+| `context` | boolean |  | It does not match. It is the job of one that does, and is not in the total. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. |
+
+### ScheduleBrief
+
+A schedule in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Name of the work. |
+| `status` | `suspended`, `retired` |  | Left out for an active schedule. |
+| `targetKind` | `component`, `system`, `location`, `vessel` | Yes | What kind of thing it is for. |
+| `targetId` | string (uuid) |  | What it is for. Left out for the vessel. |
+| `targetName` | string | Yes | Name of what it is for. |
+| `every` | string | Yes | How often, in words. Whichever comes first applies. |
+| `dueStatus` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where it stands now. Left out for a retired schedule. |
+| `dueDate` | string (date) |  | When it is next due. |
+| `dueUsage` | number |  | Cumulative threshold in the meter unit. |
+| `remainingUsage` | number |  | Usage left before the threshold. Negative is overdue. |
+| `missing` | list of `missingCalendarBaseline`, `missingUsageBaseline`, `latestServiceHasNoReading`, `serviceReadingUnderReview`, `serviceReadingDismissed`, `ambiguousServiceOrder`, `missingMeterBinding`, `missingReading`, `staleReading`, `meterUnderReview`, `conflictUnresolved`, `suspended`, `retired`, `generationDisabled` |  | Why it cannot be told when it is due, or not fully. |
+| `taskId` | string (uuid) |  | Its open task. |
+| `meterId` | string (uuid) |  | The meter it counts by. |
+| `readingMeterId` | string (uuid) |  | A meter to read when the work is done. |
+| `fromModel` | boolean |  | It comes from a recommendation of the model. |
+| `needsReview` | boolean |  | Past service contradicts it, and someone has to decide. |
+
+### ComponentBrief
+
+A unit in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `displayName` | string | Yes | Name that tells this unit apart. |
+| `status` | `installed`, `retired` | Yes | Whether it is on board. |
+| `manufacturer` | string |  | From the model. |
+| `modelNumber` | string |  | From the model. |
+| `variant` | string |  | From the model. |
+| `serialNumber` | string |  | Serial number. |
+| `location` | string |  | Name of where it is, or last was. |
+| `systems` | list of string |  | Names of its systems. |
+| `partOf` | string |  | Name of the unit it is part of. |
+| `removedOn` | string (date) |  | When a retired unit was removed. |
+
+### DocumentBrief
+
+A document in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Title. |
+| `type` | string | Yes | For example manual, invoice or report. |
+| `documentRevision` | string |  | Edition printed on the document. |
+| `from` | string |  | Name of who it is from or with. |
+| `originalFilename` | string |  | Uploads only. The name the file had. |
+| `mediaType` | string |  | Uploads only. |
+| `byteLength` | integer |  | Uploads only. Size in bytes. |
+| `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
+| `fileMissing` | boolean |  | The stored file is missing. |
+
+### DocumentLinkBrief
+
+A linked document in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Title. |
+| `type` | string | Yes | For example manual, invoice or report. |
+| `documentRevision` | string |  | Edition printed on the document. |
+| `from` | string |  | Name of who it is from or with. |
+| `originalFilename` | string |  | Uploads only. The name the file had. |
+| `mediaType` | string |  | Uploads only. |
+| `byteLength` | integer |  | Uploads only. Size in bytes. |
+| `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
+| `fileMissing` | boolean |  | The stored file is missing. |
+| `section` | string |  | Page or section, for a recommendation. |
+
+### RelatedDocumentBrief
+
+A document about a unit or place, in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Title. |
+| `type` | string | Yes | For example manual, invoice or report. |
+| `documentRevision` | string |  | Edition printed on the document. |
+| `from` | string |  | Name of who it is from or with. |
+| `originalFilename` | string |  | Uploads only. The name the file had. |
+| `mediaType` | string |  | Uploads only. |
+| `byteLength` | integer |  | Uploads only. Size in bytes. |
+| `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
+| `fileMissing` | boolean |  | The stored file is missing. |
+| `manualFor` | list of string |  | The models it is a manual for. |
+| `uses` | integer |  | How many tasks and services it is linked to. |
+| `tasks` | list of { taskId: string (uuid); title: string; state: `pending`, `returned`, `completed`, `canceled`; serviceDate: string (date); targetName: string } |  | Up to three of them, open work first and then the latest service. |
+
+### MeterBrief
+
+A meter in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `displayName` | string | Yes | Name. |
+| `componentId` | string (uuid) | Yes | The equipment it measures. |
+| `componentName` | string | Yes | Name of that equipment. |
+| `quantity` | `runtime`, `distance`, `cycles`, `volume`, `custom` | Yes | What it counts. |
+| `unit` | string | Yes | The unit its readings are stored in. |
+| `physicalReading` | number |  | The number on the counter. |
+| `cumulativeReading` | number |  | Physical reading plus offset. Due points count by this one. |
+| `reads` | string |  | The cumulative reading in words, with running time in hours too. |
+| `observedAt` | string (date-time) |  | When the counter last showed it. |
+| `freshness` | `missing`, `stale`, `current` | Yes | missing without a reading, stale past the age limit. |
+| `sourceMode` | `manual`, `signalk`, `signalkWithFallback` | Yes | Where readings come from. |
+| `path` | string |  | Its Signal K path on this vessel, where the live value is. |
+| `reviewPending` | boolean |  | A lower reading is waiting for review. |
+
+### RecommendationBrief
+
+A recommendation in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `title` | string | Yes | Name of the work. |
+| `modelId` | string (uuid) | Yes | The model it applies to. |
+| `modelName` | string | Yes | Manufacturer, model number and variant. |
+| `every` | string | Yes | How often, in words. Whichever comes first applies. |
+| `sources` | integer |  | How many documents it cites. |
+
+### MaintenanceSummaryBrief
+
+Counts of one unit's own outstanding work, with its name.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `componentId` | string (uuid) | Yes | The unit. |
+| `displayName` | string | Yes | Its name. |
+| `overdue` | integer | Yes | Overdue tasks, and schedules overdue without a pending task. |
+| `due` | integer | Yes | Tasks due, and schedules due without a pending task. |
+| `critical` | integer | Yes | Outstanding tasks of critical severity. |
+| `uncertain` | integer | Yes | Schedules whose status cannot be told, or that have no date. |
+
+### RunDetailBrief
+
+What one evaluation did for one schedule, in a short row.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `definitionId` | string (uuid) | Yes | The schedule. |
+| `title` | string |  | Name of the work. Left out if the schedule was removed since. |
+| `targetName` | string |  | Name of what it is for. |
+| `outcome` | `created`, `reactivated`, `reused`, `forecast`, `skipped`, `failed` | Yes | What happened to it, or would in a preview. |
+| `taskId` | string (uuid) |  | The task created or kept. |
+| `dueDate` | string (date) |  | The due date at the time. |
+| `dueUsage` | number |  | The usage threshold at the time, in the meter unit. |
+| `reasons` | list of string |  | Why it was skipped or failed, and what could not be evaluated. |
+
+### EquipmentOverview
+
+Everything about one unit, the first rows of each kind. Totals count all of them.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `unit` | { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); modelId: string (uuid); installedOn: string (date); locationId: string (uuid); systemIds: list of string (uuid) } | Yes | The unit. |
+| `partOf` | list of [ComponentBrief](#componentbrief) |  | The unit it is part of, then the one that is part of, up to the top. |
+| `replaced` | [ComponentBrief](#componentbrief) |  | The retired unit whose place it took. That unit keeps its own history. |
+| `replacedBy` | [ComponentBrief](#componentbrief) |  | The unit that took its place. |
+| `parts` | { total: integer; items: list of [ComponentBrief](#componentbrief) } | Yes | Its parts and theirs, retired ones last. |
+| `openTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks. listOutstandingTasks has the rest. |
+| `comingUp` | { total: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | The next time each schedule is due, unless its task is already due. listUpcoming has the rest. |
+| `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Services, the latest first. listServiceHistory has the rest. |
+| `canceledTasks` | integer | Yes | How many tasks were canceled. listCanceledTasks has them. |
+| `meters` | list of [MeterBrief](#meterbrief) |  | The meters on it, on its parts and on the units it is part of. |
+| `documents` | { total: integer; items: list of [RelatedDocumentBrief](#relateddocumentbrief) } | Yes | Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest. |
+
+### SearchResult
+
+What a search finds, by kind. Each kind has its own total, and the first of its matches.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `total` | integer | Yes | Matches of every kind. |
+| `words` | list of { word: string; total: integer } |  | Only when nothing has all the words together. It tells which word to leave out or to replace. |
+| `equipment` | { total: integer; items: list of [ComponentBrief](#componentbrief) } | Yes | Units, retired ones last. |
+| `openTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks, and those that went back to the forecast. |
+| `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Completed work, the latest first. |
+| `canceledTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Canceled tasks, the latest first. |
+| `schedules` | { total: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | Schedules of any status. |
+| `documents` | { total: integer; items: list of [DocumentBrief](#documentbrief) } | Yes | Documents, by what is recorded about them and not by what they say. |
+
 ### TaskItem
 
 A task in a list.
@@ -2089,7 +2425,7 @@ What an export would contain.
 | `servicesVersion` | string | Yes | Send it with the export, so the file covers exactly these services. |
 | `costs` | object |  | Totals by currency. |
 | `missingCosts` | integer |  | Services with no recorded cost. |
-| `documents` | list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; serviceIds: list of string (uuid) } | Yes | Documents linked to these services. |
+| `documents` | list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; party: string or null; serviceIds: list of string (uuid) } | Yes | Documents linked to these services. |
 
 ### GenerationSettings
 

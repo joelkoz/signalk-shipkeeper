@@ -52,9 +52,21 @@
         "summary": "List systems, keyed by ID.",
         "x-mcp": {
           "name": "list_systems",
-          "access": "read"
+          "access": "read",
+          "pages": "items"
         },
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the name.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -205,9 +217,21 @@
         "summary": "List locations, keyed by ID.",
         "x-mcp": {
           "name": "list_locations",
-          "access": "read"
+          "access": "read",
+          "pages": "items"
         },
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the name.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -358,9 +382,21 @@
         "summary": "List parties, keyed by ID.",
         "x-mcp": {
           "name": "list_parties",
-          "access": "read"
+          "access": "read",
+          "pages": "items"
         },
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the name.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -513,9 +549,21 @@
         "summary": "List models, keyed by ID.",
         "x-mcp": {
           "name": "list_models",
-          "access": "read"
+          "access": "read",
+          "pages": "items"
         },
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the manufacturer, model number or variant.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -685,11 +733,60 @@
           "Equipment"
         ],
         "summary": "List components, keyed by ID.",
+        "description": "Installed and retired units alike.",
         "x-mcp": {
           "name": "list_components",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "ComponentBrief"
+          }
         },
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only those with this status. Both when left out.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "installed",
+                "retired"
+              ]
+            }
+          },
+          {
+            "name": "systemId",
+            "in": "query",
+            "required": false,
+            "description": "Only those in this system or one beneath it.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "required": false,
+            "description": "Only those in this location or one beneath it.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -908,9 +1005,14 @@
           "Schedules"
         ],
         "summary": "List recommendations, keyed by ID.",
+        "description": "What models recommend. The schedules of each unit come from these.",
         "x-mcp": {
           "name": "list_recommendations",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "RecommendationBrief"
+          }
         },
         "parameters": [
           {
@@ -921,6 +1023,16 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the title or instructions.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
             }
           }
         ],
@@ -1084,9 +1196,54 @@
         "summary": "List documents, keyed by ID.",
         "x-mcp": {
           "name": "list_documents",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "DocumentBrief"
+          }
         },
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the title, type, file name, edition or the place it is kept.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Only those of this type, such as manual or invoice, ignoring case.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          },
+          {
+            "name": "partyId",
+            "in": "query",
+            "required": false,
+            "description": "Only those from or with this person or organization. Use none for records without one.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          },
+          {
+            "name": "componentId",
+            "in": "query",
+            "required": false,
+            "description": "Only those about this unit or its parts: the manuals of their models, and what is linked to work on them.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -1290,9 +1447,34 @@
         "summary": "List meters, keyed by ID.",
         "x-mcp": {
           "name": "list_meters",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "MeterBrief"
+          }
         },
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "componentId",
+            "in": "query",
+            "required": false,
+            "description": "Only those that measure this unit itself.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the name.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -1518,9 +1700,14 @@
           "Schedules"
         ],
         "summary": "List schedules, keyed by ID.",
+        "description": "Of any status, with when each is due. listUpcoming has them in the order they are due.",
         "x-mcp": {
           "name": "list_schedules",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "ScheduleBrief"
+          }
         },
         "parameters": [
           {
@@ -1531,6 +1718,16 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the title, the instructions or the name of the target.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
             }
           },
           {
@@ -1795,11 +1992,26 @@
           "Tasks"
         ],
         "summary": "List tasks, keyed by ID.",
+        "description": "In any state, in the order they were entered. For open work listOutstandingTasks fits better, and for past service listServiceHistory.",
         "x-mcp": {
           "name": "list_tasks",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "TaskBrief"
+          }
         },
         "parameters": [
+          {
+            "name": "componentId",
+            "in": "query",
+            "required": false,
+            "description": "Only those for this unit itself, not for its parts.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           {
             "name": "state",
             "in": "query",
@@ -2228,7 +2440,17 @@
         "summary": "Summarize what is overdue, due, critical and coming up, with recent services and meter status.",
         "x-mcp": {
           "name": "get_dashboard",
-          "access": "read"
+          "access": "read",
+          "brief": {
+            "overdue": "TaskBrief",
+            "due": "TaskBrief",
+            "critical": "TaskBrief",
+            "recent": "TaskBrief",
+            "upcoming": "ScheduleBrief",
+            "dueWithoutTask": "ScheduleBrief",
+            "uncertain": "ScheduleBrief",
+            "meters": "MeterBrief"
+          }
         },
         "parameters": [
           {
@@ -2301,6 +2523,202 @@
         }
       }
     },
+    "/plugins/signalk-shipkeeper/search": {
+      "get": {
+        "operationId": "searchEverything",
+        "tags": [
+          "Overview"
+        ],
+        "summary": "Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.",
+        "description": "Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing.",
+        "x-mcp": {
+          "name": "search_everything",
+          "access": "read"
+        },
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": true,
+            "description": "Words that must all occur in one record, in any order and ignoring case.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows of each kind.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state. Refresh and review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/signalk-shipkeeper/components/{componentId}/overview": {
+      "get": {
+        "operationId": "getEquipmentOverview",
+        "tags": [
+          "Equipment"
+        ],
+        "summary": "Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.",
+        "description": "It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all.",
+        "x-mcp": {
+          "name": "get_equipment_overview",
+          "access": "read"
+        },
+        "parameters": [
+          {
+            "name": "componentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeSubcomponents",
+            "in": "query",
+            "required": false,
+            "description": "Count the work and documents of its parts too.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows of each kind.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipmentOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state. Refresh and review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/plugins/signalk-shipkeeper/equipment": {
       "get": {
         "operationId": "exploreEquipment",
@@ -2311,7 +2729,11 @@
         "description": "Only installed units are listed unless you ask for others. hiddenByStatus counts the matches left out for that reason.",
         "x-mcp": {
           "name": "explore_equipment",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "ComponentBrief"
+          }
         },
         "parameters": [
           {
@@ -2458,7 +2880,11 @@
         "summary": "Count overdue, due, critical and uncertain tasks on each unit.",
         "x-mcp": {
           "name": "get_maintenance_summaries",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "MaintenanceSummaryBrief"
+          }
         },
         "parameters": [
           {
@@ -4857,7 +5283,11 @@
         "summary": "List the next occurrence of every active schedule, except tasks already due.",
         "x-mcp": {
           "name": "list_upcoming",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "ScheduleBrief"
+          }
         },
         "parameters": [
           {
@@ -5118,7 +5548,8 @@
         "summary": "List stored readings, newest first, including any held for review.",
         "x-mcp": {
           "name": "list_readings",
-          "access": "read"
+          "access": "read",
+          "pages": "items"
         },
         "parameters": [
           {
@@ -5292,7 +5723,8 @@
         "summary": "List the adjustments, resets and replacements of a meter.",
         "x-mcp": {
           "name": "list_meter_offsets",
-          "access": "read"
+          "access": "read",
+          "pages": "items"
         },
         "parameters": [
           {
@@ -5986,7 +6418,11 @@
         "summary": "List outstanding tasks that match every filter given.",
         "x-mcp": {
           "name": "list_outstanding_tasks",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "TaskBrief"
+          }
         },
         "parameters": [
           {
@@ -6225,7 +6661,11 @@
         "summary": "List canceled tasks with their reasons, newest first. They are in no other list.",
         "x-mcp": {
           "name": "list_canceled_tasks",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "TaskBrief"
+          }
         },
         "parameters": [
           {
@@ -7124,7 +7564,11 @@
         "description": "In the flat view by service date, a step comes right after its job when both have the same date, or both have none. By entry, the newest is first even if it is a step. In the hierarchy, steps are under their job whatever their dates, and each page repeats the jobs above its steps. A job is where its own service puts it, or else where its first listed step does. Both views have the same matches and totals.",
         "x-mcp": {
           "name": "list_service_history",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "TaskBrief"
+          }
         },
         "parameters": [
           {
@@ -7978,7 +8422,11 @@
         "summary": "List the documents linked to a model, recommendation or task.",
         "x-mcp": {
           "name": "list_document_links",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "DocumentLinkBrief"
+          }
         },
         "parameters": [
           {
@@ -8207,7 +8655,11 @@
         "description": "Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.",
         "x-mcp": {
           "name": "list_related_documents",
-          "access": "read"
+          "access": "read",
+          "pages": "items",
+          "brief": {
+            "items": "RelatedDocumentBrief"
+          }
         },
         "parameters": [
           {
@@ -8683,7 +9135,8 @@
         "summary": "Count the services an export would cover, and list the documents that support them.",
         "x-mcp": {
           "name": "preview_history_export",
-          "access": "read"
+          "access": "read",
+          "pages": "documents"
         },
         "parameters": [],
         "requestBody": {
@@ -8956,7 +9409,11 @@
         "description": "Turn generation on only when the owner asks. It confirms that past services have been entered. It waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. Generation stays off until the meters are read, so if the settings change meanwhile or ShipKeeper stops, nothing is changed.",
         "x-mcp": {
           "name": "update_generation_settings",
-          "access": "write"
+          "access": "write",
+          "pages": "run.details",
+          "brief": {
+            "run.details": "RunDetailBrief"
+          }
         },
         "parameters": [],
         "requestBody": {
@@ -9085,7 +9542,11 @@
         "description": "It counts with the stored readings of the meters, which can be a day old. Call readMeters first to count with current ones.",
         "x-mcp": {
           "name": "preview_generation",
-          "access": "read"
+          "access": "read",
+          "pages": "details",
+          "brief": {
+            "details": "RunDetailBrief"
+          }
         },
         "parameters": [],
         "responses": {
@@ -9155,7 +9616,11 @@
         "description": "Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.",
         "x-mcp": {
           "name": "run_generation",
-          "access": "write"
+          "access": "write",
+          "pages": "details",
+          "brief": {
+            "details": "RunDetailBrief"
+          }
         },
         "parameters": [],
         "responses": {
@@ -9224,7 +9689,8 @@
         "summary": "List past runs, newest first.",
         "x-mcp": {
           "name": "list_generation_runs",
-          "access": "read"
+          "access": "read",
+          "pages": "items"
         },
         "parameters": [
           {
@@ -9317,7 +9783,11 @@
         "summary": "Read one run with its result for every schedule.",
         "x-mcp": {
           "name": "get_generation_run",
-          "access": "read"
+          "access": "read",
+          "pages": "details",
+          "brief": {
+            "details": "RunDetailBrief"
+          }
         },
         "parameters": [
           {
@@ -12362,6 +12832,1316 @@
         ],
         "additionalProperties": false
       },
+      "TaskBrief": {
+        "type": "object",
+        "description": "A task or service in a short row.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "Name of the work.",
+            "maxLength": 20000
+          },
+          "state": {
+            "type": "string",
+            "description": "completed means it is in the service history.",
+            "enum": [
+              "pending",
+              "returned",
+              "completed",
+              "canceled"
+            ]
+          },
+          "targetKind": {
+            "type": "string",
+            "description": "What kind of thing it is for.",
+            "enum": [
+              "component",
+              "system",
+              "location",
+              "vessel"
+            ]
+          },
+          "targetId": {
+            "type": "string",
+            "description": "What it is for. Left out for the vessel.",
+            "format": "uuid"
+          },
+          "targetName": {
+            "type": "string",
+            "description": "Name of what it is for.",
+            "maxLength": 20000
+          },
+          "category": {
+            "type": "string",
+            "description": "Kind of work.",
+            "enum": [
+              "maintenance",
+              "repair",
+              "inspection",
+              "upgrade",
+              "administrative"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "description": "Consequence of leaving it.",
+            "enum": [
+              "cosmetic",
+              "minor",
+              "major",
+              "critical"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "description": "Left out when it is normal.",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ]
+          },
+          "dueStatus": {
+            "type": "string",
+            "description": "Open work only. Where it stands now.",
+            "enum": [
+              "overdue",
+              "due",
+              "uncertain",
+              "upcoming",
+              "undated"
+            ]
+          },
+          "dueDate": {
+            "type": "string",
+            "description": "Open work only.",
+            "format": "date"
+          },
+          "dueUsage": {
+            "type": "number",
+            "description": "Open work only. Cumulative threshold in the meter unit."
+          },
+          "remainingUsage": {
+            "type": "number",
+            "description": "Usage left before the threshold. Negative is overdue."
+          },
+          "serviceDate": {
+            "type": "string",
+            "description": "When the work was done.",
+            "format": "date"
+          },
+          "dateQuality": {
+            "type": "string",
+            "description": "Left out for an actual date.",
+            "enum": [
+              "estimated",
+              "unknown"
+            ]
+          },
+          "reading": {
+            "type": "number",
+            "description": "Cumulative meter reading at the service, or the number on the counter if that is all there is."
+          },
+          "doneBy": {
+            "type": "string",
+            "description": "Name of who did it.",
+            "maxLength": 20000
+          },
+          "cost": {
+            "type": "string",
+            "description": "Amount and currency.",
+            "maxLength": 20000
+          },
+          "canceledAt": {
+            "type": "string",
+            "description": "When it was canceled.",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it was canceled.",
+            "maxLength": 20000
+          },
+          "assignedTo": {
+            "type": "string",
+            "description": "Name of who is responsible.",
+            "maxLength": 20000
+          },
+          "hasNotes": {
+            "type": "boolean",
+            "description": "It has a description, notes or notes on the service, which the whole record holds."
+          },
+          "documents": {
+            "type": "integer",
+            "description": "How many documents are linked to it."
+          },
+          "steps": {
+            "type": "integer",
+            "description": "How many steps it has."
+          },
+          "openSteps": {
+            "type": "integer",
+            "description": "How many of them are still open."
+          },
+          "partOf": {
+            "type": "string",
+            "description": "The job it is a step of.",
+            "format": "uuid"
+          },
+          "context": {
+            "type": "boolean",
+            "description": "It does not match. It is the job of one that does, and is not in the total."
+          },
+          "foundIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Excerpt"
+            },
+            "description": "Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "state",
+          "targetKind",
+          "targetName"
+        ],
+        "additionalProperties": false
+      },
+      "ScheduleBrief": {
+        "type": "object",
+        "description": "A schedule in a short row.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "Name of the work.",
+            "maxLength": 20000
+          },
+          "status": {
+            "type": "string",
+            "description": "Left out for an active schedule.",
+            "enum": [
+              "suspended",
+              "retired"
+            ]
+          },
+          "targetKind": {
+            "type": "string",
+            "description": "What kind of thing it is for.",
+            "enum": [
+              "component",
+              "system",
+              "location",
+              "vessel"
+            ]
+          },
+          "targetId": {
+            "type": "string",
+            "description": "What it is for. Left out for the vessel.",
+            "format": "uuid"
+          },
+          "targetName": {
+            "type": "string",
+            "description": "Name of what it is for.",
+            "maxLength": 20000
+          },
+          "every": {
+            "type": "string",
+            "description": "How often, in words. Whichever comes first applies.",
+            "maxLength": 20000
+          },
+          "dueStatus": {
+            "type": "string",
+            "description": "Where it stands now. Left out for a retired schedule.",
+            "enum": [
+              "overdue",
+              "due",
+              "uncertain",
+              "upcoming",
+              "undated"
+            ]
+          },
+          "dueDate": {
+            "type": "string",
+            "description": "When it is next due.",
+            "format": "date"
+          },
+          "dueUsage": {
+            "type": "number",
+            "description": "Cumulative threshold in the meter unit."
+          },
+          "remainingUsage": {
+            "type": "number",
+            "description": "Usage left before the threshold. Negative is overdue."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "missingCalendarBaseline",
+                "missingUsageBaseline",
+                "latestServiceHasNoReading",
+                "serviceReadingUnderReview",
+                "serviceReadingDismissed",
+                "ambiguousServiceOrder",
+                "missingMeterBinding",
+                "missingReading",
+                "staleReading",
+                "meterUnderReview",
+                "conflictUnresolved",
+                "suspended",
+                "retired",
+                "generationDisabled"
+              ]
+            },
+            "description": "Why it cannot be told when it is due, or not fully."
+          },
+          "taskId": {
+            "type": "string",
+            "description": "Its open task.",
+            "format": "uuid"
+          },
+          "meterId": {
+            "type": "string",
+            "description": "The meter it counts by.",
+            "format": "uuid"
+          },
+          "readingMeterId": {
+            "type": "string",
+            "description": "A meter to read when the work is done.",
+            "format": "uuid"
+          },
+          "fromModel": {
+            "type": "boolean",
+            "description": "It comes from a recommendation of the model."
+          },
+          "needsReview": {
+            "type": "boolean",
+            "description": "Past service contradicts it, and someone has to decide."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "targetKind",
+          "targetName",
+          "every"
+        ],
+        "additionalProperties": false
+      },
+      "ComponentBrief": {
+        "type": "object",
+        "description": "A unit in a short row.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Name that tells this unit apart.",
+            "maxLength": 20000
+          },
+          "status": {
+            "type": "string",
+            "description": "Whether it is on board.",
+            "enum": [
+              "installed",
+              "retired"
+            ]
+          },
+          "manufacturer": {
+            "type": "string",
+            "description": "From the model.",
+            "maxLength": 20000
+          },
+          "modelNumber": {
+            "type": "string",
+            "description": "From the model.",
+            "maxLength": 20000
+          },
+          "variant": {
+            "type": "string",
+            "description": "From the model.",
+            "maxLength": 20000
+          },
+          "serialNumber": {
+            "type": "string",
+            "description": "Serial number.",
+            "maxLength": 20000
+          },
+          "location": {
+            "type": "string",
+            "description": "Name of where it is, or last was.",
+            "maxLength": 20000
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 20000
+            },
+            "description": "Names of its systems."
+          },
+          "partOf": {
+            "type": "string",
+            "description": "Name of the unit it is part of.",
+            "maxLength": 20000
+          },
+          "removedOn": {
+            "type": "string",
+            "description": "When a retired unit was removed.",
+            "format": "date"
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "DocumentBrief": {
+        "type": "object",
+        "description": "A document in a short row.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "Title.",
+            "maxLength": 20000
+          },
+          "type": {
+            "type": "string",
+            "description": "For example manual, invoice or report.",
+            "maxLength": 20000
+          },
+          "documentRevision": {
+            "type": "string",
+            "description": "Edition printed on the document.",
+            "maxLength": 20000
+          },
+          "from": {
+            "type": "string",
+            "description": "Name of who it is from or with.",
+            "maxLength": 20000
+          },
+          "originalFilename": {
+            "type": "string",
+            "description": "Uploads only. The name the file had.",
+            "maxLength": 20000
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "Uploads only.",
+            "maxLength": 20000
+          },
+          "byteLength": {
+            "type": "integer",
+            "description": "Uploads only. Size in bytes."
+          },
+          "locator": {
+            "type": "string",
+            "description": "Where an external document is. ShipKeeper has no file for it.",
+            "maxLength": 20000
+          },
+          "fileMissing": {
+            "type": "boolean",
+            "description": "The stored file is missing."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "DocumentLinkBrief": {
+        "type": "object",
+        "description": "A linked document in a short row.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "Title.",
+            "maxLength": 20000
+          },
+          "type": {
+            "type": "string",
+            "description": "For example manual, invoice or report.",
+            "maxLength": 20000
+          },
+          "documentRevision": {
+            "type": "string",
+            "description": "Edition printed on the document.",
+            "maxLength": 20000
+          },
+          "from": {
+            "type": "string",
+            "description": "Name of who it is from or with.",
+            "maxLength": 20000
+          },
+          "originalFilename": {
+            "type": "string",
+            "description": "Uploads only. The name the file had.",
+            "maxLength": 20000
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "Uploads only.",
+            "maxLength": 20000
+          },
+          "byteLength": {
+            "type": "integer",
+            "description": "Uploads only. Size in bytes."
+          },
+          "locator": {
+            "type": "string",
+            "description": "Where an external document is. ShipKeeper has no file for it.",
+            "maxLength": 20000
+          },
+          "fileMissing": {
+            "type": "boolean",
+            "description": "The stored file is missing."
+          },
+          "section": {
+            "type": "string",
+            "description": "Page or section, for a recommendation.",
+            "maxLength": 20000
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "RelatedDocumentBrief": {
+        "type": "object",
+        "description": "A document about a unit or place, in a short row.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "Title.",
+            "maxLength": 20000
+          },
+          "type": {
+            "type": "string",
+            "description": "For example manual, invoice or report.",
+            "maxLength": 20000
+          },
+          "documentRevision": {
+            "type": "string",
+            "description": "Edition printed on the document.",
+            "maxLength": 20000
+          },
+          "from": {
+            "type": "string",
+            "description": "Name of who it is from or with.",
+            "maxLength": 20000
+          },
+          "originalFilename": {
+            "type": "string",
+            "description": "Uploads only. The name the file had.",
+            "maxLength": 20000
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "Uploads only.",
+            "maxLength": 20000
+          },
+          "byteLength": {
+            "type": "integer",
+            "description": "Uploads only. Size in bytes."
+          },
+          "locator": {
+            "type": "string",
+            "description": "Where an external document is. ShipKeeper has no file for it.",
+            "maxLength": 20000
+          },
+          "fileMissing": {
+            "type": "boolean",
+            "description": "The stored file is missing."
+          },
+          "manualFor": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 20000
+            },
+            "description": "The models it is a manual for."
+          },
+          "uses": {
+            "type": "integer",
+            "description": "How many tasks and services it is linked to."
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "description": "The task.",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Name of the work.",
+                  "maxLength": 20000
+                },
+                "state": {
+                  "type": "string",
+                  "description": "completed means it is in the service history.",
+                  "enum": [
+                    "pending",
+                    "returned",
+                    "completed",
+                    "canceled"
+                  ]
+                },
+                "serviceDate": {
+                  "type": "string",
+                  "description": "When the work was done.",
+                  "format": "date"
+                },
+                "targetName": {
+                  "type": "string",
+                  "description": "Name of what it is for.",
+                  "maxLength": 20000
+                }
+              },
+              "required": [
+                "taskId",
+                "title",
+                "state",
+                "targetName"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Up to three of them, open work first and then the latest service."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "MeterBrief": {
+        "type": "object",
+        "description": "A meter in a short row.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Name.",
+            "maxLength": 20000
+          },
+          "componentId": {
+            "type": "string",
+            "description": "The equipment it measures.",
+            "format": "uuid"
+          },
+          "componentName": {
+            "type": "string",
+            "description": "Name of that equipment.",
+            "maxLength": 20000
+          },
+          "quantity": {
+            "type": "string",
+            "description": "What it counts.",
+            "enum": [
+              "runtime",
+              "distance",
+              "cycles",
+              "volume",
+              "custom"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "description": "The unit its readings are stored in.",
+            "maxLength": 20000
+          },
+          "physicalReading": {
+            "type": "number",
+            "description": "The number on the counter."
+          },
+          "cumulativeReading": {
+            "type": "number",
+            "description": "Physical reading plus offset. Due points count by this one."
+          },
+          "reads": {
+            "type": "string",
+            "description": "The cumulative reading in words, with running time in hours too.",
+            "maxLength": 20000
+          },
+          "observedAt": {
+            "type": "string",
+            "description": "When the counter last showed it.",
+            "format": "date-time"
+          },
+          "freshness": {
+            "type": "string",
+            "description": "missing without a reading, stale past the age limit.",
+            "enum": [
+              "missing",
+              "stale",
+              "current"
+            ]
+          },
+          "sourceMode": {
+            "type": "string",
+            "description": "Where readings come from.",
+            "enum": [
+              "manual",
+              "signalk",
+              "signalkWithFallback"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "Its Signal K path on this vessel, where the live value is.",
+            "maxLength": 20000
+          },
+          "reviewPending": {
+            "type": "boolean",
+            "description": "A lower reading is waiting for review."
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "componentId",
+          "componentName",
+          "quantity",
+          "unit",
+          "freshness",
+          "sourceMode"
+        ],
+        "additionalProperties": false
+      },
+      "RecommendationBrief": {
+        "type": "object",
+        "description": "A recommendation in a short row.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "Name of the work.",
+            "maxLength": 20000
+          },
+          "modelId": {
+            "type": "string",
+            "description": "The model it applies to.",
+            "format": "uuid"
+          },
+          "modelName": {
+            "type": "string",
+            "description": "Manufacturer, model number and variant.",
+            "maxLength": 20000
+          },
+          "every": {
+            "type": "string",
+            "description": "How often, in words. Whichever comes first applies.",
+            "maxLength": 20000
+          },
+          "sources": {
+            "type": "integer",
+            "description": "How many documents it cites."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "modelId",
+          "modelName",
+          "every"
+        ],
+        "additionalProperties": false
+      },
+      "MaintenanceSummaryBrief": {
+        "type": "object",
+        "description": "Counts of one unit's own outstanding work, with its name.",
+        "properties": {
+          "componentId": {
+            "type": "string",
+            "description": "The unit.",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Its name.",
+            "maxLength": 20000
+          },
+          "overdue": {
+            "type": "integer",
+            "description": "Overdue tasks, and schedules overdue without a pending task."
+          },
+          "due": {
+            "type": "integer",
+            "description": "Tasks due, and schedules due without a pending task."
+          },
+          "critical": {
+            "type": "integer",
+            "description": "Outstanding tasks of critical severity."
+          },
+          "uncertain": {
+            "type": "integer",
+            "description": "Schedules whose status cannot be told, or that have no date."
+          }
+        },
+        "required": [
+          "componentId",
+          "displayName",
+          "overdue",
+          "due",
+          "critical",
+          "uncertain"
+        ],
+        "additionalProperties": false
+      },
+      "RunDetailBrief": {
+        "type": "object",
+        "description": "What one evaluation did for one schedule, in a short row.",
+        "properties": {
+          "definitionId": {
+            "type": "string",
+            "description": "The schedule.",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "Name of the work. Left out if the schedule was removed since.",
+            "maxLength": 20000
+          },
+          "targetName": {
+            "type": "string",
+            "description": "Name of what it is for.",
+            "maxLength": 20000
+          },
+          "outcome": {
+            "type": "string",
+            "description": "What happened to it, or would in a preview.",
+            "enum": [
+              "created",
+              "reactivated",
+              "reused",
+              "forecast",
+              "skipped",
+              "failed"
+            ]
+          },
+          "taskId": {
+            "type": "string",
+            "description": "The task created or kept.",
+            "format": "uuid"
+          },
+          "dueDate": {
+            "type": "string",
+            "description": "The due date at the time.",
+            "format": "date"
+          },
+          "dueUsage": {
+            "type": "number",
+            "description": "The usage threshold at the time, in the meter unit."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 20000
+            },
+            "description": "Why it was skipped or failed, and what could not be evaluated."
+          }
+        },
+        "required": [
+          "definitionId",
+          "outcome"
+        ],
+        "additionalProperties": false
+      },
+      "EquipmentOverview": {
+        "type": "object",
+        "description": "Everything about one unit, the first rows of each kind. Totals count all of them.",
+        "properties": {
+          "unit": {
+            "type": "object",
+            "description": "The unit.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Stable ID. It never changes.",
+                "format": "uuid"
+              },
+              "displayName": {
+                "type": "string",
+                "description": "Name that tells this unit apart.",
+                "maxLength": 20000
+              },
+              "status": {
+                "type": "string",
+                "description": "Whether it is on board.",
+                "enum": [
+                  "installed",
+                  "retired"
+                ]
+              },
+              "manufacturer": {
+                "type": "string",
+                "description": "From the model.",
+                "maxLength": 20000
+              },
+              "modelNumber": {
+                "type": "string",
+                "description": "From the model.",
+                "maxLength": 20000
+              },
+              "variant": {
+                "type": "string",
+                "description": "From the model.",
+                "maxLength": 20000
+              },
+              "serialNumber": {
+                "type": "string",
+                "description": "Serial number.",
+                "maxLength": 20000
+              },
+              "location": {
+                "type": "string",
+                "description": "That location with those above it, such as Engine Room > Aft.",
+                "maxLength": 20000
+              },
+              "systems": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 20000
+                },
+                "description": "Those systems, each with the ones above it."
+              },
+              "partOf": {
+                "type": "string",
+                "description": "Name of the unit it is part of.",
+                "maxLength": 20000
+              },
+              "removedOn": {
+                "type": "string",
+                "description": "When a retired unit was removed.",
+                "format": "date"
+              },
+              "modelId": {
+                "type": "string",
+                "description": "Its model.",
+                "format": "uuid"
+              },
+              "installedOn": {
+                "type": "string",
+                "description": "When it was installed, if known.",
+                "format": "date"
+              },
+              "locationId": {
+                "type": "string",
+                "description": "Where it is, or last was.",
+                "format": "uuid"
+              },
+              "systemIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Its systems."
+              }
+            },
+            "required": [
+              "id",
+              "displayName",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "partOf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentBrief"
+            },
+            "description": "The unit it is part of, then the one that is part of, up to the top."
+          },
+          "replaced": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ComponentBrief"
+              }
+            ],
+            "description": "The retired unit whose place it took. That unit keeps its own history."
+          },
+          "replacedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ComponentBrief"
+              }
+            ],
+            "description": "The unit that took its place."
+          },
+          "parts": {
+            "type": "object",
+            "description": "Its parts and theirs, retired ones last.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ComponentBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "openTasks": {
+            "type": "object",
+            "description": "Outstanding tasks. listOutstandingTasks has the rest.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "comingUp": {
+            "type": "object",
+            "description": "The next time each schedule is due, unless its task is already due. listUpcoming has the rest.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ScheduleBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "services": {
+            "type": "object",
+            "description": "Services, the latest first. listServiceHistory has the rest.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "canceledTasks": {
+            "type": "integer",
+            "description": "How many tasks were canceled. listCanceledTasks has them."
+          },
+          "meters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MeterBrief"
+            },
+            "description": "The meters on it, on its parts and on the units it is part of."
+          },
+          "documents": {
+            "type": "object",
+            "description": "Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RelatedDocumentBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "unit",
+          "parts",
+          "openTasks",
+          "comingUp",
+          "services",
+          "canceledTasks",
+          "documents"
+        ],
+        "additionalProperties": false
+      },
+      "SearchResult": {
+        "type": "object",
+        "description": "What a search finds, by kind. Each kind has its own total, and the first of its matches.",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "Matches of every kind."
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "word": {
+                  "type": "string",
+                  "description": "One word of the search.",
+                  "maxLength": 20000
+                },
+                "total": {
+                  "type": "integer",
+                  "description": "What has this word alone, of every kind."
+                }
+              },
+              "required": [
+                "word",
+                "total"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Only when nothing has all the words together. It tells which word to leave out or to replace."
+          },
+          "equipment": {
+            "type": "object",
+            "description": "Units, retired ones last.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ComponentBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "openTasks": {
+            "type": "object",
+            "description": "Outstanding tasks, and those that went back to the forecast.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "services": {
+            "type": "object",
+            "description": "Completed work, the latest first.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "canceledTasks": {
+            "type": "object",
+            "description": "Canceled tasks, the latest first.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "schedules": {
+            "type": "object",
+            "description": "Schedules of any status.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ScheduleBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          "documents": {
+            "type": "object",
+            "description": "Documents, by what is recorded about them and not by what they say.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many there are in all.",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DocumentBrief"
+                },
+                "description": "The first of them, in the order shown."
+              }
+            },
+            "required": [
+              "total",
+              "items"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "total",
+          "equipment",
+          "openTasks",
+          "services",
+          "canceledTasks",
+          "schedules",
+          "documents"
+        ],
+        "additionalProperties": false
+      },
       "TaskItem": {
         "type": "object",
         "description": "A task in a list.",
@@ -13653,6 +15433,12 @@
                 "available": {
                   "type": "boolean",
                   "description": "The file can be included."
+                },
+                "party": {
+                  "type": "string",
+                  "description": "Name of who it is from or with. Left out when the export leaves people out.",
+                  "maxLength": 20000,
+                  "nullable": true
                 },
                 "serviceIds": {
                   "type": "array",

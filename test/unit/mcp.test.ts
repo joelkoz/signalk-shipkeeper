@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { buildOpenApi } from '../../src/api/openapi.js'
 import { mcpReference, restReference } from '../../src/api/reference.js'
 import { COLLECTIONS } from '../../src/api/operations.js'
-import { SCHEMAS } from '../../src/api/schema.js'
+import { BRIEF_SCHEMAS, SCHEMAS } from '../../src/api/schema.js'
 import { TOOLS, standalone } from '../../src/mcp/tools.js'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -60,6 +60,28 @@ it('keeps the published references in step with the contract', () => {
   expect(read('mcp.md') === mcpReference(), hint).toBe(true)
 })
 
+it('sends every list that can grow in pages, and names the rest (D102)', () => {
+  const holds = (schema: any): boolean => {
+    const name = (schema.$ref ?? schema.allOf?.[0]?.$ref)?.split('/').at(-1)
+    return schema.type === 'array' || (name ? holds(SCHEMAS[name]) : Object.values(schema.properties ?? {}).some(holds))
+  }
+  const whole = TOOLS.filter((t) => t.output && !t.pages && holds(t.output)).map((t) => t.name)
+  // Lists that cannot grow long, that say how many there are in all, or that a decision has to cover from end to end.
+  expect(whole.sort()).toEqual([
+    'get_component', 'get_dashboard', 'get_equipment_overview', 'get_forecast', 'get_generation_status', 'get_model', 'get_recommendation', 'get_schedule', 'get_task', 'get_task_item', 'preview_meter_review',
+    'preview_retirement', 'retire_component', 'review_model_change', 'review_recommendation_change', 'review_recommendation_removal',
+    'review_retirement', 'review_schedule_change', 'search_everything'
+  ])
+  for (const tool of TOOLS.filter((t) => t.name.startsWith('list_') || t.name.startsWith('explore_'))) expect(tool.pages, tool.name).toBe('items')
+})
+
+it('keeps the revision out of short rows, so that nobody writes a record they have not read (D102)', () => {
+  for (const name of Object.values(BRIEF_SCHEMAS)) {
+    expect(Object.keys(SCHEMAS[name]!.properties!), name).not.toContain('revision')
+    expect(SCHEMAS[name]!.description, name).toMatch(/short row|with its name/)
+  }
+})
+
 describe('the setup skill', () => {
   const root = 'skills/shipkeeper-setup'
   const files = ['SKILL.md', ...readdirSync(join(root, 'references')).map((f) => `references/${f}`)]
@@ -67,7 +89,7 @@ describe('the setup skill', () => {
 
   it('names only tools that exist', () => {
     const names = new Set(TOOLS.map((t) => t.name))
-    const prefixes = new Set(['put_', 'list_'])
+    const prefixes = new Set(['put_', 'list_', 'get_'])
     for (const [file, content] of text) {
       for (const [, word] of content.matchAll(/`([a-z]+_[a-z_]*)`/g)) {
         expect(names.has(word!) || prefixes.has(word!), `${file}: ${word}`).toBe(true)

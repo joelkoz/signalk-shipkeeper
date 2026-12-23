@@ -3,6 +3,8 @@
 export const ROUTES = {
   getStatus: { method: 'get', path: '/status', access: 'read', once: false },
   getDashboard: { method: 'get', path: '/dashboard', access: 'read', once: false },
+  searchEverything: { method: 'get', path: '/search', access: 'read', once: false },
+  getEquipmentOverview: { method: 'get', path: '/components/{componentId}/overview', access: 'read', once: false },
   exploreEquipment: { method: 'get', path: '/equipment', access: 'read', once: false },
   getMaintenanceSummaries: { method: 'get', path: '/equipment/summaries', access: 'read', once: false },
   reviewModelChange: { method: 'post', path: '/components/{componentId}/model/review', access: 'read', once: false },

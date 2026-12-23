@@ -160,9 +160,9 @@ describe('on a secured server', () => {
     await agent.call('update_generation_settings', { expectedRevision: settings.revision, enabled: true })
     const { items } = await agent.call('list_outstanding_tasks')
     expect(items.map((i: any) => i.targetName)).toEqual(['Port Engine'])
-    ids.task = items[0].task.id
+    ids.task = items[0].id
     await agent.call('run_generation')
-    expect((await agent.call('list_outstanding_tasks')).items.map((i: any) => i.task.id)).toEqual([ids.task])
+    expect((await agent.call('list_outstanding_tasks')).items.map((i: any) => i.id)).toEqual([ids.task])
   })
 
   it('refuses a known write tool from a read-only account, and attributes the same call from a writer', async () => {
@@ -181,7 +181,13 @@ describe('on a secured server', () => {
 
   it('shows REST the same records, and returns files and field errors', async () => {
     const rest = await server.request(`${PLUGIN_BASE}/history`, { as: 'reader' })
-    expect(await agent.call('list_service_history')).toEqual(rest.body)
+    expect(await agent.call('list_service_history', { full: true })).toEqual({ shown: 'All 3.', ...rest.body })
+    // Over MCP the rows are short, and REST and the resources API go on sending everything (D102).
+    expect((await agent.call('list_service_history')).items[0]).not.toHaveProperty('task')
+    const all = await server.request(`${RESOURCE_BASE}/shipkeeperTasks`, { as: 'reader' })
+    expect((await agent.call('list_tasks', { full: true })).items).toEqual(Object.values(all.body))
+    const some = await server.request(`${RESOURCE_BASE}/shipkeeperDocuments?type=Manual`, { as: 'reader' })
+    expect(Object.keys(some.body)).toEqual([ids.manual])
     const component = await server.request(`${RESOURCE_BASE}/shipkeeperComponents/${ids.port}`, { as: 'reader' })
     expect(await agent.call('get_component', { id: ids.port })).toEqual(component.body)
     const file: any = await agent.raw('download_document', { documentId: ids.manual })

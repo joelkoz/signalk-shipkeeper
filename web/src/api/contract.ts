@@ -159,7 +159,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List components, keyed by ID. */
+        /**
+         * List components, keyed by ID.
+         * @description Installed and retired units alike.
+         */
         get: operations["listComponents"];
         put?: never;
         post?: never;
@@ -197,7 +200,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List recommendations, keyed by ID. */
+        /**
+         * List recommendations, keyed by ID.
+         * @description What models recommend. The schedules of each unit come from these.
+         */
         get: operations["listRecommendations"];
         put?: never;
         post?: never;
@@ -311,7 +317,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List schedules, keyed by ID. */
+        /**
+         * List schedules, keyed by ID.
+         * @description Of any status, with when each is due. listUpcoming has them in the order they are due.
+         */
         get: operations["listSchedules"];
         put?: never;
         post?: never;
@@ -349,7 +358,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List tasks, keyed by ID. */
+        /**
+         * List tasks, keyed by ID.
+         * @description In any state, in the order they were entered. For open work listOutstandingTasks fits better, and for past service listServiceHistory.
+         */
         get: operations["listTasks"];
         put?: never;
         post?: never;
@@ -406,6 +418,46 @@ export interface paths {
         };
         /** Summarize what is overdue, due, critical and coming up, with recent services and meter status. */
         get: operations["getDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugins/signalk-shipkeeper/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.
+         * @description Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing.
+         */
+        get: operations["searchEverything"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugins/signalk-shipkeeper/components/{componentId}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.
+         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all.
+         */
+        get: operations["getEquipmentOverview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2634,6 +2686,580 @@ export interface components {
             /** @description The text around the words, with … where something is left out. */
             text: string;
         };
+        /** @description A task or service in a short row. */
+        TaskBrief: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Name of the work. */
+            title: string;
+            /**
+             * @description completed means it is in the service history.
+             * @enum {string}
+             */
+            state: "pending" | "returned" | "completed" | "canceled";
+            /**
+             * @description What kind of thing it is for.
+             * @enum {string}
+             */
+            targetKind: "component" | "system" | "location" | "vessel";
+            /**
+             * Format: uuid
+             * @description What it is for. Left out for the vessel.
+             */
+            targetId?: string;
+            /** @description Name of what it is for. */
+            targetName: string;
+            /**
+             * @description Kind of work.
+             * @enum {string}
+             */
+            category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative";
+            /**
+             * @description Consequence of leaving it.
+             * @enum {string}
+             */
+            severity?: "cosmetic" | "minor" | "major" | "critical";
+            /**
+             * @description Left out when it is normal.
+             * @enum {string}
+             */
+            priority?: "low" | "normal" | "high" | "urgent";
+            /**
+             * @description Open work only. Where it stands now.
+             * @enum {string}
+             */
+            dueStatus?: "overdue" | "due" | "uncertain" | "upcoming" | "undated";
+            /**
+             * Format: date
+             * @description Open work only.
+             */
+            dueDate?: string;
+            /** @description Open work only. Cumulative threshold in the meter unit. */
+            dueUsage?: number;
+            /** @description Usage left before the threshold. Negative is overdue. */
+            remainingUsage?: number;
+            /**
+             * Format: date
+             * @description When the work was done.
+             */
+            serviceDate?: string;
+            /**
+             * @description Left out for an actual date.
+             * @enum {string}
+             */
+            dateQuality?: "estimated" | "unknown";
+            /** @description Cumulative meter reading at the service, or the number on the counter if that is all there is. */
+            reading?: number;
+            /** @description Name of who did it. */
+            doneBy?: string;
+            /** @description Amount and currency. */
+            cost?: string;
+            /**
+             * Format: date-time
+             * @description When it was canceled.
+             */
+            canceledAt?: string;
+            /** @description Why it was canceled. */
+            reason?: string;
+            /** @description Name of who is responsible. */
+            assignedTo?: string;
+            /** @description It has a description, notes or notes on the service, which the whole record holds. */
+            hasNotes?: boolean;
+            /** @description How many documents are linked to it. */
+            documents?: number;
+            /** @description How many steps it has. */
+            steps?: number;
+            /** @description How many of them are still open. */
+            openSteps?: number;
+            /**
+             * Format: uuid
+             * @description The job it is a step of.
+             */
+            partOf?: string;
+            /** @description It does not match. It is the job of one that does, and is not in the total. */
+            context?: boolean;
+            /** @description Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. */
+            foundIn?: components["schemas"]["Excerpt"][];
+        };
+        /** @description A schedule in a short row. */
+        ScheduleBrief: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Name of the work. */
+            title: string;
+            /**
+             * @description Left out for an active schedule.
+             * @enum {string}
+             */
+            status?: "suspended" | "retired";
+            /**
+             * @description What kind of thing it is for.
+             * @enum {string}
+             */
+            targetKind: "component" | "system" | "location" | "vessel";
+            /**
+             * Format: uuid
+             * @description What it is for. Left out for the vessel.
+             */
+            targetId?: string;
+            /** @description Name of what it is for. */
+            targetName: string;
+            /** @description How often, in words. Whichever comes first applies. */
+            every: string;
+            /**
+             * @description Where it stands now. Left out for a retired schedule.
+             * @enum {string}
+             */
+            dueStatus?: "overdue" | "due" | "uncertain" | "upcoming" | "undated";
+            /**
+             * Format: date
+             * @description When it is next due.
+             */
+            dueDate?: string;
+            /** @description Cumulative threshold in the meter unit. */
+            dueUsage?: number;
+            /** @description Usage left before the threshold. Negative is overdue. */
+            remainingUsage?: number;
+            /** @description Why it cannot be told when it is due, or not fully. */
+            missing?: ("missingCalendarBaseline" | "missingUsageBaseline" | "latestServiceHasNoReading" | "serviceReadingUnderReview" | "serviceReadingDismissed" | "ambiguousServiceOrder" | "missingMeterBinding" | "missingReading" | "staleReading" | "meterUnderReview" | "conflictUnresolved" | "suspended" | "retired" | "generationDisabled")[];
+            /**
+             * Format: uuid
+             * @description Its open task.
+             */
+            taskId?: string;
+            /**
+             * Format: uuid
+             * @description The meter it counts by.
+             */
+            meterId?: string;
+            /**
+             * Format: uuid
+             * @description A meter to read when the work is done.
+             */
+            readingMeterId?: string;
+            /** @description It comes from a recommendation of the model. */
+            fromModel?: boolean;
+            /** @description Past service contradicts it, and someone has to decide. */
+            needsReview?: boolean;
+        };
+        /** @description A unit in a short row. */
+        ComponentBrief: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Name that tells this unit apart. */
+            displayName: string;
+            /**
+             * @description Whether it is on board.
+             * @enum {string}
+             */
+            status: "installed" | "retired";
+            /** @description From the model. */
+            manufacturer?: string;
+            /** @description From the model. */
+            modelNumber?: string;
+            /** @description From the model. */
+            variant?: string;
+            /** @description Serial number. */
+            serialNumber?: string;
+            /** @description Name of where it is, or last was. */
+            location?: string;
+            /** @description Names of its systems. */
+            systems?: string[];
+            /** @description Name of the unit it is part of. */
+            partOf?: string;
+            /**
+             * Format: date
+             * @description When a retired unit was removed.
+             */
+            removedOn?: string;
+        };
+        /** @description A document in a short row. */
+        DocumentBrief: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Title. */
+            title: string;
+            /** @description For example manual, invoice or report. */
+            type: string;
+            /** @description Edition printed on the document. */
+            documentRevision?: string;
+            /** @description Name of who it is from or with. */
+            from?: string;
+            /** @description Uploads only. The name the file had. */
+            originalFilename?: string;
+            /** @description Uploads only. */
+            mediaType?: string;
+            /** @description Uploads only. Size in bytes. */
+            byteLength?: number;
+            /** @description Where an external document is. ShipKeeper has no file for it. */
+            locator?: string;
+            /** @description The stored file is missing. */
+            fileMissing?: boolean;
+        };
+        /** @description A linked document in a short row. */
+        DocumentLinkBrief: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Title. */
+            title: string;
+            /** @description For example manual, invoice or report. */
+            type: string;
+            /** @description Edition printed on the document. */
+            documentRevision?: string;
+            /** @description Name of who it is from or with. */
+            from?: string;
+            /** @description Uploads only. The name the file had. */
+            originalFilename?: string;
+            /** @description Uploads only. */
+            mediaType?: string;
+            /** @description Uploads only. Size in bytes. */
+            byteLength?: number;
+            /** @description Where an external document is. ShipKeeper has no file for it. */
+            locator?: string;
+            /** @description The stored file is missing. */
+            fileMissing?: boolean;
+            /** @description Page or section, for a recommendation. */
+            section?: string;
+        };
+        /** @description A document about a unit or place, in a short row. */
+        RelatedDocumentBrief: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Title. */
+            title: string;
+            /** @description For example manual, invoice or report. */
+            type: string;
+            /** @description Edition printed on the document. */
+            documentRevision?: string;
+            /** @description Name of who it is from or with. */
+            from?: string;
+            /** @description Uploads only. The name the file had. */
+            originalFilename?: string;
+            /** @description Uploads only. */
+            mediaType?: string;
+            /** @description Uploads only. Size in bytes. */
+            byteLength?: number;
+            /** @description Where an external document is. ShipKeeper has no file for it. */
+            locator?: string;
+            /** @description The stored file is missing. */
+            fileMissing?: boolean;
+            /** @description The models it is a manual for. */
+            manualFor?: string[];
+            /** @description How many tasks and services it is linked to. */
+            uses?: number;
+            /** @description Up to three of them, open work first and then the latest service. */
+            tasks?: {
+                /**
+                 * Format: uuid
+                 * @description The task.
+                 */
+                taskId: string;
+                /** @description Name of the work. */
+                title: string;
+                /**
+                 * @description completed means it is in the service history.
+                 * @enum {string}
+                 */
+                state: "pending" | "returned" | "completed" | "canceled";
+                /**
+                 * Format: date
+                 * @description When the work was done.
+                 */
+                serviceDate?: string;
+                /** @description Name of what it is for. */
+                targetName: string;
+            }[];
+        };
+        /** @description A meter in a short row. */
+        MeterBrief: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Name. */
+            displayName: string;
+            /**
+             * Format: uuid
+             * @description The equipment it measures.
+             */
+            componentId: string;
+            /** @description Name of that equipment. */
+            componentName: string;
+            /**
+             * @description What it counts.
+             * @enum {string}
+             */
+            quantity: "runtime" | "distance" | "cycles" | "volume" | "custom";
+            /** @description The unit its readings are stored in. */
+            unit: string;
+            /** @description The number on the counter. */
+            physicalReading?: number;
+            /** @description Physical reading plus offset. Due points count by this one. */
+            cumulativeReading?: number;
+            /** @description The cumulative reading in words, with running time in hours too. */
+            reads?: string;
+            /**
+             * Format: date-time
+             * @description When the counter last showed it.
+             */
+            observedAt?: string;
+            /**
+             * @description missing without a reading, stale past the age limit.
+             * @enum {string}
+             */
+            freshness: "missing" | "stale" | "current";
+            /**
+             * @description Where readings come from.
+             * @enum {string}
+             */
+            sourceMode: "manual" | "signalk" | "signalkWithFallback";
+            /** @description Its Signal K path on this vessel, where the live value is. */
+            path?: string;
+            /** @description A lower reading is waiting for review. */
+            reviewPending?: boolean;
+        };
+        /** @description A recommendation in a short row. */
+        RecommendationBrief: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Name of the work. */
+            title: string;
+            /**
+             * Format: uuid
+             * @description The model it applies to.
+             */
+            modelId: string;
+            /** @description Manufacturer, model number and variant. */
+            modelName: string;
+            /** @description How often, in words. Whichever comes first applies. */
+            every: string;
+            /** @description How many documents it cites. */
+            sources?: number;
+        };
+        /** @description Counts of one unit's own outstanding work, with its name. */
+        MaintenanceSummaryBrief: {
+            /**
+             * Format: uuid
+             * @description The unit.
+             */
+            componentId: string;
+            /** @description Its name. */
+            displayName: string;
+            /** @description Overdue tasks, and schedules overdue without a pending task. */
+            overdue: number;
+            /** @description Tasks due, and schedules due without a pending task. */
+            due: number;
+            /** @description Outstanding tasks of critical severity. */
+            critical: number;
+            /** @description Schedules whose status cannot be told, or that have no date. */
+            uncertain: number;
+        };
+        /** @description What one evaluation did for one schedule, in a short row. */
+        RunDetailBrief: {
+            /**
+             * Format: uuid
+             * @description The schedule.
+             */
+            definitionId: string;
+            /** @description Name of the work. Left out if the schedule was removed since. */
+            title?: string;
+            /** @description Name of what it is for. */
+            targetName?: string;
+            /**
+             * @description What happened to it, or would in a preview.
+             * @enum {string}
+             */
+            outcome: "created" | "reactivated" | "reused" | "forecast" | "skipped" | "failed";
+            /**
+             * Format: uuid
+             * @description The task created or kept.
+             */
+            taskId?: string;
+            /**
+             * Format: date
+             * @description The due date at the time.
+             */
+            dueDate?: string;
+            /** @description The usage threshold at the time, in the meter unit. */
+            dueUsage?: number;
+            /** @description Why it was skipped or failed, and what could not be evaluated. */
+            reasons?: string[];
+        };
+        /** @description Everything about one unit, the first rows of each kind. Totals count all of them. */
+        EquipmentOverview: {
+            /** @description The unit. */
+            unit: {
+                /**
+                 * Format: uuid
+                 * @description Stable ID. It never changes.
+                 */
+                id: string;
+                /** @description Name that tells this unit apart. */
+                displayName: string;
+                /**
+                 * @description Whether it is on board.
+                 * @enum {string}
+                 */
+                status: "installed" | "retired";
+                /** @description From the model. */
+                manufacturer?: string;
+                /** @description From the model. */
+                modelNumber?: string;
+                /** @description From the model. */
+                variant?: string;
+                /** @description Serial number. */
+                serialNumber?: string;
+                /** @description That location with those above it, such as Engine Room > Aft. */
+                location?: string;
+                /** @description Those systems, each with the ones above it. */
+                systems?: string[];
+                /** @description Name of the unit it is part of. */
+                partOf?: string;
+                /**
+                 * Format: date
+                 * @description When a retired unit was removed.
+                 */
+                removedOn?: string;
+                /**
+                 * Format: uuid
+                 * @description Its model.
+                 */
+                modelId?: string;
+                /**
+                 * Format: date
+                 * @description When it was installed, if known.
+                 */
+                installedOn?: string;
+                /**
+                 * Format: uuid
+                 * @description Where it is, or last was.
+                 */
+                locationId?: string;
+                /** @description Its systems. */
+                systemIds?: string[];
+            };
+            /** @description The unit it is part of, then the one that is part of, up to the top. */
+            partOf?: components["schemas"]["ComponentBrief"][];
+            /** @description The retired unit whose place it took. That unit keeps its own history. */
+            replaced?: components["schemas"]["ComponentBrief"];
+            /** @description The unit that took its place. */
+            replacedBy?: components["schemas"]["ComponentBrief"];
+            /** @description Its parts and theirs, retired ones last. */
+            parts: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["ComponentBrief"][];
+            };
+            /** @description Outstanding tasks. listOutstandingTasks has the rest. */
+            openTasks: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["TaskBrief"][];
+            };
+            /** @description The next time each schedule is due, unless its task is already due. listUpcoming has the rest. */
+            comingUp: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["ScheduleBrief"][];
+            };
+            /** @description Services, the latest first. listServiceHistory has the rest. */
+            services: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["TaskBrief"][];
+            };
+            /** @description How many tasks were canceled. listCanceledTasks has them. */
+            canceledTasks: number;
+            /** @description The meters on it, on its parts and on the units it is part of. */
+            meters?: components["schemas"]["MeterBrief"][];
+            /** @description Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest. */
+            documents: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["RelatedDocumentBrief"][];
+            };
+        };
+        /** @description What a search finds, by kind. Each kind has its own total, and the first of its matches. */
+        SearchResult: {
+            /** @description Matches of every kind. */
+            total: number;
+            /** @description Only when nothing has all the words together. It tells which word to leave out or to replace. */
+            words?: {
+                /** @description One word of the search. */
+                word: string;
+                /** @description What has this word alone, of every kind. */
+                total: number;
+            }[];
+            /** @description Units, retired ones last. */
+            equipment: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["ComponentBrief"][];
+            };
+            /** @description Outstanding tasks, and those that went back to the forecast. */
+            openTasks: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["TaskBrief"][];
+            };
+            /** @description Completed work, the latest first. */
+            services: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["TaskBrief"][];
+            };
+            /** @description Canceled tasks, the latest first. */
+            canceledTasks: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["TaskBrief"][];
+            };
+            /** @description Schedules of any status. */
+            schedules: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["ScheduleBrief"][];
+            };
+            /** @description Documents, by what is recorded about them and not by what they say. */
+            documents: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["DocumentBrief"][];
+            };
+        };
         /** @description A task in a list. */
         TaskItem: {
             /** @description The task. */
@@ -3133,6 +3759,8 @@ export interface components {
                 byteLength: number | null;
                 /** @description The file can be included. */
                 available: boolean;
+                /** @description Name of who it is from or with. Left out when the export leaves people out. */
+                party?: string | null;
                 /** @description The services it is evidence for. */
                 serviceIds: string[];
             }[];
@@ -3327,7 +3955,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     listSystems: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Words that must all occur, in any order and ignoring case, in the name. */
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3454,7 +4085,10 @@ export interface operations {
     };
     listLocations: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Words that must all occur, in any order and ignoring case, in the name. */
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3581,7 +4215,10 @@ export interface operations {
     };
     listParties: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Words that must all occur, in any order and ignoring case, in the name. */
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3708,7 +4345,10 @@ export interface operations {
     };
     listModels: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Words that must all occur, in any order and ignoring case, in the manufacturer, model number or variant. */
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3838,7 +4478,16 @@ export interface operations {
     };
     listComponents: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number. */
+                search?: string;
+                /** @description Only those with this status. Both when left out. */
+                status?: "installed" | "retired";
+                /** @description Only those in this system or one beneath it. */
+                systemId?: string;
+                /** @description Only those in this location or one beneath it. */
+                locationId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4008,6 +4657,8 @@ export interface operations {
             query?: {
                 /** @description Only those of this model. */
                 modelId?: string;
+                /** @description Words that must all occur, in any order and ignoring case, in the title or instructions. */
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -4137,7 +4788,16 @@ export interface operations {
     };
     listDocuments: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Words that must all occur, in any order and ignoring case, in the title, type, file name, edition or the place it is kept. */
+                search?: string;
+                /** @description Only those of this type, such as manual or invoice, ignoring case. */
+                type?: string;
+                /** @description Only those from or with this person or organization. Use none for records without one. */
+                partyId?: string;
+                /** @description Only those about this unit or its parts: the manuals of their models, and what is linked to work on them. */
+                componentId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4285,7 +4945,12 @@ export interface operations {
     };
     listMeters: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only those that measure this unit itself. */
+                componentId?: string;
+                /** @description Words that must all occur, in any order and ignoring case, in the name. */
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4454,6 +5119,8 @@ export interface operations {
             query?: {
                 /** @description Only those of this unit. */
                 componentId?: string;
+                /** @description Words that must all occur, in any order and ignoring case, in the title, the instructions or the name of the target. */
+                search?: string;
                 /** @description Only those with this status. */
                 status?: "active" | "suspended" | "retired";
             };
@@ -4626,6 +5293,8 @@ export interface operations {
     listTasks: {
         parameters: {
             query?: {
+                /** @description Only those for this unit itself, not for its parts. */
+                componentId?: string;
                 /** @description Only those in this state. */
                 state?: "pending" | "returned" | "completed" | "canceled";
                 /** @description Only those of this schedule. */
@@ -4913,6 +5582,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not have permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A record does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request conflicts with the current state. Refresh and review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    searchEverything: {
+        parameters: {
+            query: {
+                /** @description Words that must all occur in one record, in any order and ignoring case. */
+                search: string;
+                /** @description Rows of each kind. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not have permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A record does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request conflicts with the current state. Refresh and review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getEquipmentOverview: {
+        parameters: {
+            query?: {
+                /** @description Count the work and documents of its parts too. */
+                includeSubcomponents?: boolean;
+                /** @description Rows of each kind. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                componentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentOverview"];
                 };
             };
             /** @description The request is not valid. */
