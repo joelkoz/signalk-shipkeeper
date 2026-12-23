@@ -270,8 +270,10 @@ describe('with security on', () => {
   })
 
   it('D68: says when it last heard from the boat, by the time aboard', async () => {
-    const page = await app.open('#/more')
-    await page.getByRole('heading', { name: 'More' }).waitFor()
+    const page = await app.open(`#/tasks/${id}`)
+    // Both this and the time aboard need the vessel's time zone. On a slow machine the heading is there before the
+    // server has given it, and a page that has read nothing has no time to give.
+    await page.getByText(/due today|overdue/).first().waitFor()
     const at = (ago = 0) => new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone: 'Pacific/Kiritimati' }).format(Date.now() - ago).replace(/\s/g, ' ')
     // It was last heard some seconds ago, which may have been in the minute before.
     const before = `${at(60_000)}|${at()}`
