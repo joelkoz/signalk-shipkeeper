@@ -16,14 +16,17 @@ Server.prototype.listen = function (...args) {
 }
 
 // A server started for one run goes with it, however that run ends. Checking
-// works even when the owner was killed and could not say goodbye.
+// works even when the owner was killed and could not say goodbye. The server kills
+// itself, because an ordinary exit first waits for whatever is in Node's thread pool.
+// Signal K looks up a web address soon after it starts, and without an answer from
+// the name server that can take much longer than anyone waits for this.
 const owner = Number(process.env.SHIPKEEPER_STOP_WITH)
 if (owner) {
   setInterval(() => {
     try {
       process.kill(owner, 0)
     } catch (error) {
-      if (error.code === 'ESRCH') process.exit(0)
+      if (error.code === 'ESRCH') process.kill(process.pid, 'SIGKILL')
     }
   }, 1000).unref()
 }

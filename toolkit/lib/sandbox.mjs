@@ -114,7 +114,7 @@ async function ready(workspace, record, child) {
   const client = new Client(sandboxUrl(sandbox), { name: 'the sandbox' })
   const installation = await until(
     async () => {
-      if (child && child.exitCode !== null) throw new ToolkitError(`The sandbox stopped while starting. See ${workspace.path('sandboxes', `${sandbox.id}.log`)}`, lastLines(workspace, sandbox))
+      if (child && (child.exitCode !== null || child.signalCode !== null)) throw new ToolkitError(`The sandbox stopped while starting. See ${workspace.path('sandboxes', `${sandbox.id}.log`)}`, lastLines(workspace, sandbox))
       return readInstallation(client).catch(() => null)
     },
     { timeout: START_TIMEOUT, failure: () => `The sandbox did not answer. See ${workspace.path('sandboxes', `${sandbox.id}.log`)}` }
