@@ -138,13 +138,15 @@ export interface ComponentInstance {
   modelNumber: string | null
   variant: string | null
 }
-/** An uploaded file or an external reference. Only one source applies (D28, D29, D31, D43, D75, D76). */
+/** An uploaded file or an external reference. Only one source applies (D28, D29, D31, D43, D75, D76, D98). */
 export interface Document {
   id: string
   revision: number
   title: string
   type: string
   documentRevision: string | null
+  /** Who it is from, or who a conversation is with. Never derived from the work it is linked to. */
+  partyId: string | null
   sourceKind: 'upload' | 'external'
   locator: string | null
   originalFilename: string | null

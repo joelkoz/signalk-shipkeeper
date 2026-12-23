@@ -23,6 +23,8 @@ export interface ReportDocument {
   documentId: string
   title: string
   type: string
+  /** Who it is from or with (D98). Absent when the names of people are excluded. */
+  party?: string | null
   sourceKind: 'upload' | 'external'
   locator: string | null
   originalFilename: string | null
@@ -68,6 +70,8 @@ export interface Report {
   costs?: { totals: Record<string, string>; missing: number }
   has(field: Exclusion): boolean
 }
+/** Who sent a bill often tells who did the work, or was to do it, so it is left out with either of them (D77, D98). */
+export const namesParties = ({ has }: Pick<Report, 'has'>) => has('assignees') && has('performers')
 
 /** Units people read a logbook in. Stored values stay in storage units. */
 const PRINTED: Record<string, { unit: string; factor: number }> = {
@@ -111,11 +115,12 @@ export function buildReport(services: Services, request: ExportRequest): Report 
     throw new ServiceError(409, 'servicesOutdated', 'The services to export changed since they were counted. Check the new count, then download again.')
   }
 
+  const party = (id: string | null) => (id === null ? null : services.catalog.parties.get(id).displayName)
   const eligible = new Map<string, ReportDocument>()
   for (const { task } of items) {
     for (const id of task.documentIds) {
       let document = eligible.get(id)
-      if (!document) eligible.set(id, (document = describe(services, id)))
+      if (!document) eligible.set(id, (document = describe(services, id, namesParties({ has }) ? party : null)))
       document.serviceIds.push(task.id)
     }
   }
@@ -128,7 +133,6 @@ export function buildReport(services: Services, request: ExportRequest): Report 
     for (const id of eligible.keys()) if (!chosen.has(id)) eligible.delete(id)
   }
 
-  const party = (id: string | null) => (id === null ? null : services.catalog.parties.get(id).displayName)
   const rows = items.map(({ task, targetName }: Service): ReportRow => {
     const { completion: c } = task
     const meter = c.reading && services.meters.get(c.reading.meterId)
@@ -181,13 +185,14 @@ function totals(rows: ReportRow[]) {
   }
 }
 
-function describe(services: Services, id: string): ReportDocument {
+function describe(services: Services, id: string, party: ((id: string | null) => string | null) | null): ReportDocument {
   const d = services.catalog.documents.get(id)
   const key = services.fileKey(id)
   return {
     documentId: id,
     title: d.title,
     type: d.type,
+    ...(party ? { party: party(d.partyId) } : {}),
     sourceKind: d.sourceKind,
     locator: d.locator,
     originalFilename: d.originalFilename,

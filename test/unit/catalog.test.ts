@@ -509,6 +509,24 @@ describe('documents', () => {
     )
   })
 
+  it('D98: names who a document is from, which an edit that leaves it out keeps and null clears', () => {
+    const yard = catalog.parties.put(randomUUID(), { kind: 'organization', displayName: 'Example Yard' }).id
+    const fields = { type: 'invoice', originalFilename: 'i.pdf', mediaType: 'application/pdf' }
+    const stored = catalog.createUpload(randomUUID(), { ...fields, title: 'Invoice', partyId: yard }, 'k1', 1, 'd1')
+    const reference = catalog.documents.put(randomUUID(), { title: 'Quote', type: 'quote', locator: 'Binder', partyId: yard })
+    for (const { id, partyId } of [stored, reference]) {
+      expect(partyId).toBe(yard)
+      expect(catalog.documents.put(id, { revision: 1, title: 'Renamed' }).partyId).toBe(yard)
+      expect(catalog.documents.put(id, { revision: 2, partyId: null }).partyId).toBeNull()
+    }
+    expect(catalog.documents.get(external('Manual')).partyId).toBeNull()
+    // Nobody who is not listed, and no document is left behind by a refusal.
+    const documents = count('documents')
+    expect(() => catalog.createUpload(randomUUID(), { ...fields, title: 'Bill', partyId: randomUUID() }, 'k2', 1, 'd2')).toThrow(refused('missingReference', 'partyId'))
+    expect(() => catalog.documents.put(reference.id, { revision: 3, partyId: randomUUID() })).toThrow(refused('missingReference', 'partyId'))
+    expect(count('documents')).toBe(documents)
+  })
+
   it('returns the file key when an upload is removed, and none for an external reference', () => {
     expect(catalog.remove('shipkeeperDocuments', upload().id, 1)).toEqual({ fileKey: 'private-key' })
     expect(catalog.remove('shipkeeperDocuments', external('Invoice'), 1)).toEqual({ fileKey: null })
@@ -640,6 +658,17 @@ describe('removal', () => {
     core.write(() => db.run('UPDATE templates SET removed = 1 WHERE id = ?', old))
     catalog.remove('shipkeeperModels', id, 1)
     expect([count('models'), count('templates'), count('document_links'), count('documents')]).toEqual([0, 0, 0, 1])
+  })
+
+  it('D98: refuses a person while documents name them, and says how many', () => {
+    const yard = catalog.parties.put(randomUUID(), { kind: 'organization', displayName: 'Example Yard' }).id
+    const [first, second] = [external('Quote'), external('Invoice')]
+    for (const id of [first, second]) catalog.documents.put(id, { revision: 1, partyId: yard })
+    expect(() => catalog.remove('shipkeeperParties', yard, 1)).toThrow(inUse({ documents: 2 }, /2 documents/))
+    catalog.documents.put(first, { revision: 2, partyId: null })
+    catalog.remove('shipkeeperDocuments', second, 2)
+    catalog.remove('shipkeeperParties', yard, 1)
+    expect(catalog.parties.find(yard)).toBeNull()
   })
 
   it('D29: refuses a linked document', () => {

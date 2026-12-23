@@ -13,6 +13,7 @@ import { type MeterInfo, useFormMeters } from '../../components/useMeters'
 import { ErrorState, LoadingState, PendingState } from '../../components/states'
 import { useLoadProblem } from '../records/LoadProblem'
 import { EvidenceField } from '../documents/EvidenceField'
+import type { Followers } from '../documents/useFollowers'
 import { CounterChoice } from './CounterChoice'
 import { type Period, type ServiceValues, possiblePeriods } from './service-values'
 
@@ -44,7 +45,7 @@ const METERS = ['shipkeeperMeters'] as const
 const sameQuantity = (a: Meter, b?: Meter) => b !== undefined && a.quantity.kind === b.quantity.kind && a.quantity.unit === b.quantity.unit && (a.quantity.name ?? null) === (b.quantity.name ?? null)
 
 /** When, reading, who, cost, notes and documents: the same for new entries and corrections. */
-export function ServiceFields({ draft, boundMeter, measures = boundMeter, kept, uncounted, untouched = false, context: { info, periods, loading, failed } }: {
+export function ServiceFields({ draft, boundMeter, measures = boundMeter, kept, uncounted, untouched = false, followers, context: { info, periods, loading, failed } }: {
   draft: Draft<ServiceValues & Record<string, unknown>>
   /** The schedule's own meter, used unless another is chosen. */
   boundMeter: string | null
@@ -56,6 +57,7 @@ export function ServiceFields({ draft, boundMeter, measures = boundMeter, kept, 
   uncounted?: NonNullable<Completion['reading']>
   /** Whether the stored reading is still what the fields show. */
   untouched?: boolean
+  followers: Followers
   context: ReadingContext
 }) {
   const { form } = draft
@@ -141,7 +143,7 @@ export function ServiceFields({ draft, boundMeter, measures = boundMeter, kept, 
       />
       <Text c="dimmed" size="sm" mt={-8}>Leave blank if unknown. Enter 0 if it was free. For a shared invoice, enter only this service’s part.</Text>
       <Textarea label="Service notes" autosize minRows={2} {...form.getInputProps('notes')} />
-      <EvidenceField value={v.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />
+      <EvidenceField performerId={v.performerId} followers={followers} value={v.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />
     </>
   )
 }

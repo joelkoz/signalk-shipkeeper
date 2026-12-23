@@ -525,6 +525,88 @@ describe('setup.json in a later round', () => {
   })
 })
 
+describe('who a document is from (D98)', () => {
+  it('goes to a new boat with uploads and references, and follows later changes on either side', async () => {
+    const b = await newBoat()
+    const w = new Workspace(b.server.token('writer'))
+    const input: any = {
+      format: 1,
+      parties: [{ key: 'yard', kind: 'organization', name: 'Example Yard' }, { key: 'diver', kind: 'person', name: 'Example Diver' }],
+      documents: [
+        { key: 'bill', title: 'Bill', type: 'invoice', party: 'yard', file: 'bill.txt' },
+        { key: 'quote', title: 'Quote', type: 'quote', party: 'diver', locator: 'Binder' },
+        { key: 'manual', title: 'Manual', type: 'manual', locator: 'Shelf' }
+      ],
+      services: [{ key: 'job', title: 'Clean the hull', target: vessel, serviceDate: '2026-05-01', dateQuality: 'actual', performer: 'diver', documents: ['bill', 'manual'] }]
+    }
+    w.write('bill.txt', 'One bill')
+    w.write('setup.json', input)
+    const sandbox = await sandboxOf(w)
+    expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [], held: [] })
+    const id = (key: string) => w.read('.shipkeeper/keys.json').keys[key].id as string
+    const from = async (api: Api) => Promise.all(['bill', 'quote', 'manual'].map(async (key) => (await api.get('Documents', id(key))).partyId))
+    // The one who did the work is never taken for the sender.
+    expect(await from(sandbox)).toEqual([id('yard'), id('diver'), null])
+    const tools = toolsFor(w, b)
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    expect(await from(b.vessel)).toEqual([id('yard'), id('diver'), null])
+    expect((await tools.plan()).out).toMatchObject({ steps: 0, conflicts: [] })
+
+    // One is cleared in setup.json, one is left out of it, and one is set aboard.
+    input.documents[0].party = null
+    delete input.documents[1].party
+    w.write('setup.json', input)
+    expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [] })
+    await b.vessel.edit('Documents', id('manual'), { partyId: id('yard') })
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    expect(await from(b.vessel)).toEqual([null, id('diver'), id('yard')])
+
+    // Two answers to one question are the owner's to settle, in names they know.
+    await b.vessel.edit('Documents', id('quote'), { partyId: id('yard') })
+    await sandbox.edit('Documents', id('quote'), { partyId: null })
+    const plan = await tools.plan()
+    expect(open(plan).map((c: any) => c.id)).toEqual([`shipkeeperDocuments/${id('quote')}/party`])
+    expect(readFileSync(join(w.dir, `.shipkeeper/plans/${plan.out.id}/plan.md`), 'utf8')).toMatch(/from or with[^]*Example Yard/)
+  })
+
+  it('still sends a document, and the service that rests on it, when the vessel removed the person it names', async () => {
+    const b = await newBoat()
+    const w = new Workspace(b.server.token('writer'))
+    const input: any = {
+      format: 1,
+      parties: [{ key: 'yard', kind: 'organization', name: 'Example Yard' }],
+      documents: [{ key: 'manual', title: 'Manual', type: 'manual', locator: 'Shelf' }]
+    }
+    w.write('setup.json', input)
+    await sandboxOf(w)
+    expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [] })
+    const id = (key: string) => w.read('.shipkeeper/keys.json').keys[key].id as string
+    const tools = toolsFor(w, b)
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    const { revision } = await b.vessel.get('Parties', id('yard'))
+    await b.vessel.call('removeRecord', { type: 'parties', id: id('yard'), expectedRevision: revision })
+
+    w.write('bill.txt', 'One bill')
+    Object.assign(input.documents[0], { party: 'yard', title: 'Pump manual' })
+    input.documents.push({ key: 'bill', title: 'Bill', type: 'invoice', party: 'yard', file: 'bill.txt' })
+    input.services = [{ key: 'job', title: 'Clean the hull', target: vessel, serviceDate: '2026-05-01', dateQuality: 'actual', documents: ['bill'] }]
+    w.write('setup.json', input)
+    expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [] })
+    const questions = ['bill', 'manual'].map((key) => `shipkeeperDocuments/${id(key)}/party-removed`)
+    expect((await tools.plan()).out.error).toContain('no longer aboard')
+    w.decide({ 'vessel/missing': { choose: 'deleted' } })
+    expect(open(await tools.plan()).map((c: any) => c.id).sort()).toEqual([...questions].sort())
+    w.decide(Object.fromEntries(questions.map((q) => [q, { choose: 'vessel' }])))
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    expect(await b.vessel.get('Documents', id('bill'))).toMatchObject({ title: 'Bill', partyId: null })
+    expect(await b.vessel.get('Documents', id('manual'))).toMatchObject({ title: 'Pump manual', partyId: null })
+    const [job] = Object.values<any>(await b.vessel.list('Tasks'))
+    expect(job).toMatchObject({ title: 'Clean the hull', documentIds: [id('bill')] })
+    // The answer still holds, so there is nothing left to send or to ask.
+    expect((await tools.plan()).out).toMatchObject({ steps: 0, unresolved: 0 })
+  })
+})
+
 describe('meters to read', () => {
   const schedules = async (api: Api) => Object.values(await api.list('Definitions')) as any[]
   const services = async (api: Api) => (Object.values(await api.list('Tasks')) as any[]).filter((t) => t.state === 'completed').map((t) => [t.title, t.completion.serviceDate, t.completion.reading?.physicalReading])

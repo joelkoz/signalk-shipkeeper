@@ -289,6 +289,61 @@ describe('what happened to a meter', () => {
   })
 })
 
+describe('who a document is from (D98)', () => {
+  const paper = (party?: string | null): [string, string, Values, Values] => ['Documents', 'd', { title: 'Bill', documentType: 'invoice', edition: null, locator: 'Desk', ...(party === undefined ? {} : { party }) }, { digest: null, sourceKind: 'external' }]
+  const people = ['yard', 'diver'].map((id): [string, string, Values] => ['Parties', id, { kind: 'person', name: id }])
+  const side = (party?: string | null) => data(...people, paper(party))
+  it('is merged like any other value, and asked about when both sides changed it', () => {
+    expect(changed(three(side(null), side(null), side('yard')))).toEqual({ d: { party: 'yard' } })
+    expect(changed(three(side('yard'), side('yard'), side(null)))).toEqual({ d: { party: null } })
+    expect(changed(three(side(null), side('yard'), side(null)))).toEqual({})
+    expect(three(side(null), side('yard'), side('diver')).conflicts).toMatchObject([{ id: 'shipkeeperDocuments/d/party', vessel: 'yard', sandbox: 'diver', choices: ['vessel', 'sandbox', 'value'] }])
+  })
+  it('left out says nothing, and copies made before there was such a value still compare', () => {
+    expect(three(side('yard'), side('yard'), side())).toMatchObject({ changes: [], conflicts: [] })
+    expect(three(side(), side(null), side(null))).toMatchObject({ changes: [], conflicts: [] })
+    expect(changed(three(side(), side(null), side('yard')))).toEqual({ d: { party: 'yard' } })
+  })
+  it('goes without a person that the vessel removed, and keeps everything else about it', () => {
+    const [, diver] = people
+    const answered = (original: any, vessel: any, sandbox: any) => {
+      const [question, ...others] = three(original, vessel, sandbox).conflicts
+      expect(others).toEqual([])
+      expect(question).toMatchObject({ id: 'shipkeeperDocuments/d/party-removed', kind: 'removed', sandbox: 'yard', choices: ['vessel'] })
+      return { question, result: three(original, vessel, sandbox, { decisions: { [question.id]: { about: question.about, choose: 'vessel' } } }) }
+    }
+    // A new one still goes, with the service that rests on it.
+    const work = service('job', null, { evidence: ['d'] })
+    const added = data(...people, paper('yard'), work)
+    expect(three(data(...people), data(diver!), added).held.map((h: any) => h.key)).toEqual(['shipkeeperTasks/job'].concat('shipkeeperDocuments/d').sort())
+    const fresh = answered(data(...people), data(diver!), added)
+    expect(fresh.question.reason).toContain('send the document without naming anyone')
+    expect(fresh.result.changes.map((c: any) => c.id).sort()).toEqual(['d', 'job'])
+    const { steps } = buildSteps(fresh.result.changes, { source: added, dest: data(diver!) })
+    expect(steps.find((s: any) => s.type === 'shipkeeperDocuments').intent.values).toEqual({ title: 'Bill', documentType: 'invoice', edition: null, locator: 'Desk' })
+    // One that is there keeps what the vessel says, and gets its other edits.
+    const edited = data(...people, paper('yard'))
+    edited.records.shipkeeperDocuments.d.values.title = 'Rigging bill'
+    const known = answered(side(null), data(diver!, paper(null)), edited)
+    expect(known.question.reason).toContain('as it is there')
+    expect(changed(known.result)).toEqual({ d: { title: 'Rigging bill' } })
+  })
+  it('says what to do about a server from before there was such a value', async () => {
+    const { parseRecord } = await load('model')
+    const stored = { id: 'd', revision: 1, title: 'Bill', type: 'invoice', documentRevision: null, partyId: null, locator: 'Desk', sourceKind: 'external', contentDigest: null, byteLength: null, originalFilename: null, mediaType: null, available: true }
+    const { partyId: _, ...older } = stored
+    expect(parseRecord('shipkeeperDocuments', stored).values.party).toBeNull()
+    expect(() => parseRecord('shipkeeperDocuments', older)).toThrow(/left partyId out[^]*older ShipKeeper, update it/)
+  })
+  it('waits for a new person', () => {
+    const { steps } = buildSteps(three(data(), data(), side('yard')).changes, { source: side('yard'), dest: data() })
+    const keys = steps.map((s: any) => s.key)
+    const [bill] = steps.filter((s: any) => s.type === 'shipkeeperDocuments')
+    expect(bill.needs).toEqual([steps.find((s: any) => s.id === 'yard').key])
+    expect(keys.indexOf(bill.key)).toBeGreaterThan(keys.indexOf(bill.needs[0]))
+  })
+})
+
 describe('links that can not be changed', () => {
   const model = (id: string): [string, string, Values, Values] => ['Models', id, { manufacturer: 'Acme', modelNumber: id, variant: null, manuals: [] }, { templateIds: [] }]
   const template = (modelId: string): [string, string, Values, Values] => ['Templates', 't', { title: 'Oil', description: null, recurrence: { calendar: null, usage: null }, sources: [] }, { modelId }]

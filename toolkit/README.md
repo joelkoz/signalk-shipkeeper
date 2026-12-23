@@ -95,7 +95,7 @@ Every record has a `key` that you choose once and never change. Names can change
 | List | Contents |
 |---|---|
 | `systems`, `locations`, `parties` | Groups, places aboard, people and companies |
-| `documents` | A `file` in the workspace to upload, or a `locator` saying where it is kept |
+| `documents` | A `file` in the workspace to upload, or a `locator` saying where it is kept. `party` is who it is from, or who emails are with |
 | `models`, `recommendations` | Equipment models and what their manuals recommend |
 | `meters` | Hour meters and other counters, the `component` each measures (required), their current reading and any counter `changes`. A component has one meter of each kind at most. A schedule of that component or of its parts that names no meter uses it. A meter of a unit that `replaces` others is created on the first of them and moves with each replacement. Once added, a meter's `component` can't change: to move it, delete it in the webapp and enter it again with a new key. |
 | `components` | Each physical unit, including those `retired` since |

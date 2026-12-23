@@ -117,7 +117,7 @@ Use the plugin ID `signalk-shipkeeper`. Serve custom collections under `/signalk
 | Models and equipment | List, read, register and edit ordinary attributes | Change model association, review template impacts, replace or retire equipment |
 | Schedules and meters | List, read, create and edit standalone configuration | Record observations, resolve resets, manage generation and resolve scheduling conflicts |
 | Tasks | List, read, create one-off pending work and edit ordinary pending fields | Create recurring occurrences, return to forecast, cancel, complete, backfill, correct, reopen and follow up |
-| Documents | List and read metadata, create external references, edit descriptions | Upload or retrieve bytes and manage evidence links |
+| Documents | List and read metadata, create external references, edit descriptions, say who one is from (D98) | Upload or retrieve bytes and manage evidence links |
 | Derived views | Read single resources by ID for refresh | Forecasts, generation summaries and CSV and PDF history exports (D74) |
 
 Standard resource creation must still enforce all invariants. For example, registering an installed component creates its inherited definitions in the same transaction. Signal K emits the primary resource change. Publish the additional committed changes separately. An API error or rollback must publish no success events.

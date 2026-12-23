@@ -4,7 +4,7 @@ import { type ReadStream, createReadStream } from 'node:fs'
 import type { Readable } from 'node:stream'
 import { ZipFile } from 'yazl'
 import { toCsv } from './csv.js'
-import type { Report, ReportDocument } from './report.js'
+import { type Report, type ReportDocument, namesParties } from './report.js'
 
 /** A name that is safe on every system and never leaves the documents folder. */
 function safeName(name: string): string {
@@ -42,6 +42,7 @@ export function archive(
     const path = status === 'included' ? `documents/${String(i + 1).padStart(width, '0')}-${safeName(d.originalFilename!)}` : null
     return { d, status, path }
   })
+  const named = namesParties(report)
   const titles = new Map(report.rows.map((r) => [r.taskId, r]))
 
   zip.addBuffer(reportFile.content, reportFile.name)
@@ -49,11 +50,11 @@ export function archive(
   zip.addBuffer(
     Buffer.from(
       toCsv(
-        ['Service ID', 'Service date', 'Task', 'Target', 'Document ID', 'Document', 'Type', 'Status', 'File', 'Location'],
+        ['Service ID', 'Service date', 'Task', 'Target', 'Document ID', 'Document', 'Type', ...(named ? ['From or with'] : []), 'Status', 'File', 'Location'],
         entries.flatMap(({ d, status, path }) =>
           d.serviceIds.map((id) => {
             const r = titles.get(id)!
-            return [id, r.serviceDate, r.title, r.target, d.documentId, d.title, d.type, STATUS[status], path, d.locator]
+            return [id, r.serviceDate, r.title, r.target, d.documentId, d.title, d.type, ...(named ? [d.party ?? null] : []), STATUS[status], path, d.locator]
           })
         )
       )
@@ -83,7 +84,7 @@ function indexHtml(
   const link = (path: string, text: string) =>
     `<a href="${escape(path.split('/').map(encodeURIComponent).join('/'))}">${escape(text)}</a>`
   const items = entries.map(
-    ({ d, status, path }) => `<tr><td>${path ? link(path, d.title) : escape(d.title)}<br><small>${escape(d.type)}</small></td>
+    ({ d, status, path }) => `<tr><td>${path ? link(path, d.title) : escape(d.title)}<br><small>${escape(d.type)}${d.party ? `<br>From or with ${escape(d.party)}` : ''}</small></td>
 <td>${STATUS[status]}${d.locator ? `<br><small>${escape(d.locator)}</small>` : ''}</td>
 <td><ul>${d.serviceIds
       .map((id) => {

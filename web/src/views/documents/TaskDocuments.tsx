@@ -16,7 +16,7 @@ import { DocumentList } from './DocumentList'
 import { kept } from './types'
 
 /** The documents of a task or service, from a photo of the problem to the invoice (D89). Changes save at once. */
-export function TaskDocuments({ task, canEdit }: { task: Pick<Task, 'id' | 'title' | 'state' | 'documentIds'>; canEdit: boolean }) {
+export function TaskDocuments({ task, canEdit }: { task: Pick<Task, 'id' | 'title' | 'state' | 'documentIds' | 'completion'>; canEdit: boolean }) {
   const { documentIds: ids } = task
   const { data: documents } = useRecords('shipkeeperDocuments')
   const offline = useOffline()
@@ -95,6 +95,8 @@ export function TaskDocuments({ task, canEdit }: { task: Pick<Task, 'id' | 'titl
       {open === 'add' && (
         <AddDocument
           note={`It is saved in Documents and linked to ${task.title}.`}
+          // Who is to do open work has sent nothing yet, and a quote can come from anyone (D98).
+          performerId={task.completion?.performerId}
           onClose={() => setOpen(null)}
           onAdded={(id) => {
             setOpen(null)

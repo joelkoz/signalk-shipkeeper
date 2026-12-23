@@ -65,6 +65,7 @@ export const GROUPS = {
     title: value('title'),
     documentType: value('type'),
     edition: value('edition', null),
+    party: ref('from or with', 'shipkeeperParties'),
     locator: value('where it is kept', null)
   },
   shipkeeperModels: {
@@ -145,7 +146,7 @@ export const TERM_GROUPS = ['title', 'description', 'recurrence']
 function field(record, name, type) {
   // A missing field is unknown. Treating it as empty could clear a real value.
   if (record[name] === undefined) {
-    throw new ToolkitError(`The server left ${name} out of ${LABELS[type][0]} ${record.id}, so its answer is incomplete`)
+    throw new ToolkitError(`The server left ${name} out of ${LABELS[type][0]} ${record.id}, so its answer is incomplete. If it runs an older ShipKeeper, update it to the version that the other server runs`)
   }
   return record[name]
 }
@@ -199,7 +200,7 @@ const PARSERS = {
   shipkeeperLocations: (f) => ({ values: { name: f('name'), parent: f('parentLocationId') } }),
   shipkeeperParties: (f) => ({ values: { kind: f('kind'), name: f('displayName') } }),
   shipkeeperDocuments: (f) => ({
-    values: { title: f('title'), documentType: f('type'), edition: f('documentRevision'), locator: f('locator') },
+    values: { title: f('title'), documentType: f('type'), edition: f('documentRevision'), party: f('partyId'), locator: f('locator') },
     info: {
       sourceKind: f('sourceKind'),
       filename: f('originalFilename'),

@@ -435,9 +435,24 @@ The search box of Documents looks in the title, type, file name, location and ed
 - Show each chosen type above the list, removable by itself. **Clear filters** clears the search text too. The focus goes to **Types** when a filter is removed or the choice is closed.
 - The address names each type in a `type` of its own, so a type can hold any character. If no document has it, say **not in use** beside its name.
 - When nothing matches, say so and offer **Show all**.
-- A document that the filters leave out still opens from a link. Beside it, the list says that the open one has another type or does not match the search.
-- When the form that adds a document finishes, the new one is in the list. If the search text or the types would hide it, clear that one. When a change to a document takes it out of the list, say so when it is saved.
+- A document that the filters leave out still opens from a link. Beside it, the list says that the open one has another type, names someone else or does not match the search.
+- When the form that adds a document finishes, the new one is in the list. If the search text, the types or the person would hide it, clear that one. When a change to a document takes it out of the list, say so when it is saved.
 - Removing a document keeps the filters as long as they find another one.
+- **Person** beside **Types** chooses one person or organization (D98). It offers those that a document names, with how many the text and the types find, and **Nobody named** for the documents that still need someone. The address has the ID in `person`, or `none`. The counts of **Types** are then of that person's documents.
+
+## Who a document is from (D98)
+
+A document can name one person or organization in **From or with**: who it is from, or who the emails in it are with. The form that adds a document and the one that edits it have the same choice as **Done by**, which can also add someone new. The page of the document shows the name as a link to that person. Leave the line out when nobody is named.
+
+The page of a person has a **Documents** panel under **Services done**, with the number, the first ten by title with their type, and **See all** to the Documents tab with that person chosen. It lists only documents that name them. A document of their work can be from someone else, so do not add it here or hint at it. The list of people counts documents too. **Remove** says how many documents name them.
+
+| Where a document is added | **From or with** starts as |
+|---|---|
+| Documents, or an open task | Blank |
+| A completed service | Who did it |
+| **Complete**, **Record past service** and **Correct details** | Who did it, as the form has it now |
+
+Say under the field that it is who did the work. If **Done by** changes before the service is saved, every document added in that form follows, unless someone chose its person or changed it elsewhere meanwhile. The list in the form shows at once who each will be from. The documents themselves change only with the service, as part of the same save, and not at all if the form is cancelled or the service refused. A message that stays until closed names and links every document that could not be changed, also when the form is gone by then. Linking one that exists leaves its person alone.
 
 ## Reading documents (D29)
 
@@ -519,7 +534,7 @@ Exclude unchecked document references from the report and index as well as the f
 
 ## Export privacy (D77)
 
-Provide four independent checkboxes for **Costs**, **Notes**, **Assignees** and **Performers**. Start each export with all four selected. Preserve the choices when switching formats or adding a ZIP within that export.
+Provide four independent checkboxes for **Costs**, **Notes**, **Assignees** and **Performers**. The ZIP index says who each document is from only while both **Assignees** and **Performers** are selected (D98). Start each export with all four selected. Preserve the choices when switching formats or adding a ZIP within that export.
 
 Explain that excluding a field does not redact mentions in other text, document titles or attachments. When exporting a ZIP, remind the user to review the original documents and deselect any sensitive files under D76.
 

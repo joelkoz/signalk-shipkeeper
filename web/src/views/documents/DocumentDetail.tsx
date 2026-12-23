@@ -6,7 +6,7 @@ import type { Document, Task } from '../../api/types'
 import { link, navigate } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { Facts } from '../../components/Facts'
-import { modelText, targetValue, useTargets } from '../../components/names'
+import { modelText, targetValue, usePartyName, useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
@@ -48,6 +48,7 @@ function Found({ document: d, filters, back, onRemoved }: { document: Document; 
   const { canWrite } = useSession()
   const [editing, setEditing] = useState(false)
   const links = useLinks(d.id)
+  const person = usePartyName(d.partyId)
   const problem = useLoadProblem(USERS)
   const missing = d.available === false
   const external = d.sourceKind === 'external'
@@ -71,6 +72,7 @@ function Found({ document: d, filters, back, onRemoved }: { document: Document; 
             <Stack>
               <Facts
                 items={[
+                  ['From or with', d.partyId && <Anchor href={link('person', { id: d.partyId })} className={classes.person} inherit>{person ?? '…'}</Anchor>],
                   ['Kept', external ? 'Elsewhere' : 'On the boat’s server'],
                   ['Where it is', external && (webAddress(d.locator) ? <Anchor href={webAddress(d.locator)!} target="_blank" rel="noopener noreferrer" inherit>{d.locator}</Anchor> : d.locator)],
                   ['File name', d.originalFilename],
@@ -96,7 +98,7 @@ function Edit({ document: d, filters, onDone }: { document: Document; filters: F
   const external = d.sourceKind === 'external'
   const save = useSave()
   const draft = useDraft<Description>({
-    values: { title: d.title, type: capitalized(d.type), documentRevision: d.documentRevision ?? '', locator: d.locator ?? '' },
+    values: { title: d.title, type: capitalized(d.type), documentRevision: d.documentRevision ?? '', locator: d.locator ?? '', partyId: d.partyId },
     revision: d.revision,
     validate: (v) => checkDescription(v, external)
   })
@@ -105,6 +107,7 @@ function Edit({ document: d, filters, onDone }: { document: Document; filters: F
       title: v.title.trim(),
       type: typeToStore(v.type, documents),
       documentRevision: v.documentRevision.trim() || null,
+      partyId: v.partyId,
       ...(external ? { locator: v.locator.trim() } : {})
     }
     const saved = await save.record('shipkeeperDocuments', d.id, { revision: draft.revision, ...about })

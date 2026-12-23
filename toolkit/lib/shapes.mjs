@@ -47,7 +47,7 @@ const SHAPES = {
   shipkeeperSystems: { name: text, parent: orNull(record('shipkeeperSystems')) },
   shipkeeperLocations: { name: text, parent: orNull(record('shipkeeperLocations')) },
   shipkeeperParties: { kind: oneOf('person', 'organization'), name: text },
-  shipkeeperDocuments: { title: text, documentType: text, edition: orNull(text), locator: text },
+  shipkeeperDocuments: { title: text, documentType: text, edition: orNull(text), party: orNull(record('shipkeeperParties')), locator: text },
   shipkeeperModels: { manufacturer: text, modelNumber: text, variant: orNull(text) },
   shipkeeperTemplates: terms,
   shipkeeperMeters: { name: text, component: record('shipkeeperComponents'), maxAge: orNull(positive(whole)) },

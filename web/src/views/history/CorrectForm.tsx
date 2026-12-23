@@ -1,6 +1,7 @@
 import { Alert, TextInput } from '@mantine/core'
 import { useState } from 'react'
 import { useOperation, useRecord } from '../../api/queries'
+import { operationIntent } from '../../api/saving'
 import type { Completion, Schedule, Task } from '../../api/types'
 import { type Vessel, useVessel } from '../../app/vessel-day'
 import { lastCurrency, rememberCurrency } from '../../components/MoneyField'
@@ -11,6 +12,7 @@ import { useDraft } from '../../components/useDraft'
 import { type MeterInfo, useFormMeters } from '../../components/useMeters'
 import { useSave } from '../../components/useSave'
 import { formatDate } from '../../lib/dates'
+import { reportMissed, useFollowers } from '../documents/useFollowers'
 import { useLoadProblem } from '../records/LoadProblem'
 import { useDiscard } from '../records/useDiscard'
 import { reportLate } from './DecisionDialogs'
@@ -76,6 +78,7 @@ function Form({ task, gone, schedule, bound, measured, meters, vessel, offsets, 
   const [currency] = useState(lastCurrency)
   const values: ServiceValues = { ...storedService(done, task.documentIds, meters, currency), offsetId: counterOf(done, offsets, vessel.timeZone) }
   const save = useSave()
+  const followers = useFollowers()
   const draft = useDraft<ServiceValues>({
     values,
     revision: task.revision,
@@ -95,10 +98,16 @@ function Form({ task, gone, schedule, bound, measured, meters, vessel, offsets, 
   async function submit(v: ServiceValues) {
     const changes = toCorrection(v, values, done, context.info, context.periods, fixed)
     if (!Object.keys(changes).length) return setSame(JSON.stringify(v))
-    const saved = await save.operation('correctService', { taskId: task.id, expectedRevision: draft.revision, ...changes }, { late: () => void reportLate('Service corrected.', task) })
+    const saved = await save.run(followers.along(operationIntent('correctService', { taskId: task.id, expectedRevision: draft.revision, ...changes }), v), {
+      late({ missed }) {
+        void reportLate('Service corrected.', task)
+        reportMissed(missed)
+      }
+    })
     if (!saved) return
     if (changes.currency) rememberCurrency(changes.currency)
     toast.success('Service corrected.')
+    reportMissed(saved.missed)
     draft.done()
     onDone()
   }
@@ -107,7 +116,7 @@ function Form({ task, gone, schedule, bound, measured, meters, vessel, offsets, 
   const cancel = () => (gone ? (draft.done(), onDone()) : discard())
   return (
     <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => void cancel()} action="Save corrections" fieldNames={SERVICE_FIELDS} blocked={context.loading || gone} sticky>
-      <ServiceFields draft={draft} boundMeter={bound} measures={measured} kept={keptReading(draft.form.values, values, done)} context={context}
+      <ServiceFields draft={draft} boundMeter={bound} measures={measured} kept={keptReading(draft.form.values, values, done)} context={context} followers={followers}
         uncounted={done.reading !== null && done.reading.physicalReading !== null && done.reading.cumulativeReading === null ? done.reading : undefined}
         untouched={(['meterId', 'reading', 'readingQuality'] as const).every((k) => draft.form.values[k] === values[k])}
       />

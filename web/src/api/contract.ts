@@ -255,7 +255,7 @@ export interface paths {
         /** Read one document. */
         get: operations["getDocument"];
         /**
-         * Create or edit one document. Creates external references and edits descriptions.
+         * Create or edit one document. Creates external references and edits descriptions, including who a document is from.
          * @description To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.
          */
         put: operations["putDocument"];
@@ -1571,7 +1571,7 @@ export interface components {
              */
             parentLocationId: string | null;
         };
-        /** @description Someone who is responsible for work or does it. Naming a party gives it no access. */
+        /** @description Someone who is responsible for work, does it or sends documents. Naming a party gives it no access. */
         Party: {
             /**
              * Format: uuid
@@ -1585,7 +1585,7 @@ export interface components {
              * @enum {string}
              */
             kind: "person" | "organization";
-            /** @description Name, shown wherever the party is responsible for work or did it. */
+            /** @description Name, shown wherever the party is responsible for work or did it, and on documents from them. */
             displayName: string;
         };
         /** @description A make and model of equipment, with its manuals and maintenance recommendations. Units count hours. A model never does. */
@@ -1699,6 +1699,11 @@ export interface components {
             type: string;
             /** @description Edition printed on the document. Not the record revision. */
             documentRevision: string | null;
+            /**
+             * Format: uuid
+             * @description The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done.
+             */
+            partyId: string | null;
             /**
              * @description upload for a file ShipKeeper stores, external for one kept elsewhere.
              * @enum {string}
@@ -3612,7 +3617,7 @@ export interface operations {
                      * @enum {string}
                      */
                     kind?: "person" | "organization";
-                    /** @description Name, shown wherever the party is responsible for work or did it. */
+                    /** @description Name, shown wherever the party is responsible for work or did it, and on documents from them. */
                     displayName?: string;
                 };
             };
@@ -4169,6 +4174,11 @@ export interface operations {
                     type?: string;
                     /** @description Edition printed on the document. Not the record revision. */
                     documentRevision?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done.
+                     */
+                    partyId?: string | null;
                     /**
                      * @description upload for a file ShipKeeper stores, external for one kept elsewhere.
                      * @enum {string}
@@ -8847,6 +8857,8 @@ export interface operations {
                 mediaType: string;
                 /** @description Edition printed on the document. */
                 documentRevision?: string;
+                /** @description The person or organization it is from, or that a conversation is with. Leave it out if unknown. */
+                partyId?: string;
             };
             header?: never;
             path: {

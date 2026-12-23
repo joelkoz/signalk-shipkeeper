@@ -63,7 +63,11 @@ export const equipmentSearch = {
 }
 const modelSearch = { search: text }
 const peopleSearch = { search: text }
-const documentSearch = { search: text, type: texts }
+const documentSearch = {
+  search: text, type: texts,
+  /** The ID of who a document is from or with, or `none`. */
+  person: text
+}
 const scheduleSearch = { status: oneOf(['suspended', 'retired']), search: text, component: text }
 export const historySearch = {
   sort: oneOf(['recorded']), component: text, exact: flag, category: workSearch.category, assignee: text, performer: text,

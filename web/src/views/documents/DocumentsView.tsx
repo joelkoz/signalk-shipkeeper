@@ -1,6 +1,6 @@
 import { Button } from '@mantine/core'
-import { IconFilter, IconPlus } from '@tabler/icons-react'
-import { useRef, useState } from 'react'
+import { IconFilter, IconPlus, IconUser } from '@tabler/icons-react'
+import { type RefObject, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRecords } from '../../api/queries'
 import { currentHash, here, link, match, navigate, useRoute } from '../../app/router'
@@ -17,7 +17,8 @@ import { useSession } from '../../session/session'
 import { AddDocument } from './AddDocument'
 import { DocumentDetail } from './DocumentDetail'
 import classes from './Documents.module.css'
-import { type Described, type Filters, chosenTypes, hasType, isListed, showing } from './filters'
+import { type Described, type Filters, chosenTypes, isListed, showing, whyLeftOut } from './filters'
+import { PersonFilter, personText } from './PersonFilter'
 import { TypeFilter, documentsText } from './TypeFilter'
 import { kept } from './types'
 
@@ -47,15 +48,17 @@ export default function DocumentsView() {
 
 function List({ filters, selected, onAdd }: { filters: Filters; selected: string | null; onAdd(): void }) {
   const documents = useRecords('shipkeeperDocuments')
+  const { data: parties } = useRecords('shipkeeperParties')
   const { canWrite } = useSession()
-  const [choosing, setChoosing] = useState(false)
+  const [choosing, setChoosing] = useState<'types' | 'person' | null>(null)
   const typesButton = useRef<HTMLButtonElement>(null)
+  const personButton = useRef<HTMLButtonElement>(null)
   /** Stays on the open document, so changing the list beside it does not close it. */
   const filter = (next: Filters) => navigate(here(next), { replace: true })
   /** For a button that goes away with what it removes, which would lose the focus. */
-  const drop = (change: (now: Filters) => Filters) => {
+  const drop = (change: (now: Filters) => Filters, button: RefObject<HTMLButtonElement | null> = typesButton) => {
     // Leaving the search box sends what was typed there, which is then part of the address.
-    flushSync(() => typesButton.current?.focus())
+    flushSync(() => button.current?.focus())
     filter(change((match(currentHash())?.search ?? {}) as Filters))
   }
   const shown = (documents.data ?? []).filter((d) => isListed(d, filters)).sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1))
@@ -76,22 +79,28 @@ function List({ filters, selected, onAdd }: { filters: Filters; selected: string
               <>
                 <Tools>
                   <LateInput type="search" aria-label="Search documents" placeholder="Search title, type or file name" value={filters.search ?? ''} onCommit={(text) => filter({ ...filters, search: text.trim() || undefined })} />
-                  <Button ref={typesButton} variant="default" onClick={() => setChoosing(true)} leftSection={<IconFilter size={18} aria-hidden />}>
+                  <Button ref={typesButton} variant="default" onClick={() => setChoosing('types')} leftSection={<IconFilter size={18} aria-hidden />}>
                     Types{types.length ? ` (${types.length})` : ''}
+                  </Button>
+                  <Button ref={personButton} variant="default" onClick={() => setChoosing('person')} leftSection={<IconUser size={18} aria-hidden />}>
+                    Person{filters.person ? ' (1)' : ''}
                   </Button>
                 </Tools>
                 <ActiveFilters
-                  filters={types.map(({ key, name, used }) => ({
-                    key, text: used ? name : `${name} (not in use)`,
-                    remove: () => drop((now) => ({ ...now, type: types.filter((t) => t.key !== key).map((t) => t.name) }))
-                  }))}
+                  filters={[
+                    ...types.map(({ key, name, used }) => ({
+                      key: `type:${key}`, text: used ? name : `${name} (not in use)`,
+                      remove: () => drop((now) => ({ ...now, type: types.filter((t) => t.key !== key).map((t) => t.name) }))
+                    })),
+                    ...(filters.person ? [{ key: 'person', text: personText(filters.person, parties), remove: () => drop((now) => ({ ...now, person: undefined }), personButton) }] : [])
+                  ]}
                   onClear={() => drop(() => ({}))}
                 />
                 <ListTotal>
                   <span>{documentsText(shown.length)}</span>
-                  {open && !isListed(open, filters) && <span>. The open one {hasType(open, filters.type) ? 'does not match the search' : 'has another type'}.</span>}
+                  {open && !isListed(open, filters) && <span>. The open one {whyLeftOut(open, filters)}.</span>}
                 </ListTotal>
-                <ListBody listed={JSON.stringify([filters.search, types.map((t) => t.key).sort()])}>
+                <ListBody listed={JSON.stringify([filters.search, types.map((t) => t.key).sort(), filters.person])}>
                   {shown.length === 0 ? (
                     <EmptyState title="No documents match" action={<Button variant="default" onClick={() => drop(() => ({}))}>Show all</Button>}>
                       {types.length > 0 && !types.some((t) => t.used) && `No document has ${types.length === 1 ? 'this type' : 'any of these types'}.`}
@@ -110,7 +119,8 @@ function List({ filters, selected, onAdd }: { filters: Filters; selected: string
                     </ul>
                   )}
                 </ListBody>
-                {choosing && <TypeFilter documents={all} filters={filters} total={shown.length} onChange={(type) => filter({ ...filters, type })} onClose={() => (setChoosing(false), typesButton.current?.focus())} />}
+                {choosing === 'types' && <TypeFilter documents={all} filters={filters} total={shown.length} onChange={(type) => filter({ ...filters, type })} onClose={() => (setChoosing(null), typesButton.current?.focus())} />}
+                {choosing === 'person' && <PersonFilter documents={all} parties={parties} filters={filters} total={shown.length} onChange={(person) => filter({ ...filters, person })} onClose={() => (setChoosing(null), personButton.current?.focus())} />}
               </>
             )
           }}

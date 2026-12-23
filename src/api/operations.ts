@@ -678,7 +678,8 @@ export const OPERATIONS: Operation[] = [
       type: str('For example manual, invoice or report.', { minLength: 1 }),
       originalFilename: str('File name, given back on download.', { minLength: 1 }),
       mediaType: str('For example application/pdf.', { pattern: '^[\\w.+-]+/[\\w.+-]+$' }),
-      documentRevision: opt(str('Edition printed on the document.'))
+      documentRevision: opt(str('Edition printed on the document.')),
+      partyId: opt(uuid('The person or organization it is from, or that a conversation is with. Leave it out if unknown.'))
     },
     response: ref('Document'),
     run: ({ services, content }, { documentId, ...metadata }) => services.upload(documentId, metadata, content!)
@@ -815,7 +816,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
   },
   shipkeeperDocuments: {
     schema: 'Document', one: 'Document', many: 'Documents', tag: 'Documents',
-    writes: 'Creates external references and edits descriptions.'
+    writes: 'Creates external references and edits descriptions, including who a document is from.'
   },
   shipkeeperMeters: {
     schema: 'Meter', one: 'Meter', many: 'Meters', tag: 'Meters',

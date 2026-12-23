@@ -461,7 +461,7 @@ export class Executor {
       shipkeeperSystems: { name: v.name, parentSystemId: v.parent },
       shipkeeperLocations: { name: v.name, parentLocationId: v.parent },
       shipkeeperParties: { kind: v.kind, displayName: v.name },
-      shipkeeperDocuments: { title: v.title, type: v.documentType, documentRevision: v.edition, locator: v.locator },
+      shipkeeperDocuments: { title: v.title, type: v.documentType, documentRevision: v.edition, partyId: v.party, locator: v.locator },
       shipkeeperModels: pick(v, ['manufacturer', 'modelNumber', 'variant']),
       shipkeeperMeters: { displayName: v.name, componentId: v.component, quantity: v.quantity, sourceMode: v.source?.mode, path: v.source?.path, maxAgeSeconds: v.maxAge },
       shipkeeperComponents: {
@@ -491,7 +491,8 @@ export class Executor {
   async upload(step) {
     const { values, file } = step.intent
     const { id, type } = step
-    const metadata = { title: values.title, type: values.documentType, originalFilename: file.filename, mediaType: file.mediaType, ...(values.edition ? { documentRevision: values.edition } : {}) }
+    const partyId = this.mapped(type, 'party', values.party)
+    const metadata = { title: values.title, type: values.documentType, originalFilename: file.filename, mediaType: file.mediaType, ...(values.edition ? { documentRevision: values.edition } : {}), ...(partyId ? { partyId } : {}) }
     for (let attempt = 1; ; attempt++) {
       await checkFile(this.workspace, file, values.title)
       this.journal.write({ planId: this.planId, step: step.key, label: step.label, slot: step.key, state: 'submitted', operation: 'uploadDocument', body: { ...metadata, digest: file.digest }, creates: [recordKey(type, id)], names: { [recordKey(type, id)]: step.name } })
@@ -511,7 +512,7 @@ export class Executor {
     this.#wrote()
     const saved = await this.refresh(type, id)
     if (saved?.info.digest !== file.digest) throw new ToolkitError(`${step.label}: the stored file does not match the original`)
-    this.#confirm(step, type, saved, pick(values, ['title', 'documentType', 'edition']))
+    this.#confirm(step, type, saved, pick(values, ['title', 'documentType', 'edition', 'party']))
   }
   link = (step) => this.#relink(step, '')
   unlink = (step) => this.#relink(step, '/remove')

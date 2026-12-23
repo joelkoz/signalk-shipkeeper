@@ -8,7 +8,7 @@ For each job:
 2. Find its schedule with `list_schedules`. Give `definitionId` if the job counts as that scheduled service. Otherwise give `title` and `target`.
 3. Give the service date the document states, with `dateQuality`. An invoice date is not a service date unless the owner says so. Yards often date each labor line, and that is the service date. Otherwise look at messages from that time and at the haul-out and launch. If the owner agrees to an estimate, say in the notes what it rests on. If nobody knows, use `unknown`.
 4. Give the number that was on the counter, with its own quality. If the meter was changed since, `list_meter_offsets` shows the counters, and `offsetId` picks one.
-5. Set the performer to whoever did the work. If only the yard is named, use the yard.
+5. Set the performer to whoever did the work. If only the yard is named, use the yard. The document names whoever sent it, which can be someone else.
 6. Enter a cost only if the document gives one for this job. Don't divide an invoice total yourself. Ask.
 
 Quotes, orders and recommendations are not service. "Checked, needs replacing" is an inspection, and the replacement is a task until something shows it was done.
@@ -56,4 +56,5 @@ Two more signs of missing work:
 
 - Upload the papers that support a record, not everything in the folder.
 - Put the date in the title, for example "Yard invoice 101, 2025-04-12". A document has no date of its own.
+- Set the document's person (`partyId`, or `party` in `setup.json`) to whoever it is from: the company at the top of an invoice or estimate, or the person that emails are with. Read it from the document itself. Don't copy the performer, because a yard can bill for work that another company did. Leave it out for manuals and most photos, and whenever you aren't sure.
 - A stored file can't be replaced. To correct one, upload it as a new document, move the links and remove the old one. In `setup.json`, give it a new key and another title, then delete the old document in the webapp.

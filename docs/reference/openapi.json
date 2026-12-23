@@ -450,7 +450,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "Someone who is responsible for work or does it. Naming a party gives it no access.",
+                "description": "Someone who is responsible for work, does it or sends documents. Naming a party gives it no access.",
                 "properties": {
                   "id": {
                     "type": "string",
@@ -472,7 +472,7 @@
                   },
                   "displayName": {
                     "type": "string",
-                    "description": "Name, shown wherever the party is responsible for work or did it.",
+                    "description": "Name, shown wherever the party is responsible for work or did it, and on documents from them.",
                     "maxLength": 20000
                   }
                 },
@@ -1153,7 +1153,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Create or edit one document. Creates external references and edits descriptions.",
+        "summary": "Create or edit one document. Creates external references and edits descriptions, including who a document is from.",
         "description": "To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.",
         "x-mcp": {
           "name": "put_document",
@@ -1202,6 +1202,12 @@
                     "type": "string",
                     "description": "Edition printed on the document. Not the record revision.",
                     "maxLength": 20000,
+                    "nullable": true
+                  },
+                  "partyId": {
+                    "type": "string",
+                    "description": "The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done.",
+                    "format": "uuid",
                     "nullable": true
                   },
                   "sourceKind": {
@@ -8418,6 +8424,16 @@
               "type": "string",
               "maxLength": 20000
             }
+          },
+          {
+            "name": "partyId",
+            "in": "query",
+            "required": false,
+            "description": "The person or organization it is from, or that a conversation is with. Leave it out if unknown.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "requestBody": {
@@ -9907,7 +9923,7 @@
       },
       "Party": {
         "type": "object",
-        "description": "Someone who is responsible for work or does it. Naming a party gives it no access.",
+        "description": "Someone who is responsible for work, does it or sends documents. Naming a party gives it no access.",
         "properties": {
           "id": {
             "type": "string",
@@ -9929,7 +9945,7 @@
           },
           "displayName": {
             "type": "string",
-            "description": "Name, shown wherever the party is responsible for work or did it.",
+            "description": "Name, shown wherever the party is responsible for work or did it, and on documents from them.",
             "maxLength": 20000
           }
         },
@@ -10189,6 +10205,12 @@
             "maxLength": 20000,
             "nullable": true
           },
+          "partyId": {
+            "type": "string",
+            "description": "The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done.",
+            "format": "uuid",
+            "nullable": true
+          },
           "sourceKind": {
             "type": "string",
             "description": "upload for a file ShipKeeper stores, external for one kept elsewhere.",
@@ -10238,6 +10260,7 @@
           "title",
           "type",
           "documentRevision",
+          "partyId",
           "sourceKind",
           "locator",
           "originalFilename",

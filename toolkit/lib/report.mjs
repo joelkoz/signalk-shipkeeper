@@ -15,7 +15,7 @@ export function describeValue(type, group, value, named, id) {
   const amount = (v, meterId) => say(meterId ? named.quantity('shipkeeperMeters', meterId) : named.quantity(type, id), v)
   const quality = (q) => (q === 'estimated' ? ' (estimated)' : '')
   if (typeof value === 'string' && GROUPS[type]?.[group]?.ids) {
-    const refs = { parent: type, model: 'shipkeeperModels', location: 'shipkeeperLocations', meter: 'shipkeeperMeters', readMeter: 'shipkeeperMeters', assignee: 'shipkeeperParties', performer: 'shipkeeperParties' }
+    const refs = { parent: type, model: 'shipkeeperModels', location: 'shipkeeperLocations', meter: 'shipkeeperMeters', readMeter: 'shipkeeperMeters', assignee: 'shipkeeperParties', performer: 'shipkeeperParties', party: 'shipkeeperParties' }
     return named(refs[group], value)
   }
   switch (group) {

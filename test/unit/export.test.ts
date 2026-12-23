@@ -237,6 +237,28 @@ describe('archives (D75, D76)', () => {
     }
   })
 
+  it('D77, D98: names who a document is from in the index, unless the people of a service are left out', async () => {
+    const [yard, crew] = [party('Sender & Sons'), party('Worker')]
+    const bill = external('Bill', 'Binder')
+    s.put('shipkeeperDocuments', bill, { revision: 1, partyId: yard })
+    const note = external('Note', 'Drawer')
+    service('A', '2027-01-02', [bill, note], { performerId: crew })
+    const index = async (exclude: Exclusion[]) => {
+      const files = await unzip(await run({ format: 'csv', scope: 'all', archive: true, exclude }))
+      return { rows: parseCsv(files['index.csv']!.toString()), all: Object.values(files).join('\n') }
+    }
+    const { rows, all } = await index([])
+    expect(rows.map((r) => [r.Document, r['From or with'], r.Status]).sort()).toEqual([['Bill', 'Sender & Sons', 'Reference only'], ['Note', '', 'Reference only']])
+    expect(all).toContain('From or with Sender &amp; Sons')
+    expect((await index(['costs', 'notes'])).all).toContain('Sender')
+    for (const hidden of ['performers', 'assignees'] as const) {
+      const left = await index([hidden])
+      expect(left.all).not.toContain('Sender')
+      expect(Object.keys(left.rows[0]!)).not.toContain('From or with')
+      expect(left.rows.find((r) => r.Document === 'Bill')).toMatchObject({ Status: 'Reference only', Location: 'Binder' })
+    }
+  })
+
   it('leaves an unchosen document out of a report on its own', async () => {
     const [kept, left] = [await upload('Kept paper', 'a.pdf', 'A'), await upload('Private paper', 'b.pdf', 'B')]
     service('Oil change', '2027-01-04', [kept, left])

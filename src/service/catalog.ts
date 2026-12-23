@@ -1,7 +1,7 @@
 // Equipment, places, people and documents: the records that work refers to.
 import type { ComponentInstance, DocumentLink, LinkOwnerKind } from '../domain/types.js'
 import type { Row } from '../storage/database.js'
-import { asObject, insertRecord, requireNew, requiredText, unknownField } from './catalog-collection.js'
+import { asObject, insertRecord, requireNew, requireReference, requiredText, unknownField } from './catalog-collection.js'
 import {
   COMPONENT_ORDER,
   COMPONENT_SELECT,
@@ -73,7 +73,8 @@ const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: str
       'service waiting for review',
       'services waiting for review',
       "definitions WHERE instr(coalesce(conflict, ''), ?1) > 0"
-    ]
+    ],
+    ['documents', 'document', 'documents', 'documents WHERE party_id = ?1']
   ],
   shipkeeperModels: [
     ['components', 'component', 'components', 'components WHERE model_id = ?1'],
@@ -216,6 +217,7 @@ export class Catalog {
     }
     return this.core.write(() => {
       requireNew(this.core, 'shipkeeperDocuments', id)
+      requireReference(this.core, 'shipkeeperParties', columns.party_id as string | null, 'partyId')
       insertRecord(this.core, 'shipkeeperDocuments', id, {
         ...columns,
         source_kind: 'upload',

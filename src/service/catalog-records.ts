@@ -235,7 +235,8 @@ export const components = (core: Core, hooks: CatalogHooks) =>
 export const DESCRIPTION_FIELDS = {
   title: { column: 'title', parse: requiredText },
   type: { column: 'type', parse: requiredText },
-  documentRevision: { column: 'document_revision', parse: optionalText }
+  documentRevision: { column: 'document_revision', parse: optionalText },
+  partyId: { column: 'party_id', parse: optionalText }
 }
 
 export const documents = (core: Core, hooks: CatalogHooks) =>
@@ -249,6 +250,7 @@ export const documents = (core: Core, hooks: CatalogHooks) =>
       title: String(row.title),
       type: String(row.type),
       documentRevision: text(row.document_revision),
+      partyId: text(row.party_id),
       sourceKind: row.source_kind as Document['sourceKind'],
       locator: text(row.locator),
       originalFilename: text(row.original_filename),
@@ -274,5 +276,6 @@ export const documents = (core: Core, hooks: CatalogHooks) =>
       if (next.sourceKind === 'upload' && next.locator !== null) {
         throw invalid('locator', 'An uploaded document cannot have a locator', 'managedField')
       }
+      requireReference(core, 'shipkeeperParties', next.partyId, 'partyId')
     }
   })

@@ -133,6 +133,7 @@ export interface Upload {
   title: string
   type: string
   documentRevision?: string
+  partyId?: string | null
 }
 interface Transfer {
   /** Aborting ends the whole upload, including any later attempt after a lost connection. */
@@ -150,13 +151,14 @@ const parsed = (text: string): unknown => {
 
 /** XMLHttpRequest, because fetch cannot say how much of a file has been sent. */
 function send(upload: Upload, { signal, onProgress }: Transfer, before: Sent = 'nothing'): Promise<Document> {
-  const { id, file, title, type, documentRevision } = upload
+  const { id, file, title, type, documentRevision, partyId } = upload
   const query = new URLSearchParams({
     title,
     type,
     originalFilename: file.name,
     mediaType: /^[\w.+-]+\/[\w.+-]+$/.test(file.type) ? file.type : 'application/octet-stream',
-    ...(documentRevision ? { documentRevision } : {})
+    ...(documentRevision ? { documentRevision } : {}),
+    ...(partyId ? { partyId } : {})
   })
   return new Promise((resolve, reject) => {
     if (signal.aborted) return resolve(stopped(upload, before))

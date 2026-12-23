@@ -43,6 +43,7 @@ describe('validation', () => {
 
   it.each<[string, string, (i: any) => void]>([
     ['a key used twice', 'yard key', (i) => (i.systems[0].key = 'yard')],
+    ['a document from nobody listed', 'doc-invoice-0117 party', (i) => (find(i, 'documents', 'doc-invoice-0117').party = 'engine-room')],
     ['a key of the wrong kind', 'engine-port location', (i) => (find(i, 'components', 'engine-port').location = 'propulsion')],
     ['systems in a circle', 'propulsion parent', (i) => (i.systems[0].parent = 'cooling')],
     ['a unit inside itself', 'engine-port parent', (i) => (find(i, 'components', 'engine-port').parent = 'alternator-port')],
@@ -172,6 +173,12 @@ describe('conversion', () => {
     expect(first).not.toHaveProperty('doc-survey')
     const invoice = dataset.records.shipkeeperDocuments[first['doc-invoice-0117'].id]
     expect(invoice.info).toMatchObject({ sourceKind: 'upload', mediaType: 'application/pdf', filename: 'yard-invoice-0117.pdf' })
+    // Who it is from: named, not said, and cleared (D98).
+    expect(invoice.values.party).toBe(first.yard.id)
+    const partyOf = (d: any, key: string) => d.records.shipkeeperDocuments[first[key].id].values
+    expect(partyOf(dataset, 'doc-engine-manual')).not.toHaveProperty('party')
+    find(input, 'documents', 'doc-invoice-0117').party = null
+    expect(partyOf((await toDataset(input, first, own)).dataset, 'doc-invoice-0117').party).toBeNull()
   })
 
   it('accepts any name as a key, and never gives two keys one ID', async () => {

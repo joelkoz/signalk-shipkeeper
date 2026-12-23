@@ -997,6 +997,12 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
       const missing = references(proposedPart(change)).filter(([type, id]) => !present(type, id) && wasAboard(type, id))
       for (const [type, id] of missing) {
         if (type === 'shipkeeperDefinitions') continue
+        if (change.type === 'shipkeeperDocuments' && type === 'shipkeeperParties') {
+          // The document is worth having without it, and services may rest on it.
+          const reason = `The vessel no longer has this person or organization. Choose vessel to ${change.add ? 'send the document without naming anyone' : 'leave who the document is from as it is there'}.`
+          if (ask(change.record, 'party', { kind: 'removed', original: 'present', vessel: 'removed', sandbox: name(type, id), reason, choices: ['vessel'] })) drop(change, 'party')
+          continue
+        }
         ask(change.record, `needs-${id}`, { kind: 'removed', label: `${LABELS[type][0]} removed aboard`, original: 'present', vessel: 'removed', sandbox: name(type, id), reason: 'This change refers to a record the vessel no longer has.', choices: ['vessel'] })
         dropWhen(change, `needs-${id}`)
       }

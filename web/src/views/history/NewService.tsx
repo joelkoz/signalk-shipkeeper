@@ -2,6 +2,7 @@ import { Alert, Anchor, Button, Group, SegmentedControl, Select, Stack, Text, Te
 import { type MouseEvent, useRef, useState } from 'react'
 import { ApiError } from '../../api/errors'
 import { useRecords } from '../../api/queries'
+import { operationIntent } from '../../api/saving'
 import type { Category, Schedule, Task, TaskTarget } from '../../api/types'
 import { type Search, back, finish, finished, isPlain, link, navigate } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
@@ -21,6 +22,7 @@ import { formatDate } from '../../lib/dates'
 import { uuid } from '../../lib/uuid'
 import { CATEGORY, STATE, UNCLASSIFIED, options } from '../../lib/words'
 import { useSession } from '../../session/session'
+import { reportMissed, useFollowers } from '../documents/useFollowers'
 import { NAMES, useLoadProblem } from '../records/LoadProblem'
 import classes from './History.module.css'
 import { findMatches, twinOf } from './matches'
@@ -143,6 +145,7 @@ function Form({ schedule, target, carried, onSaved }: { schedule?: string; targe
   const tasks = useRecords('shipkeeperTasks')
   const confirm = useConfirm()
   const save = useSave()
+  const followers = useFollowers()
   const draft = useDraft<Values>({
     values: initial,
     revision: 0,
@@ -179,20 +182,23 @@ function Form({ schedule, target, carried, onSaved }: { schedule?: string; targe
     }
     const completion = toCompletion(values, context.info, context.periods)
     const title = chosen?.procedure.title ?? values.title.trim()
-    const result = await save.operation('recordService', {
+    const saved = await save.run(followers.along(operationIntent('recordService', {
       id,
       ...(chosen ? { definitionId: chosen.id, ...(values.forDate ? { fixedDate: values.forDate } : {}) } : {
         title: values.title.trim(), target: values.target!, category: values.category === 'none' ? null : (values.category as Category)
       }),
       ...(!chosen && values.assigneeId ? { assigneeId: values.assigneeId } : {}),
       completion
-    }, {
-      late: (r) =>
-        r.outcome === 'recorded'
-          ? toast.success('Service recorded.')
-          : toast.attention('Not recorded yet', <>{title} needs your decision first. <Anchor href={link('reviewConflict', { id: r.definitionId! })} inherit>Review and decide</Anchor></>)
+    }), values), {
+      late({ result: r, missed }) {
+        if (r.outcome === 'recorded') toast.success('Service recorded.')
+        else toast.attention('Not recorded yet', <>{title} needs your decision first. <Anchor href={link('reviewConflict', { id: r.definitionId! })} inherit>Review and decide</Anchor></>)
+        reportMissed(missed)
+      }
     })
-    if (!result) return
+    if (!saved) return
+    const { result, missed } = saved
+    reportMissed(missed)
     if (completion.currency) rememberCurrency(completion.currency)
     draft.done()
     onSaved(
@@ -244,7 +250,7 @@ function Form({ schedule, target, carried, onSaved }: { schedule?: string; targe
       <Panel title="Details">
         <Stack>
           {chosen && <Covered schedule={chosen} values={v} set={set} error={form.errors.forDate} />}
-          <ServiceFields draft={draft as never} boundMeter={bound} context={context} />
+          <ServiceFields draft={draft as never} boundMeter={bound} context={context} followers={followers} />
         </Stack>
       </Panel>
     </SaveForm>

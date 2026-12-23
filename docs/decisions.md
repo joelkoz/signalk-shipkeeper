@@ -1107,6 +1107,28 @@ The owner asked for this on December 23, 2026. A yearly service with many steps 
 - Exports are in the order of Flat, so there too a job comes before its steps.
 - The API gives Flat unless asked for the hierarchy, because its clients expect only services. The dashboard's **Recent activity** leads to Flat, where the latest entry is on top even if it is a step of an old job.
 
+## D98 · Who a document is from (accepted)
+
+The owner asked for this on December 23, 2026. The page of a person or organization shows the services they did. It should show their documents too: invoices, emails, estimates and so on.
+
+**Question.** Which documents belong to a person?
+
+- A. Those linked to the services they did. (rejected)
+- **B. Those that name them, in a field of their own.** (chosen)
+- C. Both, with the ones from A marked as likely. (rejected)
+
+A needs no new field, but answers another question. Who did the work and who sent the bill are two facts: a yard bills for what a diver did, and one invoice covers the work of several companies. It would list documents under the wrong company, or under several. C shows the same mistakes with a hint beside them.
+
+**Decision.** A document can name [one person or organization](webapp.md#who-a-document-is-from-d98): who it is from, or for a conversation such as emails, who it is with. It says nothing about who did the work it is linked to. Manuals and most photos leave it blank, which means unknown. It is never worked out from anything else. A person cannot be removed while a document names them, as with tasks (D41).
+
+The rest was settled during implementation:
+
+- A document added to a service starts with who did that work, says so, and can be changed. That is only a suggestion in a form that someone reads before saving, and is right for most invoices. While the service is still being entered, the suggestion follows a change of who did the work, also for a document that was already added there. That document is changed together with the service, not on every change in the form. Otherwise a quick save would leave some behind, and a cancelled form would have changed them for nothing. A choice someone made stays. Linking a document that exists never changes it.
+- For open work it starts blank. Whoever is assigned has not sent anything yet, and is often one of the crew.
+- The API, MCP and the setup toolkit suggest nothing. A record without a person stays without one until someone says who it is.
+- The filter on the Documents tab also finds the documents that name nobody, to help fill them in.
+- Exports name the person only in the index of a ZIP, the one place that describes each document. The person is usually the one who did the work, so the index leaves them out when performers **or** assignees are left out (D77). The CSV and PDF reports list documents by title and stay as they were.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, and D97 shows steps under their job in History. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, and D98 says who a document is from. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

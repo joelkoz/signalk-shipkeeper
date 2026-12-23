@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PLUGIN_BASE } from '../../src/api/openapi.js'
+import { PLUGIN_BASE, RESOURCE_BASE } from '../../src/api/openapi.js'
 import { type TestServer, type User, startServer } from './server.js'
 
 let server: TestServer
@@ -61,6 +61,24 @@ it.each([
   // Without it, a browser shows the PDF in a frame. With it, nothing else gets to run.
   expect(headers.get('content-security-policy')?.includes('sandbox') ?? false).toBe(!asPdf)
   expect(headers.get('x-frame-options')).toBeNull()
+})
+
+it('D98: takes who a document is from with the upload and as a resource, and keeps it when a client leaves it out', async () => {
+  const [yard, id] = [randomUUID(), randomUUID()]
+  const resource = (type: string, key: string) => `${server.origin}${RESOURCE_BASE}/${type}/${key}`
+  const headers = { authorization: `Bearer ${server.token('writer')}`, 'content-type': 'application/json' }
+  const put = (type: string, key: string, record: object) => fetch(resource(type, key), { method: 'PUT', headers, body: JSON.stringify(record) })
+  const read = async () => (await fetch(resource('shipkeeperDocuments', id), { headers })).json()
+  expect((await put('shipkeeperParties', yard, { revision: 0, kind: 'organization', displayName: 'Example Yard' })).status).toBe(200)
+  const content = new TextEncoder().encode('Bill')
+  expect((await send(id, content, 'writer', { partyId: randomUUID() })).status).toBe(400)
+  expect((await send(id, content, 'writer', { partyId: yard })).status).toBe(200)
+  expect(await read()).toMatchObject({ partyId: yard, revision: 1 })
+  // As a client from before this field would edit it.
+  expect((await put('shipkeeperDocuments', id, { revision: 1, title: 'Bill 7', type: 'invoice' })).status).toBe(200)
+  expect(await read()).toMatchObject({ title: 'Bill 7', partyId: yard })
+  expect((await put('shipkeeperDocuments', id, { revision: 2, partyId: null })).status).toBe(200)
+  expect(await read()).toMatchObject({ title: 'Bill 7', partyId: null })
 })
 
 it('refuses a read-only upload, a wrong content type and an anonymous download', async () => {

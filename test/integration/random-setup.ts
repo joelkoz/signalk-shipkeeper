@@ -62,7 +62,7 @@ const FORMS: Record<List, { needs: Record<string, Make>; may: Record<string, Mak
   systems: { needs: { name: word }, may: { parent: ref('systems') }, nullable: ['parent'] },
   locations: { needs: { name: word }, may: { parent: ref('locations') }, nullable: ['parent'] },
   parties: { needs: { name: word, kind: oneOf('person', 'organization') }, may: {}, nullable: [] },
-  documents: { needs: { title: word, type: oneOf('manual', 'invoice') }, may: { edition: word, locator: word }, nullable: ['edition'] },
+  documents: { needs: { title: word, type: oneOf('manual', 'invoice') }, may: { edition: word, party: ref('parties'), locator: word }, nullable: ['edition', 'party'] },
   models: { needs: { manufacturer: oneOf('Acme', 'Bolt'), modelNumber: word }, may: { variant: word, manuals: refs('documents', isPublic) }, nullable: ['variant'] },
   recommendations: { needs: { model: ref('models'), title: word }, may: { description: word, calendar, usage, sources: (r, i, e) => (refs('documents', isPublic)(r, i, e) as string[]).map((document, n) => ({ document, section: `${n + 1}` })) }, nullable: ['description', 'calendar', 'usage'] },
   meters: {

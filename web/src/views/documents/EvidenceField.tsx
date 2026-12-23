@@ -7,13 +7,14 @@ import { capitalized } from '../../lib/files'
 import { AddDocument } from './AddDocument'
 import classes from './Documents.module.css'
 import { kept } from './types'
+import type { Followers } from './useFollowers'
 
 /**
  * Links indexed documents to a service or a new task, and adds new ones without
  * leaving the form (D43, D89). `onChange` takes an update, because an upload can finish after
  * the list has changed.
  */
-export function EvidenceField({ value: chosen, onChange, error, already = [], saved = 'this service', description = 'One invoice can support several services. Choose it again for each.' }: {
+export function EvidenceField({ value: chosen, onChange, error, already = [], saved = 'this service', performerId, followers, description = 'One invoice can support several services. Choose it again for each.' }: {
   value: string[]
   onChange(update: (ids: string[]) => string[]): void
   error?: ReactNode
@@ -22,9 +23,21 @@ export function EvidenceField({ value: chosen, onChange, error, already = [], sa
   /** What the form saves. */
   saved?: string
   description?: string
+  /** Who did the work, as the form has it now. Left out for work that is not done. */
+  performerId?: string | null
+  /** Holds the documents added here that go along with who did the work, for the form to save. */
+  followers?: Followers
 }) {
   const { data: documents } = useRecords('shipkeeperDocuments')
+  const { data: parties } = useRecords('shipkeeperParties')
   const [adding, setAdding] = useState(false)
+  /** Who it is from once the form is saved. */
+  const personOf = (id: string) => {
+    const now = documents?.find((d) => d.id === id)?.partyId
+    const follower = followers?.find(id)
+    const then = follower && now === follower.given ? performerId : now
+    return parties?.find((p) => p.id === then)?.displayName
+  }
   // One linked elsewhere meanwhile is named once. Sending it again changes nothing.
   const value = chosen.filter((id) => !already.includes(id))
   const add = (id: string) => onChange((now) => (now.includes(id) ? now : [...now, id]))
@@ -44,8 +57,11 @@ export function EvidenceField({ value: chosen, onChange, error, already = [], sa
             const title = documents?.find((d) => d.id === id)?.title ?? (documents ? 'Document since removed' : '…')
             return (
               <li key={id}>
-                <span>{title}</span>
-                <CloseButton size={44} aria-label={`Unlink ${title}`} onClick={() => onChange((now) => now.filter((x) => x !== id))} />
+                <span>
+                  {title}
+                  {personOf(id) && <Text c="dimmed" size="sm">From or with {personOf(id)}</Text>}
+                </span>
+                <CloseButton size={44} aria-label={`Unlink ${title}`} onClick={() => (followers?.leave(id), onChange((now) => now.filter((x) => x !== id)))} />
               </li>
             )
           })}
@@ -60,7 +76,9 @@ export function EvidenceField({ value: chosen, onChange, error, already = [], sa
         <AddDocument
           note={`It is saved in Documents at once, and linked when you save ${saved}.`}
           onClose={() => setAdding(false)}
-          onAdded={(id) => {
+          performerId={performerId}
+          onAdded={(id, { title, partyId }, chosen) => {
+            if (!chosen) followers?.keep({ id, title, given: partyId })
             add(id)
             setAdding(false)
           }}

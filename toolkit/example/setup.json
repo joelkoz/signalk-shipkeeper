@@ -18,7 +18,7 @@
   "documents": [
     { "key": "doc-survey", "title": "Purchase survey 2024", "type": "survey", "file": "files/purchase-survey.pdf", "private": true },
     { "key": "doc-engine-manual", "title": "Northlight D100 operator manual", "type": "manual", "edition": "3", "file": "files/engine-manual.pdf" },
-    { "key": "doc-invoice-0117", "title": "Harbor Yard invoice 0117", "type": "invoice", "file": "files/yard-invoice-0117.pdf" },
+    { "key": "doc-invoice-0117", "title": "Harbor Yard invoice 0117", "type": "invoice", "party": "yard", "file": "files/yard-invoice-0117.pdf" },
     { "key": "doc-raft-certificate", "title": "Life raft certificate", "type": "certificate", "locator": "Blue binder, tab 4" }
   ],
   "models": [

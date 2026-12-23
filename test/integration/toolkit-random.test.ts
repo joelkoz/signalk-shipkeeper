@@ -62,6 +62,14 @@ const WEBAPP: Record<string, (r: Random, api: Api) => Promise<string[] | null>> 
     await api.edit('Tasks', id, { notes: `Webapp ${r.int(1000)}` })
     return [`Tasks/${id}/notes`]
   },
+  /** Says who a document is from, or that nobody knows. */
+  async from(r, api) {
+    const all = Object.values(await api.list('Documents'))
+    if (!all.length) return null
+    const { id } = r.pick(all)
+    await api.edit('Documents', id, { partyId: r.pick([null, ...Object.keys(await api.list('Parties'))]) })
+    return [`Documents/${id}/partyId`]
+  },
   async add(r, api) {
     return [`Parties/${await api.create('Parties', { kind: 'person', displayName: `Webapp ${r.int(1e6)}` })}`]
   },

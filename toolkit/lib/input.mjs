@@ -23,7 +23,7 @@ const LISTS = {
   systems: { type: 'shipkeeperSystems', refs: { parent: 'systems' } },
   locations: { type: 'shipkeeperLocations', refs: { parent: 'locations' } },
   parties: { type: 'shipkeeperParties', refs: {} },
-  documents: { type: 'shipkeeperDocuments', refs: {} },
+  documents: { type: 'shipkeeperDocuments', refs: { party: 'parties' } },
   models: { type: 'shipkeeperModels', refs: { manuals: 'documents' } },
   recommendations: { type: 'shipkeeperTemplates', refs: { model: 'models' } },
   meters: { type: 'shipkeeperMeters', refs: { component: 'components' } },
@@ -523,7 +523,7 @@ export async function toDataset(data, keys, workspace) {
   for (const r of lists.parties) put('shipkeeperParties', r, { kind: r.kind, name: text(r.name) })
   for (const r of lists.documents) {
     if (r.private) continue
-    const values = { title: text(r.title), documentType: text(r.type), edition: text(r.edition) }
+    const values = { title: text(r.title), documentType: text(r.type), edition: text(r.edition), party: id(r.party) }
     if (r.file) {
       const { path } = attachment(workspace, r.file)
       const { digest, length } = await keepFile(workspace, path)

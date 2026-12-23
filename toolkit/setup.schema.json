@@ -423,6 +423,17 @@
             }
           ]
         },
+        "party": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/key",
+              "description": "Who it is from, or who a conversation such as emails is with. Often not who did the work. Leave it out if you don't know."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "file": {
           "type": "string",
           "pattern": "\\S",

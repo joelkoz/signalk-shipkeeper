@@ -19,6 +19,12 @@
   color: var(--status-overdue);
   font-weight: 600;
 }
+.person {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
 .linked {
   margin: 0;
   padding: 0;
@@ -32,6 +38,9 @@
   justify-content: space-between;
   gap: var(--mantine-spacing-sm);
   padding-inline-start: var(--mantine-spacing-sm);
+}
+.linked > li > span {
+  padding-block: 6px;
 }
 .linked > li + li {
   border-top: 1px solid var(--line);

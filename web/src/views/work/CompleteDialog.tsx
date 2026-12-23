@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { serverNow } from '../../api/client'
 import { ApiError } from '../../api/errors'
+import { operationIntent } from '../../api/saving'
 import { refreshAll, useOperation, useOperations, useRecord, useRecords } from '../../api/queries'
 import type { Result, TaskItem } from '../../api/types'
 import { type Vessel, useVessel } from '../../app/vessel-day'
@@ -29,6 +30,7 @@ import {
   needsTime, prefillAsked, startingValues, toCompletion, totalOf
 } from './completion'
 import { EvidenceField } from '../documents/EvidenceField'
+import { reportMissed, useFollowers } from '../documents/useFollowers'
 import { meterChanges, meterFacts } from '../meters/changes'
 import { reportHeld } from '../meters/held'
 import { CounterChoice } from '../history/CounterChoice'
@@ -130,6 +132,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
 }) {
   const { task, targetName } = item
   const save = useSave()
+  const followers = useFollowers()
   // The offset and the source decide what gets stored, so a change to them asks first.
   const opened = useOpened({ info: latest, offsets: latestOffsets }, meterDifferences, measuredBy)
   const { info, offsets } = opened.value
@@ -241,14 +244,16 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   async function submit(entered: CompletionValues) {
     const v = askedValues(entered, asked)
     const completion = toCompletion(v, info, prefill, vessel.today, counters(v), asked, vessel.timeZone, serverNow())
-    const result = await save.operation('completeTask', { taskId: task.id, expectedRevision: draft.revision, completion }, {
-      late(done) {
+    const saved = await save.run(followers.along(operationIntent('completeTask', { taskId: task.id, expectedRevision: draft.revision, completion }), v), {
+      late({ result: done, missed }) {
         toast.success('Service recorded.')
+        reportMissed(missed)
         if (done.observation?.status === 'held' && info) reportHeld(info.meter)
         if (done.secondObservation?.status === 'held' && secondInfo) reportHeld(secondInfo.meter)
       }
     })
-    if (!result) return
+    if (!saved) return
+    const { result, missed } = saved
     if (completion.currency && completion.cost) rememberCurrency(completion.currency)
     const lower = (completion.reading?.physicalReading ?? 0) < (latest?.meter.physicalReading ?? 0)
     toast.success(
@@ -259,6 +264,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
           : 'Service recorded. The meter has readings waiting for review, so it keeps its value until you review them.'
     )
     if (result.secondObservation?.status === 'held' && secondInfo) reportHeld(secondInfo.meter)
+    reportMissed(missed)
     draft.done()
     onClose()
   }
@@ -315,7 +321,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
               currencyError={form.errors.currency}
             />
             <Textarea label="Notes" autosize minRows={2} {...form.getInputProps('notes')} />
-            <EvidenceField already={task.documentIds} value={values.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />
+            <EvidenceField performerId={values.performerId} followers={followers} already={task.documentIds} value={values.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />
           </Stack>
         </Collapse>
       </div>

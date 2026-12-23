@@ -72,6 +72,29 @@ describe('migrations', () => {
     db.close()
   })
 
+  it('D98: keeps every document of an earlier version, with nobody named', () => {
+    const old = new Database(file, MIGRATIONS.slice(0, 4))
+    old.transaction(() => {
+      old.run("INSERT INTO documents (id, title, type, source_kind, locator, revision) VALUES ('kept', 'Certificate', 'report', 'external', 'Binder', 3)")
+      old.run(
+        `INSERT INTO documents (id, title, type, document_revision, source_kind, file_key, original_filename, media_type, byte_length, content_digest)
+         VALUES ('stored', 'Invoice', 'invoice', 'B', 'upload', 'key', 'invoice.pdf', 'application/pdf', 7, 'abc')`
+      )
+      old.run("INSERT INTO tasks (id, title, target_kind, state, created_at) VALUES ('t', 't', 'vessel', 'pending', 'now')")
+      old.run("INSERT INTO document_links (task_id, document_id, evidence) VALUES ('t', 'stored', 0)")
+    })
+    const before = old.all('SELECT * FROM documents ORDER BY id')
+    const links = old.all('SELECT * FROM document_links')
+    old.close()
+    const db = new Database(file)
+    expect(db.all('SELECT * FROM documents ORDER BY id')).toEqual(before.map((d) => ({ ...d, party_id: null })))
+    expect(db.all('SELECT * FROM document_links')).toEqual(links)
+    const plan = db.all("EXPLAIN QUERY PLAN SELECT count(*) FROM documents WHERE party_id = 'p'")
+    expect(JSON.stringify(plan)).toContain('documents_party')
+    expect(() => db.transaction(() => db.run("UPDATE documents SET party_id = 'nobody'"))).toThrow(/FOREIGN KEY/)
+    db.close()
+  })
+
   it('keeps service history when a later migration rebuilds the tasks table', () => {
     const db = new Database(file)
     db.transaction(() => {

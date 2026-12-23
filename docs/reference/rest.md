@@ -153,7 +153,7 @@ Body, `application/json`
 | `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
 | `kind` | `person`, `organization` |  | A person or an organization. |
-| `displayName` | string |  | Name, shown wherever the party is responsible for work or did it. |
+| `displayName` | string |  | Name, shown wherever the party is responsible for work or did it, and on documents from them. |
 
 ### listModels
 
@@ -353,7 +353,7 @@ Returns `application/json`: [Document](#document)
 
 `PUT /signalk/v2/api/resources/shipkeeperDocuments/{id}`
 
-Create or edit one document. Creates external references and edits descriptions. To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.
+Create or edit one document. Creates external references and edits descriptions, including who a document is from. To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.
 
 Access: write. MCP tool: `put_document`.
 
@@ -372,6 +372,7 @@ Body, `application/json`
 | `title` | string |  | Title. Searched by. |
 | `type` | string |  | For example manual, invoice or report. |
 | `documentRevision` | string or null |  | Edition printed on the document. Not the record revision. |
+| `partyId` | string (uuid) or null |  | The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done. |
 | `sourceKind` | `upload`, `external` |  | upload for a file ShipKeeper stores, external for one kept elsewhere. |
 | `locator` | string or null |  | Where an external document is. Required for one. ShipKeeper never opens it. |
 | `originalFilename` | string or null |  | Upload only. The name the file had. Never a path on the server. |
@@ -1680,6 +1681,7 @@ Parameters
 | `originalFilename` | string | Yes | File name, given back on download. |
 | `mediaType` | string | Yes | For example application/pdf. |
 | `documentRevision` | string |  | Edition printed on the document. |
+| `partyId` | string (uuid) |  | The person or organization it is from, or that a conversation is with. Leave it out if unknown. |
 
 Body, `application/octet-stream`
 
@@ -1986,14 +1988,14 @@ A place aboard. Moving a unit changes its location and keeps its ID.
 
 ### Party
 
-Someone who is responsible for work or does it. Naming a party gives it no access.
+Someone who is responsible for work, does it or sends documents. Naming a party gives it no access.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
 | `kind` | `person`, `organization` | Yes | A person or an organization. |
-| `displayName` | string | Yes | Name, shown wherever the party is responsible for work or did it. |
+| `displayName` | string | Yes | Name, shown wherever the party is responsible for work or did it, and on documents from them. |
 
 ### ComponentModel
 
@@ -2054,6 +2056,7 @@ An index entry for one document: a file uploaded to ShipKeeper, or a reference t
 | `title` | string | Yes | Title. Searched by. |
 | `type` | string | Yes | For example manual, invoice or report. |
 | `documentRevision` | string or null | Yes | Edition printed on the document. Not the record revision. |
+| `partyId` | string (uuid) or null | Yes | The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done. |
 | `sourceKind` | `upload`, `external` | Yes | upload for a file ShipKeeper stores, external for one kept elsewhere. |
 | `locator` | string or null | Yes | Where an external document is. Required for one. ShipKeeper never opens it. |
 | `originalFilename` | string or null | Yes | Upload only. The name the file had. Never a path on the server. |

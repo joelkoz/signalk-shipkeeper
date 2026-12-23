@@ -53,6 +53,7 @@ erDiagram
     TASK |o--o{ TASK : precedes
     PARTY |o--o{ TASK : assigned
     PARTY |o--o{ TASK : performed
+    PARTY |o--o{ DOCUMENT : "from or with"
     DOCUMENT }o--o{ TASK : documents
     DOCUMENT }o--o{ MODEL : describes
     DOCUMENT }o--o{ TEMPLATE : supports
@@ -60,7 +61,7 @@ erDiagram
 
 The two task relationships have distinct meanings. A child step can prevent its parent from closing. A follow-up links to a completed attempt without reopening it. Neither relationship changes which component receives service credit.
 
-The two party links are independent. A manager can be responsible while a yard performs the work. The user who enters the invoice is identified by the recording context. A party record has no access privileges.
+The party links are independent. A manager can be responsible for a job that a diver performs and a yard bills for. The document names the yard (D98), and never takes its party from the task or gives it one. The user who enters the invoice is identified by the recording context. A party record has no access privileges.
 
 Completion details belong to the task. History selects by completed state, including undated services. Date quality and meter quality are independent. Joining multiple documents must never duplicate a completion, cost or meter credit.
 

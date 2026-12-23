@@ -373,5 +373,11 @@ ALTER TABLE completions ADD COLUMN second_observation_id TEXT REFERENCES observa
 CREATE INDEX completions_second_observation ON completions(second_observation_id) WHERE second_observation_id IS NOT NULL;
 `
 
+/** Who a document is from, or who a conversation is with (D98). Unknown for every document from before. */
+const DOCUMENT_PARTY = `
+ALTER TABLE documents ADD COLUMN party_id TEXT REFERENCES parties(id);
+CREATE INDEX documents_party ON documents(party_id) WHERE party_id IS NOT NULL;
+`
+
 /** Index n holds the migration to schema version n + 1. */
-export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ]
+export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY]

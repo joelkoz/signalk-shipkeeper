@@ -21,6 +21,7 @@ import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
 import { useEditInPlace } from '../../components/useEditInPlace'
 import { WorkRow } from '../../components/WorkRow'
+import { capitalized } from '../../lib/files'
 import { uuid } from '../../lib/uuid'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
@@ -30,11 +31,11 @@ import { Stale } from '../records/Stale'
 import { useDiscard } from '../records/useDiscard'
 import classes from './People.module.css'
 
-const USERS = ['shipkeeperTasks', 'shipkeeperDefinitions'] as const
+const USERS = ['shipkeeperTasks', 'shipkeeperDefinitions', 'shipkeeperDocuments'] as const
 const KIND = { person: 'Person', organization: 'Organization' } as const
 const SHOWN = 10
 
-/** The people and companies that tasks are assigned to or done by (D41), beside one of them. */
+/** The people and companies that tasks are assigned to or done by (D41) and that documents are from (D98), beside one of them. */
 export default function PeopleView() {
   const route = useRoute('people', 'person')
   const search = route.search.search ?? ''
@@ -76,7 +77,7 @@ function PeopleList({ search, selected, uses, onAdd }: { search: string; selecte
     <>
       <PageHeader title="People" actions={canWrite && <Button onClick={onAdd} leftSection={<IconPlus size={18} aria-hidden />}>Add</Button>} />
       <Panel flush fill>
-        <LoadProblem types={USERS} what="the tasks of these people" />
+        <LoadProblem types={USERS} what="the tasks and documents of these people" />
         <QueryState query={parties} what="people">
           {(all) => {
             if (!all.length) return <EmptyState title="Nobody here yet">Add your yard, mechanic or crew. You can also add a name while recording a service.</EmptyState>
@@ -109,7 +110,7 @@ function PeopleList({ search, selected, uses, onAdd }: { search: string; selecte
 }
 /** The little that fits in a row. */
 const summary = (u: Use | undefined) =>
-  !used(u) ? 'No tasks recorded' : [u!.performed && n(u!.performed, 'service', 'services'), u!.assignedOpen && n(u!.assignedOpen, 'open task', 'open tasks')].filter(Boolean).join(' · ')
+  !used(u) ? 'No tasks or documents' : [u!.performed && n(u!.performed, 'service', 'services'), u!.assignedOpen && n(u!.assignedOpen, 'open task', 'open tasks'), u!.documents && n(u!.documents, 'document', 'documents')].filter(Boolean).join(' · ')
 
 function PersonDetail({ id, search, uses }: { id: string; search?: string; uses: Map<string, Use> | undefined }) {
   const party = useRecord('shipkeeperParties', id)
@@ -176,10 +177,40 @@ function Found({ party, back, uses, loaded, edit }: { party: Party; back: { labe
             )}
           </QueryState>
         </Panel>
+        <Documents id={id} />
         {loaded && <Other id={id} uses={uses} />}
         {canWrite && <Remove party={party} uses={loaded ? uses : undefined} />}
       </Stack>
     </>
+  )
+}
+
+/** Only those that name this person. One linked to their work can be from someone else (D98). */
+function Documents({ id }: { id: string }) {
+  const documents = useRecords('shipkeeperDocuments')
+  const all = documents.data?.filter((d) => d.partyId === id).sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1))
+  const href = link('documents', { person: id })
+  return (
+    <Panel title="Documents" count={all?.length} href={all?.length ? href : undefined} flush>
+      <QueryState query={documents} what="their documents">
+        {() => (
+          <>
+            {all!.length === 0 && <p className={classes.none}>No documents name them. Say who a document is from when you add or edit it.</p>}
+            <ul className={rows.list} aria-label="Documents">
+              {all!.slice(0, SHOWN).map((d) => (
+                <li key={d.id}>
+                  <a href={link('document', { id: d.id })} className={rows.row}>
+                    <span className={rows.title}>{d.title}</span>
+                    <span className={rows.target}>{capitalized(d.type)}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            {all!.length > SHOWN && <a className={classes.more} href={href}>See all {all!.length}</a>}
+          </>
+        )}
+      </QueryState>
+    </Panel>
   )
 }
 
@@ -191,13 +222,15 @@ interface Use {
   assignedDone: number
   assignedCanceled: number
   review: number
+  documents: number
 }
 /** What refers to each person. Undefined until loaded, so nobody looks unused by mistake. */
 function useUses(): Map<string, Use> | undefined {
   const { data: tasks } = useRecords('shipkeeperTasks')
   const { data: schedules } = useRecords('shipkeeperDefinitions')
+  const { data: documents } = useRecords('shipkeeperDocuments')
   const { data: parties } = useRecords('shipkeeperParties')
-  if (!tasks || !schedules || !parties) return undefined
+  if (!tasks || !schedules || !documents || !parties) return undefined
   const count = <T,>(items: T[], test: (item: T) => boolean) => items.filter(test).length
   return new Map(parties.map(({ id }) => [id, {
     performed: count(tasks, (t) => t.completion?.performerId === id),
@@ -205,10 +238,11 @@ function useUses(): Map<string, Use> | undefined {
     planned: count(tasks, (t) => t.assigneeId === id && t.state === 'returned'),
     assignedDone: count(tasks, (t) => t.assigneeId === id && t.state === 'completed'),
     assignedCanceled: count(tasks, (t) => t.assigneeId === id && t.state === 'canceled'),
-    review: count(schedules, (s) => JSON.stringify(s.schedule.conflict ?? null).includes(id))
+    review: count(schedules, (s) => JSON.stringify(s.schedule.conflict ?? null).includes(id)),
+    documents: count(documents, (d) => d.partyId === id)
   }]))
 }
-const used = (u: Use | undefined) => (u ? u.performed + u.assignedOpen + u.planned + u.assignedDone + u.assignedCanceled + u.review : 0)
+const used = (u: Use | undefined) => (u ? u.performed + u.assignedOpen + u.planned + u.assignedDone + u.assignedCanceled + u.review + u.documents : 0)
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 /** What else names this person. */
@@ -271,7 +305,8 @@ function Remove({ party, uses }: { party: Party; uses: Use | undefined }) {
   const reasons = [
     uses.performed && n(uses.performed, 'service they did', 'services they did'),
     uses.assignedOpen + uses.planned + uses.assignedDone + uses.assignedCanceled && n(uses.assignedOpen + uses.planned + uses.assignedDone + uses.assignedCanceled, 'task assigned to them', 'tasks assigned to them'),
-    uses.review && n(uses.review, 'service waiting for review', 'services waiting for review')
+    uses.review && n(uses.review, 'service waiting for review', 'services waiting for review'),
+    uses.documents && n(uses.documents, 'document', 'documents')
   ].filter((r): r is string => typeof r === 'string')
   async function remove() {
     const agreed = await confirm({ title: `Remove ${party.displayName}?`, body: 'Nothing refers to this name. This cannot be undone.', action: 'Remove', danger: true })

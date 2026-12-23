@@ -19,22 +19,29 @@ import { typeToStore } from './types'
 interface Values extends Description {
   kind: 'upload' | 'external'
 }
-const EMPTY: Values = { kind: 'upload', title: '', type: '', documentRevision: '', locator: '' }
+const EMPTY: Values = { kind: 'upload', title: '', type: '', documentRevision: '', locator: '', partyId: null }
 /** Phones and tablets offer the camera. A computer's file chooser has no use for it. */
 const touch = window.matchMedia('(pointer: coarse)').matches
 
+interface Adding {
+  /** `chosen` is whether its person was chosen here, rather than filled in from `performerId`. */
+  onAdded(id: string, added: Described, chosen: boolean): void
+  note?: string
+  /** Who did the work it is added to, if that is known. The person is filled in with it (D98). */
+  performerId?: string | null
+}
 /** Adds an upload or a reference to a document kept elsewhere, and reports its ID (D29). */
-export function AddDocument({ onClose, onAdded, note }: { onClose(): void; onAdded(id: string, added: Described): void; note?: string }) {
+export function AddDocument({ onClose, ...adding }: Adding & { onClose(): void }) {
   // Closing by accident during a long upload would lose it.
   const [sending, setSending] = useState(false)
   return (
     <FormDialog opened onClose={onClose} title="Add a document" size="lg" locked={sending}>
-      <Form onAdded={onAdded} note={note} onSending={setSending} />
+      <Form {...adding} onSending={setSending} />
     </FormDialog>
   )
 }
 
-function Form({ onAdded, note, onSending }: { onAdded(id: string, added: Described): void; note?: string; onSending(sending: boolean): void }) {
+function Form({ onAdded, note, performerId = null, onSending }: Adding & { onSending(sending: boolean): void }) {
   const { data: documents } = useRecords('shipkeeperDocuments')
   const save = useSave()
   // Each file gets its own ID, so sending it again after a lost answer adds nothing twice.
@@ -49,9 +56,15 @@ function Form({ onAdded, note, onSending }: { onAdded(id: string, added: Describ
   useEffect(() => () => transfer.current?.abort(), [])
   // Once stopped, only an answer is missing, and closing loses nothing.
   useEffect(() => onSending(sent !== null && !stopping), [sent, stopping])
-  const draft = useDraft<Values>({ values: EMPTY, revision: 0, validate: (v) => checkDescription(v, v.kind === 'external') })
+  const [initial] = useState<Values>({ ...EMPTY, partyId: performerId })
+  const [personChosen, setPersonChosen] = useState(false)
+  const draft = useDraft<Values>({ values: initial, revision: 0, validate: (v) => checkDescription(v, v.kind === 'external') })
   const { form } = draft
   const external = form.values.kind === 'external'
+  // It can be corrected elsewhere while this is open.
+  useEffect(() => {
+    if (!personChosen && form.values.partyId !== performerId) form.setFieldValue('partyId', performerId)
+  }, [performerId])
   const close = useDialogClose(() => picked !== null)
 
   function choose(file: File | null, photo = false) {
@@ -71,7 +84,7 @@ function Form({ onAdded, note, onSending }: { onAdded(id: string, added: Describ
   }
 
   async function submit(v: Values) {
-    const about = { title: v.title.trim(), type: typeToStore(v.type, documents), documentRevision: v.documentRevision.trim() }
+    const about = { title: v.title.trim(), type: typeToStore(v.type, documents), documentRevision: v.documentRevision.trim(), partyId: v.partyId }
     let id: string | undefined
     const late = () => toast.success(`${about.title} added to Documents.`)
     if (v.kind === 'external') {
@@ -87,14 +100,14 @@ function Form({ onAdded, note, onSending }: { onAdded(id: string, added: Describ
       if (controller.signal.aborted) attempt.current++
       id = stored?.id
       // The file can be there from an earlier try, with the description it had then.
-      if (stored && (stored.title !== about.title || stored.type !== about.type || (stored.documentRevision ?? '') !== about.documentRevision)) {
+      if (stored && (stored.title !== about.title || stored.type !== about.type || (stored.documentRevision ?? '') !== about.documentRevision || stored.partyId !== about.partyId)) {
         id = (await save.record('shipkeeperDocuments', stored.id, { revision: stored.revision, ...about, documentRevision: about.documentRevision || null }))?.id
       }
     }
     if (!id) return
     draft.done()
     late()
-    onAdded(id, { ...about, originalFilename: external ? null : picked!.file.name, locator: external ? v.locator.trim() : null })
+    onAdded(id, { ...about, originalFilename: external ? null : picked!.file.name, locator: external ? v.locator.trim() : null }, personChosen)
   }
 
   const total = picked?.file.size ?? 1
@@ -129,7 +142,7 @@ function Form({ onAdded, note, onSending }: { onAdded(id: string, added: Describ
           {fileError && <Alert color="red" role="alert">{fileError}</Alert>}
         </Stack>
       )}
-      <DescriptionFields form={form as never} external={external} />
+      <DescriptionFields form={form as never} external={external} filledIn={!personChosen && form.values.partyId !== null} onParty={() => setPersonChosen(true)} />
       {sent !== null && (
         <Stack gap="xs">
           <Progress value={percent} aria-label="Upload progress" size="lg" />

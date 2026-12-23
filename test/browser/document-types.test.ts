@@ -241,6 +241,8 @@ it('D96: works with the keyboard alone, which keeps its place when a filter goes
   await total(page, '2 documents')
   const onTypes = () => types(page).evaluate((e) => e === document.activeElement)
   await settles(onTypes).toBe(true)
+  // Past the choice of a person (D98).
+  await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   expect(await chip(page, 'Invoice').evaluate((e) => e === document.activeElement)).toBe(true)
   await page.keyboard.press('Enter')

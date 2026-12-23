@@ -251,9 +251,9 @@ export const SCHEMAS: Record<string, Schema> = {
       id,
       revision,
       kind: oneOf(['person', 'organization'], 'A person or an organization.'),
-      displayName: str('Name, shown wherever the party is responsible for work or did it.')
+      displayName: str('Name, shown wherever the party is responsible for work or did it, and on documents from them.')
     },
-    'Someone who is responsible for work or does it. Naming a party gives it no access.'
+    'Someone who is responsible for work, does it or sends documents. Naming a party gives it no access.'
   ),
   ComponentModel: obj(
     {
@@ -306,6 +306,7 @@ export const SCHEMAS: Record<string, Schema> = {
       title: str('Title. Searched by.'),
       type: str('For example manual, invoice or report.'),
       documentRevision: nStr('Edition printed on the document. Not the record revision.'),
+      partyId: nUuid('The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done.'),
       sourceKind: oneOf(['upload', 'external'], 'upload for a file ShipKeeper stores, external for one kept elsewhere.'),
       locator: nStr('Where an external document is. Required for one. ShipKeeper never opens it.'),
       originalFilename: nStr('Upload only. The name the file had. Never a path on the server.'),
