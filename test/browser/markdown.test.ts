@@ -424,12 +424,34 @@ it('says why an image is not shown, and never shows a broken one', async () => {
   // By keyboard, which keeps its place whatever comes of it.
   const again = frame(8).getByRole('button', { name: 'Try again' })
   const focused = (what: typeof again) => settles(() => what.evaluate((e) => e === document.activeElement)).toBe(true)
+  /** Pages past the frame with its button in focus. The keys go on scrolling, and it loads again on coming back. */
+  const pass = async () => {
+    const top = () => frame(0).evaluate((e) => e.closest('[role="dialog"]')!.scrollTop)
+    await again.focus()
+    await settles(async () => {
+      await page.keyboard.press('PageUp')
+      return frame(8).innerText()
+    }).toBe('late')
+    await focused(frame(8).getByRole('link', { name: 'late' }))
+    expect(await frame(8).getByRole('status').count()).toBe(0)
+    const before = await top()
+    expect(before).toBeGreaterThan(0)
+    await page.keyboard.press('PageUp')
+    await settles(top).toBeLessThan(before)
+    await frame(8).scrollIntoViewIfNeeded()
+    await frame(8).getByText('The stored file is missing from the server.').waitFor()
+  }
+  await pass()
   await again.focus()
   const answered = page.waitForResponse((r) => isContent(fine)(new URL(r.url())))
   await page.keyboard.press('Enter')
   await answered
   await frame(8).getByRole('status').getByText('The stored file is missing from the server.').waitFor()
   await focused(again)
+  // Passed by, it is no longer being tried, and coming back is not an answer to announce.
+  await pass()
+  expect(await frame(8).getByRole('status').count()).toBe(0)
+  await again.focus()
   fail = false
   await page.keyboard.press('Enter')
   await picture(page, 'late').waitFor()
@@ -503,6 +525,7 @@ it('lets no document lead or fetch outside the pages of ShipKeeper', async () =>
   const id = await upload(app, 'Tricks', 'tricks.md', `
 [a1](#/nowhere) [a2](#/documents/..) [a3](#/documents/%2e%2e%2f%2e%2e) [a4](#/tasks/new?for=vessel) [a5](#/equipment/${ids.guide}/retire) [a6](/admin/#/tasks) [a7](/plugins/signalk-shipkeeper/documents)
 [a8](${app.signalk.origin}/signalk-shipkeeper/#/equipment/${ids.guide}/retire) [a9](${app.signalk.origin}/signalk-shipkeeper/index.html#/tasks/new?for=vessel) [a10](${app.signalk.origin}/signalk-shipkeeper#/nowhere)
+[c1](${app.signalk.origin}/signalk-shipkeeper/.%2Findex.html#/tasks/new?for=vessel) [c2](${app.signalk.origin}/signalk-shipkeeper/x%2F..%2Findex.html#/tasks/new) [c3](${app.signalk.origin}/signalk-shipkeeper/assets%2F..%2F#/equipment/${ids.guide}/retire) [c4](${app.signalk.origin}/#/tasks/new?for=vessel) [c5](${app.signalk.origin}#/equipment/${ids.guide}/retire)
 
 ![b1](/signalk/v1/api/vessels/self) ![b2](${app.signalk.origin}/signalk/v1/api/vessels/self) ![b3](#/documents/..%2f..%2fstatus) ![b4](#/tasks/${ids.service}) ![b5](https://evil.example/#/documents/${ids.guide}) ![b6](${app.signalk.origin}/admin/#/documents/${ids.guide}) ![b7](#b7)
 
@@ -526,7 +549,7 @@ The end`)
   ])
   // What leads nowhere is only text: no link, and no button that looks for a heading.
   expect(await text.locator('img, button').count()).toBe(0)
-  await text.getByText('a1 a2 a3 a4 a5 a6 a7 a8 a9 a10', { exact: true }).waitFor()
+  await text.getByText('a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 c1 c2 c3 c4 c5', { exact: true }).waitFor()
   // The text itself, the code that formats it and the list of documents.
   expect(requests.filter((path) => !/\.(js|css)$/.test(path) && !path.endsWith('/resources/shipkeeperDocuments'))).toEqual([`${PLUGIN_BASE}/documents/${id}/content`])
   await page.context().close()

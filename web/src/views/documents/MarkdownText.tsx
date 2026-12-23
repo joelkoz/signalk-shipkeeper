@@ -8,7 +8,7 @@ import type { Document } from '../../api/types'
 import { useReading } from '../../app/router'
 import { linkAddress, ownAddress } from '../../lib/files'
 import { headingName, withoutComments } from '../../lib/markdown'
-import { AppLink, InLink, Source, leadsTo, scrollerOf } from './AppLink'
+import { AppLink, InLink, Source, leadsTo, mayOpenForm, scrollerOf } from './AppLink'
 import classes from './DocumentViewer.module.css'
 import { Picture } from './Picture'
 
@@ -35,7 +35,7 @@ function Link({ href = '', children }: { href?: string; children?: ReactNode }) 
   const page = leadsTo(href)
   if (page) return <AppLink to={page.to} data-place>{inside}</AppLink>
   // A form, or no page at all. It means no heading, and opens in no other tab either.
-  if (ownAddress(href, window.location.href) !== null) return <>{children}</>
+  if (ownAddress(href, window.location.href) !== null || mayOpenForm(href)) return <>{children}</>
   if (href.startsWith('#')) return <Anchor component="button" type="button" inherit onClick={(event) => goTo(href.slice(1), event.currentTarget)}>{inside}</Anchor>
   const address = linkAddress(href)
   return address ? <Anchor href={address} target="_blank" rel="noopener noreferrer" inherit>{inside}</Anchor> : <>{children}</>

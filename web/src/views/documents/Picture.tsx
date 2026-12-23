@@ -1,6 +1,6 @@
 // An uploaded image inside the text of a document (D93).
 import { Button } from '@mantine/core'
-import { type ReactNode, type RefObject, use, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, use, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { explain } from '../../api/errors'
 import { useFile, useRecords } from '../../api/queries'
 import type { Document } from '../../api/types'
@@ -74,11 +74,22 @@ function Uploaded({ id, alt }: { id: string; alt: string }) {
   /** Someone asked for it again. Its button stays until that is settled, so that the keyboard keeps its place. */
   const [asked, setAsked] = useState(false)
   useEffect(() => {
-    if (!asked || !shown) return
-    setAsked(false)
-    if (document.activeElement === document.body) frame.current!.querySelector('a')?.focus({ preventScroll: true })
+    if (asked && shown) setAsked(false)
   }, [asked, shown])
-  const busy = asked && !trouble && !shown
+  // Passing it stops the download, and with it what was asked for.
+  useEffect(() => {
+    if (!near) setAsked(false)
+  }, [near])
+  const busy = asked && near && !trouble && !shown
+  const again = !inLink && (busy || !!trouble?.retry)
+  /** Whether the button has the focus. React reports no blur for a button that it removes. */
+  const held = useRef(false)
+  // Without this the page would have the focus, and the keys would no longer scroll the text.
+  useLayoutEffect(() => {
+    if (again || !held.current) return
+    held.current = false
+    if (document.activeElement === document.body) frame.current!.querySelector('a')?.focus({ preventScroll: true })
+  }, [again])
 
   let content: ReactNode
   if (trouble || busy) {
@@ -87,7 +98,7 @@ function Uploaded({ id, alt }: { id: string; alt: string }) {
       <span className={classes.untold}>
         <strong>{name}</strong>
         <span role={asked ? 'status' : undefined}>{trouble ? trouble.why : 'Trying again…'}</span>
-        {!inLink && (retry || busy) && <Button variant="default" aria-disabled={busy || undefined} onClick={() => retry && (setAsked(true), retry())}>Try again</Button>}
+        {again && <Button variant="default" aria-disabled={busy || undefined} onFocus={() => (held.current = true)} onBlur={() => (held.current = false)} onClick={() => retry && (setAsked(true), retry())}>Try again</Button>}
         {!inLink && found && <AppLink to={link('document', { id })} className={classes.opens}>Open its document</AppLink>}
       </span>
     )

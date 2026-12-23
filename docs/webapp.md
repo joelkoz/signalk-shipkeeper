@@ -450,7 +450,7 @@ A Markdown document can link to ShipKeeper's own pages, and show images that wer
 
 Addresses:
 
-- `#/` starts an address in the app, as the address bar shows it after `/signalk-shipkeeper/`. `#name` is still a heading in the document. The full address counts too if it opens ShipKeeper on the server the browser is using, in whichever way it is written. ShipKeeper can't recognize the same server under another name, such as its IP address, so there it is an ordinary web link that opens in a new tab, even to a form. A form still saves nothing until someone does.
+- `#/` starts an address in the app, as the address bar shows it after `/signalk-shipkeeper/`. `#name` is still a heading in the document. The full address counts too if it opens ShipKeeper on the server the browser is using, in whichever way it is written. An address on that server that ends in one of ShipKeeper's forms, such as `#/tasks/new`, stays text whatever comes before the `#`. ShipKeeper can't recognize the same server under another name, such as its IP address, so there it is an ordinary web link that opens in a new tab, even to a form. A form still saves nothing until someone does.
 - Only pages that show something can be linked to. Forms cannot, such as those that add, edit, retire or replace something. An unknown address, or an ID in another form than ShipKeeper's, stays text. The address is built anew from the page, the ID and the filters that were understood (`shownPage` in `app/router.ts`).
 
 Following a link:

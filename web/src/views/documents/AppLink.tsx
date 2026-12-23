@@ -1,7 +1,7 @@
 // A link from an uploaded document to a page of ShipKeeper.
 import { Anchor } from '@mantine/core'
 import { type MouseEvent, type ReactNode, createContext, use } from 'react'
-import { currentHash, isPlain, leaveAt, navigate, read, shownPage } from '../../app/router'
+import { currentHash, isPlain, leaveAt, match, navigate, read, shownPage } from '../../app/router'
 import { ownAddress } from '../../lib/files'
 
 /** The document that is being read. */
@@ -16,6 +16,21 @@ export const scrollerOf = (e: Element) => e.closest('[role="dialog"]')!
 export function leadsTo(href: string) {
   const address = ownAddress(href, window.location.href)
   return address === null ? null : shownPage(address)
+}
+
+/**
+ * Whether an address of this server could open a page of ShipKeeper that a document
+ * may not lead to, such as a form. Goes by the part after `#` alone. The server
+ * decodes, resolves and redirects paths in ways of its own, and the browser keeps
+ * that part, so many paths end up at the app.
+ */
+export function mayOpenForm(href: string): boolean {
+  try {
+    const { origin, hash } = new URL(href)
+    return origin === window.location.origin && match(hash) !== null && hash !== '' && !shownPage(hash)
+  } catch {
+    return false
+  }
 }
 
 export function AppLink({ to, children, ...rest }: { to: string; children: ReactNode; className?: string; 'data-place'?: boolean }) {
