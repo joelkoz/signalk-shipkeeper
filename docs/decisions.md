@@ -1089,7 +1089,7 @@ Several types together find a document that has any of them, because each docume
 
 A filter must not make a document look lost. Adding one that the filter would hide therefore clears the filter, but changing the type of one does not: whoever sorts out a list of wrongly typed documents wants each to leave it. A message says so instead.
 
-## D97 · Jobs with steps in History (accepted)
+## D97 · Jobs with steps in History (accepted, amended)
 
 The owner asked for this on December 23, 2026. A yearly service with many steps was entered from one invoice, the job first. All of them have the same date, and History puts the latest entry first among those, so the steps came above their job.
 
@@ -1106,6 +1106,12 @@ The owner asked for this on December 23, 2026. A yearly service with many steps 
 - A box selects the one service beside it, not the steps of a job. Each is a service with its own cost and documents, and with a filter or a long list the others may not be in sight. A closed job says how many are selected inside it.
 - Exports are in the order of Flat, so there too a job comes before its steps.
 - The API gives Flat unless asked for the hierarchy, because its clients expect only services. The dashboard's **Recent activity** leads to Flat, where the latest entry is on top even if it is a step of an old job.
+
+**Amendment, December 23, 2026.** The owner asked for a job with steps to be closed in History when it is first shown, so that the list reads as one line for each job. Every job there now [starts closed](webapp.md#jobs-with-steps-in-history-d97), at every level. Tasks still starts with its jobs open, because their steps are the work to do (D62). The rest was settled during implementation:
+
+- With a search or a filter, jobs start open. The steps listed then are the ones that were asked for, or lead to one. Closed, a search for a step would show only a job that does not match.
+- A job that is open or was canceled starts closed too, and says **Services inside**, because it is no service itself.
+- The service that is open beside the list can be in a closed job. That job is marked and says **Open service inside**. It does not open by itself, because then the list would no longer start closed, and would move whenever a step is opened from its job.
 
 ## D98 · Who a document is from (accepted)
 

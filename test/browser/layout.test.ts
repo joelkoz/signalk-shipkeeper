@@ -33,7 +33,12 @@ describe('D82: a list beside its record', () => {
     const page = await app.open('#/')
     await tab(page, name)
     await settles(() => path(page)).toMatch(address)
-    // An open job above its completed step is in the history only for context (D97).
+    // The latest service is a step of an open job. That is in the history only for context, and starts closed (D97).
+    if (name === 'History') {
+      const job = pane(page, list).locator('li').filter({ hasText: 'Open service inside' })
+      expect(await job.locator('a').getAttribute('data-context')).toBe('true')
+      await job.getByRole('button', { name: /^Steps of/ }).click()
+    }
     const links = pane(page, list).locator('li a:not([data-context])')
     await expect.poll(() => pane(page, list).locator('[aria-current="true"]').count()).toBe(1)
     expect(await links.first().getAttribute('aria-current')).toBe('true')

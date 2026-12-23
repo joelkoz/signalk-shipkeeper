@@ -6,15 +6,15 @@ import { entry } from '../../components/GrowingList'
 import rowClasses from '../../components/Row.module.css'
 import { indent, useNodes } from '../../components/useNodes'
 import { WorkRow } from '../../components/WorkRow'
-import { closedJobs } from '../../lib/hierarchy'
+import { foldsOf } from '../../lib/hierarchy'
 import { type WorkSearch, filtersOf } from './criteria'
 import classes from './Work.module.css'
 
-const jobs = closedJobs('tasks')
+const folds = foldsOf('tasks')
 
 /** The list for narrow spaces: one block per task. */
 export function WorkRows({ page, search, selected }: { page: Result<'listOutstandingTasks'>; search: WorkSearch; selected: string | null }) {
-  const { nodes, fold, flat } = useNodes(page.items, { view: search.view, filters: filtersOf(search), jobs })
+  const { nodes, fold, flat } = useNodes(page.items, { view: search.view, filters: filtersOf(search), folds })
   return (
     <ul className={rowClasses.list}>
       {nodes.map((node) => {

@@ -1,6 +1,6 @@
 import { ActionIcon, SegmentedControl } from '@mantine/core'
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
-import { type ClosedJobs, type Node, closedFor, toNodes, toggle, visible } from '../lib/hierarchy'
+import { type FoldStore, type Node, closedIn, setOpen, toNodes, visible } from '../lib/hierarchy'
 import { useStore } from '../lib/store'
 
 /** The view in an address, where the hierarchy is the one left out. */
@@ -24,22 +24,24 @@ export function ViewControl({ view, onChange }: { view: ListView; onChange(view:
 }
 
 /** The rows to show, in either view, and the control that folds a job. */
-export function useNodes<T extends { task: { id: string; parentTaskId: string | null; title: string } }>(items: T[], { view, filters, jobs }: {
+export function useNodes<T extends { task: { id: string; parentTaskId: string | null; title: string } }>(items: T[], { view, filters, folds, startClosed = false }: {
   view: ListView
-  /** What is filtered by. Other filters open every job again. */
+  /** What is filtered by. With other filters, every job is as it starts again. */
   filters: object
-  /** The list's own closed jobs. */
-  jobs: ClosedJobs
+  /** What the person opened and closed in this list. */
+  folds: FoldStore
+  /** Jobs are closed until someone opens them. */
+  startClosed?: boolean
 }) {
   const key = JSON.stringify(filters)
-  const closed = closedFor(useStore(jobs), key)
   const flat = view === 'flat'
   const all: Node<T>[] = flat ? items.map((item) => ({ item, depth: 0, children: 0 })) : toNodes(items)
+  const closed = closedIn(all, useStore(folds), key, startClosed)
   const fold = ({ item: { task }, children }: Node<T>) => {
     if (!children) return null
     const open = !closed.has(task.id)
     return (
-      <ActionIcon color="gray" onClick={() => toggle(jobs, key, task.id)} aria-expanded={open} aria-label={`Steps of ${task.title}`}>
+      <ActionIcon color="gray" onClick={() => setOpen(folds, key, task.id, !open)} aria-expanded={open} aria-label={`Steps of ${task.title}`}>
         {open ? <IconChevronDown size={20} /> : <IconChevronRight size={20} />}
       </ActionIcon>
     )

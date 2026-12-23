@@ -5,13 +5,13 @@ import { displayUnit } from '../src/lib/units'
 
 // The router reads the address when it loads.
 vi.hoisted(() => {
-  Object.assign(globalThis, { window: { location: { hash: '' } }, sessionStorage: { getItem: () => null }, document: { cookie: '' } })
+  Object.assign(globalThis, { window: { location: { hash: '' } }, sessionStorage: { getItem: () => null, setItem: () => {} }, document: { cookie: '' } })
 })
 const { link, match } = await import('../src/app/router')
 const criteria = await import('../src/views/work/criteria')
 const { showsTask, toRecord, toValues } = await import('../src/views/work/task-values')
 const { savePreference, parsePreferences, DEFAULTS } = await import('../src/views/work/preferences')
-const { closedFor, closedJobs, groupsOf, hiddenIn, toNodes, toggle, visible } = await import('../src/lib/hierarchy')
+const { closedIn, foldsOf, groupsOf, hiddenIn, setOpen, toNodes, visible } = await import('../src/lib/hierarchy')
 const completion = await import('../src/views/work/completion')
 const { toSession } = await import('../src/session/session')
 
@@ -84,18 +84,38 @@ describe('jobs with steps (D62, D63)', () => {
     ])
     expect(groups(true)).toEqual([[false, list.map((n) => n.item.task.id)]])
   })
-  it('keeps closed jobs over a reload, apart for each list (D94, D97)', () => {
+  it('starts jobs open or closed at every level, until the person chooses (D62, D97)', () => {
+    const folds = foldsOf('tasks')
+    const closed = (start: boolean, filters = '') => [...closedIn(nodes, folds.get(), filters, start)]
+    expect([closed(false), closed(true)]).toEqual([[], ['job', 'part']])
+    setOpen(folds, '', 'job', true)
+    expect(closed(true)).toEqual(['part'])
+    setOpen(folds, '', 'part', true)
+    setOpen(folds, '', 'job', false)
+    expect(closed(true)).toEqual(['job'])
+    // Steps that come later do not change what was chosen, and a job among them starts as the others do.
+    const more = toNodes([...nodes.map((n) => n.item), item('late', null), item('its step', 'late')])
+    expect([...closedIn(more, folds.get(), '', true)]).toEqual(['job', 'late'])
+    // Other filters start afresh.
+    expect([closed(true, 'b'), closed(false, 'b')]).toEqual([['job', 'part'], []])
+  })
+  it('keeps what was opened and closed over a reload, apart for each list (D94, D97)', () => {
     const kept = new Map<string, string>()
     vi.stubGlobal('sessionStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) })
-    toggle(closedJobs('history'), 'a', 'job')
-    expect([...closedFor(closedJobs('history').get(), 'a')]).toEqual(['job'])
-    expect(closedFor(closedJobs('history').get(), 'b').size).toBe(0)
-    expect(closedFor(closedJobs('tasks').get(), 'a').size).toBe(0)
-    kept.set('shipkeeper:closed:history', '{"filters":1')
-    expect(closedJobs('history').get().jobs.size).toBe(0)
+    const closed = (list: string, start: boolean) => [...closedIn(nodes, foldsOf(list).get(), 'a', start)]
+    // From before jobs started closed, when only the closed ones were kept.
+    kept.set('shipkeeper:closed:history', '{"filters":"a","jobs":["job"]}')
+    expect(closed('history', false)).toEqual([])
+    setOpen(foldsOf('history'), 'a', 'job', true)
+    setOpen(foldsOf('history'), 'a', 'part', false)
+    expect([closed('history', true), closed('history', false)]).toEqual([['part'], ['part']])
+    expect([closed('tasks', true), closed('tasks', false)]).toEqual([['job', 'part'], []])
+    for (const bad of ['{"filters":1', '{"filters":"a","jobs":3}', 'null']) {
+      kept.set('shipkeeper:folds:history', bad)
+      expect(foldsOf('history').get().jobs.size).toBe(0)
+    }
     vi.unstubAllGlobals()
   })
-  it('opens everything again under new filters', () => expect(closedFor({ filters: 'a', jobs: new Set(['job']) }, 'b').size).toBe(0))
 })
 
 describe('completion (D64 to D66)', () => {

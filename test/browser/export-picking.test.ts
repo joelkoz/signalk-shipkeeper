@@ -23,7 +23,12 @@ afterAll(() => app?.close())
 const COUNT = SINGLE + 2
 const record = async (title: string, completion: object, parentTaskId?: string) =>
   (await app.api.ok('recordService', { title, target: { kind: 'vessel' }, completion, ...(parentTaskId ? { parentTaskId } : {}) })).task.id as string
-const open = (size: Size, path = '#/history') => openList(app, size, path)
+/** The list with its one job open, so that its step is there to tick. */
+async function open(size: Size, path = '#/history') {
+  const page = await openList(app, size, path)
+  if (!path.includes('view=flat')) await page.getByRole('button', { name: 'Steps of Yearly service' }).click()
+  return page
+}
 const boxes = (page: Page) => page.locator('[data-list-body]').getByRole('checkbox')
 const press = (page: Page, name: string) => picks(page).getByRole('button', { name, exact: true }).click()
 const selected = (page: Page, count: number) => picks(page).getByText(`${count} selected`, { exact: true }).waitFor()

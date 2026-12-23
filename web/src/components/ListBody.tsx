@@ -96,10 +96,10 @@ export function ListBody({ listed, children }: {
     was.current.fixed = fixed
   }, [fixed])
 
-  // Scrolls to the open record when it opens, or once its row is there, and not again. The page stays where it is.
+  // Scrolls to the open record when it opens, or once its row is there, and not again. In a closed job, that is the job's row. The page stays where it is.
   useEffect(() => {
     if (!beside || shown.current === selected) return
-    const row = body.current!.querySelector<HTMLElement>('[aria-current="true"]')
+    const row = body.current!.querySelector<HTMLElement>('[aria-current="true"], a[data-holding]')
     // A tree opens the way to its row first, and scrolls to it itself.
     if (!row || row.closest('[data-tree]')) return
     shown.current = selected

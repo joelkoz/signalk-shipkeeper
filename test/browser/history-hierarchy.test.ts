@@ -33,10 +33,18 @@ beforeAll(async () => {
     ...Array.from({ length: STEPS }, (_, i) => record(`Refit step ${two(i)}`, { serviceDate: day(-100), dateQuality: 'actual', cost: '1', currency: 'USD' }, ids.refit)),
     ...Array.from({ length: SINGLE }, (_, i) => record(`Older service ${two(i)}`, { serviceDate: day(-200 - i), dateQuality: 'actual' }))
   ])
+  // Comes with a later block.
+  ids.survey = await record('Old survey', { serviceDate: day(-215), dateQuality: 'actual' })
+  ids.hull = await record('Old hull survey', { serviceDate: day(-215), dateQuality: 'actual' }, ids.survey)
+  ids.keel = await record('Old keel survey', { serviceDate: day(-215), dateQuality: 'actual' }, ids.hull)
 })
 afterAll(() => app?.close())
 
-const COUNT = 8 + 1 + STEPS + SINGLE
+const COUNT = 8 + 1 + STEPS + SINGLE + 3
+/** Rows with every job closed: the services by themselves, and four jobs. */
+const CLOSED = 2 + SINGLE + 4
+/** At least those are there without scrolling, and more on a tall screen. The first 50 services are only 4 rows, so the next 50 follow by themselves. */
+const FIRST = 34
 const record = async (title: string, completion: object, parentTaskId?: string) =>
   (await app.api.ok('recordService', { title, target: vessel, completion, ...(parentTaskId ? { parentTaskId } : {}) })).task.id as string
 const history = async (view: 'hierarchy' | 'flat', args: object = {}): Promise<any[]> => (await app.api.ok('listServiceHistory', { pageSize: '500', view, ...args })).items
@@ -47,6 +55,12 @@ const depths = (page: Page) => rows(page).evaluateAll((all) => all.map((e) => pa
 const box = (page: Page, id: string) => row(page, id).getByRole('checkbox')
 const view = (page: Page, name: 'Hierarchy' | 'Flat') => page.getByRole('radiogroup', { name: 'View' }).getByText(name, { exact: true }).click()
 const fold = (page: Page, title: string) => page.getByRole('button', { name: `Steps of ${title}`, exact: true })
+const isOpen = (page: Page, title: string) => fold(page, title).getAttribute('aria-expanded')
+/** Opens every job in the list, those inside others too. */
+async function unfold(page: Page) {
+  const closed = page.locator('[data-entry] button[aria-expanded="false"]')
+  while (await closed.count()) await closed.first().click()
+}
 const open = (size: Size, path = '#/history') => openList(app, size, path)
 const small = (size: Size, more = '') => open(size, `#/history?search=${SMALL}${more}`)
 
@@ -97,6 +111,69 @@ it.each(ALL)('D97: shows steps under their job, or right after it, on a %s', asy
   await view(page, 'Hierarchy')
   await settles(() => names(page)).toEqual(['job', 'belts', 'bolt'])
   expect(page.url()).not.toContain('view=')
+  await page.context().close()
+})
+
+it.each(ALL)('D97: starts every job closed at every level, also those that load later, on a %s', async (size) => {
+  const page = await open(size)
+  await settles(() => rows(page).count()).toBeGreaterThanOrEqual(FIRST)
+  expect(await scroller(page, 'place')).toBe(0)
+  expect(new Set(await depths(page))).toEqual(new Set([0]))
+  for (const title of ['Yearly engine service', 'Repower', 'Winter refit', 'Old survey']) expect(await isOpen(page, title)).toBe('false')
+  await page.getByText(`${COUNT} services`, { exact: true }).waitFor()
+  await row(page, ids.job!).getByText('3 of 3 completed').waitFor()
+  // An open job is no service, so it says that there are some inside.
+  await row(page, ids.open!).getByRole('link', { name: 'Services inside' }).waitFor()
+  expect(await page.getByText('Services inside').count()).toBe(1)
+  await expectNoSideScroll(page)
+  await shot(page, `history-start-${size}`)
+
+  // One level opens at a time, and nothing above it moves.
+  const top = await at(page, ids.job!)
+  await fold(page, 'Yearly engine service').click()
+  await settles(() => names(page).then((n) => n.slice(0, 5))).toEqual(['job', 'belts', 'impeller', 'before', 'open'])
+  expect(await isOpen(page, 'Yearly belts')).toBe('false')
+  expect(await at(page, ids.job!)).toBe(top)
+  await toEnd(page, CLOSED + 3)
+  await scroller(page, 0)
+  await fold(page, 'Repower').click()
+  await row(page, ids.mounts!).waitFor()
+  expect(await page.getByText('Services inside').count()).toBe(0)
+
+  // Whatever is searched for is in sight. Without the search, the list is as it was left.
+  await page.getByRole('searchbox').fill('keel')
+  await settles(() => names(page)).toEqual(['survey', 'hull', 'keel'])
+  await page.getByRole('searchbox').fill('')
+  await settles(() => rows(page).count()).toBeGreaterThanOrEqual(FIRST)
+  expect(await page.locator('[data-entry] button[aria-expanded="true"]').count()).toBe(2)
+  expect([await isOpen(page, 'Old survey'), await isOpen(page, 'Repower')]).toEqual(['false', 'true'])
+  await page.context().close()
+})
+
+it('D97: shows where a service is when it is opened from its job, and goes back and forth', async () => {
+  const page = await open('desktop')
+  // The list is elsewhere, and comes to the closed job.
+  await toEnd(page, CLOSED)
+  await settles(() => scroller(page, 'place')).toBeGreaterThan(500)
+  await page.goto(`${page.url().split('#')[0]}#/history/${ids.keel}`)
+  await page.getByRole('heading', { level: 1, name: 'Old keel survey' }).waitFor()
+  await row(page, ids.survey!).getByText('Open service inside').waitFor()
+  const inView = async () => {
+    const [a, b] = [(await row(page, ids.survey!).boundingBox())!, (await page.locator('[data-list-body]').boundingBox())!]
+    return a.y >= b.y - 1 && a.y + a.height <= b.y + b.height + 1
+  }
+  await settles(inView).toBe(true)
+  // The mark goes down with the job that is still closed, and ends at the service itself.
+  await fold(page, 'Old survey').click()
+  await row(page, ids.hull!).getByText('Open service inside').waitFor()
+  expect(await row(page, ids.survey!).getByText('Open service inside').count()).toBe(0)
+  await fold(page, 'Old hull survey').click()
+  await row(page, ids.keel!).and(page.locator('[data-selected]')).waitFor()
+  expect(await page.getByText('Open service inside').count()).toBe(0)
+  await row(page, ids.hull!).getByRole('link').click()
+  await page.getByRole('heading', { level: 1, name: 'Old hull survey' }).waitFor()
+  await fold(page, 'Old survey').click()
+  await row(page, ids.survey!).getByText('Open service inside').waitFor()
   await page.context().close()
 })
 
@@ -170,11 +247,12 @@ it.each(ALL)('D97, D94: goes on through a long job in both views, each service o
   expect(order).toHaveLength(COUNT + 1)
   // The first block ends among the steps of the refit.
   expect((await history('hierarchy'))[51].task.parentTaskId).toBe(ids.refit)
-  // The first 50 services, and the open job.
-  await settles(() => rows(page).count()).toBe(51)
+  await settles(() => rows(page).count()).toBeGreaterThanOrEqual(FIRST)
+  await unfold(page)
   await toEnd(page, COUNT + 1)
   expect(await listed(page)).toEqual(order)
-  expect(parts).toEqual(['2×50', '3×50'])
+  // Each block was read once. Some may have come before this was watched.
+  expect('2×50,3×50'.endsWith(parts.join())).toBe(true)
   // The refit came with every block, and matched in the first.
   expect(await page.getByText('Context only').count()).toBe(1)
   await page.getByText(`All ${COUNT} services are shown`).waitFor()
@@ -206,24 +284,24 @@ it.each(ALL)('D97, D94: goes on through a long job in both views, each service o
 
 it('D97, D94: loads on past the steps of a closed job, and selects them too', async () => {
   const page = await open('desktop')
-  await fold(page, 'Winter refit').click()
-  await toEnd(page, COUNT + 1 - STEPS)
+  await toEnd(page, CLOSED)
   await startPicking(page)
   await page.getByRole('checkbox', { name: `Select all (${COUNT})` }).click()
   await page.getByText(`${COUNT} selected`, { exact: true }).waitFor()
   await row(page, ids.refit!).getByText(`${STEPS} selected inside`).waitFor()
-  // Closed jobs stay closed while looking elsewhere.
+  // An opened job stays open while looking elsewhere, and the rest stay closed.
+  await fold(page, 'Winter refit').click()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'People' }).click()
   await page.getByRole('heading', { level: 1, name: 'People' }).waitFor()
   await page.goBack()
-  await settles(() => rows(page).count()).toBe(COUNT + 1 - STEPS)
+  await settles(() => rows(page).count()).toBe(CLOSED + STEPS)
   await page.context().close()
 })
 
-it.each(['desktop', 'phone'] as const)('D97, D94: keeps a job closed over a reload, and returns to the same place below it, on a %s', async (size) => {
+it.each(['desktop', 'phone'] as const)('D97, D94: keeps a job open over a reload, and returns to the same place below it, on a %s', async (size) => {
   const page = await open(size)
   await fold(page, 'Winter refit').click()
-  await toEnd(page, COUNT + 1 - STEPS)
+  await toEnd(page, CLOSED + STEPS)
   const id = (await all('hierarchy')).at(-12)!
   await row(page, id).evaluate((e) => e.scrollIntoView({ block: 'center' }))
   const top = await at(page, id)
@@ -232,9 +310,9 @@ it.each(['desktop', 'phone'] as const)('D97, D94: keeps a job closed over a relo
   await page.reload()
   await page.getByRole('heading', { level: 1, name: /Older service/ }).waitFor()
   if (size === 'phone') await page.goBack()
-  await settles(() => rows(page).count()).toBe(COUNT + 1 - STEPS)
+  await settles(() => rows(page).count()).toBe(CLOSED + STEPS)
   await settles(() => at(page, id)).toBe(top)
-  expect(await fold(page, 'Winter refit').getAttribute('aria-expanded')).toBe('false')
+  expect([await isOpen(page, 'Winter refit'), await isOpen(page, 'Yearly engine service')]).toEqual(['true', 'false'])
   await page.context().close()
 })
 
@@ -253,7 +331,7 @@ it('D97, D78: says that a job shown for context is still selected', async () => 
 
 it('D97, D94: loads every service for Select all, past those shown for context', async () => {
   const page = await open('desktop')
-  await settles(() => rows(page).count()).toBe(51)
+  await unfold(page)
   await startPicking(page)
   await page.getByRole('checkbox', { name: `Select all (${COUNT})` }).click()
   await page.getByText(`${COUNT} selected`, { exact: true }).waitFor()
@@ -261,15 +339,22 @@ it('D97, D94: loads every service for Select all, past those shown for context',
   await page.context().close()
 })
 
-it('D97: opens a service that is inside a job further down, and keeps the list in place as steps come and go', async () => {
+it('D97: marks the closed job with the open service, and keeps the list in place as steps come and go', async () => {
   const order = await all('hierarchy')
   const id = order[68]!
   const page = await app.open(`#/history/${id}`)
   await page.getByRole('heading', { level: 1, name: /Refit step/ }).waitFor()
-  await settles(() => rows(page).count()).toBe(51)
+  await settles(() => rows(page).count()).toBeGreaterThanOrEqual(FIRST)
   expect(await scroller(page, 'place')).toBe(0)
-  await scroller(page, 'end')
-  await settles(() => rows(page).count()).toBe(101)
+  await row(page, ids.refit!).getByRole('link', { name: 'Open service inside' }).waitFor()
+  expect(await page.locator('[data-list-body] [aria-current]').count()).toBe(0)
+  await shot(page, 'history-open-inside')
+  // Opening the job shows its steps, and does not take the list to the open one.
+  await fold(page, 'Winter refit').click()
+  await settles(() => rows(page).count()).toBeGreaterThanOrEqual(FIRST + STEPS)
+  expect(await scroller(page, 'place')).toBe(0)
+  expect(await page.getByText('Open service inside').count()).toBe(0)
+  await fold(page, 'Yearly engine service').click()
   await row(page, id).and(page.locator('[data-selected]')).waitFor()
   await row(page, id).evaluate((e) => e.scrollIntoView({ block: 'center' }))
   const top = await at(page, id)
