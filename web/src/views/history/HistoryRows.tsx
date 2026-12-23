@@ -7,6 +7,7 @@ import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { DateText } from '../../components/DateField'
 import { entry } from '../../components/GrowingList'
+import { FoundIn } from '../../components/FoundIn'
 import { Tag } from '../../components/labels'
 import rows from '../../components/Row.module.css'
 import { indent, useNodes } from '../../components/useNodes'
@@ -153,6 +154,7 @@ const Row = memo(function Row({ item, href, ticked, current, entered, inside, ho
           {inside > 0 && <strong>{inside} selected inside</strong>}
         </span>
         {entered && <span className={rows.target}>Entered {entered}</span>}
+        <FoundIn excerpts={item.foundIn} />
       </a>
     </>
   )

@@ -76,6 +76,16 @@ describe('work list', () => {
     expect(q.work({ assigneeId: null }).total).toBe(2)
   })
 
+  it('D100: searches the title, target, description and notes, and explains a match out of sight', () => {
+    const pump = unit('Bilge Pump')
+    task('Check the float switch', { target: on(pump), notes: 'Sticks when it is cold' })
+    task('Paint the locker')
+    expect(titles(q.work({ search: 'pump check' }).items)).toEqual(['Check the float switch'])
+    const page = q.work({ search: 'cold float' })
+    expect(page).toMatchObject({ total: 1, items: [{ foundIn: [{ field: 'notes', text: 'Sticks when it is cold' }] }] })
+    expect(q.work({ search: 'cold paint' }).total).toBe(0)
+  })
+
   it('D62: counts the same tasks in both views and keeps progress on the parent', () => {
     const job = task('Annual service')
     const steps = [1, 2, 3, 4, 5].map((n) => task(`Step ${n}`, { parentTaskId: job }))
@@ -150,6 +160,26 @@ describe('history', () => {
     expect(titles(q.history().items)).toEqual(['new', 'old invoice'])
     expect(titles(q.history({}, { sort: 'recorded' }).items)).toEqual(['old invoice', 'new'])
     expect(titles(q.history({ search: ' INVOICE ' }).items)).toEqual(['old invoice'])
+  })
+
+  it('D100: finds every word in any order, in the notes too, and says where', () => {
+    const pump = unit('Raw Water Pump')
+    service('Replace impeller', '2027-01-02', { target: on(pump), completion: { dateQuality: 'actual', serviceDate: '2027-01-02', notes: 'Two vanes were missing. Found them in the heat exchanger.' } })
+    service('Clean strainer', '2027-01-03', { target: on(pump), description: 'After the overheating alarm', notes: 'Bring a bucket' })
+    const search = (text: string) => q.history({ search: text })
+    for (const text of ['pump impeller', 'impeller PUMP', 'pel ump']) {
+      expect(titles(search(text).items)).toEqual(['Replace impeller'])
+      expect(search(text).items[0]).not.toHaveProperty('foundIn')
+    }
+    // One word in sight and one that is not.
+    expect(search('impeller vanes').items[0]!.foundIn).toEqual([{ field: 'completion.notes', text: 'Two vanes were missing. Found them in the heat exchanger.' }])
+    expect(search('bucket overheating').items[0]!.foundIn).toEqual([
+      { field: 'description', text: 'After the overheating alarm' },
+      { field: 'notes', text: 'Bring a bucket' }
+    ])
+    expect(search('vanes bucket').total).toBe(0)
+    expect(q.historyIds({ search: 'vanes' })).toEqual(search('vanes').items.map((i) => i.task.id))
+    expect(q.history({ search: 'vanes' }, { view: 'hierarchy' }).items[0]!.foundIn).toHaveLength(1)
   })
 })
 
@@ -374,6 +404,8 @@ describe('canceled work (D07, D11)', () => {
     expect(found()).toEqual(['Replace hose', 'Paint locker', 'Replace belt'])
     expect(found({ search: ' REPLACE ' })).toEqual(['Replace hose', 'Replace belt'])
     expect(found({ search: 'yard did' })).toEqual(['Replace hose'])
+    expect(found({ search: 'did hose' })).toEqual(['Replace hose'])
+    expect(q.canceledWork({ search: 'yard' }).items[0]!.foundIn).toEqual([{ field: 'cancellation.reason', text: 'Yard did it' }])
     expect(found({ search: 'port engine' })).toEqual(['Replace belt'])
     expect(found({ target: on(engine) })).toEqual(['Replace belt'])
     expect(found({ priority: 'low' })).toEqual(['Paint locker'])

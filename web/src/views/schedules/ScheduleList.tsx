@@ -18,6 +18,7 @@ import { EmptyState, ErrorState, QueryState } from '../../components/states'
 import { useMeters } from '../../components/useMeters'
 import { useShowCurrent } from '../../components/useShowCurrent'
 import { termsText } from '../../lib/procedure'
+import { finds } from '../../lib/search'
 import type { Model, Recommendation, Schedule } from '../../api/types'
 import { useSession } from '../../session/session'
 import classes from './Schedules.module.css'
@@ -55,7 +56,6 @@ export function ScheduleList({ search, selected }: { search: Search<'schedules'>
   const status = search.status ?? 'active'
   const to = (next: Search<'schedules'>) => here(next)
   const named = (value: string) => targets?.find((t) => t.value === value)
-  const words = (search.search ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean)
   const component = search.component && named(`component:${search.component}`)
   const templateById = new Map(templates.data?.map((t) => [t.id, t]))
   const modelById = new Map(models.data?.map((m) => [m.id, m]))
@@ -66,8 +66,7 @@ export function ScheduleList({ search, selected }: { search: Search<'schedules'>
     .filter(({ s, target }) => {
       const template = s.templateId ? templateById.get(s.templateId) : undefined
       const model = template && modelById.get(template.modelId)
-      const text = `${s.procedure.title} ${target} ${model ? modelText(model) : ''}`.toLocaleLowerCase()
-      return words.every((w) => text.includes(w))
+      return finds(search.search, s.procedure.title, target, model && modelText(model))
     })
 
   // A schedule outlives its recommendation, retired. It is then listed by what it is for.
@@ -114,7 +113,7 @@ export function ScheduleList({ search, selected }: { search: Search<'schedules'>
   // Groups fold, so that a long list stays short. A search or a filter opens what it found.
   const kept = useStore(openGroups)
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
-  const narrowed = words.length > 0 || Boolean(search.component)
+  const narrowed = Boolean(search.search?.trim()) || Boolean(search.component)
   const isOpen = (key: string) => (narrowed ? !folded.has(key) : kept.has(key))
   const fold = (key: string, open: boolean) => {
     if (!narrowed) return setGroupsOpen([key], open)

@@ -24,6 +24,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
+| D100 | Searching |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1184,6 +1185,25 @@ The owner asked for this on December 23, 2026. Every service in History had a ch
 - What was left out in the dialog before picking, such as costs, is still left out when it opens again. Dropping that without a word could give away what someone meant to keep private. After an export that worked, the next one includes everything again (D76, D77), and the dialog says so.
 - Picking lasts through filters, another order or view, an open service and other screens, as the ticks did before. A reload ends it, as it cleared the ticks before.
 
+## D100 · One way to search (accepted)
+
+This was settled during implementation. An AI agent that used ShipKeeper to look into a problem missed work that was on record. A search took its text as one phrase, so “pump impeller” did not find “Impeller of the raw water pump”. The history looked only at titles and names, although what was found and done is mostly in the notes. Some lists in the webapp already searched by word, others by phrase.
+
+**Question.** What does a search look for?
+
+- A. The text as one phrase, in more fields. (rejected)
+- **B. Every word, in any order and in any of the fields searched.** (chosen)
+- C. Any of the words, with the best matches first. (rejected)
+
+A keeps missing what is written in another order. C always finds something, but the total then says nothing, and an export of what a search finds would hold services that have little to do with it. With B a second word always narrows the search, which is what the document list did already.
+
+**Decision.** Every search takes its text as words. Each must occur, as a word or as part of one, in any order and in any of the fields searched, ignoring case. One word can be in the title and another in the notes. The rest:
+
+- The history searches the title, the name of the target, the description, the task's notes and the notes on the service. Tasks that are open or canceled are searched the same way, canceled ones also by their reason. Exports by filter hold what the filter finds, so they follow.
+- A match in a field that the list does not show would look like a mistake. The result names the field and gives the text around the words, and the webapp shows that in the row. A match in the title or the name of the target needs none.
+- People are not searched. Who did the work and who it is assigned to are filters of their own.
+- Finding equipment still leaves out retired units unless asked, because most questions are about what is on board. The result now says how many matches it left out, by status, so that a unit that was replaced is not taken for one that never existed.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, and D99 shows check boxes in History only while services are picked for an export. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, and D100 makes every search work by word. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

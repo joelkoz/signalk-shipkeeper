@@ -67,6 +67,9 @@ const STATUSES = 'Where the task or schedule stands now. uncertain cannot be tol
 const removed = obj({ removed: bool('True once it is gone.') })
 const quality = opt(oneOf(['actual', 'estimated'], 'Defaults to actual.'))
 
+/** Every search works alike (D100). */
+const words = (fields: string) => opt(str(`Words that must all occur, in any order and ignoring case, in ${fields}.`))
+
 const workCriteria = {
   category: orNone(CATEGORIES, 'Kind of task.'),
   severity: orNone(SEVERITIES, 'Consequence of leaving it.'),
@@ -75,16 +78,17 @@ const workCriteria = {
   status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], STATUSES)),
   targetKind: opt(oneOf(['component', 'system', 'location', 'vessel'], 'What the work is for.')),
   targetId: opt(uuid('Required with a target kind other than vessel.')),
-  includeSubcomponents: opt(bool('Include parts of a component target.', { default: true }))
+  includeSubcomponents: opt(bool('Include parts of a component target.', { default: true })),
+  search: words('the title, the name of the target, the description or the notes')
 }
-const { status: _status, ...canceledCriteria } = workCriteria
+const { status: _status, search: _search, ...canceledCriteria } = workCriteria
 export const historyCriteria = {
   componentId: opt(uuid('Scope to one unit.')),
   includeSubcomponents: opt(bool('Include its current parts.', { default: true })),
   category: orNone(CATEGORIES, 'Kind of task.'),
   assigneeId: idOrNone('Responsible party.'),
   performerId: idOrNone('Party that did the task.'),
-  search: opt(str('Part of a title or target name.')),
+  search: words('the title, the name of the target, the description, the task notes or the notes on the service'),
   from: opt(date('First service date, inclusive.')),
   through: opt(date('Last service date, inclusive.')),
   includeUndated: opt(bool('With a date range, also include services without a date.', { default: false }))
@@ -165,11 +169,12 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'exploreEquipment', method: 'get', path: '/equipment', access: 'read', tag: 'Equipment',
     summary: 'Find equipment by system, location, assembly and text. Filters combine, and each unit appears once.',
+    description: 'Only installed units are listed unless you ask for others. hiddenByStatus counts the matches left out for that reason.',
     query: {
       systemId: opt(uuid('Includes systems beneath it.')),
       locationId: opt(uuid('Includes locations beneath it.')),
       assemblyId: opt(uuid('A unit and all of its parts.')),
-      search: opt(str('Part of a name, manufacturer, model number, variant or serial number.')),
+      search: words('the name, manufacturer, model number, variant or serial number'),
       status: opt(oneOf(['installed', 'retired', 'all'], 'Defaults to installed.')),
       ...page
     },
@@ -483,7 +488,8 @@ export const OPERATIONS: Operation[] = [
           assigneeId: none(a.assigneeId),
           status: a.status,
           target: target(a) as never,
-          includeSubcomponents: a.includeSubcomponents
+          includeSubcomponents: a.includeSubcomponents,
+          search: a.search
         },
         a
       )
@@ -491,7 +497,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'listCanceledTasks', method: 'get', path: '/tasks/canceled', access: 'read', tag: 'Tasks',
     summary: 'List canceled tasks with their reasons, newest first. They are in no other list.',
-    query: { ...canceledCriteria, search: opt(str('Part of a title, reason or target name.')), ...page },
+    query: { ...canceledCriteria, search: words('the title, the name of the target, the reason, the description or the notes'), ...page },
     response: ref('CanceledPage'),
     run: ({ services }, a) =>
       services.queries.canceledWork(

@@ -18,6 +18,7 @@ import {
 } from './catalog-records.js'
 import { type Core, RESOURCES } from './core.js'
 import { conflict, invalid, notFound } from './errors.js'
+import { matcher } from './search.js'
 
 export type { CatalogHooks } from './catalog-records.js'
 export type { Collection } from './catalog-collection.js'
@@ -34,6 +35,7 @@ export interface ExploreQuery {
   systemId?: string
   locationId?: string
   assemblyId?: string
+  /** Every word has to occur in the name, manufacturer, model number, variant or serial number (D100). */
   search?: string
   /** Defaults to installed. */
   status?: 'installed' | 'retired' | 'all'
@@ -45,6 +47,8 @@ export interface ExplorePage {
   items: ComponentInstance[]
   /** Matches across all pages. */
   total: number
+  /** Matches that the status filter left out. A search that finds nothing installed may be about a unit that was retired. */
+  hiddenByStatus: Record<ComponentInstance['status'], number>
   page: number
   pageSize: number
 }
@@ -318,7 +322,7 @@ export class Catalog {
 
   /** Finds equipment by system, location, assembly and identity (D56). */
   explore(query: ExploreQuery = {}): ExplorePage {
-    const { systemId, locationId, assemblyId, status = 'installed', page = 1, pageSize = DEFAULT_PAGE_SIZE } = query
+    const { status = 'installed', page = 1, pageSize = DEFAULT_PAGE_SIZE } = query
     if (!Number.isInteger(page) || page < 1) throw invalid('page', 'page must be 1 or more')
     if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
       throw invalid('pageSize', `pageSize must be from 1 to ${MAX_PAGE_SIZE}`)
@@ -326,13 +330,28 @@ export class Catalog {
     if (!['installed', 'retired', 'all'].includes(status)) {
       throw invalid('status', 'status must be installed, retired or all')
     }
+    const found = this.units(query)
+    const wanted = (unit: ComponentInstance) => status === 'all' || unit.status === status
+    const matches = found.filter(wanted)
+    const hidden = (of: ComponentInstance['status']) => found.filter((unit) => unit.status === of && !wanted(unit)).length
+    const start = (page - 1) * pageSize
+    return {
+      items: matches.slice(start, start + pageSize),
+      total: matches.length,
+      hiddenByStatus: { installed: hidden('installed'), retired: hidden('retired') },
+      page,
+      pageSize
+    }
+  }
+
+  /** Every unit that matches, whatever its status. */
+  units({ systemId, locationId, assemblyId, search }: Pick<ExploreQuery, 'systemId' | 'locationId' | 'assemblyId' | 'search'>): ComponentInstance[] {
     const conditions = ['1']
     const values: string[] = []
     const add = (condition: string, value: string) => {
       conditions.push(condition)
       values.push(value)
     }
-    if (status !== 'all') add('r.status = ?', status)
     if (systemId !== undefined) {
       this.core.row('shipkeeperSystems', systemId)
       add(
@@ -348,17 +367,10 @@ export class Catalog {
       this.core.row('shipkeeperComponents', assemblyId)
       add(`r.id IN (${branch('shipkeeperComponents')})`, assemblyId)
     }
-    // Searched here because SQLite only ignores case for ASCII letters.
-    const sought = query.search?.trim().toLowerCase() ?? ''
-    const matches = this.core.db
+    const matches = matcher(search)
+    return this.core.db
       .all(`${COMPONENT_SELECT} WHERE ${conditions.join(' AND ')} ORDER BY ${COMPONENT_ORDER}`, ...values)
       .map(toComponent)
-      .filter((unit) =>
-        [unit.displayName, unit.manufacturer, unit.modelNumber, unit.variant, unit.serialNumber].some((value) =>
-          value?.toLowerCase().includes(sought)
-        )
-      )
-    const start = (page - 1) * pageSize
-    return { items: matches.slice(start, start + pageSize), total: matches.length, page, pageSize }
+      .filter((unit) => matches(unit.displayName, unit.manufacturer, unit.modelNumber, unit.variant, unit.serialNumber))
   }
 }

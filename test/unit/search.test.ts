@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { excerptOf, finder, matcher, wordsOf } from '../../src/service/search.js'
+
+describe('searching by word (D100)', () => {
+  it('takes each different word once, ignoring case and spaces', () => {
+    expect(wordsOf('  Oil  oil\tFILTER ')).toEqual(['oil', 'filter'])
+    expect(wordsOf(undefined)).toEqual([])
+  })
+
+  it('needs every word, in any order and any field', () => {
+    const match = matcher('zinc PORT')
+    expect(match('Port Engine', 'Heat exchanger zinc')).toBe(true)
+    expect(match('zinc on the port side')).toBe(true)
+    expect(match('Port Engine', null, undefined)).toBe(false)
+    expect(matcher(' ')(null)).toBe(true)
+  })
+
+  it('explains only the words that are out of sight', () => {
+    const find = finder('port impeller')
+    expect(find(['Impeller, port side'], { notes: 'port impeller' })).toEqual([])
+    expect(find(['Port Engine'], { notes: 'The impeller lost a vane' })).toEqual([{ field: 'notes', text: 'The impeller lost a vane' }])
+    expect(find(['Port Engine'], { notes: null })).toBeNull()
+    expect(finder('')(['x'], { notes: 'y' })).toEqual([])
+  })
+
+  it('cuts the text around the words, between words', () => {
+    const filler = 'lorem ipsum dolor sit amet '.repeat(10)
+    const text = `${filler}the impeller lost a vane ${filler}and the zinc was gone ${filler}`
+    const excerpt = excerptOf(text, ['impeller', 'zinc'])
+    expect(excerpt).toMatch(/^… .*impeller.* … .*zinc.* …$/)
+    expect(excerpt.length).toBeLessThan(300)
+    for (const word of excerpt.split(' ')) expect(['…', ...text.split(' ')]).toContain(word)
+  })
+
+  it('never cuts off what was found in a text without spaces', () => {
+    const excerpt = excerptOf(`${'x'.repeat(200)}AB-1234${'y'.repeat(200)}`, ['ab-1234'])
+    expect(excerpt).toContain('AB-1234')
+    expect(excerpt.length).toBeLessThan(150)
+  })
+})

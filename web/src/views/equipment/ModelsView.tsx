@@ -12,6 +12,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { EmptyState, QueryState } from '../../components/states'
+import { finds } from '../../lib/search'
 import { useSession } from '../../session/session'
 import forms from './Form.module.css'
 import { ModelDetail } from './ModelDetail'
@@ -47,9 +48,8 @@ function ModelList({ search, selected }: { search: string; selected: string | nu
   const { canWrite } = useSession()
   const models = useRecords('shipkeeperModels')
   const { data: units } = useRecords('shipkeeperComponents')
-  const words = search.toLocaleLowerCase().split(/\s+/).filter(Boolean)
   const found = (models.data ?? [])
-    .filter((m) => words.every((w) => modelText(m).toLocaleLowerCase().includes(w)))
+    .filter((m) => finds(search, modelText(m)))
     .sort((a, b) => modelText(a).localeCompare(modelText(b)) || (a.id < b.id ? -1 : 1))
   const href = (id: string) => link('model', { id, search: search || undefined })
   useFirstOpen(models.data && found.map((m) => m.id), href)

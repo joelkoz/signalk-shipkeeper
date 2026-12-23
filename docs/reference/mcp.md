@@ -32,7 +32,7 @@ Returns [Dashboard](#dashboard)
 
 ### explore_equipment
 
-Find equipment by system, location, assembly and text. Filters combine, and each unit appears once.
+Find equipment by system, location, assembly and text. Filters combine, and each unit appears once. Only installed units are listed unless you ask for others. hiddenByStatus counts the matches left out for that reason.
 
 Access: read. REST operation: exploreEquipment.
 
@@ -41,7 +41,7 @@ Access: read. REST operation: exploreEquipment.
 | `systemId` | string (uuid) |  | Includes systems beneath it. |
 | `locationId` | string (uuid) |  | Includes locations beneath it. |
 | `assemblyId` | string (uuid) |  | A unit and all of its parts. |
-| `search` | string |  | Part of a name, manufacturer, model number, variant or serial number. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number. |
 | `status` | `installed`, `retired`, `all` |  | Defaults to installed. |
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  | Rows on each page. |
@@ -492,6 +492,7 @@ Access: read. REST operation: listOutstandingTasks.
 | `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work is for. |
 | `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
 | `includeSubcomponents` | boolean |  | Include parts of a component target. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description or the notes. |
 | `sort` | `priority`, `due`, `severity` |  | What comes first. Defaults to priority, then due status. |
 | `view` | `hierarchy`, `flat` |  | Defaults to hierarchy, which adds parent jobs for context. |
 | `page` | integer |  | From 1. |
@@ -514,7 +515,7 @@ Access: read. REST operation: listCanceledTasks.
 | `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work is for. |
 | `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
 | `includeSubcomponents` | boolean |  | Include parts of a component target. |
-| `search` | string |  | Part of a title, reason or target name. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the name of the target, the reason, the description or the notes. |
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  | Rows on each page. |
 
@@ -616,7 +617,7 @@ Access: read. REST operation: listServiceHistory.
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
 | `performerId` | string |  | Party that did the task. Use none for records without one. |
-| `search` | string |  | Part of a title or target name. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description, the task notes or the notes on the service. |
 | `from` | string (date) |  | First service date, inclusive. |
 | `through` | string (date) |  | Last service date, inclusive. |
 | `includeUndated` | boolean |  | With a date range, also include services without a date. |
@@ -1835,6 +1836,15 @@ A schedule coming due.
 | `targetName` | string | Yes | Name of what it is for. |
 | `taskState` | `pending`, `returned` or null | Yes | The state of its task. Null without one. |
 
+### Excerpt
+
+A piece of a record in which words of a search were found.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `field` | string | Yes | The field, such as description, notes or completion.notes, which are the notes on the service. |
+| `text` | string | Yes | The text around the words, with … where something is left out. |
+
 ### TaskItem
 
 A task in a list.
@@ -1845,6 +1855,7 @@ A task in a list.
 | `targetName` | string | Yes | Name of what it is for. |
 | `evaluation` | [DueEvaluation](#dueevaluation) | Yes | Where its due points stand now. |
 | `matches` | boolean | Yes | False for a job shown only to give a match its context. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. |
 
 ### TaskPage
 
@@ -1866,6 +1877,7 @@ A canceled task in a list.
 |---|---|---|---|
 | `task` | [TaskInstance](#taskinstance) | Yes | The task. |
 | `targetName` | string | Yes | Name of what it was for. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. |
 
 ### CanceledPage
 
@@ -1887,6 +1899,7 @@ A service in the history.
 | `task` | [TaskInstance](#taskinstance) | Yes | The completed task. A job shown only for context can also be open or canceled, and then has no completion. |
 | `targetName` | string | Yes | Name of what it was for. |
 | `matches` | boolean | Yes | False for a job shown only to give a step its context, which only the hierarchy has. It is in no total. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. |
 
 ### HistoryPage
 
@@ -1912,6 +1925,7 @@ One page of equipment.
 | `total` | integer | Yes | Matching records on all pages. |
 | `page` | integer | Yes | Page number, from 1. |
 | `pageSize` | integer | Yes | Records per page. |
+| `hiddenByStatus` | { installed: integer; retired: integer } | Yes | Units that match everything except the status asked for, by their status. They are in no other count. |
 
 ### MaintenanceSummary
 
@@ -2060,7 +2074,7 @@ The same filters as the history. Null selects records without a value. Required 
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of work. Null is unclassified. |
 | `assigneeId` | string (uuid) or null |  | Who was responsible. |
 | `performerId` | string (uuid) or null |  | Who did the work. |
-| `search` | string |  | Text in the title or the name of what it was for. |
+| `search` | string |  | Every word must occur, in any order, in the title, the name of what it was for, the description, the task notes or the notes on the service. |
 | `from` | string (date) |  | Earliest service date, inclusive. |
 | `through` | string (date) |  | Latest service date, inclusive. |
 | `includeUndated` | boolean |  | With a date bound, also services without a date. Defaults to false. Ignored without a bound. |

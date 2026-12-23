@@ -2,6 +2,7 @@
 // parts of those units.
 import type { Component } from '../../api/types'
 import type { Search } from '../../app/router'
+import { finds } from '../../lib/search'
 import { Store } from '../../lib/store'
 
 export type EquipmentSearch = Search<'equipment'>
@@ -38,8 +39,8 @@ const byName = (a: { name: string; id: string }, b: { name: string; id: string }
  * unit open beside the tree.
  */
 export function equipmentTree(view: View, places: Place[], units: Component[], filter: TreeFilter, open?: string): Node[] {
-  const sought = filter.search.trim().toLowerCase()
-  const found = (...texts: (string | null | undefined)[]) => texts.some((t) => t?.toLowerCase().includes(sought))
+  const sought = filter.search.trim()
+  const found = (...texts: (string | null | undefined)[]) => finds(sought, ...texts)
   const wanted = (u: Component) =>
     (filter.status === 'all' || u.status === filter.status) && found(u.displayName, u.manufacturer, u.modelNumber, u.variant, u.serialNumber)
   const narrowed = narrows(filter)

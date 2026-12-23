@@ -124,6 +124,12 @@ const pageFields = {
   page: int('Page number, from 1.', { minimum: 1 }),
   pageSize: int('Records per page.', { minimum: 1 })
 }
+const foundIn = opt(
+  list(
+    ref('Excerpt'),
+    'Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are.'
+  )
+)
 const section = (item: string, description: string) =>
   obj({ total: int('How many there are in all.', { minimum: 0 }), items: list(ref(item), 'The first of them, in the order shown.') }, description)
 const outcomeCounts = {
@@ -674,12 +680,20 @@ export const SCHEMAS: Record<string, Schema> = {
     },
     'A schedule coming due.'
   ),
+  Excerpt: obj(
+    {
+      field: str("The field, such as description, notes or completion.notes, which are the notes on the service."),
+      text: str('The text around the words, with … where something is left out.')
+    },
+    'A piece of a record in which words of a search were found.'
+  ),
   TaskItem: obj(
     {
       task: refTo('TaskInstance', 'The task.'),
       targetName: str('Name of what it is for.'),
       evaluation: refTo('DueEvaluation', 'Where its due points stand now.'),
-      matches: bool('False for a job shown only to give a match its context.')
+      matches: bool('False for a job shown only to give a match its context.'),
+      foundIn
     },
     'A task in a list.'
   ),
@@ -687,13 +701,14 @@ export const SCHEMAS: Record<string, Schema> = {
     { items: list(ref('TaskItem'), 'The tasks on this page.'), ...pageFields, evaluatedAt: instant('The instant their status was evaluated at.') },
     'One page of tasks.'
   ),
-  CanceledItem: obj({ task: refTo('TaskInstance', 'The task.'), targetName: str('Name of what it was for.') }, 'A canceled task in a list.'),
+  CanceledItem: obj({ task: refTo('TaskInstance', 'The task.'), targetName: str('Name of what it was for.'), foundIn }, 'A canceled task in a list.'),
   CanceledPage: obj({ items: list(ref('CanceledItem'), 'The tasks on this page.'), ...pageFields }, 'One page of canceled tasks.'),
   HistoryItem: obj(
     {
       task: refTo('TaskInstance', 'The completed task. A job shown only for context can also be open or canceled, and then has no completion.'),
       targetName: str('Name of what it was for.'),
-      matches: bool('False for a job shown only to give a step its context, which only the hierarchy has. It is in no total.')
+      matches: bool('False for a job shown only to give a step its context, which only the hierarchy has. It is in no total.'),
+      foundIn
     },
     'A service in the history.'
   ),
@@ -707,7 +722,17 @@ export const SCHEMAS: Record<string, Schema> = {
     },
     'One page of the service history, with totals for every match.'
   ),
-  ComponentPage: obj({ items: list(ref('ComponentInstance'), 'The units on this page.'), ...pageFields }, 'One page of equipment.'),
+  ComponentPage: obj(
+    {
+      items: list(ref('ComponentInstance'), 'The units on this page.'),
+      ...pageFields,
+      hiddenByStatus: obj(
+        { installed: int('Installed units.', { minimum: 0 }), retired: int('Retired units.', { minimum: 0 }) },
+        'Units that match everything except the status asked for, by their status. They are in no other count.'
+      )
+    },
+    'One page of equipment.'
+  ),
   MaintenanceSummary: obj(
     {
       componentId: uuid('The unit.'),
@@ -864,7 +889,7 @@ export const SCHEMAS: Record<string, Schema> = {
       category: opt(category()),
       assigneeId: opt(nUuid('Who was responsible.')),
       performerId: opt(nUuid('Who did the work.')),
-      search: opt(str('Text in the title or the name of what it was for.')),
+      search: opt(str('Every word must occur, in any order, in the title, the name of what it was for, the description, the task notes or the notes on the service.')),
       from: opt(date('Earliest service date, inclusive.')),
       through: opt(date('Latest service date, inclusive.')),
       includeUndated: opt(bool('With a date bound, also services without a date. Defaults to false. Ignored without a bound.'))

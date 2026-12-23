@@ -27,6 +27,7 @@ import { invalid } from './errors.js'
 import { requireDate } from './input.js'
 import type { Meters } from './meters.js'
 import { type Schedules, sameTarget, targetOf } from './schedules.js'
+import { type Excerpt, finder } from './search.js'
 import type { Tasks } from './tasks.js'
 
 export interface Page {
@@ -42,6 +43,8 @@ export interface WorkCriteria {
   status?: WorkStatus
   target?: TaskTarget
   includeSubcomponents?: boolean
+  /** Every word has to occur in the title, the target's name, the description or the notes (D100). */
+  search?: string
 }
 export const WORK_SORTS = ['priority', 'due', 'severity'] as const
 export type WorkSort = (typeof WORK_SORTS)[number]
@@ -51,6 +54,7 @@ export interface TaskItem {
   evaluation: DueEvaluation
   /** False for an ancestor shown only to give a match its context (D63). */
   matches: boolean
+  foundIn?: Excerpt[]
 }
 export interface TaskPage {
   items: TaskItem[]
@@ -59,12 +63,15 @@ export interface TaskPage {
   pageSize: number
   evaluatedAt: Instant
 }
-export interface CanceledCriteria extends Omit<WorkCriteria, 'status'> {
-  /** Part of the title, the reason or the target's name. */
-  search?: string
+/** The search looks at the reason too. */
+export type CanceledCriteria = Omit<WorkCriteria, 'status'>
+export interface CanceledItem {
+  task: TaskInstance
+  targetName: string
+  foundIn?: Excerpt[]
 }
 export interface CanceledPage {
-  items: Array<{ task: TaskInstance; targetName: string }>
+  items: CanceledItem[]
   total: number
   page: number
   pageSize: number
@@ -75,6 +82,7 @@ export interface HistoryCriteria {
   category?: Category | null
   assigneeId?: string | null
   performerId?: string | null
+  /** Every word has to occur in the title, the target's name, the description, the task's notes or those of the service (D100). */
   search?: string
   from?: LocalDate
   through?: LocalDate
@@ -85,6 +93,7 @@ export interface HistoryItem {
   targetName: string
   /** False for a job shown only to give a step its context (D63, D97). It can be open or canceled. */
   matches: boolean
+  foundIn?: Excerpt[]
 }
 /** A completed task in the history. */
 export interface Service extends HistoryItem {
@@ -137,7 +146,8 @@ interface Branch {
   matches: boolean
 }
 const STATUS_ORDER: WorkStatus[] = ['overdue', 'due', 'uncertain', 'upcoming', 'undated']
-const fold = (text: string) => text.toLocaleLowerCase()
+/** Where the words of a search were found, on an item whose title and target do not show all of them (D100). */
+const foundIn = (excerpts: Excerpt[]) => (excerpts.length ? { foundIn: excerpts } : {})
 const TARGET_COLUMNS = `t.target_kind AS kind,
   coalesce(t.target_component_id, t.target_system_id, t.target_location_id) AS target_id,
   coalesce(co.display_name, sy.name, lo.name, 'Vessel') AS target_name`
@@ -211,6 +221,7 @@ export class Queries {
   /** Pending tasks that match, in order. */
   #work(criteria: WorkCriteria, sort: WorkSort, now = this.schedules.now()): TaskItem[] {
     const inScope = this.#inScope(criteria)
+    const find = finder(criteria.search)
     return this.core.db
       .all<{ id: string }>("SELECT id FROM tasks WHERE state = 'pending'")
       .map((r) => this.workItem(r.id, now))
@@ -223,6 +234,10 @@ export class Queries {
           (criteria.status === undefined || evaluation.status === criteria.status) &&
           inScope(task.target)
       )
+      .flatMap((item) => {
+        const excerpts = find([item.task.title, item.targetName], { description: item.task.description, notes: item.task.notes })
+        return excerpts ? [{ ...item, ...foundIn(excerpts) }] : []
+      })
       .sort(compareWork(sort))
   }
 
@@ -284,11 +299,11 @@ export class Queries {
   canceledWork(criteria: CanceledCriteria = {}, options: Page = {}): CanceledPage {
     const { page, pageSize, skip } = this.#page(options)
     const inScope = this.#inScope(criteria)
-    const search = fold(criteria.search?.trim() ?? '')
+    const find = finder(criteria.search)
     const is = (value: unknown, wanted: string | null | undefined) => wanted === undefined || value === wanted
     const matches = this.core.db
       .all<Record<string, string | null> & { id: string }>(
-        `SELECT t.id, t.title, t.category, t.severity, t.priority, t.assignee_id, ${TARGET_COLUMNS}, c.reason
+        `SELECT t.id, t.title, t.description, t.notes, t.category, t.severity, t.priority, t.assignee_id, ${TARGET_COLUMNS}, c.reason
          FROM cancellations c JOIN tasks t ON t.id = c.task_id ${TARGET_JOINS}
          ORDER BY c.canceled_at DESC, t.id`
       )
@@ -298,10 +313,15 @@ export class Queries {
           is(r.severity, criteria.severity) &&
           is(r.priority, criteria.priority) &&
           is(r.assignee_id, criteria.assigneeId) &&
-          inScope({ kind: r.kind, id: r.target_id } as TaskTarget) &&
-          [r.title, r.reason, r.target_name].some((text) => fold(text ?? '').includes(search))
+          inScope({ kind: r.kind, id: r.target_id } as TaskTarget)
       )
-    const items = matches.slice(skip, skip + pageSize).map(({ id, target_name }) => ({ task: this.tasks.get(id), targetName: target_name! }))
+      .flatMap((r) => {
+        const excerpts = find([r.title, r.target_name], { 'cancellation.reason': r.reason, description: r.description, notes: r.notes })
+        return excerpts ? [{ row: r, excerpts }] : []
+      })
+    const items = matches
+      .slice(skip, skip + pageSize)
+      .map(({ row, excerpts }) => ({ task: this.tasks.get(row.id), targetName: row.target_name!, ...foundIn(excerpts) }))
     return { items, total: matches.length, page, pageSize }
   }
 
@@ -312,7 +332,7 @@ export class Queries {
     return this.#services(criteria, sort).matching.map((r) => r.id)
   }
 
-  /** Every service, and those that match in the order of the flat view. */
+  /** Every service, those that match in the order of the flat view, and what explains a match that is not in sight. */
   #services(criteria: HistoryCriteria, sort: HistorySort) {
     const { from, through } = criteria
     if (from !== undefined) requireDate(from, 'from')
@@ -325,11 +345,18 @@ export class Queries {
       target: criteria.componentId === undefined ? undefined : { kind: 'component', id: criteria.componentId },
       includeSubcomponents: criteria.includeSubcomponents
     })
-    const search = fold(criteria.search?.trim() ?? '')
+    const find = finder(criteria.search)
+    const excerpts = new Map<string, Excerpt[]>()
+    const searched = (r: Record<string, string | null> & { id: string }) => {
+      const found = find([r.title, r.target_name], { description: r.description, notes: r.notes, 'completion.notes': r.service_notes })
+      if (found?.length) excerpts.set(r.id, found)
+      return found !== null
+    }
     const is = (value: unknown, wanted: string | null | undefined) => wanted === undefined || value === wanted
     const rows = this.core.db
       .all<Record<string, string | null> & { id: string; recorded_at: string }>(
-        `SELECT t.id, t.title, t.category, t.assignee_id, ${TARGET_COLUMNS}, c.service_date, c.recorded_at, c.performer_id
+        `SELECT t.id, t.title, t.description, t.notes, t.category, t.assignee_id, ${TARGET_COLUMNS}, c.service_date, c.recorded_at, c.performer_id,
+           c.notes AS service_notes
          FROM completions c JOIN tasks t ON t.id = c.task_id ${TARGET_JOINS}`
       )
       .map((r) => ({ id: r.id, place: { serviceDate: r.service_date ?? null, recordedAt: r.recorded_at } as ServicePlace, r }))
@@ -349,13 +376,13 @@ export class Queries {
         is(r.category, criteria.category) &&
         is(r.assignee_id, criteria.assigneeId) &&
         is(r.performer_id, criteria.performerId) &&
-        (search === '' || fold(r.title!).includes(search) || fold(r.target_name!).includes(search)) &&
         (!dated ||
           (r.service_date === null
             ? criteria.includeUndated === true
-            : (from === undefined || r.service_date! >= from) && (through === undefined || r.service_date! <= through)))
+            : (from === undefined || r.service_date! >= from) && (through === undefined || r.service_date! <= through))) &&
+        searched(r)
     )
-    return { all, parents, matching }
+    return { all, parents, matching, excerpts }
   }
 
   historyItem(id: string): Service {
@@ -393,9 +420,10 @@ export class Queries {
   history(criteria: HistoryCriteria = {}, options: Page & { sort?: HistorySort; view?: 'hierarchy' | 'flat' } = {}): HistoryPage {
     const { page, pageSize, skip } = this.#page(options)
     const sort = options.sort ?? 'service'
-    const { all, parents, matching } = this.#services(criteria, sort)
+    const { all, parents, matching, excerpts } = this.#services(criteria, sort)
+    const found = (id: string) => foundIn(excerpts.get(id) ?? [])
     const result = { total: matching.length, ...this.totals(matching.map((r) => r.id)), page, pageSize }
-    if (options.view !== 'hierarchy') return { ...result, items: matching.slice(skip, skip + pageSize).map((r) => this.historyItem(r.id)) }
+    if (options.view !== 'hierarchy') return { ...result, items: matching.slice(skip, skip + pageSize).map((r) => ({ ...this.historyItem(r.id), ...found(r.id) })) }
 
     const branch = (id: string, matches: boolean) => ({ id, parentId: parents.get(id) ?? null, matches, place: all.get(id)?.place })
     const items = hierarchyPage(
@@ -406,7 +434,7 @@ export class Queries {
       ...result,
       items: items.map(({ id, matches }) => {
         const task = this.tasks.get(id)
-        return { task, targetName: this.targetName(task.target), matches }
+        return { task, targetName: this.targetName(task.target), matches, ...(matches ? found(id) : {}) }
       })
     }
   }

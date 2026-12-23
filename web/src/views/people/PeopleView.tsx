@@ -22,6 +22,7 @@ import { useSave } from '../../components/useSave'
 import { useEditInPlace } from '../../components/useEditInPlace'
 import { WorkRow } from '../../components/WorkRow'
 import { capitalized } from '../../lib/files'
+import { finds } from '../../lib/search'
 import { uuid } from '../../lib/uuid'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
@@ -66,9 +67,8 @@ export default function PeopleView() {
 function PeopleList({ search, selected, uses, onAdd }: { search: string; selected: string | null; uses: Map<string, Use> | undefined; onAdd(): void }) {
   const parties = useRecords('shipkeeperParties')
   const { canWrite } = useSession()
-  const wanted = search.trim().toLocaleLowerCase()
   const shown = (parties.data ?? [])
-    .filter((p) => p.displayName.toLocaleLowerCase().includes(wanted))
+    .filter((p) => finds(search, p.displayName))
     .sort((a, b) => a.displayName.localeCompare(b.displayName) || (a.id < b.id ? -1 : 1))
   const href = (id: string) => link('person', { id, search: search || undefined })
   useFirstOpen(parties.data && shown.map((p) => p.id), href)

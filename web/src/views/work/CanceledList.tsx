@@ -6,6 +6,7 @@ import { useRecords } from '../../api/queries'
 import type { Result } from '../../api/types'
 import { here, link, listPlace, navigate } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
+import { FoundIn } from '../../components/FoundIn'
 import { GrowingList, entry } from '../../components/GrowingList'
 import { LateInput } from '../../components/LateInput'
 import { ListBody } from '../../components/ListBody'
@@ -50,7 +51,7 @@ export function CanceledList({ search, selected }: { search: WorkSearch; selecte
   const list = (
     <Panel flush fill>
       <Tools>
-        <LateInput type="search" aria-label="Search title, reason or equipment" value={text ?? ''} onCommit={(next) => go({ ...filters, search: next || undefined })} />
+        <LateInput type="search" aria-label="Search tasks, reasons, equipment and notes" value={text ?? ''} onCommit={(next) => go({ ...filters, search: next || undefined })} />
         <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
           Filters{active.length ? ` (${active.length})` : ''}
         </Button>
@@ -91,7 +92,7 @@ export function CanceledList({ search, selected }: { search: WorkSearch; selecte
   )
 }
 
-function Canceled({ item: { task, targetName }, href, selected }: { item: Item; href: string; selected: boolean }) {
+function Canceled({ item: { task, targetName, foundIn }, href, selected }: { item: Item; href: string; selected: boolean }) {
   const vessel = useVessel()
   const { reason, action, canceledAt } = task.cancellation!
   return (
@@ -103,6 +104,7 @@ function Canceled({ item: { task, targetName }, href, selected }: { item: Item; 
         {vessel && `Canceled ${formatInstant(canceledAt, vessel.timeZone)}`}
         {CANCELED[action] && ` · ${CANCELED[action]}`}
       </span>
+      <FoundIn excerpts={foundIn} />
     </a>
   )
 }

@@ -25,7 +25,7 @@ beforeAll(async () => {
   // D79: the January 2026 example.
   ids.first = await service('Change oil', 'port', { serviceDate: '2026-01-01', dateQuality: 'actual', cost: '300', currency: 'USD', performerId: ids.yard, documentIds: [ids.invoice] }, { category: 'maintenance' })
   ids.last = await service('Clean heat exchanger', 'port', { serviceDate: '2026-01-31', dateQuality: 'estimated', cost: '40', currency: 'EUR' })
-  ids.february = await service('Replace thermostat', 'port', { serviceDate: '2026-02-01', dateQuality: 'actual', cost: '0', currency: 'USD' }, { category: 'repair', assigneeId: ids.mechanic })
+  ids.february = await service('Replace thermostat', 'port', { serviceDate: '2026-02-01', dateQuality: 'actual', cost: '0', currency: 'USD', notes: 'The old one was stuck open, so the engine ran cold.' }, { category: 'repair', assigneeId: ids.mechanic })
   ids.undatedPort = await service('Align shaft', 'port', { dateQuality: 'unknown' })
   ids.undatedStarboard = await service('Align shaft', 'starboard', { dateQuality: 'unknown' })
   ids.part = await service('Replace impeller', 'impeller', { serviceDate: '2025-06-01', dateQuality: 'actual', cost: '40', currency: 'USD', documentIds: [ids.invoice] })
@@ -100,6 +100,19 @@ it('D57: totals cover the parts on a unit until they are left out', async () => 
   await page.context().close()
 })
 
+it.each(ALL)('D100: finds a service by its notes and shows them, on a %s', async (size) => {
+  const page = await app.open('#/history', { size })
+  await page.getByRole('searchbox', { name: 'Search tasks, equipment and notes' }).fill('cold thermostat port')
+  await settles(() => shown(page)).toEqual([ids.february])
+  await page.locator(LIST).getByText('Service notes: The old one was stuck open, so the engine ran cold.').waitFor()
+  await expectNoSideScroll(page)
+  // What is in sight needs no explanation.
+  await page.getByRole('searchbox').fill('thermostat')
+  await settles(() => page.locator(LIST).getByText('Service notes:').count()).toBe(0)
+  expect(await shown(page)).toEqual([ids.february])
+  await page.context().close()
+})
+
 it('searches, filters by person and category, and orders by entry', async () => {
   const page = await app.open('#/history')
   await page.getByRole('searchbox').fill('starboard')
@@ -143,7 +156,7 @@ it('D26: corrects a service in place, and D25: asks about the task it affects', 
   await page.getByRole('button', { name: 'Save corrections' }).click()
   await page.getByText('The outstanding task needs your decision').waitFor()
   expect(await read('shipkeeperTasks', task.id)).toMatchObject({ completion: { performerId: ids.yard, serviceDate: '2026-03-01', reading: { physicalReading: 925 * HOUR } } })
-  expect((await ok('listServiceHistory', { search: 'Oil change' })).total).toBe(1)
+  expect((await ok('listServiceHistory', { search: 'Oil change' })).items.filter((i: any) => i.task.title === 'Oil change')).toHaveLength(1)
   expect(await page.getByRole('link', { name: 'Review' }).getAttribute('href')).toBe(`#/schedules/${schedule}/review`)
   const { revision } = await read('shipkeeperDefinitions', schedule)
   const pending = (await read('shipkeeperDefinitions', schedule)).schedule.conflict.taskId

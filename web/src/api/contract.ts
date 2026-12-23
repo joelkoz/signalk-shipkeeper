@@ -421,7 +421,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Find equipment by system, location, assembly and text. Filters combine, and each unit appears once. */
+        /**
+         * Find equipment by system, location, assembly and text. Filters combine, and each unit appears once.
+         * @description Only installed units are listed unless you ask for others. hiddenByStatus counts the matches left out for that reason.
+         */
         get: operations["exploreEquipment"];
         put?: never;
         post?: never;
@@ -2624,6 +2627,13 @@ export interface components {
              */
             taskState: "pending" | "returned" | null;
         };
+        /** @description A piece of a record in which words of a search were found. */
+        Excerpt: {
+            /** @description The field, such as description, notes or completion.notes, which are the notes on the service. */
+            field: string;
+            /** @description The text around the words, with … where something is left out. */
+            text: string;
+        };
         /** @description A task in a list. */
         TaskItem: {
             /** @description The task. */
@@ -2634,6 +2644,8 @@ export interface components {
             evaluation: components["schemas"]["DueEvaluation"];
             /** @description False for a job shown only to give a match its context. */
             matches: boolean;
+            /** @description Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. */
+            foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description One page of tasks. */
         TaskPage: {
@@ -2657,6 +2669,8 @@ export interface components {
             task: components["schemas"]["TaskInstance"];
             /** @description Name of what it was for. */
             targetName: string;
+            /** @description Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. */
+            foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description One page of canceled tasks. */
         CanceledPage: {
@@ -2677,6 +2691,8 @@ export interface components {
             targetName: string;
             /** @description False for a job shown only to give a step its context, which only the hierarchy has. It is in no total. */
             matches: boolean;
+            /** @description Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. */
+            foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description One page of the service history, with totals for every match. */
         HistoryPage: {
@@ -2707,6 +2723,13 @@ export interface components {
             page: number;
             /** @description Records per page. */
             pageSize: number;
+            /** @description Units that match everything except the status asked for, by their status. They are in no other count. */
+            hiddenByStatus: {
+                /** @description Installed units. */
+                installed: number;
+                /** @description Retired units. */
+                retired: number;
+            };
         };
         /** @description Counts of one unit's own outstanding work, not its parts'. */
         MaintenanceSummary: {
@@ -3059,7 +3082,7 @@ export interface components {
              * @description Who did the work.
              */
             performerId?: string | null;
-            /** @description Text in the title or the name of what it was for. */
+            /** @description Every word must occur, in any order, in the title, the name of what it was for, the description, the task notes or the notes on the service. */
             search?: string;
             /**
              * Format: date
@@ -4946,7 +4969,7 @@ export interface operations {
                 locationId?: string;
                 /** @description A unit and all of its parts. */
                 assemblyId?: string;
-                /** @description Part of a name, manufacturer, model number, variant or serial number. */
+                /** @description Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number. */
                 search?: string;
                 /** @description Defaults to installed. */
                 status?: "installed" | "retired" | "all";
@@ -7442,6 +7465,8 @@ export interface operations {
                 targetId?: string;
                 /** @description Include parts of a component target. */
                 includeSubcomponents?: boolean;
+                /** @description Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description or the notes. */
+                search?: string;
                 /** @description What comes first. Defaults to priority, then due status. */
                 sort?: "priority" | "due" | "severity";
                 /** @description Defaults to hierarchy, which adds parent jobs for context. */
@@ -7528,7 +7553,7 @@ export interface operations {
                 targetId?: string;
                 /** @description Include parts of a component target. */
                 includeSubcomponents?: boolean;
-                /** @description Part of a title, reason or target name. */
+                /** @description Words that must all occur, in any order and ignoring case, in the title, the name of the target, the reason, the description or the notes. */
                 search?: string;
                 /** @description From 1. */
                 page?: number;
@@ -8068,7 +8093,7 @@ export interface operations {
                 assigneeId?: string;
                 /** @description Party that did the task. Use none for records without one. */
                 performerId?: string;
-                /** @description Part of a title or target name. */
+                /** @description Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description, the task notes or the notes on the service. */
                 search?: string;
                 /** @description First service date, inclusive. */
                 from?: string;

@@ -1,6 +1,7 @@
 // What the list of documents shows, apart from how it looks (D96, D98).
 import type { Document } from '../../api/types'
 import { capitalized } from '../../lib/files'
+import { finds } from '../../lib/search'
 
 export interface Filters {
   search?: string
@@ -24,10 +25,7 @@ export type Described = Typed & Named & Pick<Document, 'title' | 'originalFilena
 /** "Invoice" and "invoice" are one type. */
 const keyOf = (type: string) => type.trim().toLowerCase()
 
-function matchesText(d: Described, search = '') {
-  const text = [d.title, d.type, d.originalFilename, d.locator, d.documentRevision].filter(Boolean).join(' ').toLocaleLowerCase()
-  return search.toLocaleLowerCase().split(/\s+/).every((word) => text.includes(word))
-}
+const matchesText = (d: Described, search?: string) => finds(search, d.title, d.type, d.originalFilename, d.locator, d.documentRevision)
 export const hasType = (d: Typed, types: string[] = []) => types.length === 0 || types.some((t) => keyOf(t) === keyOf(d.type))
 export const hasPerson = (d: Named, person?: string) => person === undefined || d.partyId === (person === NOBODY ? null : person)
 export const isListed = (d: Described, { search, type, person }: Filters) => matchesText(d, search) && hasType(d, type) && hasPerson(d, person)

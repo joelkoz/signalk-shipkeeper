@@ -134,7 +134,7 @@ The list pane starts with two buttons, **Equipment list** and **Equipment types*
 
 List a unit under the unit it belongs to. List it also under each of its own systems, or its own location, unless a unit it is part of is already listed there. Every appearance opens the same record by stable ID. Arriving at a unit from elsewhere opens the rows above its first appearance. Units without a place, which only retired units can be, go last under **No system** or **No location**.
 
-Search and the **Installed**, **Retired** and **All** filter apply to the tree. Search uses a trimmed, case-insensitive substring of display name, manufacturer, model number, variant or serial number, and of system or location names. Keep the rows that lead to a match, dimmed, and hide places with nothing to show. State how many units match, counting each once.
+Search and the **Installed**, **Retired** and **All** filter apply to the tree. Search finds units with every word of the text in their display name, manufacturer, model number, variant or serial number, and systems and locations with every word in their name (D100). Keep the rows that lead to a match, dimmed, and hide places with nothing to show. State how many units match, counting each once.
 
 A unit row shows the current reading of each meter that measures the unit, for example **Port Engine · 1,234 h**, so metered equipment stands out from the rest. Mark the most pressing known state of a unit: overdue, critical, due or uncertain. A folded row also counts overdue, critical and due work of the units in it. The unit rows in the details link each count to the corresponding work or schedule view.
 
@@ -213,7 +213,7 @@ Open Tasks with two urgent tasks (one due now, one upcoming) and one normal over
 
 ## Canceled tasks (D07, D11)
 
-Offer **Canceled tasks** from the Tasks view. List canceled tasks only, newest first, with the date, the reason and what became of the schedule. Search the title, the reason and the target, and offer the task filters other than due status. Keep canceled tasks out of the Task list, its counts and the service history.
+Offer **Canceled tasks** from the Tasks view. List canceled tasks only, newest first, with the date, the reason and what became of the schedule. Search the title, the target, the reason, the description and the notes (D100), and offer the task filters other than due status. Keep canceled tasks out of the Task list, its counts and the service history.
 
 ## Severity and priority (D90)
 
@@ -570,7 +570,7 @@ The history has no check boxes while someone reads it, and the entries use that 
 
 ## Service history
 
-List completed instances by service date, newest first, followed by the Undated group. Break ties by recorded time and task ID, with each step after its job (D97). The dashboard’s Recent activity link instead opens Flat and orders the whole result by recording time, so an old invoice entered today remains visible. Keep the service date distinct from the recording timestamp. Support searching by title and target, filtering by component scope, category, party role and service dates, and opening the original task and evidence.
+List completed instances by service date, newest first, followed by the Undated group. Break ties by recorded time and task ID, with each step after its job (D97). The dashboard’s Recent activity link instead opens Flat and orders the whole result by recording time, so an old invoice entered today remains visible. Keep the service date distinct from the recording timestamp. A row that was found by its description or notes shows that text around the words, because nothing else in the row would say why it is listed (D100). Support searching by title, target, description and notes, filtering by component scope, category, party role and service dates, and opening the original task and evidence.
 
 Offer separate actions for correcting details, undoing a mistaken completion and creating a follow-up. Show the revised due points before resolving a D25 conflict. Correcting a service never creates a second service. A historical entry starts with unknown date and reading, independent of today's completion defaults.
 

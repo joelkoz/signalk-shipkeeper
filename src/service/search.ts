@@ -1,0 +1,71 @@
+// The one way to search. Every word has to occur, in any order and in any of the
+// fields searched (D100).
+
+/** Ignores case. SQLite only does that for ASCII letters, so text is compared here. */
+export const fold = (text: string) => text.toLocaleLowerCase()
+
+/** A piece of a field in which words of the search were found. */
+export interface Excerpt {
+  field: string
+  text: string
+}
+type Text = string | null | undefined
+
+/** Characters shown on each side of a word that was found. */
+const AROUND = 60
+/** Words far apart in one text each get a piece of their own, up to this many. */
+const PIECES = 3
+
+/** Each different word of a search, folded. None for an empty search, which finds everything. */
+export const wordsOf = (search: string | undefined): string[] => [...new Set(fold(search ?? '').split(/\s+/).filter(Boolean))]
+
+/** The text around the first occurrence of each of these words, with … where something is left out. */
+export function excerptOf(text: string, words: string[]): string {
+  const folded = fold(text)
+  const pieces: Array<[from: number, to: number]> = []
+  const found = words.map((word) => [folded.indexOf(word), word.length] as const).filter(([at]) => at >= 0).sort(([a], [b]) => a - b)
+  for (const [at, length] of found) {
+    const last = pieces.at(-1)
+    const [from, to] = [Math.max(0, at - AROUND), Math.min(text.length, at + length + AROUND)]
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+    else if (pieces.length < PIECES) pieces.push([from, to])
+  }
+  // Starts and ends between words, unless that would cut off what was found.
+  const parts = pieces.map(([from, to]) => {
+    const piece = text.slice(from, to)
+    const start = from === 0 ? 0 : piece.slice(0, AROUND).search(/\s/) + 1
+    const tail = to === text.length ? -1 : piece.slice(-AROUND).search(/\s\S*$/)
+    const end = tail < 0 ? piece.length : piece.length - Math.min(AROUND, piece.length) + tail
+    return piece.slice(start, end).replace(/\s+/g, ' ').trim()
+  })
+  if (!pieces.length) return ''
+  return `${pieces[0]![0] > 0 ? '… ' : ''}${parts.join(' … ')}${pieces.at(-1)![1] < text.length ? ' …' : ''}`
+}
+
+/**
+ * A search for these words. It gives null for a record that lacks any of them.
+ * For one that has them all, it gives an excerpt for each word that is not in
+ * the `shown` fields, which every list has in sight. A record found by something
+ * else would look like a mistake without it.
+ */
+export function finder(search: string | undefined): (shown: Text[], others?: Record<string, Text>) => Excerpt[] | null {
+  const words = wordsOf(search)
+  if (!words.length) return () => []
+  return (shown, others = {}) => {
+    const inSight = shown.map((text) => fold(text ?? ''))
+    const hidden = Object.entries(others).flatMap(([field, text]) => (text ? [{ field, text, folded: fold(text), words: [] as string[] }] : []))
+    for (const word of words) {
+      if (inSight.some((text) => text.includes(word))) continue
+      const place = hidden.find((h) => h.folded.includes(word))
+      if (!place) return null
+      place.words.push(word)
+    }
+    return hidden.filter((h) => h.words.length).map(({ field, text, words }) => ({ field, text: excerptOf(text, words) }))
+  }
+}
+
+/** Whether any field, or several together, have every word. For lists that show every field they search. */
+export const matcher = (search: string | undefined) => {
+  const find = finder(search)
+  return (...texts: Text[]) => find(texts) !== null
+}

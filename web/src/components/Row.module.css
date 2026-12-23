@@ -36,6 +36,12 @@
 .due {
   color: inherit;
 }
+.found {
+  overflow-wrap: anywhere;
+  color: var(--mantine-color-dimmed);
+  font-size: 0.9375rem;
+  font-style: italic;
+}
 .marks {
   display: flex;
   flex-wrap: wrap;

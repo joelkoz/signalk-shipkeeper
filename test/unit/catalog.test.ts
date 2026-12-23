@@ -780,7 +780,7 @@ describe('equipment explorer', () => {
     const modelId = catalog.models.put(randomUUID(), identity).id
     const id = component('Watermaker', { modelId, serialNumber: 'SN55' })
     component('Pump')
-    for (const search of [' waterMAKER ', 'éCLUSE', 'qx-7', 'TROPIC', 'sn5']) expect(found({ search })).toEqual([id])
+    for (const search of [' waterMAKER ', 'éCLUSE', 'qx-7', 'TROPIC', 'sn5', 'sn55 watermaker', 'tropical ÉCLUSE maker']) expect(found({ search })).toEqual([id])
   })
 
   it('D56: takes % and _ literally', () => {
@@ -803,6 +803,10 @@ describe('equipment explorer', () => {
     expect(found({})).toEqual([pump])
     expect(found({ status: 'retired' })).toEqual([old])
     expect(found({ status: 'all' })).toEqual([old, pump])
+    // What the status leaves out is counted, so nobody takes a retired unit for one that never was (D100).
+    expect(catalog.explore({ search: 'pump' })).toMatchObject({ total: 1, hiddenByStatus: { installed: 0, retired: 1 } })
+    expect(catalog.explore({ search: 'pump', status: 'retired' })).toMatchObject({ total: 1, hiddenByStatus: { installed: 1, retired: 0 } })
+    expect(catalog.explore({ status: 'all' }).hiddenByStatus).toEqual({ installed: 0, retired: 0 })
   })
 
   it('D56: orders by display name, then ID', () => {

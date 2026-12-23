@@ -2308,6 +2308,7 @@
           "Equipment"
         ],
         "summary": "Find equipment by system, location, assembly and text. Filters combine, and each unit appears once.",
+        "description": "Only installed units are listed unless you ask for others. hiddenByStatus counts the matches left out for that reason.",
         "x-mcp": {
           "name": "explore_equipment",
           "access": "read"
@@ -2347,7 +2348,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Part of a name, manufacturer, model number, variant or serial number.",
+            "description": "Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number.",
             "schema": {
               "type": "string",
               "maxLength": 20000
@@ -6098,6 +6099,16 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description or the notes.",
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -6314,7 +6325,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Part of a title, reason or target name.",
+            "description": "Words that must all occur, in any order and ignoring case, in the title, the name of the target, the reason, the description or the notes.",
             "schema": {
               "type": "string",
               "maxLength": 20000
@@ -7177,7 +7188,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Part of a title or target name.",
+            "description": "Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description, the task notes or the notes on the service.",
             "schema": {
               "type": "string",
               "maxLength": 20000
@@ -12330,6 +12341,27 @@
         ],
         "additionalProperties": false
       },
+      "Excerpt": {
+        "type": "object",
+        "description": "A piece of a record in which words of a search were found.",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The field, such as description, notes or completion.notes, which are the notes on the service.",
+            "maxLength": 20000
+          },
+          "text": {
+            "type": "string",
+            "description": "The text around the words, with … where something is left out.",
+            "maxLength": 20000
+          }
+        },
+        "required": [
+          "field",
+          "text"
+        ],
+        "additionalProperties": false
+      },
       "TaskItem": {
         "type": "object",
         "description": "A task in a list.",
@@ -12358,6 +12390,13 @@
           "matches": {
             "type": "boolean",
             "description": "False for a job shown only to give a match its context."
+          },
+          "foundIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Excerpt"
+            },
+            "description": "Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are."
           }
         },
         "required": [
@@ -12425,6 +12464,13 @@
             "type": "string",
             "description": "Name of what it was for.",
             "maxLength": 20000
+          },
+          "foundIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Excerpt"
+            },
+            "description": "Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are."
           }
         },
         "required": [
@@ -12488,6 +12534,13 @@
           "matches": {
             "type": "boolean",
             "description": "False for a job shown only to give a step its context, which only the hierarchy has. It is in no total."
+          },
+          "foundIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Excerpt"
+            },
+            "description": "Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are."
           }
         },
         "required": [
@@ -12576,13 +12629,35 @@
             "type": "integer",
             "description": "Records per page.",
             "minimum": 1
+          },
+          "hiddenByStatus": {
+            "type": "object",
+            "description": "Units that match everything except the status asked for, by their status. They are in no other count.",
+            "properties": {
+              "installed": {
+                "type": "integer",
+                "description": "Installed units.",
+                "minimum": 0
+              },
+              "retired": {
+                "type": "integer",
+                "description": "Retired units.",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "installed",
+              "retired"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "items",
           "total",
           "page",
-          "pageSize"
+          "pageSize",
+          "hiddenByStatus"
         ],
         "additionalProperties": false
       },
@@ -13485,7 +13560,7 @@
           },
           "search": {
             "type": "string",
-            "description": "Text in the title or the name of what it was for.",
+            "description": "Every word must occur, in any order, in the title, the name of what it was for, the description, the task notes or the notes on the service.",
             "maxLength": 20000
           },
           "from": {

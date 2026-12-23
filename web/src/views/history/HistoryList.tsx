@@ -104,7 +104,7 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
         <div className={classes.tools}>
           <LateInput
             type="search"
-            aria-label="Search tasks and equipment"
+            aria-label="Search tasks, equipment and notes"
             value={search.search ?? ''}
             onCommit={(text) => filter({ ...filters, search: text.trim() || undefined })}
           />

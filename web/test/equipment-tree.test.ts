@@ -45,6 +45,7 @@ describe('the equipment tree', () => {
       '(Propulsion)', '  (Raw Water)', '    (Pump)', '      Impeller', '  (Engine)', '    (Pump)', '      Impeller'
     ])
     expect(drawn(equipmentTree('location', locations, units, { search: 'salon', status: 'installed' }))).toEqual(['Salon'])
+    expect(drawn(equipmentTree('location', locations, units, { search: 'imp-9 impeller', status: 'installed' }))).toContain('    (Pump)')
     expect(equipmentTree('system', systems, units, { search: 'nothing', status: 'all' })).toEqual([])
   })
   it('keeps retired units findable when they have no place', () => {
