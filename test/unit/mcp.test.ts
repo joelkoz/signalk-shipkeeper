@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
@@ -6,6 +6,7 @@ import { buildOpenApi } from '../../src/api/openapi.js'
 import { mcpReference, restReference } from '../../src/api/reference.js'
 import { COLLECTIONS } from '../../src/api/operations.js'
 import { BRIEF_SCHEMAS, SCHEMAS } from '../../src/api/schema.js'
+import { INSTRUCTIONS } from '../../src/mcp/server.js'
 import { TOOLS, standalone } from '../../src/mcp/tools.js'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -82,11 +83,25 @@ it('keeps the revision out of short rows, so that nobody writes a record they ha
   }
 })
 
-describe('the setup skill', () => {
-  const root = 'skills/shipkeeper-setup'
-  const files = ['SKILL.md', ...readdirSync(join(root, 'references')).map((f) => `references/${f}`)]
+it('tells an agent that cannot load skills how to look into a problem, with tools that exist', () => {
+  const names = new Set(TOOLS.filter((t) => t.access === 'read').map((t) => t.name))
+  const named = INSTRUCTIONS.match(/\b[a-z]+_[a-z_]+\b/g)!.filter((word) => word !== 'get_')
+  expect(named.filter((word) => !names.has(word))).toEqual([])
+  expect(named).toEqual(expect.arrayContaining(['search_everything', 'get_equipment_overview', 'get_task']))
+  // It is sent at the start of every session.
+  expect(INSTRUCTIONS.length).toBeLessThan(2500)
+})
+
+describe.each(readdirSync('skills'))('the skill %s', (name) => {
+  const root = join('skills', name)
+  const references = join(root, 'references')
+  const files = ['SKILL.md', ...(existsSync(references) ? readdirSync(references).map((f) => `references/${f}`) : [])]
   const text = files.map((f) => [f, readFileSync(join(root, f), 'utf8')] as const)
 
+  it('is named after its folder, and the server points to it', () => {
+    expect(text[0]![1]).toMatch(new RegExp(`^---\nname: ${name}\ndescription: .{40,}\n---\n`))
+    expect(INSTRUCTIONS).toContain(`${name} skill`)
+  })
   it('names only tools that exist', () => {
     const names = new Set(TOOLS.map((t) => t.name))
     const prefixes = new Set(['put_', 'list_', 'get_'])

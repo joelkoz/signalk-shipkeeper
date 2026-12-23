@@ -28,6 +28,8 @@ Otherwise ask the server for a token yourself, with a Signal K access request:
 3. Poll the `href` until its `state` is `COMPLETED`. If `accessRequest.permission` is `DENIED`, ask the owner whether they meant to.
 4. Write the token straight to `~/.config/shipkeeper-token` with `chmod 600`, from a script that never prints it. Don't show it, repeat it, or put it in the notes file, the documents folder or a chat. Everything later reads that file.
 
+If a request is answered with status 401 and the one word `Unauthorized`, it comes from Signal K and not from ShipKeeper: the token is missing, has expired or was not sent. Send it with every request, as the header `Authorization: Bearer <token>`. A token that may only read gets no tools that write. If a write tool is missing, ask the owner to change the permission.
+
 ## 3. Choose how to enter the records
 
 There are two ways. Recommend one, say why in a sentence, and let the owner decide.
@@ -58,6 +60,10 @@ Write the choice in the notes file.
 3. Once the ShipKeeper tools are there, follow the shipkeeper-setup skill. The server offers it, and it is also in this repository under `skills/shipkeeper-setup/`.
 
 Tell the owner not to make this address reachable from the internet.
+
+### Only to look into a problem
+
+For a boat that is set up already, an agent that only looks things up needs no more than read access. In step 2, ask for `"permissions": "readonly"`, and tell the owner to choose **Read Only**. Then connect as above and follow the shipkeeper-troubleshooting skill, which the server offers too. Steps 3 and 4a don't apply. Ask for **Read/Write** only once the owner wants something recorded.
 
 ## 5. Finish
 

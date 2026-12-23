@@ -50,7 +50,10 @@ describe('on a secured server', () => {
   })
 
   it('is on by default, refuses anonymous callers and leaves generation off', async () => {
-    expect((await fetch(server.origin + URL_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401)
+    const anonymous = await fetch(server.origin + URL_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    expect(anonymous.status).toBe(401)
+    // Signal K answers this itself, before the request reaches the plugin. README.md and docs/ai-setup.md say what to do about it.
+    expect(await anonymous.text()).toBe('Unauthorized')
     expect((await agent.call('get_generation_status')).settings).toMatchObject({ enabled: false, mcpEnabled: true })
   })
 
@@ -62,7 +65,7 @@ describe('on a secured server', () => {
     await reader.client.close()
   })
 
-  it('serves the setup skill and its references', async () => {
+  it('serves the skills and their references', async () => {
     const client = new Client({ name: 'skilled', version: '1.0.0' })
     await client.connect(
       new StreamableHTTPClientTransport(new URL(server.origin + URL_PATH), {
@@ -71,9 +74,12 @@ describe('on a secured server', () => {
     )
     const skills = new SkillsClient(client)
     expect(skills.supported).toBe(true)
-    const [skill, ...others] = (await skills.list()).skills
-    expect(others).toEqual([])
-    const entry = await skills.read(skill!)
+    const listed = (await skills.list()).skills
+    const read = await Promise.all(listed.map((s) => skills.read(s)))
+    expect(read.map((r: any) => r.frontmatter.name).sort()).toEqual(['shipkeeper-setup', 'shipkeeper-troubleshooting'])
+    const at = read.findIndex((r: any) => r.frontmatter.name === 'shipkeeper-setup')
+    const skill = listed[at]
+    const entry = read[at]!
     expect(entry).toMatchObject({ verified: true, frontmatter: { name: 'shipkeeper-setup' } })
     expect(entry.body).toContain('Search before creating')
     expect(await skills.read(skill!, 'references/recovery.md')).toMatchObject({ verified: true })

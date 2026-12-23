@@ -91,7 +91,7 @@ describe('the package', () => {
   const read = (path: string) => readFileSync(join(installed, path), 'utf8')
 
   it('holds the app, provider, references, MCP adapter, skill and toolkit', () => {
-    for (const file of ['dist/index.js', 'dist/mcp/server.js', 'docs/reference/rest.md', 'docs/reference/mcp.md', 'skills/shipkeeper-setup/SKILL.md', 'toolkit/README.md', 'toolkit/setup.schema.json', 'fonts/DejaVuSans.ttf', 'assets/icon.svg', 'README.md', 'LICENSE']) {
+    for (const file of ['dist/index.js', 'dist/mcp/server.js', 'docs/reference/rest.md', 'docs/reference/mcp.md', 'skills/shipkeeper-setup/SKILL.md', 'skills/shipkeeper-troubleshooting/SKILL.md', 'toolkit/README.md', 'toolkit/setup.schema.json', 'fonts/DejaVuSans.ttf', 'assets/icon.svg', 'README.md', 'LICENSE']) {
       expect(existsSync(join(installed, file)), file).toBe(true)
     }
     const contract = JSON.parse(read('docs/reference/openapi.json'))

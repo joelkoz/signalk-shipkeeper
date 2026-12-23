@@ -13,7 +13,7 @@ Everything works aboard without internet access. Your records stay on your serve
 - **Meters.** Each meter belongs to the unit it measures, with one meter of each kind per unit. Read engine hours from Signal K, enter them by hand, or both. A schedule that runs on hours uses its unit's meter by itself, and finishing a task asks for the reading, starting from the meter's current value. A task can also ask for the reading of any other meter, and a meter you read by hand can remind you to read it. Usage carries on when a counter is reset or replaced, and a replacement unit takes over the old one's meters.
 - **Tasks.** Keep a list of repairs and jobs with steps, priorities and people. Scheduled tasks appear on it by themselves once you turn that on. Add a photo of a problem to its task, and it stays with the work and the equipment's documents once the job is done.
 - **History.** Enter past service from your invoices, even if you don't know the exact date or hours. Attach documents and say who each is from, so that a yard's page shows both its work and its invoices. Export the log as CSV, PDF or a ZIP with the supporting files.
-- **AI assistants.** An assistant that supports MCP can help you enter a survey, manuals and a drawer full of invoices.
+- **AI assistants.** An assistant that supports MCP can help you enter a survey, manuals and a drawer full of invoices. Later it can look into a problem, using your boat's history and papers.
 
 ## Requirements
 
@@ -87,6 +87,28 @@ An AI agent can do most of the work for you: read your manuals and invoices, con
    ```
 
 Don't worry if you have only some of these, or none. The agent asks where else your boat's history might be and offers to help gather it. It asks for your Signal K server's address and your documents folder. It asks you to approve its access in the Signal K admin page, under **Security → Access Requests**; give it **Read/Write**. By default it builds your records on your own computer first, so you can look them over before anything is sent to the boat.
+
+## Asking an AI agent about a problem
+
+An agent that supports MCP can look things up for you: what was done to a pump, by whom, what is still open and which papers there are. Connect it to this address on your own Signal K server:
+
+```
+http://<your server>:3000/plugins/signalk-shipkeeper/mcp
+```
+
+If security is on, the agent needs a Signal K access token. Without one, the server only answers `Unauthorized`.
+
+1. Ask the agent to request access from your Signal K server. [docs/ai-setup.md](docs/ai-setup.md#2-get-an-access-token) tells it how.
+2. In the Signal K admin page, open **Security → Access Requests** and approve it. **Read Only** is enough to look things up. With **Read/Write** it can also record work.
+3. The agent sends the token with every request, in the header `Authorization: Bearer <token>`. In Claude Code, for example:
+
+   ```bash
+   claude mcp add --transport http shipkeeper http://<your server>:3000/plugins/signalk-shipkeeper/mcp --header "Authorization: Bearer $(cat ~/.config/shipkeeper-token)"
+   ```
+
+Treat the token like a password, and don't paste it into a chat. You can take it back at any time under **Security → Devices**.
+
+Then describe the problem, such as "The port engine runs hot above 2,000 rpm". Check what the agent tells you against the papers it names before you act on it.
 
 ## Who can use it
 

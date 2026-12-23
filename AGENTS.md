@@ -25,7 +25,7 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 | `src/service` | Every business rule, and the only code that writes. `services.ts` wires it together. |
 | `src/api` | The contract, HTTP routes, resource providers and the daily reading of connected meters |
 | `src/export`, `src/files` | History exports and stored uploads |
-| `src/mcp`, `skills` | The MCP endpoint and the setup skill it serves |
+| `src/mcp`, `skills` | The MCP endpoint and the skills it serves, for setup and for looking into a problem |
 | `web` | The webapp |
 | `toolkit` | The setup and update toolkit. An ordinary client of the public API that never imports `src`. |
 | `docs/reference` | Generated from the contract. Never edit it by hand. |
@@ -33,6 +33,7 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 ## Rules that must hold
 
 - Declare an operation once, in `src/api/operations.ts`. Routes, validation, OpenAPI, client types, references and MCP tools follow from it. Then run `npm run docs:api`.
+- An operation whose result can grow long says in `agent` how MCP pages and shortens it (D102). REST always sends all of it. See [What an agent is sent](docs/mcp.md#what-an-agent-is-sent).
 - Describe every shape in `src/api/schema.ts`, every operation in `src/api/operations.ts`, and every field in them, for whoever calls the API: what it means, when it is required, what null means and who sets it. That is where fields are defined, and `test/unit/contract-descriptions.test.ts` fails without it. A field that is only stored is described in docs/storage.md.
 - Writes run inside `core.write`. Announce changes with `bump` or `touch`, never directly. Evaluation runs after commit and never inside a transaction.
 - Never edit a released migration. Add another.
