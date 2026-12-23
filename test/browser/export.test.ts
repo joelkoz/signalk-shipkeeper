@@ -32,7 +32,6 @@ beforeAll(async () => {
   }, { assigneeId: ids.owner })
   ids.impeller = await record('Replace impeller', { dateQuality: 'unknown', documentIds: [ids.invoice, ids.photo2] })
   ids.free = await record('Adjust belt', { serviceDate: '2026-02-01', dateQuality: 'estimated', cost: '0', currency: 'USD' })
-  // Enough for a second page of the list.
   for (let i = 0; i < 30; i++) await record(`Log check ${i + 1}`, { serviceDate: `2025-01-${String(i + 1).padStart(2, '0')}`, dateQuality: 'actual', ...(i === 0 ? { documentIds: [ids.unrelated] } : {}) })
 })
 afterAll(() => {
@@ -49,7 +48,6 @@ const ready = (page: Page, text: string | RegExp) => dialog(page).getByRole('sta
 it.each(ALL)('D78, D74: exports the three scopes with the counts shown, on a %s', async (size) => {
   const page = await app.open('#/history', { size })
   await tick(page, 'Change oil')
-  await page.getByRole('link', { name: 'Next' }).click()
   await tick(page, 'Replace impeller')
   await page.getByText('2 selected').waitFor()
   // The selection survives another order, a filter and opening a service.
@@ -118,7 +116,6 @@ it('D77: leaves out the chosen details, and starts the next export with all of t
 it.each(ALL)('D75, D76: puts the chosen documents in a ZIP, and none when none are chosen, on a %s', async (size) => {
   const page = await app.open('#/history', { size })
   await tick(page, 'Change oil')
-  await page.getByRole('link', { name: 'Next' }).click()
   await tick(page, 'Replace impeller')
   await page.getByRole('button', { name: 'Export selected' }).click()
   await dialog(page).getByLabel('Include supporting documents (ZIP)').check()
@@ -179,12 +176,12 @@ it.each(ALL)('D75, D76: puts the chosen documents in a ZIP, and none when none a
 
 it('D78: reviews and clears the selection, and never turns an empty one into everything', async () => {
   const page = await app.open('#/history')
-  await page.getByLabel('Select every service on this page').check()
-  await page.getByText('25 selected').waitFor()
+  await page.getByLabel('Select all (33)').check()
+  await page.getByText('33 selected').waitFor()
   await page.getByRole('button', { name: 'Review' }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Remove Adjust belt/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
-  await page.getByText('24 selected').waitFor()
+  await page.getByText('32 selected').waitFor()
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   expect(await page.getByRole('group', { name: 'Selected services' }).count()).toBe(0)
   await openExport(page)

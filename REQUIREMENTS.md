@@ -388,6 +388,8 @@ Use React, TypeScript and Vite with [Mantine](docs/webapp.md#component-library-d
 
 Show a [list beside its selected record](docs/webapp.md#list-and-details-d82) on every screen that lists records, wherever both fit. Choosing entries in the list adds nothing to the browser history. Above every page show a breadcrumb of the pages that led to it, each of which leads back to its page. Choosing an entry after going to its list in the menu clears it on every tab.
 
+Load long lists [as they are scrolled](docs/webapp.md#a-list-that-loads-as-it-is-scrolled-d94) instead of in pages (D94): the history, the outstanding and canceled tasks, and the past runs. Return to the same place in them, and keep that place while records change.
+
 ## Equipment explorer (D56, D83)
 
 Browse systems or locations, the equipment in them and its parts as one tree on the [Equipment screen](docs/webapp.md#equipment-explorer-d56-d83). Include descendants and search by equipment identity. Show maintenance status and open a single canonical detail record per unit. In REST and MCP, also browse by physical assembly and intersect filters. Deduplicate by component ID before counts and pagination in every interface.
@@ -505,7 +507,7 @@ Allow [independent exclusions](docs/webapp.md#export-privacy-d77) for costs, not
 
 ## Export scope (D78)
 
-Offer three [export scopes](docs/webapp.md#export-scope-d78). Export the entire history regardless of current filters, every match across all filtered pages, or only the completed tasks selected by ID. Include each service once. Preserve selections across sorting and paging. Never interpret an empty selection as all records.
+Offer three [export scopes](docs/webapp.md#export-scope-d78). Export the entire history regardless of current filters, every match across all filtered pages, or only the completed tasks selected by ID. Include each service once. Preserve selections across sorting, filtering and scrolling. Selecting all covers every match, including those not loaded yet. Never interpret an empty selection as all records.
 
 Resolve the scope before computing totals or identifying eligible supporting documents. Use the same distinct service IDs for the report and ZIP index. A shared invoice cannot pull an unselected service into the export. Apply D76 and D77 independently of scope.
 
@@ -620,6 +622,8 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D91 | Scroll a long list on every tab to its end, change the sort, then make the window very low. | The heading, buttons and filters do not move, and the last entry can be read. The new order starts at its first entry. In the low window everything scrolls, and all of it can be reached. |
 | D92 | On a computer that lets guests look, open Settings while its server settings cannot be loaded. Choose Dark and reload. Then open **Account** at the foot of the sidebar and sign in. | The dark theme stays after the reload. **Account** says that a guest can view records and offers **Sign in**, which comes back to the same page. The sidebar then shows the name, and opening it offers **Switch user**, which asks for the other account and comes back too. |
 | D93 | Copy the link of an uploaded photo over plain HTTP and paste it into a Markdown document that also links to a task. Upload that, read it on a phone, choose the photo and go back. Then remove the photo. | The photo shows in the text, without anything moving as it loads, and opens its document in the app. Back returns to the same place. The task opens in the app too. After the removal its description says that the document is gone. An address that is not a page of ShipKeeper neither leads anywhere nor is fetched. |
+| D94, D78 | With 130 services, scroll the history to its end on each size. Open one far down, go back, then reload. Meanwhile add, correct and remove services elsewhere. At the top, select all and export. Repeat with the connection failing at the end of the list. | Every service appears once, without page buttons. The list returns to the same place, and what is being read does not move. The export has all 130. After the failure the loaded services stay, and **Try again** loads the rest. |
+| D94, D62, D63, D71 | With 123 outstanding tasks, among them a job with 70 steps, one of which has 12 of its own, scroll Tasks to its end in Hierarchy and Flat on each size. Close the job, and filter to its steps. Open a task far down, go back, then reload. Meanwhile complete, cancel and add tasks. Do the same with 120 canceled tasks and 230 past runs. Then keep the runs for less time. | Every task appears once, in the order of the whole list, with each job once above all its steps. Progress and totals stay right, and a job shown for context is not counted. Nothing is skipped or repeated after a change. Each list returns to the same place. Only the runs that are kept remain, and the retention period can be reached without scrolling past them. |
 
 ## Boundary cases
 

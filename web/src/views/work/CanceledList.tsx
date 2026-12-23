@@ -1,17 +1,18 @@
 import { Button } from '@mantine/core'
 import { IconFilter } from '@tabler/icons-react'
 import { useState } from 'react'
-import { useOperation, useRecords } from '../../api/queries'
+import { useGrowing } from '../../api/growing'
+import { useRecords } from '../../api/queries'
 import type { Result } from '../../api/types'
-import { here, link, navigate } from '../../app/router'
+import { here, link, listPlace, navigate } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
+import { GrowingList, entry } from '../../components/GrowingList'
 import { LateInput } from '../../components/LateInput'
 import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters, ListTotal, Tools } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
-import { Pager } from '../../components/Pager'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { EmptyState, QueryState } from '../../components/states'
@@ -21,20 +22,25 @@ import { FilterPanel } from './Filters'
 import { CANCELED } from './TaskDetail'
 import { useLastTask } from './useLastTask'
 
+type Item = Result<'listCanceledTasks'>['items'][number]
+const idOf = (item: Item) => item.task.id
+
 /** Work that was canceled, with the reason, apart from everything still to do (D07, D11). */
 export function CanceledList({ search, selected }: { search: WorkSearch; selected: string | null }) {
   const { data: parties } = useRecords('shipkeeperParties')
   const targets = useTargets()
   const [filtering, setFiltering] = useState(false)
-  const canceled = useOperation('listCanceledTasks', toCanceledArguments(search))
+  const args = toCanceledArguments(search)
+  const listed = JSON.stringify(args)
+  const growing = useGrowing('listCanceledTasks', args, idOf, () => listPlace(listed)?.count)
+  const canceled = growing.query
   const { status: _status, ...filters } = filtersOf(search)
   const text = search.search
-  const last = useLastTask(canceled.data?.items.map((i) => i.task.id), !text && describe(filters, {}).length === 0, (task) => task.state === 'canceled')
+  const last = useLastTask(canceled.data?.items.map(idOf), !text && describe(filters, {}).length === 0, (task) => task.state === 'canceled')
   useFirstOpen(last.listed, (id) => link('task', { ...search, id }), last.elsewhere)
 
   /** Stays on the open task, so changing the list beside it does not close it. */
-  const to = (next: WorkSearch) => here({ ...next, size: search.size, state: 'canceled' as const })
-  /** Changing what is listed starts again at the first page. */
+  const to = (next: WorkSearch) => here({ ...next, state: 'canceled' as const })
   const go = (next: WorkSearch) => navigate(to(next), { replace: true })
   const change = (next: Filters) => go({ ...next, search: text })
   const active = [
@@ -56,21 +62,20 @@ export function CanceledList({ search, selected }: { search: WorkSearch; selecte
             <ListTotal>
               {page.total} canceled {page.total === 1 ? 'task' : 'tasks'}
             </ListTotal>
-            <ListBody listed={JSON.stringify(toCanceledArguments(search))}>
+            <ListBody listed={listed}>
               {page.items.length ? (
-                <ul className={rows.list}>
-                  {page.items.map((item) => (
-                    <li key={item.task.id}>
-                      <Canceled item={item} href={link('task', { ...search, id: item.task.id })} selected={item.task.id === selected} />
-                    </li>
-                  ))}
-                </ul>
-              ) : page.total ? (
-                <EmptyState title="Nothing on this page" action={<Button variant="default" component="a" href={to({ ...search, page: undefined })}>First page</Button>} />
+                <GrowingList list={growing} listed={listed} what="canceled tasks">
+                  <ul className={rows.list}>
+                    {page.items.map((item) => (
+                      <li key={item.task.id} {...entry(item.task.id)}>
+                        <Canceled item={item} href={link('task', { ...search, id: item.task.id })} selected={item.task.id === selected} />
+                      </li>
+                    ))}
+                  </ul>
+                </GrowingList>
               ) : (
                 <EmptyState title={active.length ? 'No canceled tasks match' : 'No tasks have been canceled'} />
               )}
-              <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
             </ListBody>
           </>
         )}
@@ -86,7 +91,7 @@ export function CanceledList({ search, selected }: { search: WorkSearch; selecte
   )
 }
 
-function Canceled({ item: { task, targetName }, href, selected }: { item: Result<'listCanceledTasks'>['items'][number]; href: string; selected: boolean }) {
+function Canceled({ item: { task, targetName }, href, selected }: { item: Item; href: string; selected: boolean }) {
   const vessel = useVessel()
   const { reason, action, canceledAt } = task.cancellation!
   return (

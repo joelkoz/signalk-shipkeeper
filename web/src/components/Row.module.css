@@ -50,6 +50,11 @@
   padding: 0;
   list-style: none;
 }
+.list > li {
+  /* Its line above comes and goes with the entry before it. With reduced motion that would
+     be a frame late, after a list that loads has measured what moved. */
+  transition-property: none;
+}
 .list > li + li {
   border-top: 1px solid var(--line);
 }

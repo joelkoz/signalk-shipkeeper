@@ -10,9 +10,6 @@ interface Param<T> {
 }
 export const text: Param<string> = { parse: (t) => t || undefined }
 export const flag: Param<boolean> = { parse: (t) => (t === 'true' ? true : t === 'false' ? false : undefined) }
-export const count: Param<number> = {
-  parse: (t) => (/^\d{1,6}$/.test(t) && Number(t) > 0 ? Number(t) : undefined)
-}
 export const oneOf = <const V extends readonly string[]>(values: V): Param<V[number]> => ({
   parse: (t) => (values.includes(t) ? t : undefined)
 })
@@ -50,9 +47,7 @@ export const workSearch = {
   all: flag,
   /** The saved filter these criteria came from. */
   saved: text,
-  view: oneOf(['flat']),
-  page: count,
-  size: count
+  view: oneOf(['flat'])
 }
 
 /** What the equipment tree shows. The pages beside it keep this. */
@@ -68,7 +63,7 @@ const peopleSearch = { search: text }
 const scheduleSearch = { status: oneOf(['suspended', 'retired']), search: text, component: text }
 export const historySearch = {
   sort: oneOf(['recorded']), component: text, exact: flag, category: workSearch.category, assignee: text, performer: text,
-  search: text, from: text, through: text, undated: flag, page: count, size: count
+  search: text, from: text, through: text, undated: flag
 }
 
 export const ROUTES = {
@@ -233,14 +228,24 @@ export function shownPage(address: string): { to: string; page: Match } | null {
 
 /** Scroll positions by history entry, so Back returns to the same place. */
 const SCROLL_KEY = 'shipkeeper:scroll'
-const positions: Record<string, number> = readPositions()
-function readPositions() {
+const positions: Record<string, number> = readKept(SCROLL_KEY)
+function readKept<T>(key: string) {
   try {
-    return JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? '{}') as Record<string, number>
+    return JSON.parse(sessionStorage.getItem(key) ?? '{}') as Record<string, T>
   } catch {
     return {}
   }
 }
+/** How far a list that loads as it is scrolled had come, by history entry. */
+interface ListPlace {
+  /** The filters and order it had. */
+  listed: string
+  count: number
+  /** How far it was scrolled, if it scrolls beside a record. The page's own place is in `positions`. */
+  top?: number
+}
+const PLACES_KEY = 'shipkeeper:places'
+const places: Record<string, ListPlace> = readKept(PLACES_KEY)
 interface Entry {
   key: string
   /** Pages opened before this one. Above zero, Back stays in the app. */
@@ -364,8 +369,18 @@ let at: Entry = { key: '', index: 0 }
 const listeners = new Set<() => void>()
 let cancelRestore = () => {}
 let restored = false
+/** Come back to this history entry, whether or not the page had been scrolled there. */
+let returned = false
 /** Whether the open page was returned to, so that it shows the place it was left at. */
 export const wasRestored = () => restored
+/** Where this list was when the open page was left, if it is returned to. */
+export const listPlace = (listed: string) => (returned && places[at.key]?.listed === listed ? places[at.key] : undefined)
+export const keepListPlace = (place: ListPlace) => void (places[at.key] = place)
+/** Something else is listed at the same address, as in another order, so it does not start where the page was left. */
+export function forgetPlace() {
+  cancelRestore()
+  restored = returned = false
+}
 /** Goes to the same place again when something else starts to scroll the page, as when the window changes size. */
 export function keepPlace() {
   const known = positions[at.key]
@@ -383,6 +398,7 @@ function scroller(): Element {
 function moved(previous: string, returning: boolean) {
   cancelRestore()
   const known = positions[at.key]
+  returned = returning
   restored = returning && known !== undefined
   if (restored) cancelRestore = restoreScroll(known!)
   else if (!samePage(previous, hash)) window.scrollTo(0, 0)
@@ -412,6 +428,7 @@ function restoreScroll(top: number): () => void {
 
 export function startRouter() {
   history.scrollRestoration = 'manual'
+  returned = entry() !== null
   at = enter(0)
   restored = positions[at.key] !== undefined
   if (restored) cancelRestore = restoreScroll(positions[at.key]!)
@@ -435,7 +452,10 @@ export function startRouter() {
     moved(previous, returning)
   })
   window.addEventListener('scroll', () => void (positions[at.key] = scroller().scrollTop), { passive: true, capture: true })
-  window.addEventListener('pagehide', () => sessionStorage.setItem(SCROLL_KEY, JSON.stringify(positions)))
+  window.addEventListener('pagehide', () => {
+    sessionStorage.setItem(SCROLL_KEY, JSON.stringify(positions))
+    sessionStorage.setItem(PLACES_KEY, JSON.stringify(places))
+  })
 }
 
 /**

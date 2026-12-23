@@ -9,7 +9,7 @@ import { confirmIdentity, useSession } from '../../session/session'
 import type { Criteria } from './criteria'
 
 export type WorkSort = 'priority' | 'due' | 'severity'
-/** A named set of filters. Filters from a dashboard or a link take precedence. A page of results is never stored. */
+/** A named set of filters. Filters from a dashboard or a link take precedence. */
 export interface SavedFilter {
   /** Unique among this account's filters. */
   id: string

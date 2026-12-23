@@ -9,6 +9,7 @@ import { type App, SIZES, expectNoSideScroll, startApp } from './app.js'
 import { settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, region, question } from './records.js'
+import { at, listed, row, rows, scroller, toEnd } from './scrolling.js'
 
 let app: App
 const ids: Record<string, string> = {}
@@ -170,21 +171,70 @@ it('D46, D47: switches agent access, with its address and what it means', async 
   await guest.context().close()
 })
 
-it('D71: goes to the last page left when older runs have gone', async () => {
-  const page = await app.open('#/settings/generation')
-  await region(page, /^Past runs/).getByRole('link').first().waitFor()
-  let total = 15
-  await page.route(/generation\/runs\?/, async (route) => {
-    const body = await (await route.fetch()).json()
-    const second = route.request().url().includes('page=2')
-    await route.fulfill({ json: { ...body, total, items: second && total <= 10 ? [] : body.items } })
+/** Adds runs that finished one hour apart, from 10 days ago backwards, until there are this many. */
+async function manyRuns(count: number) {
+  const { total } = await app.api.ok('listGenerationRuns')
+  if (total >= count) return
+  await rewrite((db) => {
+    const columns = db.prepare('PRAGMA table_info(runs)').all().map((c) => c.name as string)
+    const run = db.prepare('SELECT * FROM runs LIMIT 1').get() as Record<string, any>
+    const insert = db.prepare(`INSERT INTO runs (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`)
+    for (let i = 0; i < count - total; i++) {
+      const at = new Date(Date.now() - 10 * 86_400_000 - i * 3_600_000).toISOString()
+      insert.run(...columns.map((c) => (c === 'id' ? randomUUID() : c === 'started_at' || c === 'finished_at' ? at : run[c])))
+    }
   })
+}
+it.each(ALL)('D71, D94: goes on to the oldest run without a break, and returns to its place, on a %s', async (size) => {
+  await configure({ enabled: true, retentionDays: 90 })
+  await app.api.ok('runGeneration')
+  await manyRuns(230)
+  const page = await app.open('#/settings/generation', { size })
+  await rows(page).first().waitFor()
+  await settles(() => rows(page).count()).toBe(50)
+  // Nothing is out of reach below a list that goes on.
+  const [keep, past] = await Promise.all(['How long to keep runs', /^Past runs/].map((name) => region(page, name).boundingBox()))
+  expect(keep!.y).toBeLessThan(past!.y)
+  await scroller(page, 'end')
+  await settles(() => rows(page).count()).toBe(100)
+  await shot(page, `runs-middle-${size}`)
+  const order = async (): Promise<string[]> => (await Promise.all(['1', '2'].map((n) => app.api.ok('listGenerationRuns', { page: n, pageSize: '200' })))).flatMap((r) => r.items.map((i: any) => i.id))
+  const all = await order()
+  await toEnd(page, all.length)
+  expect(await listed(page)).toEqual(all)
+  await page.getByText(`All ${all.length} runs are shown`).waitFor()
+  await expectNoSideScroll(page)
+  await scroller(page, 'end')
+  await shot(page, `runs-end-${size}`)
+
+  const id = all[210]!
+  await row(page, id).evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  const top = await at(page, id)
+  await row(page, id).getByRole('link').click()
+  await page.getByRole('link', { name: 'Automatic tasks' }).first().waitFor()
   await page.reload()
-  await page.getByText('Page 1 of 2').waitFor()
-  total = 4
-  await page.getByRole('button', { name: 'Older' }).click()
-  // Both at once, because neither shows while a page loads.
-  await settles(async () => [(await region(page, /^Past runs/).getByRole('link').count()) > 0, await page.getByText(/^Page \d/).count()]).toEqual([true, 0])
+  await page.goBack()
+  await settles(() => rows(page).count()).toBeGreaterThan(200)
+  await settles(() => at(page, id)).toBe(top)
+  await page.context().close()
+})
+
+it('D71, D94: keeps only the runs that are left when they are kept for less time', async () => {
+  await configure({ enabled: true, retentionDays: 90 })
+  await app.api.ok('runGeneration')
+  await manyRuns(130)
+  const page = await app.open('#/settings/generation')
+  await rows(page).first().waitFor()
+  await scroller(page, 'end')
+  await settles(() => rows(page).count()).toBeGreaterThanOrEqual(100)
+  await scroller(page, 0)
+  await page.getByLabel('Days', { exact: true }).fill('9')
+  await page.getByText(/^Saving deletes .*older than 9 days\.$/).waitFor()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByText('Runs are kept for 9 days.').waitFor()
+  const left = (await app.api.ok('listGenerationRuns', { pageSize: '200' })).items.map((r: any) => r.id)
+  expect(left.length).toBeLessThan(50)
+  await settles(() => listed(page)).toEqual(left)
   await page.context().close()
 })
 

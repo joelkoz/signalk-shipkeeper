@@ -20,12 +20,12 @@ const HOUR = 3600
 
 describe('addresses', () => {
   it('round trips filters and IDs', () => {
-    const to = link('task', { id: ID, status: 'overdue', severity: 'none', page: 2, exact: true })
-    expect(to).toBe(`#/tasks/${ID}?status=overdue&severity=none&exact=true&page=2`)
-    expect(match(to)).toEqual({ name: 'task', params: { id: ID }, search: { status: 'overdue', severity: 'none', page: 2, exact: true } })
+    const to = link('task', { id: ID, status: 'overdue', severity: 'none', exact: true })
+    expect(to).toBe(`#/tasks/${ID}?status=overdue&severity=none&exact=true`)
+    expect(match(to)).toEqual({ name: 'task', params: { id: ID }, search: { status: 'overdue', severity: 'none', exact: true } })
   })
   it('drops filters it does not understand', () => {
-    expect(match('#/tasks?status=late&page=-1&other=1')).toEqual({ name: 'work', params: {}, search: {} })
+    expect(match('#/tasks?status=late&page=2&size=10&other=1')).toEqual({ name: 'work', params: {}, search: {} })
   })
   it('prefers fixed paths and refuses unknown ones', () => {
     expect(match('#/tasks/new')?.name).toBe('newTask')
@@ -41,8 +41,8 @@ describe('saved filters (D60)', () => {
     expect(stored).toEqual({ category: 'repair', severity: null, assigneeId: null, target: { kind: 'component', id: ID }, includeSubcomponents: false })
     expect(criteria.fromCriteria(JSON.parse(JSON.stringify(stored)))).toEqual(filters)
   })
-  it('keeps paging and view out of the criteria', () => {
-    expect(criteria.filtersOf({ status: 'due', page: 3, view: 'flat', saved: 'x' })).toEqual({ status: 'due' })
+  it('keeps the view out of the criteria', () => {
+    expect(criteria.filtersOf({ status: 'due', view: 'flat', saved: 'x' })).toEqual({ status: 'due' })
   })
 })
 

@@ -364,16 +364,15 @@ describe('D82: the breadcrumb', () => {
     await page.context().close()
   })
 
-  it('starts again on a phone after turning a page of the list', async () => {
+  it('starts again on a phone after changing the filter of the list', async () => {
     const page = await app.open(`#/equipment/${ids.port}`, { size: 'phone' })
     await title(page, 'Port Engine').waitFor()
     await go(page, `#/people/${ids.sam}`)
     await title(page, 'Sam Rivera').waitFor()
     await menu(page, 'History')
     await title(page, 'History').waitFor()
-    await go(page, '#/history?size=1')
-    await page.getByRole('link', { name: 'Next', exact: true }).click()
-    await page.getByText(/^Page 2 of/).waitFor()
+    await page.getByRole('combobox', { name: 'Order' }).selectOption('recorded')
+    await settles(() => page.url()).toContain('sort=recorded')
     await settles(() => names(page)).toEqual(['', 'Sam Rivera'])
     await page.locator('main a[href^="#/history/"]:not([href*="/new"])').first().click()
     await settles(() => names(page)).toEqual(['History'])

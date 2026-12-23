@@ -4,8 +4,8 @@ import { usePane } from '../../components/ListDetail'
 import { lastViewed } from '../../lib/last-viewed'
 
 /**
- * For a list of tasks that runs over several pages: whether the task viewed last
- * can still be opened beside it when it is not on this page. It must still exist
+ * For a list of tasks that is read a block at a time: whether the task viewed last
+ * can still be opened beside it when it was not read yet. It must still exist
  * and `fits` the list. `listed` stays undefined until that is known.
  */
 export function useLastTask(listed: string[] | undefined, unfiltered: boolean, fits: (task: Task) => boolean) {

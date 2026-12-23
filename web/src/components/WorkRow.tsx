@@ -1,12 +1,12 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, memo } from 'react'
 import type { TaskItem } from '../api/types'
 import { progressText } from '../lib/words'
 import { DueText } from './DueText'
 import { PriorityLabel, SeverityLabel, StatusLabel, Tag } from './labels'
 import classes from './Row.module.css'
 
-/** One outstanding task as a row that opens it. Used wherever tasks are listed. */
-export function WorkRow({ item, href, selected, hideStatus, extra }: {
+/** One outstanding task as a row that opens it. Used wherever tasks are listed. A long list draws again with every block, so it is kept. */
+export const WorkRow = memo(function WorkRow({ item, href, selected, hideStatus, extra }: {
   item: TaskItem
   href: string
   selected?: boolean
@@ -35,4 +35,4 @@ export function WorkRow({ item, href, selected, hideStatus, extra }: {
       )}
     </a>
   )
-}
+})

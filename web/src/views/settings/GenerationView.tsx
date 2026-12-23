@@ -1,13 +1,14 @@
 import { Alert, Anchor, Button, Group, NumberInput, Stack, Switch, Text } from '@mantine/core'
-import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { call, serverNow } from '../../api/client'
 import { explain } from '../../api/errors'
+import { useGrowing } from '../../api/growing'
 import { useOperation } from '../../api/queries'
 import type { GenerationRun, GenerationStatus, Result } from '../../api/types'
-import { link } from '../../app/router'
+import { link, listPlace } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { useConfirm } from '../../components/confirm'
+import { GrowingList, entry } from '../../components/GrowingList'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
@@ -39,8 +40,8 @@ export default function GenerationView() {
         {(data) => (
           <Stack>
             <Control status={data} />
-            <Runs />
             <Retention settings={data.settings} />
+            <Runs />
           </Stack>
         )}
       </QueryState>
@@ -168,31 +169,25 @@ function Failure({ status: { failure, retry } }: { status: GenerationStatus }) {
   )
 }
 
-const PAGE = 10
+/** The most the server gives in one answer. */
+const LARGEST = 200
+const RUNS = 'runs'
+const idOf = (run: Result<'listGenerationRuns'>['items'][number]) => run.id
+/** Every run that is kept. It loads as the page is scrolled, so nothing comes after it. */
 function Runs() {
-  const [page, setPage] = useState(1)
-  const runs = useOperation('listGenerationRuns', { page, pageSize: PAGE })
-  const client = useQueryClient()
+  const list = useGrowing('listGenerationRuns', {}, idOf, () => listPlace(RUNS)?.count, { largest: LARGEST })
   const vessel = useVessel()
-  // Shortening how long runs are kept can leave fewer pages than the one shown.
-  const last = runs.data ? Math.max(1, Math.ceil(runs.data.total / PAGE)) : page
-  useEffect(() => {
-    if (page <= last) return
-    // The pages read before still count the runs that have gone.
-    void client.invalidateQueries({ queryKey: ['op', 'listGenerationRuns'], refetchType: 'none' })
-    setPage(last)
-  }, [client, page, last])
   return (
-    <Panel title="Past runs" count={runs.data?.total} flush>
-      <QueryState query={runs} what="past runs">
-        {(data) => {
-          const pages = Math.max(1, Math.ceil(data.total / PAGE))
-          if (!data.total) return <EmptyState title="No runs are kept">Each check is listed here. Previews are not.</EmptyState>
-          return (
-            <>
+    <Panel title="Past runs" count={list.query.data?.total} flush>
+      <QueryState query={list.query} what="past runs">
+        {({ items }) =>
+          items.length === 0 ? (
+            <EmptyState title="No runs are kept">Each check is listed here. Previews are not.</EmptyState>
+          ) : (
+            <GrowingList list={list} listed={RUNS} what="runs">
               <ul className={rows.list}>
-                {data.items.map((r) => (
-                  <li key={r.id}>
+                {items.map((r) => (
+                  <li key={r.id} {...entry(r.id)}>
                     <a href={link('generationRun', { id: r.id })} className={rows.row}>
                       <span className={rows.title}>{triggerText(r)}</span>
                       <span className={rows.target}>{vessel && formatInstant(r.startedAt, vessel.timeZone)}</span>
@@ -204,16 +199,9 @@ function Runs() {
                   </li>
                 ))}
               </ul>
-              {pages > 1 && (
-                <Group justify="space-between" p="md" style={{ borderTop: '1px solid var(--line)' }}>
-                  <Button variant="default" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</Button>
-                  <Text>Page {page} of {pages}</Text>
-                  <Button variant="default" disabled={page >= pages} onClick={() => setPage(page + 1)}>Older</Button>
-                </Group>
-              )}
-            </>
+            </GrowingList>
           )
-        }}
+        }
       </QueryState>
     </Panel>
   )

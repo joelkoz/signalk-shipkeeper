@@ -23,7 +23,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D59–D67 | Work lists and completion |
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
-| D80–D93 | Settled during implementation |
+| D80–D94 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1053,6 +1053,23 @@ A file name reads better, but two photos can share one, and it can change. An ID
 
 C would let an uploaded file make the browser send requests with the reader's own access. So the rule that a document is untrusted still holds, with one exception: [a link can lead to a page of ShipKeeper that shows something, and an image can be one that was uploaded](webapp.md#links-and-images-in-a-document-d93). Within the app it can't lead to a form, and nothing else is fetched. A full address that names the server in another way than the browser does can't be told from any other web page, so it stays a web link in a new tab.
 
+## D94 · Lists that scroll on (accepted)
+
+The owner asked for this on December 23, 2026, with a real history long enough for page buttons: first for History, then for every list. History showed 25 services at a time, Tasks and Canceled tasks 50, and the past runs in Settings 10. Now [they load more as they are scrolled](webapp.md#a-list-that-loads-as-it-is-scrolled-d94), and there are no page buttons left.
+
+**Question.** What does the box above the history select, now that there is no page?
+
+- A. The services that have loaded.
+- **B. Every match, loaded or not.** (chosen)
+
+How much has loaded depends on how far someone scrolled, and nobody counts that. With A, an export could leave out services without anyone noticing. With B, the box says how many it selects, and loads the rest first. This changes how D78 is used, not what it decides.
+
+A page number in an address meant another part of the list each time an entry was added, so the address no longer has one. The browser's history remembers the place instead.
+
+The API still gives pages, for every client. In the hierarchy of Tasks, each page repeats the jobs above its steps, so that it can be read by itself (D63). The webapp joins them.
+
+What comes after a list that goes on cannot be reached. So **How long to keep runs** moved above **Past runs** in Settings.
+
 ## D95 · Viewing PDFs (accepted)
 
 Settled with the owner on December 23, 2026. Invoices, manuals and surveys are mostly PDFs. Each opened in a new tab, while Markdown and images opened in a dialog.
@@ -1066,4 +1083,4 @@ A library is large, and the viewer that a browser already has is faster and can 
 
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, and D93 lets a document link to records and show uploaded images. D95 shows PDFs in the app. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, and D95 shows PDFs in the app. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

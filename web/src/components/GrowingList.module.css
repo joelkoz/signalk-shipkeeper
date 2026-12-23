@@ -1,0 +1,32 @@
+/* This keeps its own place when entries come or go above, because Safari does not. */
+.entries {
+  overflow-anchor: none;
+}
+.end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-top: 1px solid var(--line);
+  color: var(--mantine-color-dimmed);
+  text-align: center;
+}
+.failed {
+  color: var(--mantine-color-text);
+}
+/* Fixed, so that reaching it does not scroll the list. It stays above the list, because the sidebar would cover it. */
+.skip {
+  position: fixed;
+  top: -10rem;
+  z-index: 200;
+  min-height: 44px;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 0;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-anchor);
+  font: inherit;
+}
+.skip:focus {
+  top: 0;
+}

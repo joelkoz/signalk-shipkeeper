@@ -23,22 +23,11 @@ const openWork = async (page: Page) => {
 }
 
 describe('D59 to D61: sorting and saved filters', () => {
-  it('sorts every match before paging, and keeps the choice through a dashboard link', async () => {
-    const page = await app.open('#/tasks?all=true&size=1')
-    const walk = async () => {
-      const seen: string[] = []
-      for (let n = 1; n <= 3; n++) {
-        await page.getByText(`Page ${n} of 3`).waitFor()
-        await settles(async () => (await taskIds(page)).length).toBe(1)
-        seen.push(...(await taskIds(page)))
-        if (n < 3) await page.getByRole('link', { name: 'Next' }).click()
-      }
-      return seen
-    }
-    expect(await walk()).toEqual([ids.urgentDue, ids.urgentLater, ids.overdue])
-    // Changing the sort goes back to the first page.
+  it('sorts every match, and keeps the choice through a dashboard link', async () => {
+    const page = await app.open('#/tasks?all=true')
+    await settles(() => taskIds(page)).toEqual([ids.urgentDue, ids.urgentLater, ids.overdue])
     await sortBy(page, 'Due status first')
-    expect(await walk()).toEqual([ids.overdue, ids.urgentDue, ids.urgentLater])
+    await settles(() => taskIds(page)).toEqual([ids.overdue, ids.urgentDue, ids.urgentLater])
 
     await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/`)
     await block(page, 'Overdue').getByRole('link', { name: /^Overdue/ }).click()

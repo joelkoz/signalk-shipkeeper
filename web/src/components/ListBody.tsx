@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
-import { keepPlace, wasRestored } from '../app/router'
+import { currentHash, forgetPlace, keepPlace, wasRestored } from '../app/router'
 import { usePane } from './ListDetail'
 import classes from './ListDetail.module.css'
 
@@ -12,7 +12,7 @@ const ROOM = 180
  * `fill`, and anything between the two is `fill` as well.
  */
 export function ListBody({ listed, children }: {
-  /** Says what is listed, such as the filters and the page. The list starts at the top again when it changes. */
+  /** Says what is listed, such as the filters. The list starts at the top again when it changes. */
   listed: string
   children: ReactNode
 }) {
@@ -20,14 +20,18 @@ export function ListBody({ listed, children }: {
   const beside = side === 'list'
   const fixed = beside || alone
   const body = useRef<HTMLDivElement>(null)
-  const was = useRef({ listed, fixed })
+  const was = useRef({ listed, fixed, address: currentHash() })
   // Before the list scrolls to its open entry.
   useLayoutEffect(() => {
+    const address = currentHash()
+    const went = was.current.address !== address
+    was.current.address = address
     if (was.current.listed === listed) return
     was.current.listed = listed
-    // Back to a page of a list is back to its place there.
+    if (!went) forgetPlace()
+    // Back to a list is back to its place there.
     if (fixed && !(alone && wasRestored())) scrollerOf(body.current!).scrollTop = 0
-  }, [listed])
+  })
 
   useLayoutEffect(() => {
     const pane = fixed ? body.current!.closest<HTMLElement>('[data-list-fixed]') : null

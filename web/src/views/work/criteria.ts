@@ -7,7 +7,7 @@ import { CATEGORY, PRIORITY, SEVERITY, STATUS, UNASSESSED, UNASSIGNED, UNCLASSIF
 
 export type WorkSearch = Search<'work'>
 const KEYS = ['status', 'category', 'severity', 'priority', 'assignee', 'target', 'exact'] as const
-/** The filters themselves, without paging, view or the saved filter they came from. */
+/** The filters themselves, without the view or the saved filter they came from. */
 export type Filters = Pick<WorkSearch, (typeof KEYS)[number]>
 
 /**
@@ -55,7 +55,7 @@ export const fromCriteria = (c: Criteria): Filters =>
     exact: c.includeSubcomponents === false ? true : undefined
   })
 
-export const PAGE_SIZE = 50
+/** What the list asks for. `useGrowing` adds the pages. */
 export function toArguments(search: WorkSearch, sort: NonNullable<Args<'listOutstandingTasks'>['sort']>): Args<'listOutstandingTasks'> {
   const target = parseTarget(search.target)
   return clean({
@@ -68,9 +68,7 @@ export function toArguments(search: WorkSearch, sort: NonNullable<Args<'listOuts
     targetId: target?.id,
     includeSubcomponents: search.exact ? false : undefined,
     sort,
-    view: search.view ?? ('hierarchy' as const),
-    page: search.page ?? 1,
-    pageSize: Math.min(search.size ?? PAGE_SIZE, 200)
+    view: search.view ?? ('hierarchy' as const)
   })
 }
 

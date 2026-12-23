@@ -4,7 +4,7 @@ import { Store } from '../../lib/store'
 export interface Node {
   item: TaskItem
   depth: number
-  /** Rows directly under it on this page. */
+  /** Rows directly under it, of those read so far. */
   children: number
 }
 /** Adds depth to the provider's order, where every parent comes before its steps. */

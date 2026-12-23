@@ -9,7 +9,7 @@ import classes from './History.module.css'
 import { type Selection, clearSelection, deselect } from './selection'
 import { serviceName } from './ServiceText'
 
-/** Says how many services are ticked on every page, and lets them be reviewed or cleared (D78). */
+/** Says how many services are ticked, also those that the filters hide, and lets them be reviewed or cleared (D78). */
 export function SelectionBar({ selection, onExport }: { selection: Selection; onExport(): void }) {
   const [reviewing, setReviewing] = useState(false)
   // A service corrected since it was ticked shows its present details.

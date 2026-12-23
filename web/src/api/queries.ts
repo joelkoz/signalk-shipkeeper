@@ -1,6 +1,7 @@
 // Reading data in components. Keys share one shape, so a change notice knows
 // what to refresh:
 //   ['op', operationId, args]   anything derived
+//   ['op', operationId, args, 'growing']  a list read so far, a block at a time (growing.ts)
 //   ['records', type, query]    a whole collection
 //   ['record', type, id]        one record
 //   ['file', documentId]        an uploaded file, which never changes

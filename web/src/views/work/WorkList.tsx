@@ -1,14 +1,16 @@
 import { Button, NativeSelect, SegmentedControl, Text } from '@mantine/core'
 import { IconFilter, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
-import { useOperation, useRecords } from '../../api/queries'
-import { here, link, navigate } from '../../app/router'
+import { useGrowing } from '../../api/growing'
+import { useRecords } from '../../api/queries'
+import type { TaskItem } from '../../api/types'
+import { here, link, listPlace, navigate } from '../../app/router'
+import { GrowingList } from '../../components/GrowingList'
 import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
-import { Pager } from '../../components/Pager'
 import { Panel } from '../../components/Panel'
 import { EmptyState, LoadingState, QueryState } from '../../components/states'
 import { useSession } from '../../session/session'
@@ -26,6 +28,8 @@ const SORTS: { value: WorkSort; label: string }[] = [
   { value: 'severity', label: 'Severity first' }
 ]
 
+const idOf = (item: TaskItem) => item.task.id
+
 export function WorkList({ search, preferences, selected, waiting }: {
   search: WorkSearch
   preferences: PreferencesState
@@ -38,12 +42,15 @@ export function WorkList({ search, preferences, selected, waiting }: {
   const targets = useTargets()
   const [filtering, setFiltering] = useState(false)
   const { sort } = preferences.value
-  const work = useOperation('listOutstandingTasks', toArguments(search, sort), { enabled: !waiting, keepPrevious: true })
+  const args = toArguments(search, sort)
+  const listed = JSON.stringify(args)
+  const growing = useGrowing('listOutstandingTasks', args, idOf, () => listPlace(listed)?.count, { enabled: !waiting, keepPrevious: true })
+  const work = growing.query
   const filters = filtersOf(search)
   const active = describe(filters, { parties, targets })
-  // The task viewed last can be on another page.
+  // The task viewed last can be further down than was read.
   const last = useLastTask(
-    waiting || work.isPlaceholderData ? undefined : work.data?.items.filter((i) => i.matches).map((i) => i.task.id),
+    waiting || work.isPlaceholderData ? undefined : work.data?.items.filter((i) => i.matches).map(idOf),
     !hasFilters(search),
     (task) => task.state === 'pending'
   )
@@ -51,15 +58,11 @@ export function WorkList({ search, preferences, selected, waiting }: {
 
   /** Stays on the open task, so changing filters beside it does not close it. */
   const to = (next: WorkSearch) => here({ ...next, all: hasFilters(next) ? undefined : true })
-  /** Changing what is listed starts again at the first page. */
-  const go = (next: WorkSearch) => navigate(to({ view: search.view, size: search.size, saved: search.saved, ...next }), { replace: true })
+  const go = (next: WorkSearch) => navigate(to({ view: search.view, saved: search.saved, ...next }), { replace: true })
   const without = (key: keyof Filters) => {
     go({ ...filters, [key]: undefined, ...(key === 'target' ? { exact: undefined } : {}) })
   }
-  const setSort = (next: WorkSort) => {
-    void preferences.update((p) => ({ ...p, sort: next }))
-    if (search.page) navigate(to({ ...search, page: undefined }), { replace: true })
-  }
+  const setSort = (next: WorkSort) => void preferences.update((p) => ({ ...p, sort: next }))
 
   const list = (
     <Panel flush fill>
@@ -78,7 +81,7 @@ export function WorkList({ search, preferences, selected, waiting }: {
         <SegmentedControl
           aria-label="View"
           value={search.view ?? 'hierarchy'}
-          onChange={(view) => navigate(to({ ...search, page: undefined, view: view === 'flat' ? 'flat' : undefined }), { replace: true })}
+          onChange={(view) => navigate(to({ ...search, view: view === 'flat' ? 'flat' : undefined }), { replace: true })}
           data={[
             { value: 'hierarchy', label: 'Hierarchy' },
             { value: 'flat', label: 'Flat' }
@@ -98,13 +101,14 @@ export function WorkList({ search, preferences, selected, waiting }: {
                   ? 'Loading…'
                   : `${page.total} ${active.length ? 'matching' : 'outstanding'} ${page.total === 1 ? 'task' : 'tasks'}`}
               </Text>
-              <ListBody listed={JSON.stringify(toArguments(search, sort))}>
+              <ListBody listed={listed}>
                 {page.items.length === 0 ? (
-                  <NoTasks filtered={active.length > 0} beyond={page.total > 0} first={to({ ...search, page: undefined })} onClear={() => go({ saved: undefined })} />
+                  <NoTasks filtered={active.length > 0} onClear={() => go({ saved: undefined })} />
                 ) : (
-                  <WorkRows page={page} search={search} selected={selected} />
+                  <GrowingList list={growing} listed={listed} what="tasks">
+                    <WorkRows page={page} search={search} selected={selected} />
+                  </GrowingList>
                 )}
-                <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
               </ListBody>
             </div>
           )}
@@ -142,10 +146,7 @@ export function WorkList({ search, preferences, selected, waiting }: {
   )
 }
 
-function NoTasks({ filtered, beyond, first, onClear }: { filtered: boolean; beyond: boolean; first: string; onClear(): void }) {
-  if (beyond) {
-    return <EmptyState title="Nothing on this page" action={<Button variant="default" component="a" href={first}>First page</Button>} />
-  }
+function NoTasks({ filtered, onClear }: { filtered: boolean; onClear(): void }) {
   if (!filtered) return <EmptyState title="No outstanding tasks" />
   return <EmptyState title="No tasks match these filters" action={<Button variant="default" onClick={onClear}>Show all outstanding tasks</Button>} />
 }

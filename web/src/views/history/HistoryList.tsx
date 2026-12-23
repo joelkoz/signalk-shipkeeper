@@ -2,16 +2,17 @@ import { Button, NativeSelect } from '@mantine/core'
 import { IconDownload, IconFilter, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import { ApiError } from '../../api/errors'
-import { useOperation, useRecords } from '../../api/queries'
-import type { Result } from '../../api/types'
-import { here, link, navigate } from '../../app/router'
+import { useGrowing } from '../../api/growing'
+import { useRecords } from '../../api/queries'
+import type { HistoryItem, Result } from '../../api/types'
+import { here, link, listPlace, navigate } from '../../app/router'
+import { GrowingList } from '../../components/GrowingList'
 import { LateInput } from '../../components/LateInput'
 import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters } from '../../components/ListTools'
 import { useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
-import { Pager } from '../../components/Pager'
 import { Panel } from '../../components/Panel'
 import { EmptyState, QueryState } from '../../components/states'
 import { useSession } from '../../session/session'
@@ -19,7 +20,7 @@ import { LoadProblem, NAMES } from '../records/LoadProblem'
 import { type Filters, type HistorySearch, describe, filtersOf, hasFilters, settle, toArguments } from './criteria'
 import { FilterPanel } from './Filters'
 import classes from './History.module.css'
-import { HistoryRows } from './HistoryRows'
+import { HistoryRows, SelectAll } from './HistoryRows'
 import { SelectionBar } from './SelectionBar'
 import { useSelection } from './selection'
 import { missingText, services, totalText } from './ServiceText'
@@ -30,27 +31,31 @@ const SORTS = [
   { value: 'recorded', label: 'Newest entry first' }
 ]
 
+const idOf = (item: HistoryItem) => item.task.id
+
 export function HistoryList({ search, selected, onExport }: { search: HistorySearch; selected: string | null; onExport(): void }) {
-  const { canWrite } = useSession()
+  const { canWrite, identity } = useSession()
   const { data: parties } = useRecords('shipkeeperParties')
   const targets = useTargets()
-  const history = useOperation('listServiceHistory', toArguments(search))
+  const args = toArguments(search)
+  const listed = JSON.stringify(args)
+  const list = useGrowing('listServiceHistory', args, idOf, () => listPlace(listed)?.count)
+  const history = list.query
   const selection = useSelection()
   const [filtering, setFiltering] = useState(false)
 
   const filters = filtersOf(search)
   const active = describe(filters, { parties, targets })
-  // The service viewed last can be on another page, or gone since.
-  const last = useLastTask(history.data?.items.map((i) => i.task.id), !hasFilters(filters), (task) => task.completion !== null)
+  // The service viewed last can be further down than was read, or gone since.
+  const last = useLastTask(history.data?.items.map(idOf), !hasFilters(filters), (task) => task.completion !== null)
   useFirstOpen(last.listed, (id) => link('service', { ...search, id }), last.elsewhere)
   const errors = history.error instanceof ApiError ? history.error.fields : undefined
 
   /** Stays on the open service, so changing the list beside it does not close it. */
   const to = (next: HistorySearch) => here(next)
-  const { sort, size } = search
-  /** Changing what is listed starts again at the first page. */
-  const filter = (next: Filters) => navigate(to({ sort, size, ...settle(next) }), { replace: true })
-  const setSort = (next: string) => navigate(to({ ...search, page: undefined, sort: next === 'recorded' ? next : undefined }), { replace: true })
+  const { sort } = search
+  const filter = (next: Filters) => navigate(to({ sort, ...settle(next) }), { replace: true })
+  const setSort = (next: string) => navigate(to({ ...search, sort: next === 'recorded' ? next : undefined }), { replace: true })
 
   return (
     <>
@@ -89,13 +94,15 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
             <>
               <Summary page={page} assembly={Boolean(filters.component && !filters.exact)} />
               {selection.size > 0 && <SelectionBar selection={selection} onExport={onExport} />}
-              <ListBody listed={JSON.stringify(toArguments(search))}>
+              <ListBody listed={listed}>
                 {page.items.length === 0 ? (
-                  <Nothing filtered={hasFilters(filters)} beyond={page.total > 0} first={to({ ...search, page: undefined })} />
+                  <Nothing filtered={hasFilters(filters)} />
                 ) : (
-                  <HistoryRows page={page} search={search} selection={selection} open={selected} />
+                  <GrowingList list={list} listed={listed} what="services">
+                    <SelectAll key={identity} list={list} selection={selection} />
+                    <HistoryRows items={page.items} search={search} selection={selection} open={selected} />
+                  </GrowingList>
                 )}
-                <Pager page={page.page} pageSize={page.pageSize} total={page.total} href={(n) => to({ ...search, page: n })} />
               </ListBody>
             </>
           )}
@@ -113,7 +120,7 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
   )
 }
 
-/** Totals for every match, not only the rows on this page. */
+/** Totals for every match, not only those read so far. */
 function Summary({ page, assembly }: { page: Result<'listServiceHistory'>; assembly: boolean }) {
   return (
     <div className={classes.summary} role="status">
@@ -126,8 +133,7 @@ function Summary({ page, assembly }: { page: Result<'listServiceHistory'>; assem
   )
 }
 
-function Nothing({ filtered, beyond, first }: { filtered: boolean; beyond: boolean; first: string }) {
-  if (beyond) return <EmptyState title="Nothing on this page" action={<Button variant="default" component="a" href={first}>First page</Button>} />
+function Nothing({ filtered }: { filtered: boolean }) {
   if (filtered) return <EmptyState title="No services match these filters" />
   return <EmptyState title="No service has been recorded">Completed tasks appear here, along with past service you enter.</EmptyState>
 }

@@ -45,6 +45,9 @@
 .item {
   display: flex;
   align-items: stretch;
+  /* Its line above comes and goes with the entry before it. With reduced motion that would
+     be a frame late, after the list has measured what moved. */
+  transition-property: none;
 }
 .item + .item {
   border-top: 1px solid var(--line);
@@ -88,6 +91,11 @@
   border-bottom: 1px solid var(--line);
   color: var(--mantine-color-dimmed);
   cursor: pointer;
+}
+.notAll {
+  margin: 0;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--line);
 }
 .allRow + div > .group {
   border-top: 0;

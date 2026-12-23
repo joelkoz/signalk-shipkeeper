@@ -7,7 +7,7 @@ import { useStore } from '../../lib/store'
 import { type WorkSearch, filtersOf } from './criteria'
 import { type Node, closedFor, closedJobs, toNodes, toggle, visible } from './hierarchy'
 
-/** The rows to show for a page, in either view, and the control that folds a job. */
+/** The rows to show, in either view, and the control that folds a job. */
 export function useNodes(page: Result<'listOutstandingTasks'>, search: WorkSearch) {
   const filters = JSON.stringify(filtersOf(search))
   const closed = closedFor(useStore(closedJobs), filters)

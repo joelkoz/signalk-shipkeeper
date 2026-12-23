@@ -38,9 +38,9 @@ describe('an export', () => {
     expect(countDocuments(documents)).toEqual({ files: 1, bytes: 1000, references: 1, missing: 1 })
   })
   it('sends the filters of the list, with null for "none"', () => {
-    const search = { category: 'none', performer: 'none', component: 'c', exact: true, from: '2026-01-01', undated: true, sort: 'recorded', page: 3 } as const
+    const search = { category: 'none', performer: 'none', component: 'c', exact: true, from: '2026-01-01', undated: true, sort: 'recorded' } as const
     expect(toExportFilters(search)).toEqual({ category: null, performerId: null, componentId: 'c', includeSubcomponents: false, from: '2026-01-01', includeUndated: true })
-    expect(toArguments(search)).toMatchObject({ category: 'none', performerId: 'none', sort: 'recorded', page: 3 })
+    expect(toArguments(search)).toMatchObject({ category: 'none', performerId: 'none', sort: 'recorded' })
   })
 })
 

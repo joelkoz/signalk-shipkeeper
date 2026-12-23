@@ -6,7 +6,7 @@ import { CATEGORY, UNASSIGNED, UNCLASSIFIED } from '../../lib/words'
 
 export type HistorySearch = Search<'history'>
 const KEYS = ['search', 'from', 'through', 'undated', 'component', 'exact', 'category', 'performer', 'assignee'] as const
-/** The filters themselves, without the order or the page. */
+/** The filters themselves, without the order. */
 export type Filters = Pick<HistorySearch, (typeof KEYS)[number]>
 
 const clean = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
@@ -22,16 +22,13 @@ export function settle(filters: Filters): Filters {
   })
 }
 
-export const PAGE_SIZE = 25
-export const toArguments = (search: HistorySearch): Args<'listServiceHistory'> =>
+export const toArguments = (search: HistorySearch): Omit<Args<'listServiceHistory'>, 'page' | 'pageSize'> =>
   clean({
     ...common(search),
     category: search.category,
     assigneeId: search.assignee,
     performerId: search.performer,
-    sort: search.sort ?? ('service' as const),
-    page: search.page ?? 1,
-    pageSize: Math.min(search.size ?? PAGE_SIZE, 200)
+    sort: search.sort ?? ('service' as const)
   })
 
 /** The same criteria in an export request, where null means "without one". */

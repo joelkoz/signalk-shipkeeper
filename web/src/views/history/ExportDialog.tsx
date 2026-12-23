@@ -79,7 +79,7 @@ function Form({ search, onClose }: { search: HistorySearch; onClose(): void }) {
       value: 'filtered', label: 'Filtered results', count: counted(filtered),
       description: hasFilters(filters) ? describe(filters, { parties, targets }).map((f) => f.text).join(' · ') : 'No filters are set, so this is the entire history.'
     },
-    { value: 'selected', label: 'Selected records', count: selected.length, description: selected.length ? 'Only the services you ticked, on every page.' : 'Tick services in the list to choose them.' }
+    { value: 'selected', label: 'Selected records', count: selected.length, description: selected.length ? 'Only the services you ticked, also those that the filters hide.' : 'Tick services in the list to choose them.' }
   ]
   const busy = received !== null
   const problem = error ?? (request ? preview.error : null)

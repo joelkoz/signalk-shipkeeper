@@ -1,4 +1,4 @@
-// The services ticked for an export (D78). They stay ticked while paging,
+// The services ticked for an export (D78). They stay ticked while scrolling,
 // sorting, filtering or opening a record, and belong to one account.
 import type { HistoryItem } from '../../api/types'
 import { Store, useStore } from '../../lib/store'

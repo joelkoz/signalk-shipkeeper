@@ -1,6 +1,6 @@
 import { type MouseEvent, type ReactNode, type RefObject, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLayout } from '../app/layout'
-import { type RouteName, currentHash, hasDraft, isPlain, listOf, listPart, match, navigate } from '../app/router'
+import { type RouteName, currentHash, hasDraft, isPlain, listOf, listPart, match, navigate, samePage } from '../app/router'
 import { firstToOpen, lastViewed, remember } from '../lib/last-viewed'
 import classes from './ListDetail.module.css'
 
@@ -85,6 +85,8 @@ export function ListDetail({ label, tab, routes, selected, remembered = selected
     if (side === 'list' && isNew(selected) && to.name.startsWith('new')) return navigate(href, { replace: true })
     // From a meter to its unit is a step too, though both have the unit selected.
     const open = match(currentHash())?.params as { id?: string } | undefined
+    // Choosing the open entry again from the keyboard goes on to it. In a long list, Tab is a long way there.
+    if (chosen && event.detail === 0 && samePage(href, currentHash())) return toRecord()
     if (!routes.includes(to.name) || (side === 'detail' && (to.params as { id?: string }).id !== open?.id)) return navigate(href)
     navigate(href, { replace: true, listed: true, by: chosen ? 'list' : 'link' })
   }
@@ -113,6 +115,9 @@ export function ListDetail({ label, tab, routes, selected, remembered = selected
   )
 }
 
+/** Moves the focus from a list to the record open beside it. */
+export const toRecord = () => document.querySelector<HTMLElement>('[data-detail-pane]')?.focus({ preventScroll: true })
+
 /**
  * The list's filters. While a record is added beside the list, they stay as they
  * were, unless the address names some or they are changed meanwhile.
@@ -136,7 +141,7 @@ export function openAdded(href: string) {
 
 /**
  * Opens the entry viewed last, or the first one, when the list has nothing selected beside it.
- * `elsewhere` also opens one that is not among those listed, such as on another page.
+ * `elsewhere` also opens one that is not among those listed, such as one further down than was read.
  */
 export function useFirstOpen(listed: readonly string[] | undefined, href: (id: string) => string, elsewhere = false) {
   const { pane, tab, selected } = usePane()

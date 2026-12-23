@@ -26,7 +26,7 @@ Use Mantine for all three layouts. Share one MantineProvider theme for spacing, 
 |---|---|
 | Navigation | [AppShell](https://mantine.dev/core/app-shell/) with the D53 navigation regions. Select the destination from the route and preserve browser history. |
 | Equipment | One tree of nested links with fold buttons at every width. Use a distinct node key for each appearance of a component. Open the canonical component ID from every appearance. |
-| Tasks and history | Rows beside the open record, with the same query, selection, sort and pagination state at every width. |
+| Tasks and history | Rows beside the open record, with the same query, selection and sort at every width, and the same place in the list. |
 | Record editors | [useForm](https://mantine.dev/form/use-form/) for draft state, validation messages and dirty tracking. Preserve entered data on provider validation errors. Show field errors beside the relevant inputs and focus the first invalid field. |
 | Status and confirmation | Pair status text with color. Use persistent alerts for blocked operations and inline confirmation or a dialog for destructive actions. Restore focus to the initiating control on dismissal. |
 
@@ -85,14 +85,30 @@ Settings starts with the theme: Auto, Light or Dark (D92). It needs nothing from
 Tasks, Canceled tasks, Schedules, History, Documents, People, Models and Equipment share one layout wherever two panes of at least 320 px fit. The list is on the left and the selected record is on the right. Below that width they are separate pages.
 
 - Keep the list's title, **Add** action, search, filters and sort in the list pane. Adding or editing a record happens on the right, except for short forms such as a system or a person, which are added in a dialog.
-- Only the entries scroll. The title, the buttons and the filters stay in view above them (D91), with the total. The entries start at the top again when a filter, the sort or the page changes, except that the equipment tree goes to the open unit. This also holds where the list has the page to itself, from 768 px up, and Back returns to its place there. In a window with room for fewer than about three entries, the whole pane scrolls. A list that reaches its end does not go on to scroll the page beside it, unless the page is pinched larger. Over the heading, or a list too short to scroll, the page scrolls. A new list puts its entries in `ListBody`. Dashboard, Upcoming and Settings keep their heading, and Upcoming its choices, at the top of the page with `PageTop`. A phone scrolls the whole page.
+- Only the entries scroll. The title, the buttons and the filters stay in view above them (D91), with the total. The entries start at the top again when a filter or the sort changes, except that the equipment tree goes to the open unit. This also holds where the list has the page to itself, from 768 px up, and Back returns to its place there. In a window with room for fewer than about three entries, the whole pane scrolls. A list that reaches its end does not go on to scroll the page beside it, unless the page is pinched larger. Over the heading, or a list too short to scroll, the page scrolls. A new list puts its entries in `ListBody`. Dashboard, Upcoming and Settings keep their heading, and Upcoming its choices, at the top of the page with `PageTop`. A phone scrolls the whole page.
 - Choosing an entry, changing a filter or editing the open record replaces the current address. Back then leaves the screen. A link inside a record to another record, or to another screen, adds to the browser history.
 - Opening a screen without a selection shows the entry viewed there last, or the first one listed. Remember it for the browser session, and never reopen a deleted record. On a compact layout, show the list.
-- Choosing an entry with the keyboard keeps focus in the list. Ask before leaving unsaved entries.
+- Choosing an entry with the keyboard keeps focus in the list. Choosing the open one again moves it to the record. Ask before leaving unsaved entries.
 - Above the title of every page, show a breadcrumb: the pages that led to it, the first one first. Each goes straight back to its page and takes the later ones off. The arrow before them goes back one page. Every link that opens another page adds one, also within a tab. The menu adds one while there is a breadcrumb, but never starts one. A form that was saved, a page that only changed its filters and the link up to a page's list or equipment add none. When a page in the breadcrumb has the same name as another one or as the open page, say what kind of page it is, as in **Schedule: Change engine oil and filter**.
 - There is one breadcrumb for the whole app. Choosing an entry in the list clears it everywhere, also on earlier pages in the browser history, when the owner went to that list in the menu, and so does choosing the open tab in the menu. **Equipment list** and **Equipment types** count as such tabs, and so do **Tasks** and **Canceled tasks**. Another page or filter of the same list changes nothing. When a link led to the list, the breadcrumb stays, because the entry is still part of what the link was followed for.
 - Show the last three pages, or the last one on a compact layout, on one line. A button shows the earlier ones. On a compact layout the list an entry was chosen from is one of them. Without a breadcrumb, as from a bookmark, show a link to the list there.
 - The breadcrumb belongs to each entry of the browser history, so it survives a reload and agrees with the browser's own Back and Forward.
+
+### A list that loads as it is scrolled (D94)
+
+No list has pages. History, Tasks, Canceled tasks and the past runs in Settings can grow long, so they load as they are scrolled. The next 50 entries load when the end of the list is less than 800 px away, whether the entries scroll or the whole page does, as on a phone.
+
+- Show the totals of every match above the list, however much of it has loaded. Say at the end of a long list that all of it is shown.
+- Back and a reload return to the same place, however far down. The history entry remembers how much had loaded, and that is read in one request. The address does not say it. A `page` or `size` in an older address is ignored, and the list starts at the top.
+- A service or task opened by a link shows beside the list even if the list has not come that far. The list does not jump to it when it loads later.
+- When a record changes, read again what had loaded, in one request for up to 500 entries, or 200 past runs. A longer list takes several of equal size, which can add up to one block for each. So nothing appears twice or goes missing. What is being read stays where it is on the screen. At the top of the list, a new entry shows at once.
+- If more cannot be loaded, keep what is there and say so at the end, with **Try again**. It does not go on trying by itself, except when the connection returns.
+- The end of what has loaded has a **Show more** button, which the keyboard and screen readers reach after the last entry. From there the focus goes to the first new entry. If the entry with the focus is removed, the next one gets it. Announce how many have loaded once for each part, and nothing while it loads.
+- Beside a record, the first stop in the list is **Skip to the open record**, because with Tab the way past the entries is as long as the list. It shows only while it has the focus.
+- In the hierarchy of Tasks, the server repeats a job with every part that has steps of it. Show the job once, with all its loaded steps under it. A job shown only for context is in no count, so 50 matching tasks can take more than 50 rows. The steps of a closed job load as well, and stay hidden.
+- Nothing comes below such a list on its page, because it would be out of reach. So the past runs are the last thing on the page for automatic tasks.
+
+A list like this reads with `useGrowing` and puts its entries in `GrowingList`, inside `ListBody` if it has a record beside it.
 
 ### Interaction rules
 
@@ -189,11 +205,11 @@ Show the active sort on every layout. Offer priority first, due status first and
 - **Due status first** groups overdue, due now, uncertain, upcoming and undated work in that order. Within each group, sort by priority. Use the same status rules as the dashboard. A known reached threshold takes precedence over uncertainty on another meter or date.
 - **Severity first** sorts critical through cosmetic, followed by unassessed work. Break ties by priority and then due status.
 
-The provider applies the selected keys to the filtered list, breaking remaining ties by stable task ID before pagination. Do not compare hours against dates. Changing the sort returns to the first page and preserves active filters.
+The provider applies the selected keys to the filtered list, breaking remaining ties by stable task ID before it gives any part of the list. Do not compare hours against dates. Changing the sort returns to the top of the list and preserves active filters.
 
 ### Sorting acceptance
 
-With one row per page, open Tasks with two urgent tasks (one due now, one upcoming) and one normal overdue task. Expect that order initially. Select due status first and verify overdue, due now, upcoming. Reopen Tasks, visit a filtered dashboard link and return. Verify the chosen order persists and each task appears exactly once across the unfiltered pages.
+Open Tasks with two urgent tasks (one due now, one upcoming) and one normal overdue task. Expect that order initially. Select due status first and verify overdue, due now, upcoming. Reopen Tasks, visit a filtered dashboard link and return. Verify the chosen order persists and each task appears exactly once in the unfiltered list.
 
 ## Canceled tasks (D07, D11)
 
@@ -241,7 +257,7 @@ Offer **Hierarchy** and **Flat** on every layout. Start in Hierarchy. Use the ta
 - **Hierarchy** groups children beneath expandable parent rows. Apply the D59 sort to top-level tasks and separately to each set of siblings. Collapsing a branch hides rows without changing the matching task count.
 - **Flat** shows each matching task once in the selected order across the entire result. Link each child to its parent job.
 
-In both views, show progress on each parent row, such as **3 of 5 completed**. Count all direct children regardless of filtering, expansion or pagination. Show cancellations separately and never credit them as completions. A child returned to forecast still blocks closure. When every child is completed or canceled, the parent remains pending until explicitly closed.
+In both views, show progress on each parent row, such as **3 of 5 completed**. Count all direct children regardless of filtering, expansion or how much of the list has loaded. Show cancellations separately and never credit them as completions. A child returned to forecast still blocks closure. When every child is completed or canceled, the parent remains pending until explicitly closed.
 
 ### Multi-step job acceptance
 
@@ -251,11 +267,11 @@ Create Annual Engine Service with five pending children. Expand the parent and c
 
 When applying a filter, expand the paths to matching tasks so the results are visible. Show nonmatching ancestors in a subdued but readable style with a **Context only** label. Omit branches without matches. A matching parent appears as a normal result and does not cause its other children to match.
 
-Count and page distinct matching task IDs. Add the ancestor paths needed on each page, showing each shared ancestor once per page. An ancestor included only for context consumes no result slot. Keep D62 progress based on all direct children. Flat shows only the matches.
+Count and page distinct matching task IDs. The API adds the ancestor paths needed on each page, with each shared ancestor once per page. The webapp joins the pages into one list that shows each ancestor once (D94). An ancestor included only for context consumes no result slot. Keep D62 progress based on all direct children. Flat shows only the matches.
 
 ### Filtered hierarchy acceptance
 
-Under Annual Engine Service, put two overdue tasks and one upcoming task beneath a non-overdue Port Engine Service job. Neither parent is overdue. Filter by Overdue. Expect two matches in both views. Hierarchy shows both ancestors once, with only the two overdue tasks beneath them. At one match per page, show the same ancestor path on each page and a different overdue task on each. Make the intermediate job overdue and verify it now counts once as a third match.
+Under Annual Engine Service, put two overdue tasks and one upcoming task beneath a non-overdue Port Engine Service job. Neither parent is overdue. Filter by Overdue. Expect two matches in both views. Hierarchy shows both ancestors once, with only the two overdue tasks beneath them. At one match per page, the API gives the same ancestor path on each page and a different overdue task on each, and the webapp shows that path once. Make the intermediate job overdue and verify it now counts once as a third match.
 
 ## Meter source selection (D19)
 
@@ -364,7 +380,7 @@ With generation enabled, preview a due service before the nightly run. Record th
 
 ## Reconciliation history (D71)
 
-In generation settings, show the vessel-wide retention period in days. List actual runs newest first with their trigger, time, outcome and task counts. Open a run to inspect the tasks affected, skipped definitions and reasons, and any errors. Distinguish a successful run with no work due from a failed run.
+In generation settings, show the vessel-wide retention period in days. List actual runs newest first with their trigger, time, outcome and task counts. They load [as the page is scrolled](#a-list-that-loads-as-it-is-scrolled-d94), below the retention period. Open a run to inspect the tasks affected, skipped definitions and reasons, and any errors. Distinguish a successful run with no work due from a failed run.
 
 When shortening retention, explain that older summaries will expire and that service history is unaffected. Keep the last successful evaluation time visible even if the associated summary has expired.
 
@@ -378,7 +394,7 @@ Show the next retry time and attempt number in the generation warning, for examp
 
 ## Service history exports (D74)
 
-Offer **Export CSV** and **Export PDF** from History. Use the same selection across formats and include matching records beyond the visible page.
+Offer **Export CSV** and **Export PDF** from History. Use the same selection across formats and include matching records that have not loaded yet.
 
 - CSV provides one row per completed task with a stable task ID and labeled columns. Preserve commas, quotes, line breaks and non-ASCII text in notes and names.
 - PDF provides a printable maintenance log with the vessel name when available, service dates, equipment and work performed. Keep undated services in a separate group. Show any cost totals separately by currency.
@@ -502,10 +518,10 @@ Show the number of distinct completed services beside each choice before export.
 | Scope | Included records |
 |---|---|
 | Entire history | All completed services, including undated entries and work on retired equipment |
-| Filtered results | Every match for the active History filters, including other pages |
+| Filtered results | Every match for the active History filters, including those not loaded yet |
 | Selected records | Only the services checked by the user, identified by task ID |
 
-Keep the selection visible across pages and sort changes. Allow users to review or clear the selection. Disable **Selected records** when empty. Recalculate eligible documents when the scope changes. Preserve explicit exclusions for documents that remain eligible.
+Keep the selection while the list is scrolled, sorted or filtered. **Select all** has the number of matches beside it, and selects every one of them. It loads those that have not loaded yet first, and if that fails it selects nothing and says so. A service added afterwards is not selected, and the box shows that not all are. Allow users to review or clear the selection. Disable **Selected records** when empty. Recalculate eligible documents when the scope changes. Preserve explicit exclusions for documents that remain eligible.
 
 ## Service history
 
@@ -515,6 +531,6 @@ Offer separate actions for correcting details, undoing a mistaken completion and
 
 ## History date filters (D79)
 
-Offer **From** and **Through** for the service date. With either date set, show **Include undated records**, initially unchecked. Preserve the selection while paging, sorting or opening a service and returning. Clearing both dates restores all otherwise matching services and resets the checkbox for the next date filter.
+Offer **From** and **Through** for the service date. With either date set, show **Include undated records**, initially unchecked. Preserve the selection while scrolling, sorting or opening a service and returning. Clearing both dates restores all otherwise matching services and resets the checkbox for the next date filter.
 
 Show qualifying undated services under **Undated**. Keep estimated dates labeled in their calendar position. Use the same result for the count, cost totals, filtered export and list of supporting documents. Changing the date filter never edits a record.
