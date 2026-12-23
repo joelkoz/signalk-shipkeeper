@@ -75,7 +75,10 @@ Set up in this order, since each step uses what the one before it made:
 
 An AI agent can do most of the work for you: read your manuals and invoices, connect to your server and enter the records. You answer its questions and check the result.
 
-1. Gather all the maintenance-related information you have in electronic form, such as maintenance manuals and past invoices in PDF, surveys and spreadsheets, and put it in one folder on your computer.
+1. Gather everything you have about the boat's maintenance in electronic form, and put it in one folder on your computer:
+   - Manuals, invoices, surveys and spreadsheets.
+   - Text messages and emails with the people who work on your boat, such as your mechanic or yard. They often show when a job was really done, and what was agreed but never finished. Leave out personal conversations. The agent can help you find and save them.
+   - Photos of nameplates, equipment and past work.
 2. Paste this prompt into Claude Code or ChatGPT Codex:
 
    ```markdown
@@ -83,7 +86,7 @@ An AI agent can do most of the work for you: read your manuals and invoices, con
    and follow it to set up ShipKeeper for my boat.
    ```
 
-The agent asks for your Signal K server's address and your documents folder. It asks you to approve its access in the Signal K admin page, under **Security → Access Requests**; give it **Read/Write**. By default it builds your records on your own computer first, so you can look them over before anything is sent to the boat.
+Don't worry if you have only some of these, or none. The agent asks where else your boat's history might be and offers to help gather it. It asks for your Signal K server's address and your documents folder. It asks you to approve its access in the Signal K admin page, under **Security → Access Requests**; give it **Read/Write**. By default it builds your records on your own computer first, so you can look them over before anything is sent to the boat.
 
 ## Who can use it
 

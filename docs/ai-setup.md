@@ -14,7 +14,8 @@ Keep a notes file, `shipkeeper-setup-notes.md`, in the owner's documents folder 
 1. Ask for the address of their Signal K server, as they open it in a browser, for example `http://192.168.1.50:3000` or `https://myboat.local:3443`.
 2. Check it yourself: `GET <address>/signalk` should answer with the server's version. If it doesn't, help them find the address. It is shown in the Signal K admin page, and their phone or computer must be on the boat's network or VPN.
 3. Check that ShipKeeper is installed: `GET <address>/signalk-shipkeeper/` should return the webapp. If not, tell them to install it from **Appstore** in the Signal K admin page, restart the server, and tell you when it's done.
-4. Ask for the folder where they put their manuals, invoices, surveys and spreadsheets. List what is in it and tell them, in one short summary, what you found: how many manuals, invoices and other files, and anything you can't read.
+4. Ask for the folder where they put the boat's papers. If they have none, offer to make a private one on this computer. List what is in it and tell them, in one short summary, what you found: how many manuals, invoices and other files, and anything you can't read.
+5. Ask where else the boat's history might be, and which sources they want help gathering. Read [sources.md](https://raw.githubusercontent.com/joelkoz/signalk-shipkeeper/main/skills/shipkeeper-setup/references/sources.md) first. It has the question, what to offer for each source and what you need permission for. [messages.md](https://raw.githubusercontent.com/joelkoz/signalk-shipkeeper/main/skills/shipkeeper-setup/references/messages.md) says how to save texts and emails. Write the answers in the notes file. Gather into that folder. It can go on beside the next steps, but finish it before you enter past service.
 
 ## 2. Get an access token
 
@@ -31,7 +32,7 @@ Otherwise ask the server for a token yourself, with a Signal K access request:
 
 There are two ways. Recommend one, say why in a sentence, and let the owner decide.
 
-- **Ashore first, with the setup toolkit.** You build the records in a private copy of ShipKeeper on this computer. The owner looks them over in the webapp, and nothing reaches the boat until they approve a plan. Recommend this for a first setup, for many documents or years of invoices, or when the boat's server is often out of reach.
+- **Ashore first, with the setup toolkit.** You build the records in a private copy of ShipKeeper on this computer. The owner looks them over in the webapp, and nothing reaches the boat until they approve a plan. Recommend this for a first setup, for many documents or years of invoices, or when the boat's server is often out of reach. It needs macOS or Linux. On Windows, use the other way.
 - **Directly on the boat, over MCP.** You enter records on the boat's server as you go, and the owner checks them in the webapp there. Recommend this for adding to a boat that already has records, or for a small boat with few documents.
 
 Write the choice in the notes file.
@@ -43,10 +44,10 @@ Write the choice in the notes file.
 3. Read the toolkit's guide, `$(npm root -g)/signalk-shipkeeper/toolkit/README.md`, all of it, before going on. It is the authority on every command below.
 4. Make the workspace, a new private folder such as `~/<boat name>-shipkeeper`, apart from the documents folder. Copy in the example from the toolkit's `example` folder to start from. Never put the workspace in a shared or public folder or repository.
 5. `shipkeeper-setup sandbox start`, and give the owner the address it prints.
-6. Fill in `setup.json` from the owner's documents, following the shipkeeper-setup skill in `$(npm root -g)/signalk-shipkeeper/skills/shipkeeper-setup/`. Its rules hold here too. Where it names an MCP tool, use the matching part of `setup.json` instead.
+6. Fill in `setup.json` from the owner's documents, following the shipkeeper-setup skill in `$(npm root -g)/signalk-shipkeeper/skills/shipkeeper-setup/`. Its rules hold here too. Where it names an MCP tool, use the matching part of `setup.json` instead. For tools that only read, use `shipkeeper-setup gaps` or the sandbox's webapp. Mark a document `"private": true` if the owner wants it used as a source but kept off the boat.
 7. After each round of changes run `shipkeeper-setup validate` and `shipkeeper-setup populate`, and fix what they report. Run `shipkeeper-setup gaps` and ask the owner about what is missing, one question at a time.
 8. Ask the owner to look through the sandbox in the webapp, and to correct anything there. `populate` keeps their corrections.
-9. When they are happy, run `shipkeeper-setup plan --to <address> --token-file ~/.config/shipkeeper-token`. Show the owner what the plan will do, in plain words. Run the `apply` command it prints only after the owner says yes to that plan.
+9. When they are happy, run `populate` once more. It should change nothing. Then run `shipkeeper-setup plan --to <address> --token-file ~/.config/shipkeeper-token`. Show the owner what the plan will do, in plain words. Run the `apply` command it prints only after the owner says yes to that plan.
 
 ## 4b. Directly, over MCP
 
