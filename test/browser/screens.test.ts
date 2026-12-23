@@ -48,14 +48,18 @@ const SCREENS: [name: string, path: (ids: Record<string, string>) => string, rea
   ['more', () => '#/more', (p) => p.getByRole('heading', { name: 'More' }).waitFor()]
 ]
 
+// Each screen is a test of its own, so that a slow machine has the whole time limit for every one of them.
 describe.concurrent.each(['phone', 'tablet', 'desktop'] as Size[])('on a %s', (size) => {
-  it.concurrent.each([false, true])('shows every screen (dark: %s)', async (dark) => {
-    for (const [name, path, ready] of SCREENS) {
+  describe.concurrent.each([false, true])('dark: %s', (dark) => {
+    it.concurrent.each(SCREENS)('shows %s', async (name, path, ready) => {
       const page = await app.open(path(ids), { size, dark })
-      await ready(page)
-      await expectNoSideScroll(page)
-      await shot(page, `${name}-${size}-${dark ? 'dark' : 'light'}`, !['complete', 'cancel', 'filters'].includes(name))
-      await page.context().close()
-    }
-  }, 180_000)
+      try {
+        await ready(page)
+        await expectNoSideScroll(page)
+      } finally {
+        await shot(page, `${name}-${size}-${dark ? 'dark' : 'light'}`, !['complete', 'cancel', 'filters'].includes(name))
+        await page.context().close()
+      }
+    })
+  })
 })

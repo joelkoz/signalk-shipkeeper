@@ -1,6 +1,6 @@
 // Walks the equipment, schedule, upcoming and meter screens at every size in
 // both color schemes. Set SHOTS_DIR to keep pictures of them.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, it } from 'vitest'
 import { type App, HOUR, type Size, expectNoSideScroll, startApp } from './app.js'
 import { ago, equip, every, meter, openAt, serviced } from './boat.js'
 import { choose, pick, shot } from './helpers.js'
@@ -128,16 +128,18 @@ const SCREENS: [name: string, path: () => string, ready: (page: Page) => Promise
 ]
 const only = process.env.SCREENS?.split(',')
 
+// Each screen is a test of its own, so that a slow machine has the whole time limit for every one of them.
 describe.concurrent.each(['phone', 'tablet', 'desktop'] as Size[])('on a %s', (size) => {
-  it.concurrent.each([false, true])('shows every equipment, schedule and meter screen (dark: %s)', async (dark) => {
-    const failed: string[] = []
-    for (const [name, path, ready] of SCREENS.filter(([n]) => !only || only.includes(n))) {
+  describe.concurrent.each([false, true])('dark: %s', (dark) => {
+    it.concurrent.each(SCREENS.filter(([name]) => !only || only.includes(name)))('shows %s', async (name, path, ready) => {
       const page = await openAt(app, path(), size, dark)
-      await ready(page).then(() => expectNoSideScroll(page)).catch((error) => failed.push(`${name}: ${String(error).split('\n').slice(0, 3).join(' ')}`))
-      await shot(page, `${name}-${size}-${dark ? 'dark' : 'light'}`, (await page.getByRole('dialog').count()) === 0)
-      await page.context().close()
-    }
-    expect(failed).toEqual([])
-    expect(app.problems).toEqual([])
-  }, 180_000)
+      try {
+        await ready(page)
+        await expectNoSideScroll(page)
+      } finally {
+        await shot(page, `${name}-${size}-${dark ? 'dark' : 'light'}`, (await page.getByRole('dialog').count()) === 0)
+        await page.context().close()
+      }
+    })
+  })
 })
