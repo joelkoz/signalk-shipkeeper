@@ -371,6 +371,8 @@ it('D99: calls off a Select all that is still loading when the ticks are cleared
   await page.context().close()
 })
 
+/** The buttons of the bar in ems of a wide font. Those of phones and Macs are narrower. */
+const WIDE = 13.5
 it.each([
   ['phone', 390, 100, false], ['small phone', 320, 100, false], ['phone with large text', 390, 200, false],
   ['small phone with wide letters', 320, 100, true], ['phone with large and wide letters', 390, 200, true]
@@ -395,8 +397,15 @@ it.each([
   }
   const { y, height } = (await picks(page).boundingBox())!
   // Two lines where the text has its usual size, or three on the smallest screen with a wide font.
+  // Measured, because the font of the computer that runs this can be a wide one.
+  const ems = await picks(page).evaluate((bar) => {
+    const context = document.createElement('canvas').getContext('2d')!
+    context.font = `100px ${getComputedStyle(bar).fontFamily}`
+    return context.measureText('Export selected Review Clear').width / 100
+  })
+  if (wide) expect(ems).toBeGreaterThan(WIDE)
   // Otherwise it scrolls away and leaves the room to the list.
-  if (text === 100) expect(height).toBeLessThan(wide ? 700 / 3 : 125)
+  if (text === 100) expect(height).toBeLessThan(width === 320 && ems > WIDE ? 700 / 3 : 125)
   else expect(y + height).toBeLessThan(0)
   await expectNoSideScroll(page)
   // Nor is anything cut off instead, or lower than the buttons beside the search.
