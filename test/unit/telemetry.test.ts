@@ -250,7 +250,8 @@ describe('with a history provider', () => {
     telemetry.stop()
     telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30, form: 20 })
     telemetry.start()
-    const paths = [PATH, 'a.runTime', 'b.runTime', 'c.runTime']
+    // Far more than the night has time for. A timer can end a little early, which leaves a moment for another one or two.
+    const paths = [PATH, ...Array.from({ length: 11 }, (_, i) => `tank${i}.runTime`)]
     history.fail = () => new Promise<never>(() => {})
     const ids = []
     for (const path of paths) ids.push(await add(path))
@@ -262,9 +263,9 @@ describe('with a history provider', () => {
     for (const path of paths) feed(101, path)
     const asked = history.queries.length
     await telemetry.readAll()
-    expect(ids.map((id) => recorded(id)[0])).toEqual([101, 101, 101, 101])
+    expect(ids.map((id) => recorded(id)[0])).toEqual(paths.map(() => 101))
     // The night as a whole has a limit too, after which no more history is asked for.
-    expect(history.queries.length - asked).toBeLessThan(4)
+    expect(history.queries.length - asked).toBeLessThan(paths.length)
     expect(problems.splice(0).length).toBeGreaterThan(0)
   })
 
