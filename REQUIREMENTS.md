@@ -224,6 +224,8 @@ Display the source kind and keep metadata and links available when external file
 
 Let an uploaded Markdown document [link to ShipKeeper's own pages and show uploaded images](docs/webapp.md#links-and-images-in-a-document-d93) by document ID (D93). Treat the document as untrusted: it must not lead to a form within the app, or make the app fetch anything but those images. Say why an image cannot be shown.
 
+Show an uploaded PDF [in the browser's own viewer](docs/webapp.md#reading-documents-d29) inside the app, wherever the browser can show all of it there (D95). Open it in a new tab elsewhere. Never put a file in a frame unless the server sends it as a PDF.
+
 ## Documents of tasks (D89)
 
 Let any task carry [documents](docs/webapp.md#documents-of-tasks-and-equipment-d89), such as a photo of the problem, from the moment it is added. Save those given with a new task or follow-up in the same write. Keep them linked through completion, corrections that leave them in the list, and undo. For a unit, system or location, list every document linked to the work on it, open or closed, with the manuals of the units in scope. List each document once with all of its uses. Derive the list from the links. Never copy a link to the equipment.

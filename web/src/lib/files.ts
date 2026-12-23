@@ -53,6 +53,12 @@ export const MAX_IMAGE_BYTES = 60_000_000
 /** By name as well as type, because browsers often upload Markdown as plain text or without a type. */
 export const isMarkdown = (file: { mediaType: string | null; originalFilename: string | null }) =>
   /^text\/(x-)?markdown$/i.test(file.mediaType ?? '') || /\.(md|markdown)$/i.test(file.originalFilename ?? '')
+/**
+ * Whether the server sends a file as a PDF. It goes by the stored type alone, spelled
+ * exactly like this. Anything else, also a file that is only named `.pdf`, is sent in a
+ * sandbox, and most of it as a download.
+ */
+export const isPdf = (file: { mediaType: string | null }) => file.mediaType === 'application/pdf'
 const IMAGE_NAMES: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
   avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff'

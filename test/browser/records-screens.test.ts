@@ -52,7 +52,7 @@ const SCREENS: [name: string, path: (ids: Record<string, string>) => string, rea
   ['service', (i) => `#/history/${i.rich}`, async (p) => {
     await heading(/impeller/)(p)
     await p.getByRole('heading', { name: 'Change this record' }).waitFor()
-    await p.getByRole('link', { name: /^Open file/ }).first().waitFor()
+    await p.getByRole('button', { name: /^View Document: Out-of-water survey/ }).waitFor()
   }],
   ['service-review', (i) => `#/history/${i.reviewed}`, (p) => p.getByText('The outstanding task needs your decision').waitFor()],
   ['correct', (i) => `#/history/${i.rich}`, async (p) => {

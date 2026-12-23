@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { crc32, deflateSync } from 'node:zlib'
+import PDFDocument from 'pdfkit'
 import { fromBuffer } from 'yauzl'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import type { App, Size } from './app.js'
@@ -38,6 +39,21 @@ export function png(width: number, height: number, bits: 1 | 8 = 8): Buffer {
   const row = Buffer.alloc(1 + Math.ceil((width * bits) / 8))
   if (bits === 8) for (let x = 0; x < width; x++) row[x + 1] = Math.floor((x * 8) / width) % 2 ? 60 : 200
   return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(Array(height).fill(row)))), chunk('IEND', Buffer.alloc(0))])
+}
+
+/** A PDF of numbered pages with a colored edge. The first has a link to `link`, in the middle of the page. */
+export async function pdf(pages: number, link?: string): Promise<Buffer> {
+  const doc = new PDFDocument({ size: 'LETTER' })
+  for (let i = 1; i <= pages; i++) {
+    if (i > 1) doc.addPage()
+    doc.rect(0, 0, 612, 792).lineWidth(24).stroke('#007a5a')
+    doc.fontSize(48).fillColor('#222').text(`Page ${i} of ${pages}`, 100, 120)
+    if (i === 1 && link) doc.rect(106, 296, 400, 200).fill('#cde').link(106, 296, 400, 200, link)
+  }
+  doc.end()
+  const parts: Buffer[] = []
+  for await (const part of doc) parts.push(part as Buffer)
+  return Buffer.concat(parts)
 }
 
 export const region = (page: Page, name: string | RegExp) => page.getByRole('region', { name })

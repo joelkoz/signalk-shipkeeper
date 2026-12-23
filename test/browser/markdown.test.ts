@@ -353,7 +353,8 @@ it('links to other pages in the app, and back', async () => {
     await link.click()
     await page.getByRole('heading', { level: 1, name: heading }).waitFor()
     expect(await open(page)).toBe(to)
-    expect(await page.getByRole('dialog').count()).toBe(0)
+    // A document that can be viewed here opens over its page.
+    expect(await page.getByRole('dialog').count()).toBe(to === doc(manual) ? 1 : 0)
     await page.goBack()
     await settles(() => link.evaluate((e) => e === document.activeElement)).toBe(true)
   }

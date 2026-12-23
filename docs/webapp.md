@@ -413,7 +413,7 @@ Take a photo of a leak and add it to an open task on the port engine. Find it un
 
 ## Reading documents (D29)
 
-An uploaded Markdown document or image has a **View Document** button wherever another file has **Open file**. It opens in a dialog with a link to download the original. The file's media type decides what it is, or else the end of its name, because browsers often upload Markdown and less common images as plain text or without a type. Web links keep **Open link**, whatever they lead to.
+An uploaded Markdown document, image or PDF has a **View Document** button wherever another file has **Open file**. It opens in a dialog with a link to download the original. The file's media type decides what it is, or else the end of its name, because browsers often upload Markdown and less common images as plain text or without a type. Web links keep **Open link**, whatever they lead to.
 
 The dialog fills the screen on a compact layout. Treat every file as untrusted, and never fetch anything it refers to except images uploaded to ShipKeeper ([below](#links-and-images-in-a-document-d93)). Print the whole document, not only the part in view.
 
@@ -439,6 +439,16 @@ Images:
 - An image only ever goes into an `<img>`, which runs no scripts and loads nothing else. It gets one of the types in `lib/files.ts`, never the one the file claims. An SVG gets a `data:` address, because from a `blob:` address it could run scripts as ShipKeeper when someone opens it in a tab of its own.
 - HEIC and TIFF open in the dialog only if the browser says it can show them, as Safari does. Elsewhere they keep **Open file**, and the document and the upload form say why. They are not converted, because a converter is large.
 - Offer only the original above 60 MB or 120 megapixels. A browser needs four bytes for each pixel, so a small file can still exhaust a tablet.
+
+PDFs (D95):
+
+- The browser's own viewer shows the PDF in a frame, which takes all the room in the dialog. Turning pages, zooming and searching belong to the viewer. **Open in new tab** gives it the whole window.
+- Only a browser that shows all of a PDF inside a page gets the dialog (`showsPdf`). Elsewhere **Open file** opens a new tab. Chrome on Android says that it cannot. An iPhone or iPad says that it can, but shows only the first page, so it is recognized by a style that only its browsers know. A small window on a computer still gets the dialog.
+- Only a file stored as exactly `application/pdf` goes into the frame, because the server sends nothing else as a PDF. It puts anything else in a sandbox. A name that ends in `.pdf` is not enough. The server sends the type along and forbids guessing, so a web page that claims to be a PDF only gives an error in the viewer.
+- Before the frame opens, the app asks for the file and reads only the start of the answer. Without that, a missing file would show the server's bare JSON.
+- The app cannot see keys that are pressed inside the viewer. Escape there does nothing, so **Close** always stays in view. Tab leaves the viewer for **Close**.
+- A link inside a PDF belongs to the browser. In Chrome it leaves ShipKeeper in the same tab, and Back opens the PDF again. Unlike a link in a Markdown document, it can lead to a form.
+- A browser cannot print a frame as part of the page, so a printout of the dialog says to use a new tab.
 
 ### Links and images in a document (D93)
 

@@ -189,6 +189,67 @@
   background: var(--mantine-color-body);
   font-size: 0.875rem;
 }
+/* A PDF scrolls in the browser's viewer, which takes all the room there is. */
+.tall.tall {
+  display: flex;
+  flex-direction: column;
+}
+.tall.tall:not([data-full-screen]) {
+  height: calc(100dvh - var(--modal-y-offset) * 2);
+}
+.fills {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.pdf {
+  flex: 1 0 12rem;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+}
+/* A phone on its side. */
+@media (max-height: 30em) {
+  .pdf {
+    flex-basis: 10rem;
+  }
+  .bar {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+  }
+  /* A long title is cut short, so that everything stays on one line. */
+  .bar > .back {
+    min-width: 0;
+    margin-top: 0;
+  }
+  .bar > .about {
+    flex: 1 0 auto;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    margin-bottom: 0;
+    border: 0;
+  }
+  .bar > .about > div {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+  .bar > .about > p {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .back + .about {
+    justify-content: flex-end;
+  }
+  .back + .about > p {
+    display: none;
+  }
+}
+.printed {
+  display: none;
+}
 /* Prints the whole document instead of the part in view, and not the page beneath it. */
 @media print {
   .sheet.sheet {
@@ -205,6 +266,9 @@
   }
   .unprinted {
     display: none;
+  }
+  .printed {
+    display: block;
   }
   :global(body[data-viewing] #root) {
     display: none;

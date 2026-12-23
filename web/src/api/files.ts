@@ -101,6 +101,31 @@ export async function readFile(documentId: string, type: string, signal?: AbortS
   }
 }
 
+/**
+ * Whether the server sends a file as a PDF right now. Says why not, because a frame
+ * would show the server's bare answer. Reads no more than the start of the file.
+ */
+export async function checkPdf(documentId: string, signal?: AbortSignal): Promise<true> {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  const timer = setTimeout(abort, STALLED_MS)
+  if (signal?.aborted) abort()
+  signal?.addEventListener('abort', abort)
+  try {
+    const response = await fetched(fileUrl(documentId), controller.signal)
+    if (response.headers.get('content-type') !== 'application/pdf') throw new ApiError(0, { code: 'notPdf', message: 'The server did not send a PDF.' })
+    return true
+  } catch (error) {
+    if (signal?.aborted || error instanceof ApiError || error instanceof ConnectionError) throw error
+    throw new ConnectionError(error)
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+    // The frame loads the file itself.
+    abort()
+  }
+}
+
 export interface Upload {
   /** New for each file, so sending the same file again finds the same document. */
   id: string

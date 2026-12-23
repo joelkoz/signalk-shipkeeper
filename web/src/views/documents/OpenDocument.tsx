@@ -1,18 +1,20 @@
 import { Button, Text } from '@mantine/core'
-import { IconExternalLink, IconFileText, IconPhoto } from '@tabler/icons-react'
+import { IconExternalLink, IconFileText, IconFileTypePdf, IconPhoto } from '@tabler/icons-react'
 import { useLayoutEffect, useRef } from 'react'
 import { fileUrl } from '../../api/files'
 import type { Document } from '../../api/types'
 import { read, useReading } from '../../app/router'
-import { imageType, isMarkdown, rareFormat, webAddress } from '../../lib/files'
+import { imageType, isMarkdown, isPdf, rareFormat, webAddress } from '../../lib/files'
 import { DocumentViewer } from './DocumentViewer'
 import classes from './Documents.module.css'
 import { useShowsImage } from './shows-image'
+import { showsPdf } from './shows-pdf'
 
-/** Shows Markdown and images here, opens any other file or web address in a new tab, or says why it cannot. */
+/** Shows Markdown, images and PDFs here, opens any other file or web address in a new tab, or says why it cannot. */
 export function OpenDocument({ document, variant = 'default' }: { document: Document; variant?: string }) {
   const address = webAddress(document.locator)
-  const image = isMarkdown(document) ? null : imageType(document)
+  const pdf = isPdf(document)
+  const image = pdf || isMarkdown(document) ? null : imageType(document)
   const showsImage = useShowsImage(image)
   const button = (href: string, label: string) => (
     <Button variant={variant} component="a" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label}: ${document.title}, in a new tab`} rightSection={<IconExternalLink size={18} aria-hidden />}>
@@ -21,11 +23,12 @@ export function OpenDocument({ document, variant = 'default' }: { document: Docu
   )
   if (document.sourceKind === 'external') return address ? button(address, 'Open link') : null
   if (document.available === false) return <Text className={classes.missing}>File missing from the server</Text>
-  if (!isMarkdown(document) && !showsImage) return button(fileUrl(document.id), 'Open file')
-  return <View key={document.id} document={document} image={image} variant={variant} />
+  if (pdf ? !showsPdf() : !isMarkdown(document) && !showsImage) return button(fileUrl(document.id), 'Open file')
+  return <View key={document.id} document={document} image={image} pdf={pdf} variant={variant} />
 }
 
-function View({ document, image, variant }: { document: Document; image: string | null; variant: string }) {
+function View({ document, image, pdf, variant }: { document: Document; image: string | null; pdf: boolean; variant: string }) {
+  const Icon = pdf ? IconFileTypePdf : image ? IconPhoto : IconFileText
   const wanted = useReading()?.id === document.id
   const button = useRef<HTMLButtonElement>(null)
   const opened = useRef(false)
@@ -37,10 +40,10 @@ function View({ document, image, variant }: { document: Document; image: string 
   }, [wanted])
   return (
     <>
-      <Button ref={button} variant={variant} onClick={() => read({ id: document.id })} aria-haspopup="dialog" aria-label={`View Document: ${document.title}`} rightSection={image ? <IconPhoto size={18} aria-hidden /> : <IconFileText size={18} aria-hidden />}>
+      <Button ref={button} variant={variant} onClick={() => read({ id: document.id })} aria-haspopup="dialog" aria-label={`View Document: ${document.title}`} rightSection={<Icon size={18} aria-hidden />}>
         View Document
       </Button>
-      <DocumentViewer document={document} image={image} opened={wanted} onClose={() => read(undefined)} />
+      <DocumentViewer document={document} image={image} pdf={pdf} opened={wanted} onClose={() => read(undefined)} />
     </>
   )
 }

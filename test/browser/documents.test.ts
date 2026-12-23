@@ -185,7 +185,7 @@ it('offers the camera on a phone, and no changes to a read-only account', async 
   expect(await typeField(page).inputValue()).toBe('Photo')
   await page.context().close()
   const guest = await app.open(`#/documents/${ids.manual}`, { as: 'reader' })
-  await guest.getByRole('link', { name: /^Open file/ }).waitFor()
+  await guest.getByRole('button', { name: /^View Document/ }).waitFor()
   expect(await guest.getByRole('button', { name: /Edit|Remove/ }).count()).toBe(0)
   await guest.context().close()
 })

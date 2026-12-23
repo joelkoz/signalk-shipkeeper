@@ -4,6 +4,7 @@
 //   ['records', type, query]    a whole collection
 //   ['record', type, id]        one record
 //   ['file', documentId]        an uploaded file, which never changes
+//   ['file', documentId, 'served']  whether the server sends it right now, asked each time it is opened
 //   ['current', meterId, path, offset, opening]  what Signal K shows for a meter, once for each form
 //   ['code', name]              a part of the app that loads on first use
 import { type Query, type QueryClient, type UseQueryOptions, type UseQueryResult, keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
@@ -11,7 +12,7 @@ import type { Changes } from '../session/live'
 import { useSession } from '../session/session'
 import { call, listRecords, readRecord } from './client'
 import { ApiError } from './errors'
-import { readFile, readText } from './files'
+import { checkPdf, readFile, readText } from './files'
 import type { Args, Collection, QueryFor, ReadId, Records, Result } from './types'
 
 type Extra<T> = Pick<UseQueryOptions<T, Error>, 'enabled'> & {
@@ -85,6 +86,17 @@ export function useFile(documentId: string | null, type: string): UseQueryResult
     // Photos are large, so they are let go soon after closing.
     gcTime: 60_000,
     ...settings({ enabled: documentId !== null }, canRead)
+  })
+}
+/** Whether an uploaded PDF can be opened. Asked again each time, because the browser then loads it by itself. */
+export function useServedPdf(documentId: string): UseQueryResult<true, Error> {
+  const { canRead } = useSession()
+  return useQuery<true, Error>({
+    queryKey: ['file', documentId, 'served'],
+    queryFn: ({ signal }) => checkPdf(documentId, signal),
+    staleTime: Infinity,
+    gcTime: 0,
+    ...settings({}, canRead)
   })
 }
 

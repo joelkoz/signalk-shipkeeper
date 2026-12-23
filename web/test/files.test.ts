@@ -1,7 +1,7 @@
 import { compiler } from 'markdown-to-jsx'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { imageType, isMarkdown, linkAddress, markdownLink, ownAddress } from '../src/lib/files'
+import { imageType, isMarkdown, isPdf, linkAddress, markdownLink, ownAddress } from '../src/lib/files'
 
 it.each([
   ['text/markdown', 'survey.md', true],
@@ -16,6 +16,16 @@ it.each([
   ['text/plain', 'md', false],
   [null, null, false]
 ])('takes %s named %s for Markdown: %s', (mediaType, originalFilename, expected) => expect(isMarkdown({ mediaType, originalFilename })).toBe(expected))
+
+// The server compares the stored type in the same way. test/integration/documents.test.ts checks what it sends.
+it.each([
+  ['application/pdf', true],
+  ['Application/PDF', false],
+  ['application/x-pdf', false],
+  ['application/octet-stream', false],
+  ['text/html', false],
+  [null, false]
+])('frames a file stored as %s: %s', (mediaType, expected) => expect(isPdf({ mediaType })).toBe(expected))
 
 it.each(['https://yard.example/a', 'http://boat.local/', 'mailto:yard@example.com', 'tel:+15550100'])('links to %s', (href) => expect(linkAddress(href)).toBe(href))
 it.each(['javascript:alert(1)', ' javascript:alert(1)', 'data:text/html,x', 'vbscript:x', 'file:///etc/passwd', '//evil.example/x', '../notes.md', ''])('does not link to "%s"', (href) =>

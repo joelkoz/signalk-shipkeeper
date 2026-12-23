@@ -42,6 +42,27 @@ it('serves a file that could carry scripts as a sandboxed download', async () =>
   expect(headers.get('x-content-type-options')).toBe('nosniff')
 })
 
+it.each([
+  ['application/pdf', 'manual.pdf', true],
+  ['application/pdf', 'page.html', true],
+  // The name says nothing, because a page could be called that.
+  ['text/html', 'manual.pdf', false],
+  ['image/svg+xml', 'manual.pdf', false],
+  ['application/octet-stream', 'manual.pdf', false],
+  ['Application/PDF', 'manual.pdf', false],
+  ['application/x-pdf', 'manual.pdf', false]
+])('sends %s named %s as a PDF: %s', async (mediaType, originalFilename, asPdf) => {
+  const id = randomUUID()
+  expect((await send(id, new TextEncoder().encode('<script>1</script>'), 'writer', { mediaType, originalFilename })).status).toBe(200)
+  const { headers } = await fetchFile(id)
+  expect(headers.get('content-type')).toBe(/^text/.test(mediaType) ? `${mediaType}; charset=utf-8` : mediaType)
+  expect(headers.get('content-disposition')).toMatch(asPdf ? /^inline/ : /^attachment/)
+  expect(headers.get('x-content-type-options')).toBe('nosniff')
+  // Without it, a browser shows the PDF in a frame. With it, nothing else gets to run.
+  expect(headers.get('content-security-policy')?.includes('sandbox') ?? false).toBe(!asPdf)
+  expect(headers.get('x-frame-options')).toBeNull()
+})
+
 it('refuses a read-only upload, a wrong content type and an anonymous download', async () => {
   const id = randomUUID()
   const content = new TextEncoder().encode('x')
