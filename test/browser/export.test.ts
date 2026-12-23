@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, HOUR, expectNoSideScroll, startApp } from './app.js'
 import { choose, settles } from './helpers.js'
 import type { Page } from './playwright.js'
-import { ALL, csv, downloaded, pdfText, unzip, upload } from './records.js'
+import { ALL, csv, downloaded, pdfText, picks, startPicking, unzip, upload } from './records.js'
 
 let app: App
 const ids: Record<string, string> = {}
@@ -47,6 +47,7 @@ const ready = (page: Page, text: string | RegExp) => dialog(page).getByRole('sta
 
 it.each(ALL)('D78, D74: exports the three scopes with the counts shown, on a %s', async (size) => {
   const page = await app.open('#/history', { size })
+  await startPicking(page)
   await tick(page, 'Change oil')
   await tick(page, 'Replace impeller')
   await page.getByText('2 selected').waitFor()
@@ -115,6 +116,7 @@ it('D77: leaves out the chosen details, and starts the next export with all of t
 
 it.each(ALL)('D75, D76: puts the chosen documents in a ZIP, and none when none are chosen, on a %s', async (size) => {
   const page = await app.open('#/history', { size })
+  await startPicking(page)
   await tick(page, 'Change oil')
   await tick(page, 'Replace impeller')
   await page.getByRole('button', { name: 'Export selected' }).click()
@@ -176,6 +178,7 @@ it.each(ALL)('D75, D76: puts the chosen documents in a ZIP, and none when none a
 
 it('D78: reviews and clears the selection, and never turns an empty one into everything', async () => {
   const page = await app.open('#/history')
+  await startPicking(page)
   await page.getByLabel('Select all (33)').check()
   await page.getByText('33 selected').waitFor()
   await page.getByRole('button', { name: 'Review' }).click()
@@ -183,9 +186,12 @@ it('D78: reviews and clears the selection, and never turns an empty one into eve
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await page.getByText('32 selected').waitFor()
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
-  expect(await page.getByRole('group', { name: 'Selected services' }).count()).toBe(0)
+  await picks(page).getByText('0 selected').waitFor()
+  await picks(page).getByRole('button', { name: 'Export selected', disabled: true }).click({ force: true })
+  expect(await dialog(page).count()).toBe(0)
   await openExport(page)
-  expect(await dialog(page).getByLabel('Selected records (0)').isDisabled()).toBe(true)
+  await dialog(page).getByRole('button', { name: /^Select services in the list/ }).waitFor()
+  expect(await dialog(page).getByLabel(/^Selected records/).count()).toBe(0)
   expect(await dialog(page).getByLabel('Entire history (33)').isChecked()).toBe(true)
   await page.context().close()
 })
@@ -194,6 +200,7 @@ it('D78: drops a selected service that another person deleted', async () => {
   const { ok, read } = app.api
   const { task } = await ok('recordService', { title: 'Entered twice', target: { kind: 'vessel' }, completion: { serviceDate: '2026-11-01', dateQuality: 'actual' } })
   const page = await app.open('#/history')
+  await startPicking(page)
   await tick(page, 'Entered twice')
   await tick(page, 'Change oil')
   await page.getByRole('button', { name: 'Export selected' }).click()
@@ -209,12 +216,14 @@ it('D78: drops a selected service that another person deleted', async () => {
 
 it('clears the selection and closes the export when the account changes', async () => {
   const page = await app.open('#/history')
+  await startPicking(page)
   await tick(page, 'Change oil')
   await page.getByRole('button', { name: 'Export selected' }).click()
   await ready(page, '1 service')
   await app.signIn(page.context(), 'second')
   await settles(() => dialog(page).count()).toBe(0)
-  await settles(() => page.getByRole('group', { name: 'Selected services' }).count()).toBe(0)
+  await settles(() => picks(page).count()).toBe(0)
+  await startPicking(page)
   expect(await page.getByRole('checkbox', { name: /^Select Change oil/ }).isChecked()).toBe(false)
   await page.context().close()
 })

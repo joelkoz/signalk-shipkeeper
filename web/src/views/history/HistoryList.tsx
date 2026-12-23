@@ -1,12 +1,12 @@
-import { Button, NativeSelect } from '@mantine/core'
+import { Button, NativeSelect, VisuallyHidden } from '@mantine/core'
 import { IconDownload, IconFilter, IconPlus } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/errors'
 import { useGrowing } from '../../api/growing'
 import { useRecords } from '../../api/queries'
 import type { HistoryItem, Result } from '../../api/types'
 import { here, link, listPlace, navigate } from '../../app/router'
-import { GrowingList } from '../../components/GrowingList'
+import { GrowingList, viewOf } from '../../components/GrowingList'
 import { LateInput } from '../../components/LateInput'
 import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
@@ -23,7 +23,7 @@ import { FilterPanel } from './Filters'
 import classes from './History.module.css'
 import { HistoryRows, SelectAll } from './HistoryRows'
 import { SelectionBar } from './SelectionBar'
-import { useSelection } from './selection'
+import { justAsked, usePicking } from './selection'
 import { missingText, services, totalText } from './ServiceText'
 import { useLastTask } from '../work/useLastTask'
 
@@ -42,7 +42,32 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
   const listed = JSON.stringify(args)
   const list = useGrowing('listServiceHistory', args, idOf, () => listPlace(listed)?.count)
   const history = list.query
-  const selection = useSelection()
+  const picking = usePicking()
+  const bar = useRef<HTMLDivElement>(null)
+  const exportButton = useRef<HTMLButtonElement>(null)
+  const [said, setSaid] = useState('')
+  const was = useRef(picking !== null)
+  // Goes to what appeared, or back to the button that brought it.
+  useEffect(() => {
+    const stopped = was.current && !picking
+    was.current = picking !== null
+    const asked = (picking || stopped) && justAsked()
+    if (picking && asked) {
+      // After the page has moved the focus to its heading, if this came with a new page.
+      setTimeout(() => {
+        if (!bar.current) return
+        bar.current.focus({ preventScroll: true })
+        // On a phone the list is still below the heading and the filters.
+        const { scroller, top } = viewOf(bar.current)
+        scroller.scrollTop += Math.max(0, bar.current.getBoundingClientRect().top - top)
+      })
+      setSaid('Each service has a check box now.')
+    } else if (stopped) {
+      // The question about stopping can still be fading, with the focus in it.
+      if (asked || document.activeElement === document.body) exportButton.current?.focus({ preventScroll: true })
+      setSaid('Selecting has ended. The check boxes are hidden.')
+    }
+  })
   const [filtering, setFiltering] = useState(false)
 
   const filters = filtersOf(search)
@@ -69,7 +94,7 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
                 Record past service
               </Button>
             )}
-            <Button variant="default" onClick={onExport} leftSection={<IconDownload size={18} aria-hidden />}>
+            <Button ref={exportButton} data-list-aside variant="default" onClick={onExport} leftSection={<IconDownload size={18} aria-hidden />}>
               Export
             </Button>
           </>
@@ -91,18 +116,20 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
         </div>
         <ActiveFilters filters={active.map(({ key, text }) => ({ key, text, remove: () => filter({ ...filters, [key]: undefined }) }))} onClear={() => filter({})} />
         <LoadProblem types={NAMES} what="names and units" />
+        {/* Not with the results: it stays while others load, and when there are none. */}
+        {picking && <SelectionBar picking={picking} bar={bar} onExport={onExport} />}
+        <VisuallyHidden role="status">{said}</VisuallyHidden>
         <QueryState query={history} what="the history" rows={6}>
           {(page) => (
             <>
               <Summary page={page} assembly={Boolean(filters.component && !filters.exact)} />
-              {selection.size > 0 && <SelectionBar selection={selection} onExport={onExport} />}
               <ListBody listed={listed}>
                 {page.items.length === 0 ? (
                   <Nothing filtered={hasFilters(filters)} />
                 ) : (
-                  <GrowingList list={list} listed={listed} what="services">
-                    <SelectAll key={identity} list={list} selection={selection} />
-                    <HistoryRows items={page.items} search={search} selection={selection} open={selected} />
+                  <GrowingList list={list} listed={listed} what="services" boxes={picking !== null}>
+                    {picking && <SelectAll key={`${identity} ${picking.cleared ?? 0}`} list={list} selection={picking.items} />}
+                    <HistoryRows items={page.items} search={search} selection={picking?.items ?? null} open={selected} />
                   </GrowingList>
                 )}
               </ListBody>

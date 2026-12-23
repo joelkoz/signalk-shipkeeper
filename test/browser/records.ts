@@ -10,6 +10,15 @@ import type { Page } from './playwright.js'
 
 export const ALL: Size[] = ['phone', 'tablet', 'desktop']
 
+/** The bar that stays in the history while services are picked. */
+export const picks = (page: Page) => page.getByRole('group', { name: 'Selected services' })
+/** Starts picking services for an export, which shows the check boxes in the history (D99). */
+export async function startPicking(page: Page) {
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Export service history' }).getByRole('button', { name: /^Select services in the list/ }).click()
+  await picks(page).waitFor()
+}
+
 /** Stores a file through the API, as another client would. */
 export async function upload(app: App, title: string, filename: string, content: Uint8Array | string, type = 'invoice', mediaType = 'text/plain') {
   const id = randomUUID()

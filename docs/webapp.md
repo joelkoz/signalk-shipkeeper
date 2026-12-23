@@ -546,9 +546,23 @@ Show the number of distinct completed services beside each choice before export.
 |---|---|
 | Entire history | All completed services, including undated entries and work on retired equipment |
 | Filtered results | Every match for the active History filters, including those not loaded yet |
-| Selected records | Only the services checked by the user, identified by task ID |
+| Selected records | Only the services checked by the user, identified by task ID. [Picking them](#picking-services-for-an-export-d99) comes first. |
 
-Keep the selection while the list is scrolled, sorted or filtered. **Select all** has the number of matches beside it, and selects every one of them. It loads those that have not loaded yet first, and if that fails it selects nothing and says so. A service added afterwards is not selected, and the box shows that not all are. Allow users to review or clear the selection. Disable **Selected records** when empty. Recalculate eligible documents when the scope changes. Preserve explicit exclusions for documents that remain eligible.
+Keep the selection while the list is scrolled, sorted or filtered. While services are picked, **Select all** has the number of matches beside it, and selects every one of them. It loads those that have not loaded yet first, and if that fails it selects nothing and says so. A service added afterwards is not selected, and the box shows that not all are. Allow users to review or clear the selection. With nothing selected, offer **Select services in the list** in place of **Selected records**. Recalculate eligible documents when the scope changes. Preserve explicit exclusions for documents that remain eligible.
+
+### Picking services for an export (D99)
+
+The history has no check boxes while someone reads it, and the entries use that room.
+
+- **Export** opens the dialog. **Select services in the list** closes it and starts picking. Each match then has a box, and **Select all** is above them.
+- While picking, a bar shows how many are selected, with **Export selected**, **Review**, **Clear** and **Cancel**. It stays when nothing is ticked, when no service matches and when the list cannot be loaded. On a phone it stays at the top of the screen, unless it would take more than a third of it, as with very large text. With nothing ticked only **Cancel** works. The others can still be reached with the keyboard, and say what is missing.
+- **Cancel** hides the boxes and clears the selection. With more than three selected it asks first.
+- An export keeps the selection and the boxes, whether it worked, failed or was canceled. Once all that is selected has been exported, **Cancel** is called **Done** and does not ask.
+- Keep the format and what was left out in the dialog before picking, until an export works or picking stops. If a file left something out, the dialog says next time that everything is included again.
+- Filters, the order, the view, an open service and other screens change nothing about picking. A reload or another account ends it.
+- What is being read stays where it is on the screen when the boxes come or go, although titles can wrap differently beside a box. That includes a reload. At the start of the list, the entries move down for the bar and **Select all**.
+- **Clear** also calls off a **Select all** that is still loading.
+- The focus goes to the bar when picking starts, and back to **Export** when it stops. Closing the export dialog or the review returns it to the button that opened it. What has the focus is never beneath the bar. Both are announced. On a phone, the page scrolls until the bar is at the top, with the list below it.
 
 ## Service history
 
@@ -563,7 +577,7 @@ Offer **Hierarchy** and **Flat** on every layout, as in [Tasks](#multi-step-jobs
 - **Hierarchy** puts steps beneath their job, whatever their dates. Apply the order to the jobs and separately to the steps of each. A job is where its own date or entry puts it, and with no date it is under **Undated**. Every job can be closed, and stays closed until the filters change, also after a reload.
 - **Flat** shows each service once in the chosen order. By service date, a step comes right after its job when they have the same date, or both have none. By entry, the order is strictly that of the entries, so a job entered before its steps comes below them. If its job has another date, was canceled or is still open, the nearest job above that one with the same date counts. Name the job on each step.
 - A job is shown for context when it does not match the filters, or has no service because it is open or was canceled. It is subdued and labeled **Context only**, with its date or state but no cost. It is in no total and has no box. If it was selected before the filters changed, it says **Selected**. An open or canceled job is where its first listed step is, and opens as a task.
-- Each box selects the service beside it and nothing else. **Select all** takes every match, also in closed jobs. A closed job says how many are selected inside it.
+- While services are picked (D99), each box selects the service beside it and nothing else. **Select all** takes every match, also in closed jobs. A closed job says how many are selected inside it.
 - Exports are always in the order of Flat.
 
 Show progress on each job in both views, as in Tasks. A step names its job for screen readers in the hierarchy too, where others see it from the indentation.

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type App, HOUR, type Size, expectNoSideScroll, seedBoat, startApp } from './app.js'
 import { pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
-import { ALL, upload } from './records.js'
+import { ALL, startPicking, upload } from './records.js'
 
 let app: App
 let ids: Record<string, string>
@@ -40,6 +40,7 @@ const SCREENS: [name: string, path: (ids: Record<string, string>) => string, rea
   ['history', () => '#/history', (p) => p.getByText(/^\d+ services$/).waitFor()],
   ['history-filtered', (i) => `#/history?component=${i.port}&from=2020-01-01&undated=true`, (p) => p.getByText('Covers this unit').waitFor()],
   ['history-selected', () => '#/history', async (p) => {
+    await startPicking(p)
     await p.getByRole('checkbox', { name: /^Select Haul/ }).check()
     await p.getByText('1 selected').waitFor()
   }],

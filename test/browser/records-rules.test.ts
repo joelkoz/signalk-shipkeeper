@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, HOUR, startApp } from './app.js'
 import { choose, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
-import { ALL, question, region, upload } from './records.js'
+import { ALL, question, region, startPicking, upload } from './records.js'
 
 let app: App
 const ids: Record<string, string> = {}
@@ -78,6 +78,7 @@ const small = (page: Page) =>
   )
 it.each(ALL)('gives every control in a dialog 44 px, on a %s', async (size) => {
   const page = await app.open('#/history', { size })
+  await startPicking(page)
   await page.getByRole('checkbox', { name: /^Select Change oil/ }).check()
   await page.getByRole('button', { name: 'Review' }).click()
   expect(await small(page)).toEqual([])

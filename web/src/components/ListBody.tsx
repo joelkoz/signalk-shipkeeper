@@ -39,7 +39,13 @@ export function ListBody({ listed, children }: {
     pane.setAttribute('data-filled', '')
     // What was last clicked or focused here, until it is scrolled out of sight. Safari does not focus what is clicked.
     let used: Element | null = null
-    const use = ({ target }: Event) => void (used = (target as Element).closest('[data-list-body]') === body.current ? (target as Element) : null)
+    // Its whole entry, because a check box can go while the entry stays. What is marked as aside, as the
+    // bar for picking services, works on the entries, so using it does not leave the one used before.
+    const use = ({ target }: Event) => {
+      const element = target as Element
+      if (element.closest('[data-list-aside]')) return
+      used = element.closest('[data-list-body]') === body.current ? (element.closest('[data-entry]') ?? element) : null
+    }
     const scrolled = () => {
       if (!used?.isConnected) return
       const [a, b] = [used.getBoundingClientRect(), scrollerOf(used).getBoundingClientRect()]

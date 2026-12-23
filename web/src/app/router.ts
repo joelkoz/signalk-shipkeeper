@@ -251,6 +251,10 @@ interface ListPlace {
   count: number
   /** How far it was scrolled, if it scrolls beside a record. The page's own place is in `positions`. */
   top?: number
+  /** Whether its entries had check boxes, which can make them higher. */
+  boxes?: boolean
+  /** The first entry in view, and where on the screen it was. None at the start of the list. */
+  first?: { id: string; at: number }
 }
 const PLACES_KEY = 'shipkeeper:places'
 const places: Record<string, ListPlace> = readKept(PLACES_KEY)

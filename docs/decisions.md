@@ -23,7 +23,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D59–D67 | Work lists and completion |
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
-| D80–D97 | Settled during implementation |
+| D80–D99 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1129,6 +1129,19 @@ The rest was settled during implementation:
 - The filter on the Documents tab also finds the documents that name nobody, to help fill them in.
 - Exports name the person only in the index of a ZIP, the one place that describes each document. The person is usually the one who did the work, so the index leaves them out when performers **or** assignees are left out (D77). The CSV and PDF reports list documents by title and stay as they were.
 
+## D99 · Check boxes only while picking services (accepted)
+
+The owner asked for this on December 23, 2026. Every service in History had a check box, and there was one above the list. They only serve an export, and were in the way of someone who just reads. This changes how the third scope of D78 is chosen, not the scopes.
+
+**Decision.** History shows no check boxes until someone chooses [**Export** and then **Select services in the list**](webapp.md#picking-services-for-an-export-d99). The rest was settled during implementation:
+
+- That is a button in the export dialog and not a third choice beside the other two. The arrow keys pick a choice as they pass it, and this one closes the dialog.
+- A bar stays while picking, also with nothing ticked. It has the same height all the time, so the first tick moves nothing.
+- Stopping clears the ticks, because none may be exported that cannot be seen. With more than three it asks first.
+- An export keeps the ticks and the boxes, whether it worked, failed or was canceled. The same services may be wanted as a PDF too, and picking them again is more work than choosing **Done**. Once every tick has been exported, stopping does not ask.
+- What was left out in the dialog before picking, such as costs, is still left out when it opens again. Dropping that without a word could give away what someone meant to keep private. After an export that worked, the next one includes everything again (D76, D77), and the dialog says so.
+- Picking lasts through filters, another order or view, an open service and other screens, as the ticks did before. A reload ends it, as it cleared the ticks before.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, and D98 says who a document is from. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, and D99 shows check boxes in History only while services are picked for an export. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

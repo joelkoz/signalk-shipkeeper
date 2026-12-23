@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, HOUR, expectNoSideScroll, startApp } from './app.js'
 import { changeAccount, choose, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
-import { csv, downloaded, question, region, upload } from './records.js'
+import { csv, downloaded, question, region, startPicking, upload } from './records.js'
 
 let app: App
 const ids: Record<string, string> = {}
@@ -271,6 +271,7 @@ it('7: choices cannot change while the file is prepared', async () => {
 it('13: an export stays open when the window narrows', async () => {
   const id = await service('Replace the bilge hose')
   const page = await app.open(`#/history/${id}`)
+  await startPicking(page)
   await page.getByRole('region', { name: 'History' }).getByRole('checkbox', { name: /^Select Replace the bilge hose/ }).check()
   await page.getByRole('button', { name: 'Export selected' }).click()
   await dialog(page).getByLabel('Costs', { exact: true }).uncheck()

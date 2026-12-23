@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
 import { settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
-import { ALL, csv, downloaded } from './records.js'
+import { ALL, csv, downloaded, picks, startPicking } from './records.js'
 import { asked as askedOf, at, listed, openList, rows, scroller, toEnd } from './scrolling.js'
 
 const DATED = 120
@@ -200,6 +200,7 @@ it('D78, D94: selects every match, loaded or not, and exports exactly those', as
   const checks = await all({ search: 'check' })
   expect(checks.length).toBeGreaterThan(50)
   expect(await rows(page).count()).toBe(50)
+  await startPicking(page)
   const every = page.getByRole('checkbox', { name: `Select all (${checks.length})` })
   await every.click()
   await page.getByText(`${checks.length} selected`, { exact: true }).waitFor()
@@ -223,12 +224,13 @@ it('D78, D94: selects every match, loaded or not, and exports exactly those', as
   await remove(later)
   await every.waitFor()
   await every.uncheck()
-  await settles(() => page.getByRole('group', { name: 'Selected services' }).count()).toBe(0)
+  await picks(page).getByText('0 selected').waitFor()
   await page.context().close()
 })
 
 it('D78, D94: selects nothing when the rest cannot be loaded, and says so', async () => {
   const page = await open('desktop')
+  await startPicking(page)
   await page.locator('[data-list-body] li').nth(2).getByRole('checkbox').check()
   await page.route('**/signalk-shipkeeper/history?*', (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Not now.' } }))
   const every = page.getByRole('checkbox', { name: `Select all (${COUNT})` })
@@ -244,6 +246,7 @@ it('D78, D94: selects nothing when the rest cannot be loaded, and says so', asyn
 
 it('D78, D94: forgets that selecting failed once it can work', async () => {
   const page = await open('desktop')
+  await startPicking(page)
   await page.route('**/signalk-shipkeeper/history?*', (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Not now.' } }))
   const every = page.getByRole('checkbox', { name: `Select all (${COUNT})` })
   await every.click()
@@ -280,8 +283,9 @@ it.each(ALL)('D94: keeps what is loaded when more cannot be, and tries again whe
   await page.context().close()
 })
 
-it('D94: loads more from the keyboard, and never loses the focus', async () => {
+it.each([['reading', 1], ['picking', 2]] as const)('D94: loads more from the keyboard while %s, and never loses the focus', async (doing, each) => {
   const page = await open('desktop')
+  if (doing === 'picking') await startPicking(page)
   const order = await all()
   let answer = () => {}
   const held = new Promise<void>((done) => (answer = done))
@@ -295,10 +299,12 @@ it('D94: loads more from the keyboard, and never loses the focus', async () => {
   await settles(() => rows(page).count()).toBeGreaterThanOrEqual(100)
   await settles(focused).toBe(order[50])
   await page.unroute('**/signalk-shipkeeper/history?*')
-  // Two stops for each entry, its box and its link, and perhaps one while more is on its way.
+  // A stop for the link of each entry, one for its box while picking, and perhaps one while more is on its way.
   const stops = new Set<unknown>()
-  for (let i = 0; i < 2 * (COUNT - 50) + 5 && (await focused()) !== order.at(-1); i++) {
-    await page.keyboard.press('Tab')
+  for (let i = 0; i < each * (COUNT - 50) + 5 && (await focused()) !== order.at(-1); i++) {
+    // Nobody tabs past the button faster than the rest can load.
+    if (await page.evaluate(() => document.activeElement?.matches('[data-more]'))) await settles(() => page.evaluate(() => document.activeElement?.matches('[data-more]'))).toBe(false)
+    else await page.keyboard.press('Tab')
     stops.add(await focused())
   }
   expect(await focused()).toBe(order.at(-1))

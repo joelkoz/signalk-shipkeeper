@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, startApp } from './app.js'
 import { settles } from './helpers.js'
 import type { Page } from './playwright.js'
+import { startPicking } from './records.js'
 
 let app: App
 beforeAll(async () => {
@@ -224,38 +225,41 @@ it('D91: keeps the same entries in sight when the heading gives way, and when it
   const page = await app.open('#/history')
   const row = body(page).locator('li').nth(15)
   await row.waitFor()
-  // Just enough room, until the bar for ticked services takes some of it.
+  // Just enough room, until the bar for picking services takes some of it.
   const pane = page.locator('[data-list-pane]')
   const spare = await pane.evaluate((e) => e.querySelector<HTMLElement>('[data-list-body]')!.offsetHeight)
   await page.setViewportSize({ width: 1440, height: 900 - spare + 200 })
   await settles(() => pane.getAttribute('data-whole')).toBeNull()
   await row.scrollIntoViewIfNeeded()
-  // The box that was ticked, in what shows the entries: all of the pane, or the part below the heading.
-  const inSight = () => row.getByRole('checkbox').evaluate((e) => {
+  // The entry that was used last, in what shows the entries: all of the pane, or the part below the heading.
+  const inSight = () => row.getByRole('link').evaluate((e) => {
     const pane = e.closest('[data-list-pane]')!
     const [r, p] = [e.getBoundingClientRect(), (pane.hasAttribute('data-whole') ? pane : e.closest('[data-list-body]')!).getBoundingClientRect()]
     return r.top >= p.top - 1 && r.bottom <= p.bottom + 1
   })
   const at = () => row.evaluate((e) => Math.round(e.getBoundingClientRect().top))
-  await row.getByRole('checkbox').click()
+  await row.getByRole('link').click()
+  await startPicking(page)
   await settles(() => pane.getAttribute('data-whole')).toBe('')
   await settles(inSight).toBe(true)
   await shot(page, 'low')
   const tick = () => row.getByRole('checkbox').click()
+  const stop = () => page.getByRole('button', { name: 'Cancel' }).click()
   const move = (to: 'foot' | 'top') => row.evaluate((e, to) => {
     const pane = e.closest('[data-list-pane]')!
     const [r, p, bar] = [e.getBoundingClientRect(), pane.getBoundingClientRect(), pane.querySelector('[role=group][aria-label="Selected services"]')!.getBoundingClientRect()]
     pane.scrollTop += to === 'foot' ? r.bottom - p.bottom + 4 : r.top - Math.max(bar.bottom, p.top) - 4
   }, to)
+  await tick()
   await move('foot')
   const place = await at()
-  await tick()
+  await stop()
   await settles(() => pane.getAttribute('data-whole')).toBeNull()
   await settles(inSight).toBe(true)
-  // The bar of ticked services is gone, so the entries may move up by its height.
+  // The bar is gone, so the entries may move up by its height.
   expect(Math.abs((await at()) - place)).toBeLessThan(80)
 
-  await tick()
+  await startPicking(page)
   await settles(() => pane.getAttribute('data-whole')).toBe('')
   await settles(inSight).toBe(true)
   await move('top')
@@ -264,6 +268,7 @@ it('D91: keeps the same entries in sight when the heading gives way, and when it
   // Safari does not focus what is clicked.
   await page.evaluate(() => document.addEventListener('mousedown', (event) => event.preventDefault(), true))
   await tick()
+  await stop()
   await settles(() => pane.getAttribute('data-whole')).toBeNull()
   expect(high).toBeLessThan((await body(page).boundingBox())!.y - 20)
   await settles(inSight).toBe(true)

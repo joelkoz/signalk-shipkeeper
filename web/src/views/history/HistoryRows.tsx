@@ -70,22 +70,22 @@ export function SelectAll({ list, selection }: { list: Growing<Result<'listServi
   )
 }
 
-/** The services read so far, each with a box to tick for export. */
-export function HistoryRows({ items, search, selection, open }: { items: HistoryItem[]; search: HistorySearch; selection: Selection; open: string | null }) {
+/** The services read so far. Each has a box to tick for export while there is a selection, which is only while picking (D99). */
+export function HistoryRows({ items, search, selection, open }: { items: HistoryItem[]; search: HistorySearch; selection: Selection | null; open: string | null }) {
   const vessel = useVessel()
   const { all, nodes, closed, fold, flat } = useNodes(items, { view: search.view, filters: filtersOf(search), jobs })
-  const inside = hiddenIn(all, closed, (id) => selection.has(id))
+  const inside = hiddenIn(all, closed, (id) => selection?.has(id) ?? false)
   const titles = new Map(items.map((i) => [i.task.id, i.task.title]))
   return groupsOf(all, search.sort === 'recorded').map((group) => (
     <div key={String(group.undated)}>
       {group.undated && <h2 className={classes.group}>Undated</h2>}
-      <ul className={classes.list}>
+      <ul className={classes.list} data-picking={selection ? true : undefined}>
         {nodes.filter((n) => group.ids.has(n.item.task.id)).map((node) => {
           const { task } = node.item
           return (
             <li key={task.id} className={classes.item} style={indent(node.depth)} data-selected={task.id === open || undefined} {...entry(task.id)}>
               <Row
-                item={node.item} ticked={selection.has(task.id)} current={task.id === open} inside={inside.get(task.id) ?? 0}
+                item={node.item} ticked={selection && selection.has(task.id)} current={task.id === open} inside={inside.get(task.id) ?? 0}
                 // Open and canceled work has no page in the history.
                 href={task.completion ? link('service', { ...search, id: task.id }) : link('task', { id: task.id })}
                 entered={search.sort === 'recorded' && vessel && task.completion ? formatMoment(task.completion.recordedAt, vessel) : null}
@@ -104,7 +104,8 @@ export function HistoryRows({ items, search, selection, open }: { items: History
 const Row = memo(function Row({ item, href, ticked, current, entered, inside, partOf, job, flat }: {
   item: HistoryItem
   href: string
-  ticked: boolean
+  /** Null while nobody is picking. */
+  ticked: boolean | null
   current: boolean
   entered: string | null
   /** How many of the steps that are folded away under it are ticked. */
@@ -120,7 +121,7 @@ const Row = memo(function Row({ item, href, ticked, current, entered, inside, pa
   const progress = progressText(task)
   return (
     <>
-      {matches ? (
+      {ticked === null ? null : matches ? (
         <label className={classes.tick}>
           <Checkbox aria-label={`Select ${serviceName(item)}`} checked={ticked} onChange={(event) => select([item], event.currentTarget.checked)} />
         </label>

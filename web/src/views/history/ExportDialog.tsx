@@ -1,4 +1,5 @@
-import { Alert, Button, Checkbox, Group, Input, Radio, SegmentedControl, Stack, Text } from '@mantine/core'
+import { Alert, Button, Checkbox, Group, Input, Radio, SegmentedControl, Stack, Text, UnstyledButton } from '@mantine/core'
+import { IconListCheck } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { downloadExport } from '../../api/files'
 import { ApiError, explain } from '../../api/errors'
@@ -17,32 +18,43 @@ import {
   type ExportChoices, type ExportDocument, FIELDS, type Field, type Scope, baseRequest, chosen, countDocuments, finalRequest, startingChoices
 } from './export'
 import classes from './History.module.css'
-import { deselect, useSelection } from './selection'
+import { deselect, noteExport, usePicking, useSelection } from './selection'
 import { dateWords, missingText, services, totalText } from './ServiceText'
 
 /** Chooses what goes into a CSV, PDF or ZIP, shows what that covers, and downloads it. */
-export function ExportDialog({ search, onClose }: { search: HistorySearch; onClose(): void }) {
+export function ExportDialog({ search, onPick, onClose }: {
+  search: HistorySearch
+  /** Closes it to pick services in the list, with the other choices for when it opens again (D99). */
+  onPick(choices: ExportChoices): void
+  onClose(): void
+}) {
   return (
     <FormDialog opened onClose={onClose} title="Export service history" size="xl">
-      <Form search={search} onClose={onClose} />
+      <Form search={search} onPick={onPick} onClose={onClose} />
     </FormDialog>
   )
 }
 
-function Form({ search, onClose }: { search: HistorySearch; onClose(): void }) {
+function Form({ search, onPick, onClose }: { search: HistorySearch; onPick(choices: ExportChoices): void; onClose(): void }) {
   const selection = useSelection()
+  const picking = usePicking()
+  const kept = picking?.choices
   const selected = [...selection.keys()]
   const filters = filtersOf(search)
   const { data: parties } = useRecords('shipkeeperParties')
   const targets = useTargets()
   const offline = useOffline()
-  const [choices, setChoices] = useState<ExportChoices>(() => startingChoices(selected.length ? 'selected' : hasFilters(filters) ? 'filtered' : 'all'))
+  const [start] = useState<ExportChoices>(() => {
+    const scope = selected.length ? 'selected' : hasFilters(filters) ? 'filtered' : 'all'
+    return { ...(kept ?? startingChoices(scope)), scope }
+  })
+  const [choices, setChoices] = useState(start)
   const set = (change: Partial<ExportChoices>) => setChoices((c) => ({ ...c, ...change }))
   const { format, scope, exclude, archive, left } = choices
 
   const request = baseRequest(choices, search, selected)
   const inScope = (wanted: Scope) => baseRequest(startingChoices(wanted), search, selected)
-  const close = useDialogClose(() => exclude.length > 0 || left.size > 0)
+  const close = useDialogClose(() => leftOut(choices) !== leftOut(start))
   // Only the scope decides the services and documents, so the other choices need no new answer.
   const preview = useOperation('previewHistoryExport', { export: { ...inScope(scope)! } }, { enabled: request !== null })
   const all = useOperation('listServiceHistory', { page: 1, pageSize: 1 })
@@ -62,6 +74,8 @@ function Form({ search, onClose }: { search: HistorySearch; onClose(): void }) {
     try {
       const name = await downloadExport(finalRequest(request, preview.data, left), { signal: controller.signal, onProgress: setReceived })
       toast.success(`${name} downloaded.`)
+      // Which of the ticks a filter finds is not known here.
+      noteExport(scope === 'filtered' ? new Map() : selection, exclude.length > 0 || left.size > 0)
       onClose()
     } catch (problem) {
       if (controller.signal.aborted) return
@@ -79,7 +93,9 @@ function Form({ search, onClose }: { search: HistorySearch; onClose(): void }) {
       value: 'filtered', label: 'Filtered results', count: counted(filtered),
       description: hasFilters(filters) ? describe(filters, { parties, targets }).map((f) => f.text).join(' · ') : 'No filters are set, so this is the entire history.'
     },
-    { value: 'selected', label: 'Selected records', count: selected.length, description: selected.length ? 'Only the services you ticked, also those that the filters hide.' : 'Tick services in the list to choose them.' }
+    ...(selected.length
+      ? [{ value: 'selected' as const, label: 'Selected records', count: selected.length, description: 'Only the services you ticked, also those that the filters hide.' }]
+      : [])
   ]
   const busy = received !== null
   const problem = error ?? (request ? preview.error : null)
@@ -99,11 +115,20 @@ function Form({ search, onClose }: { search: HistorySearch; onClose(): void }) {
                 value={s.value}
                 label={`${s.label}${s.count === undefined ? '' : ` (${s.count})`}`}
                 description={s.description}
-                disabled={s.value === 'selected' && selected.length === 0}
               />
             ))}
           </Stack>
         </Radio.Group>
+        {/* Not one of the choices above: the arrow keys choose those, and this leaves the dialog. */}
+        {selected.length === 0 && (
+          <UnstyledButton className={`${classes.choice} ${classes.pick}`} onClick={() => onPick(choices)}>
+            <IconListCheck size={24} aria-hidden />
+            <span>
+              Select services in the list
+              <Text span size="sm" c="dimmed" display="block">Each one gets a check box. Tick those you want, then choose Export selected.</Text>
+            </span>
+          </UnstyledButton>
+        )}
         <Input.Wrapper label="Format" labelElement="div">
           <SegmentedControl
             fullWidth
@@ -113,6 +138,7 @@ function Form({ search, onClose }: { search: HistorySearch; onClose(): void }) {
             data={[{ value: 'csv', label: 'Spreadsheet (CSV)' }, { value: 'pdf', label: 'Printable log (PDF)' }]}
           />
         </Input.Wrapper>
+        {picking?.leftOut && <Alert color="gray">Everything is included again. The last file left something out, so check what this one shows.</Alert>}
         <Checkbox.Group
           label="Details to include"
           description="Leaving one out does not remove mentions of it in other text, document titles or attached files."
@@ -176,6 +202,9 @@ function Form({ search, onClose }: { search: HistorySearch; onClose(): void }) {
     </Stack>
   )
 }
+
+/** What is not to be exported, to tell whether it changed. */
+const leftOut = ({ exclude, left }: ExportChoices) => JSON.stringify([[...exclude].sort(), [...left].sort()])
 
 /** A phone or tablet may run out of room for more than this. */
 const LARGE = 300_000_000

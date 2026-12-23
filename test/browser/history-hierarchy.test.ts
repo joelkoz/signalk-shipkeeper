@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
 import { settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
-import { ALL, csv, downloaded } from './records.js'
+import { ALL, csv, downloaded, startPicking } from './records.js'
 import { asked, at, listed, openList, row, rows, scroller, toEnd } from './scrolling.js'
 
 /** Steps of one job, so that the first block ends among them. */
@@ -62,6 +62,7 @@ it.each(ALL)('D97: shows steps under their job, or right after it, on a %s', asy
   // The open job is there only for context. It is in no total and has nothing to tick.
   await row(page, ids.open!).getByText('Context only').waitFor()
   await row(page, ids.open!).getByText('To do').waitFor()
+  await startPicking(page)
   expect(await box(page, ids.open!).count()).toBe(0)
   await expectNoSideScroll(page)
   for (const control of [fold(page, 'Yearly engine service'), page.getByRole('radiogroup', { name: 'View' }), row(page, ids.bolt!).locator('label')]) {
@@ -108,6 +109,7 @@ it('D97, D63: shows a job that does not match for context, with its date but not
   expect(await page.getByText('$2,992.61').count()).toBe(0)
   // What opens beside the list is the match, not the job above it.
   await page.getByRole('heading', { level: 1, name: 'Yearly belt bolt' }).waitFor()
+  await startPicking(page)
   await page.getByRole('checkbox', { name: 'Select all (1)' }).check()
   await page.getByText('1 selected', { exact: true }).waitFor()
   await page.context().close()
@@ -128,6 +130,7 @@ it.each(['desktop', 'phone'] as const)('D97: opens an open job as a task, and it
 
 it.each(['desktop', 'phone'] as const)('D97, D78: selects each service by itself, and a closed job says what is selected inside, on a %s', async (size) => {
   const page = await small(size)
+  await startPicking(page)
   await box(page, ids.job!).check()
   await page.getByText('1 selected', { exact: true }).waitFor()
   expect(await box(page, ids.belts!).isChecked()).toBe(false)
@@ -205,6 +208,7 @@ it('D97, D94: loads on past the steps of a closed job, and selects them too', as
   const page = await open('desktop')
   await fold(page, 'Winter refit').click()
   await toEnd(page, COUNT + 1 - STEPS)
+  await startPicking(page)
   await page.getByRole('checkbox', { name: `Select all (${COUNT})` }).click()
   await page.getByText(`${COUNT} selected`, { exact: true }).waitFor()
   await row(page, ids.refit!).getByText(`${STEPS} selected inside`).waitFor()
@@ -236,6 +240,7 @@ it.each(['desktop', 'phone'] as const)('D97, D94: keeps a job closed over a relo
 
 it('D97, D78: says that a job shown for context is still selected', async () => {
   const page = await small('desktop')
+  await startPicking(page)
   await box(page, ids.job!).check()
   await page.getByRole('searchbox').fill('bolt')
   await settles(() => names(page)).toEqual(['job', 'belts', 'bolt'])
@@ -249,6 +254,7 @@ it('D97, D78: says that a job shown for context is still selected', async () => 
 it('D97, D94: loads every service for Select all, past those shown for context', async () => {
   const page = await open('desktop')
   await settles(() => rows(page).count()).toBe(51)
+  await startPicking(page)
   await page.getByRole('checkbox', { name: `Select all (${COUNT})` }).click()
   await page.getByText(`${COUNT} selected`, { exact: true }).waitFor()
   await settles(() => rows(page).count()).toBe(COUNT + 1)

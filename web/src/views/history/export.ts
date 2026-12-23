@@ -1,5 +1,6 @@
-// The choices of one export, and the request they make (D74 to D78). Nothing
-// here is kept, so the next export starts with everything included again.
+// The choices of one export, and the request they make (D74 to D78). They are kept
+// only while services are picked for it (D99), so the next export starts with
+// everything included again.
 import type { ExportPreview, ExportRequest } from '../../api/types'
 import { type HistorySearch, toExportFilters } from './criteria'
 

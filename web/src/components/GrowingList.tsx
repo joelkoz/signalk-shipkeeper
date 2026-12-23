@@ -2,7 +2,7 @@ import { Button, Text, VisuallyHidden } from '@mantine/core'
 import { Component, type ReactNode, createRef, useEffect, useRef, useState } from 'react'
 import { explain } from '../api/errors'
 import type { Growing } from '../api/growing'
-import { keepListPlace, listPlace } from '../app/router'
+import { forgetPlace, keepListPlace, listPlace } from '../app/router'
 import { BLOCK, counted } from '../lib/blocks'
 import { useOffline } from '../session/live'
 import classes from './GrowingList.module.css'
@@ -18,7 +18,7 @@ export const entry = (id: string) => ({ 'data-entry': id })
 const entriesIn = (box: Element) => [...box.querySelectorAll<HTMLElement>('[data-entry]')]
 const firstControl = (row: Element | undefined) => row?.querySelector<HTMLElement>('a, button, input')
 /** What scrolls the list, and the part of the window it shows it in. */
-function viewOf(box: Element) {
+export function viewOf(box: Element) {
   if (!box.closest('[data-list-fixed]')) return { scroller: document.scrollingElement!, top: 0, bottom: window.innerHeight }
   const scroller = scrollerOf(box)
   const { top, bottom } = scroller.getBoundingClientRect()
@@ -29,12 +29,14 @@ function viewOf(box: Element) {
  * The entries of a list that `useGrowing` reads, inside a `ListBody` or at the end of
  * a page. The next ones load as the end comes near. Each entry carries `entry(id)`.
  */
-export function GrowingList<P extends { items: unknown[]; total: number }>({ list, listed, what, children }: {
+export function GrowingList<P extends { items: unknown[]; total: number }>({ list, listed, what, boxes = false, children }: {
   list: Growing<P>
   /** The filters and the order. The list starts at the top again when they change. */
   listed: string
   /** What the entries are: "services". */
   what: string
+  /** The entries have check boxes now. What is being read stays where it is when they come and go. */
+  boxes?: boolean
   children: ReactNode
 }) {
   const { pane, selected, shown } = usePane()
@@ -60,7 +62,16 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
   /** Where it was left, until as much of the list is there again. */
   const returning = useRef<ReturnType<typeof listPlace>>(undefined)
   const keep = useRef(() => {})
-  keep.current = () => old || returning.current || keepListPlace({ listed, count, ...(pane === 'list' ? { top: viewOf(box.current!).scroller.scrollTop } : {}) })
+  keep.current = () => {
+    if (old || returning.current || !box.current?.getClientRects().length) return
+    const { scroller, top } = viewOf(box.current)
+    const first = entriesIn(box.current).find((row) => row.getBoundingClientRect().bottom > top)
+    const at = first?.getBoundingClientRect().top ?? top
+    keepListPlace({
+      listed, count, boxes, ...(pane === 'list' ? { top: scroller.scrollTop } : {}),
+      ...(first && at < top ? { first: { id: first.dataset.entry!, at } } : {})
+    })
+  }
 
   // Beside a record the list has a place of its own, which goes before showing the open record.
   useEffect(() => {
@@ -72,7 +83,14 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
     const place = returning.current
     if (place && (count >= Math.min(place.count, total) || list.failed)) {
       returning.current = undefined
-      if (pane === 'list' && place.top !== undefined) viewOf(box.current!).scroller.scrollTop = place.top
+      const { scroller } = viewOf(box.current!)
+      if (pane === 'list' && place.top !== undefined) scroller.scrollTop = place.top
+      // With or without boxes, the entries above it have another height.
+      const first = place.first && place.boxes !== boxes ? entriesIn(box.current!).find((r) => r.dataset.entry === place.first!.id) : undefined
+      if (first) {
+        forgetPlace()
+        scroller.scrollTop += first.getBoundingClientRect().top - place.first!.at
+      }
     }
     keep.current()
     near.current()
@@ -102,7 +120,7 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
       {pane === 'list' && selected !== null && (
         <button type="button" className={classes.skip} onClick={toRecord}>{isNew(selected) ? 'Skip to the form' : 'Skip to the open record'}</button>
       )}
-      <InPlace key={old ? 'old' : listed} items={items} total={total} onGrew={grew}>
+      <InPlace key={old ? 'old' : listed} items={items} total={total} boxes={boxes} onGrew={grew}>
         {children}
         <End list={list} what={what} />
       </InPlace>
@@ -135,6 +153,7 @@ function End<P extends { items: unknown[]; total: number }>({ list, what }: { li
 interface InPlaceProps {
   items: unknown[]
   total: number
+  boxes: boolean
   onGrew(count: number): void
   children: ReactNode
 }
@@ -149,14 +168,15 @@ interface Before {
 }
 /**
  * Keeps what is being read where it is on the screen, and the focus in the list,
- * when the entries change. A class, because only that can look just before they do.
+ * when the entries change, or get or lose their boxes. A class, because only that can look just before they do.
  */
 class InPlace extends Component<InPlaceProps, object, Before | null> {
   #box = createRef<HTMLDivElement>()
 
   override getSnapshotBeforeUpdate(previous: InPlaceProps): Before | null {
     const box = this.#box.current!
-    if (previous.items === this.props.items || !box.getClientRects().length) return null
+    const { items, boxes } = this.props
+    if ((previous.items === items && previous.boxes === boxes) || !box.getClientRects().length) return null
     const rows = entriesIn(box)
     const { top, bottom } = viewOf(box)
     const tops = new Map<string, number>()
@@ -165,8 +185,8 @@ class InPlace extends Component<InPlaceProps, object, Before | null> {
       if (at.top >= bottom) break
       if (at.bottom > top) tops.set(row.dataset.entry!, at.top)
     }
-    // At the start of the list, a new first entry is to be seen.
-    if (rows[0] && rows[0].getBoundingClientRect().top >= top) tops.clear()
+    // At the start of the list, a new first entry is to be seen, and so is what comes with the boxes.
+    if (rows[0] && !(previous.boxes && !boxes) && rows[0].getBoundingClientRect().top >= top) tops.clear()
     const focused = box.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
     return { tops, ids: new Set(rows.map((r) => r.dataset.entry)), focused, row: focused ? rows.findIndex((r) => r.contains(focused)) : -1 }
   }
