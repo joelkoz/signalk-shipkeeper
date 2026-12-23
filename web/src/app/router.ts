@@ -67,7 +67,7 @@ const documentSearch = { search: text, type: texts }
 const scheduleSearch = { status: oneOf(['suspended', 'retired']), search: text, component: text }
 export const historySearch = {
   sort: oneOf(['recorded']), component: text, exact: flag, category: workSearch.category, assignee: text, performer: text,
-  search: text, from: text, through: text, undated: flag
+  search: text, from: text, through: text, undated: flag, view: oneOf(['flat'])
 }
 
 export const ROUTES = {

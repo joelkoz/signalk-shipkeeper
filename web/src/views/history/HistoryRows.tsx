@@ -1,25 +1,24 @@
-import { Checkbox } from '@mantine/core'
-import { memo, useEffect, useRef, useState } from 'react'
+import { Checkbox, VisuallyHidden } from '@mantine/core'
+import { type ReactNode, memo, useEffect, useRef, useState } from 'react'
 import type { Growing } from '../../api/growing'
+import { useRecord } from '../../api/queries'
 import type { HistoryItem, Result } from '../../api/types'
 import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { DateText } from '../../components/DateField'
 import { entry } from '../../components/GrowingList'
+import { Tag } from '../../components/labels'
 import rows from '../../components/Row.module.css'
+import { indent, useNodes } from '../../components/useNodes'
 import { formatMoment } from '../../lib/dates'
-import type { HistorySearch } from './criteria'
+import { closedJobs, groupsOf, hiddenIn } from '../../lib/hierarchy'
+import { STATE, progressText } from '../../lib/words'
+import { type HistorySearch, filtersOf } from './criteria'
 import classes from './History.module.css'
 import { type Selection, select } from './selection'
 import { ServiceReading, costText, serviceName } from './ServiceText'
 
-/** Undated services form their own group, unless the list is ordered by entry (D42). */
-function groupsOf(all: HistoryItem[], sort: HistorySearch['sort']): { undated: boolean; items: HistoryItem[] }[] {
-  if (sort === 'recorded') return [{ undated: false, items: all }]
-  const dated = all.filter((i) => i.task.completion!.serviceDate !== null)
-  const undated = all.filter((i) => i.task.completion!.serviceDate === null)
-  return [{ undated: false, items: dated }, { undated: true, items: undated }].filter((g) => g.items.length)
-}
+const jobs = closedJobs('history')
 
 /**
  * Ticks every match, and reads those that have not been read yet for that. Ticking
@@ -29,7 +28,9 @@ export function SelectAll({ list, selection }: { list: Growing<Result<'listServi
   const [state, setState] = useState<'idle' | 'reading' | 'failed'>('idle')
   /** Failures before this attempt, which say nothing about it. */
   const failures = useRef(0)
-  const { items, total } = list.query.data!
+  const { total } = list.query.data!
+  // Not the jobs that are there only for context (D63).
+  const items = list.query.data!.items.filter((i) => i.matches)
   const complete = items.length >= total
   const ticked = items.filter((i) => selection.has(i.task.id)).length
   const { isFetching, errorUpdateCount } = list.query
@@ -72,43 +73,83 @@ export function SelectAll({ list, selection }: { list: Growing<Result<'listServi
 /** The services read so far, each with a box to tick for export. */
 export function HistoryRows({ items, search, selection, open }: { items: HistoryItem[]; search: HistorySearch; selection: Selection; open: string | null }) {
   const vessel = useVessel()
-  return groupsOf(items, search.sort).map((group) => (
+  const { all, nodes, closed, fold, flat } = useNodes(items, { view: search.view, filters: filtersOf(search), jobs })
+  const inside = hiddenIn(all, closed, (id) => selection.has(id))
+  const titles = new Map(items.map((i) => [i.task.id, i.task.title]))
+  return groupsOf(all, search.sort === 'recorded').map((group) => (
     <div key={String(group.undated)}>
       {group.undated && <h2 className={classes.group}>Undated</h2>}
       <ul className={classes.list}>
-        {group.items.map((item) => (
-          <Row
-            key={item.task.id} item={item} href={link('service', { ...search, id: item.task.id })} ticked={selection.has(item.task.id)} current={item.task.id === open}
-            entered={search.sort === 'recorded' && vessel ? formatMoment(item.task.completion!.recordedAt, vessel) : null}
-          />
-        ))}
+        {nodes.filter((n) => group.ids.has(n.item.task.id)).map((node) => {
+          const { task } = node.item
+          return (
+            <li key={task.id} className={classes.item} style={indent(node.depth)} data-selected={task.id === open || undefined} {...entry(task.id)}>
+              <Row
+                item={node.item} ticked={selection.has(task.id)} current={task.id === open} inside={inside.get(task.id) ?? 0}
+                // Open and canceled work has no page in the history.
+                href={task.completion ? link('service', { ...search, id: task.id }) : link('task', { id: task.id })}
+                entered={search.sort === 'recorded' && vessel && task.completion ? formatMoment(task.completion.recordedAt, vessel) : null}
+                partOf={task.parentTaskId} job={titles.get(task.parentTaskId ?? '')} flat={flat}
+              />
+              {fold(node)}
+            </li>
+          )
+        })}
       </ul>
     </div>
   ))
 }
 
 /** Drawn again only when it changes, because there can be hundreds. */
-const Row = memo(function Row({ item, href, ticked, current, entered }: { item: HistoryItem; href: string; ticked: boolean; current: boolean; entered: string | null }) {
-  const { task, targetName } = item
-  const done = task.completion!
-  const cost = costText(done)
+const Row = memo(function Row({ item, href, ticked, current, entered, inside, partOf, job, flat }: {
+  item: HistoryItem
+  href: string
+  ticked: boolean
+  current: boolean
+  entered: string | null
+  /** How many of the steps that are folded away under it are ticked. */
+  inside: number
+  /** The job it is a step of, with its title if that is in the list. */
+  partOf: string | null
+  job: string | undefined
+  flat: boolean
+}) {
+  const { task, targetName, matches } = item
+  const done = task.completion
+  const cost = done && matches && costText(done)
+  const progress = progressText(task)
   return (
-    <li className={classes.item} data-selected={current || undefined} {...entry(task.id)}>
-      <label className={classes.tick}>
-        <Checkbox aria-label={`Select ${serviceName(item)}`} checked={ticked} onChange={(event) => select([item], event.currentTarget.checked)} />
-      </label>
-      <a href={href} className={rows.row} aria-current={current ? 'true' : undefined}>
+    <>
+      {matches ? (
+        <label className={classes.tick}>
+          <Checkbox aria-label={`Select ${serviceName(item)}`} checked={ticked} onChange={(event) => select([item], event.currentTarget.checked)} />
+        </label>
+      ) : (
+        <span className={classes.noTick} />
+      )}
+      <a href={href} className={rows.row} data-context={!matches || undefined} aria-current={current ? 'true' : undefined}>
         <span className={rows.title}>{task.title}</span>
         <span className={rows.target}>{targetName}</span>
+        {/* Indentation says it in the hierarchy, but not to a screen reader. */}
+        {partOf && (flat ? <span className={rows.target}><PartOf id={partOf} title={job} /></span> : <VisuallyHidden><PartOf id={partOf} title={job} /></VisuallyHidden>)}
         <span className={rows.marks}>
-          <span>
-            <DateText date={done.serviceDate} quality={done.dateQuality} />
-          </span>
-          {done.reading && done.reading.quality !== 'unknown' && <span><ServiceReading reading={done.reading} /></span>}
+          {!matches && <Tag>Context only</Tag>}
+          {/* From before the filters changed. It has no box here to show it. */}
+          {!matches && ticked && <strong>Selected</strong>}
+          <span>{done ? <DateText date={done.serviceDate} quality={done.dateQuality} /> : STATE[task.state]}</span>
+          {done?.reading && matches && done.reading.quality !== 'unknown' && <span><ServiceReading reading={done.reading} /></span>}
           {cost && <span className="numbers">{cost}</span>}
+          {progress && <span>{progress}</span>}
+          {inside > 0 && <strong>{inside} selected inside</strong>}
         </span>
         {entered && <span className={rows.target}>Entered {entered}</span>}
       </a>
-    </li>
+    </>
   )
 })
+
+/** The job of a step. It is looked up when it is not in the list. */
+function PartOf({ id, title }: { id: string; title: string | undefined }): ReactNode {
+  const { data } = useRecord('shipkeeperTasks', title === undefined ? id : null)
+  return <>Part of {title ?? data?.title ?? 'a job'}</>
+}

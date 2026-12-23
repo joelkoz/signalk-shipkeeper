@@ -15,6 +15,7 @@ import { useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import { EmptyState, QueryState } from '../../components/states'
+import { ViewControl } from '../../components/useNodes'
 import { useSession } from '../../session/session'
 import { LoadProblem, NAMES } from '../records/LoadProblem'
 import { type Filters, type HistorySearch, describe, filtersOf, hasFilters, settle, toArguments } from './criteria'
@@ -47,14 +48,14 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
   const filters = filtersOf(search)
   const active = describe(filters, { parties, targets })
   // The service viewed last can be further down than was read, or gone since.
-  const last = useLastTask(history.data?.items.map(idOf), !hasFilters(filters), (task) => task.completion !== null)
+  const last = useLastTask(history.data?.items.filter((i) => i.matches).map(idOf), !hasFilters(filters), (task) => task.completion !== null)
   useFirstOpen(last.listed, (id) => link('service', { ...search, id }), last.elsewhere)
   const errors = history.error instanceof ApiError ? history.error.fields : undefined
 
   /** Stays on the open service, so changing the list beside it does not close it. */
   const to = (next: HistorySearch) => here(next)
-  const { sort } = search
-  const filter = (next: Filters) => navigate(to({ sort, ...settle(next) }), { replace: true })
+  const { sort, view } = search
+  const filter = (next: Filters) => navigate(to({ sort, view, ...settle(next) }), { replace: true })
   const setSort = (next: string) => navigate(to({ ...search, sort: next === 'recorded' ? next : undefined }), { replace: true })
 
   return (
@@ -86,6 +87,7 @@ export function HistoryList({ search, selected, onExport }: { search: HistorySea
             Filters{active.length ? ` (${active.length})` : ''}
           </Button>
           <NativeSelect aria-label="Order" className={classes.sortSelect} value={sort ?? 'service'} onChange={(event) => setSort(event.currentTarget.value)} data={SORTS} />
+          <ViewControl view={view} onChange={(next) => navigate(to({ ...search, view: next }), { replace: true })} />
         </div>
         <ActiveFilters filters={active.map(({ key, text }) => ({ key, text, remove: () => filter({ ...filters, [key]: undefined }) }))} onClear={() => filter({})} />
         <LoadProblem types={NAMES} what="names and units" />

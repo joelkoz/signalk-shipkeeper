@@ -1,0 +1,48 @@
+import { ActionIcon, SegmentedControl } from '@mantine/core'
+import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
+import { type ClosedJobs, type Node, closedFor, toNodes, toggle, visible } from '../lib/hierarchy'
+import { useStore } from '../lib/store'
+
+/** The view in an address, where the hierarchy is the one left out. */
+export type ListView = 'flat' | undefined
+
+/** Chooses between jobs with their steps beneath them, and every entry by itself (D62, D97). */
+export function ViewControl({ view, onChange }: { view: ListView; onChange(view: ListView): void }) {
+  return (
+    <SegmentedControl
+      aria-label="View"
+      value={view ?? 'hierarchy'}
+      onChange={(next) => onChange(next === 'flat' ? 'flat' : undefined)}
+      data={[
+        { value: 'hierarchy', label: 'Hierarchy' },
+        { value: 'flat', label: 'Flat' }
+      ]}
+    />
+  )
+}
+
+/** The rows to show, in either view, and the control that folds a job. */
+export function useNodes<T extends { task: { id: string; parentTaskId: string | null; title: string } }>(items: T[], { view, filters, jobs }: {
+  view: ListView
+  /** What is filtered by. Other filters open every job again. */
+  filters: object
+  /** The list's own closed jobs. */
+  jobs: ClosedJobs
+}) {
+  const key = JSON.stringify(filters)
+  const closed = closedFor(useStore(jobs), key)
+  const flat = view === 'flat'
+  const all: Node<T>[] = flat ? items.map((item) => ({ item, depth: 0, children: 0 })) : toNodes(items)
+  const fold = ({ item: { task }, children }: Node<T>) => {
+    if (!children) return null
+    const open = !closed.has(task.id)
+    return (
+      <ActionIcon color="gray" onClick={() => toggle(jobs, key, task.id)} aria-expanded={open} aria-label={`Steps of ${task.title}`}>
+        {open ? <IconChevronDown size={20} /> : <IconChevronRight size={20} />}
+      </ActionIcon>
+    )
+  }
+  return { all, nodes: flat ? all : visible(all, closed), closed, fold, flat }
+}
+/** How far a step is indented under its job. */
+export const indent = (depth: number) => ({ paddingInlineStart: `${Math.min(depth, 4)}rem` })

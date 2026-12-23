@@ -559,7 +559,14 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'listServiceHistory', method: 'get', path: '/history', access: 'read', tag: 'History',
     summary: 'List completed services that match every filter, with totals for all of them.',
-    query: { ...historyCriteria, sort: opt(oneOf(['service', 'recorded'], 'By service date, or newest entry first.')), ...page },
+    description:
+      'In the flat view by service date, a step comes right after its job when both have the same date, or both have none. By entry, the newest is first even if it is a step. In the hierarchy, steps are under their job whatever their dates, and each page repeats the jobs above its steps. A job is where its own service puts it, or else where its first listed step does. Both views have the same matches and totals.',
+    query: {
+      ...historyCriteria,
+      sort: opt(oneOf(['service', 'recorded'], 'By service date, or newest entry first.')),
+      view: opt(oneOf(['hierarchy', 'flat'], 'Defaults to flat. hierarchy adds parent jobs for context.')),
+      ...page
+    },
     response: ref('HistoryPage'),
     run: ({ services }, a) => services.queries.history(toHistoryCriteria(a), a)
   },

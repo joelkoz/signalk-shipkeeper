@@ -81,9 +81,16 @@ export interface HistoryCriteria {
   includeUndated?: boolean
 }
 export interface HistoryItem {
-  task: TaskInstance & { completion: CompletionDetails }
+  task: TaskInstance
   targetName: string
+  /** False for a job shown only to give a step its context (D63, D97). It can be open or canceled. */
+  matches: boolean
 }
+/** A completed task in the history. */
+export interface Service extends HistoryItem {
+  task: TaskInstance & { completion: CompletionDetails }
+}
+export type HistorySort = 'service' | 'recorded'
 export interface HistoryPage {
   items: HistoryItem[]
   total: number
@@ -117,6 +124,18 @@ export interface MaintenanceSummary {
   uncertain: number
 }
 
+/** What orders a service. */
+interface ServicePlace {
+  serviceDate: LocalDate | null
+  recordedAt: Instant
+}
+/** A row of a list that can show jobs with their steps beneath them. */
+interface Branch {
+  id: string
+  parentId: string | null
+  /** False for a job shown only for context. */
+  matches: boolean
+}
 const STATUS_ORDER: WorkStatus[] = ['overdue', 'due', 'uncertain', 'upcoming', 'undated']
 const fold = (text: string) => text.toLocaleLowerCase()
 const TARGET_COLUMNS = `t.target_kind AS kind,
@@ -219,35 +238,10 @@ export class Queries {
     const result = { total: matches.length, page, pageSize, evaluatedAt: now.instant }
     if (options.view === 'flat') return { ...result, items: matches.slice(skip, skip + pageSize) }
 
-    const nodes = new Map(matches.map((item) => [item.task.id, item]))
-    for (const item of matches) {
-      for (let id = item.task.parentTaskId; id !== null && !nodes.has(id); id = nodes.get(id)!.task.parentTaskId) {
-        nodes.set(id, this.workItem(id, now, false))
-      }
-    }
-    const children = new Map<string | null, TaskItem[]>()
-    for (const item of nodes.values()) {
-      const parent = item.task.parentTaskId
-      children.set(parent, [...(children.get(parent) ?? []), item])
-    }
-    const ordered: TaskItem[] = []
-    const visit = (parent: string | null) => {
-      for (const item of (children.get(parent) ?? []).sort(compareWork(sort))) {
-        ordered.push(item)
-        visit(item.task.id)
-      }
-    }
-    visit(null)
-    const shown = new Set(ordered.filter((i) => i.matches).slice(skip, skip + pageSize).map((i) => i.task.id))
-    const needed = new Set(shown)
-    for (const id of shown) {
-      for (let up = nodes.get(id)!.task.parentTaskId; up !== null; up = nodes.get(up)!.task.parentTaskId) needed.add(up)
-    }
-    // A matching ancestor from another page is context here, so it isn't counted twice.
-    const items = ordered
-      .filter((i) => needed.has(i.task.id))
-      .map((i) => (shown.has(i.task.id) ? i : { ...i, matches: false }))
-    return { ...result, items }
+    const branch = (item: TaskItem) => ({ id: item.task.id, parentId: item.task.parentTaskId, matches: item.matches, item })
+    const compare = compareWork(sort)
+    const items = hierarchyPage(matches.map(branch), (id) => branch(this.workItem(id, now, false)), (a, b) => compare(a.item, b.item), skip, pageSize)
+    return { ...result, items: items.map(({ item, matches }) => ({ ...item, matches })) }
   }
 
   // Forecasts
@@ -313,8 +307,13 @@ export class Queries {
 
   // Service history
 
-  /** IDs of matching services, in the order shown. */
-  historyIds(criteria: HistoryCriteria = {}, sort: 'service' | 'recorded' = 'service'): string[] {
+  /** IDs of matching services, in the order of the flat view, which exports follow. */
+  historyIds(criteria: HistoryCriteria = {}, sort: HistorySort = 'service'): string[] {
+    return this.#services(criteria, sort).matching.map((r) => r.id)
+  }
+
+  /** Every service, and those that match in the order of the flat view. */
+  #services(criteria: HistoryCriteria, sort: HistorySort) {
     const { from, through } = criteria
     if (from !== undefined) requireDate(from, 'from')
     if (through !== undefined) requireDate(through, 'through')
@@ -328,31 +327,41 @@ export class Queries {
     })
     const search = fold(criteria.search?.trim() ?? '')
     const is = (value: unknown, wanted: string | null | undefined) => wanted === undefined || value === wanted
-    return this.core.db
-      .all<Record<string, string | null> & { id: string }>(
-        `SELECT t.id, t.title, t.category, t.assignee_id, ${TARGET_COLUMNS}, c.service_date, c.performer_id
-         FROM completions c JOIN tasks t ON t.id = c.task_id ${TARGET_JOINS}
-         ORDER BY ${sort === 'recorded' ? '' : 'c.service_date IS NULL, c.service_date DESC,'} c.recorded_at DESC, t.id`
+    const rows = this.core.db
+      .all<Record<string, string | null> & { id: string; recorded_at: string }>(
+        `SELECT t.id, t.title, t.category, t.assignee_id, ${TARGET_COLUMNS}, c.service_date, c.recorded_at, c.performer_id
+         FROM completions c JOIN tasks t ON t.id = c.task_id ${TARGET_JOINS}`
       )
-      .filter(
-        (r) =>
-          inScope({ kind: r.kind, id: r.target_id } as TaskTarget) &&
-          is(r.category, criteria.category) &&
-          is(r.assignee_id, criteria.assigneeId) &&
-          is(r.performer_id, criteria.performerId) &&
-          (search === '' || fold(r.title!).includes(search) || fold(r.target_name!).includes(search)) &&
-          (!dated ||
-            (r.service_date === null
-              ? criteria.includeUndated === true
-              : (from === undefined || r.service_date! >= from) && (through === undefined || r.service_date! <= through)))
-      )
-      .map((r) => r.id)
+      .map((r) => ({ id: r.id, place: { serviceDate: r.service_date ?? null, recordedAt: r.recorded_at } as ServicePlace, r }))
+    const all = new Map(rows.map((row) => [row.id, row]))
+    const parents = new Map(this.core.db.all<{ id: string; parent_id: string | null }>('SELECT id, parent_id FROM tasks').map((t) => [t.id, t.parent_id]))
+    // A step follows the nearest job above it that ties with it. A different date is never put out of order for it (D97).
+    const compare = comparePlaces(sort)
+    const jobOf = (id: string, place: ServicePlace) => {
+      let up = parents.get(id) ?? null
+      while (up !== null && !(all.has(up) && compare(all.get(up)!.place, place) === 0)) up = parents.get(up) ?? null
+      return up
+    }
+    // Ordered before it is filtered, so that the steps of a job stay together when the job does not match.
+    const matching = arrange(rows.map((row) => ({ ...row, parentId: jobOf(row.id, row.place) })), byPlace(sort)).filter(
+      ({ r }) =>
+        inScope({ kind: r.kind, id: r.target_id } as TaskTarget) &&
+        is(r.category, criteria.category) &&
+        is(r.assignee_id, criteria.assigneeId) &&
+        is(r.performer_id, criteria.performerId) &&
+        (search === '' || fold(r.title!).includes(search) || fold(r.target_name!).includes(search)) &&
+        (!dated ||
+          (r.service_date === null
+            ? criteria.includeUndated === true
+            : (from === undefined || r.service_date! >= from) && (through === undefined || r.service_date! <= through)))
+    )
+    return { all, parents, matching }
   }
 
-  historyItem(id: string): HistoryItem {
+  historyItem(id: string): Service {
     const task = this.tasks.get(id)
     if (!task.completion) throw invalid('taskIds', 'Only completed tasks are in the history')
-    return { task: task as HistoryItem['task'], targetName: this.targetName(task.target) }
+    return { task: task as Service['task'], targetName: this.targetName(task.target), matches: true }
   }
 
   /** Totals for a set of services, each counted once (D28). */
@@ -375,15 +384,30 @@ export class Queries {
     return { undated, costs, missingCosts }
   }
 
-  history(criteria: HistoryCriteria = {}, options: Page & { sort?: 'service' | 'recorded' } = {}): HistoryPage {
+  /**
+   * One page of matching services, with the totals of all of them. In the
+   * hierarchy they follow their jobs, siblings are sorted together, and each page
+   * adds the jobs its rows need. A job is where its own service puts it. One that
+   * has none, because it is open or canceled, is where its first step puts it.
+   */
+  history(criteria: HistoryCriteria = {}, options: Page & { sort?: HistorySort; view?: 'hierarchy' | 'flat' } = {}): HistoryPage {
     const { page, pageSize, skip } = this.#page(options)
-    const ids = this.historyIds(criteria, options.sort)
+    const sort = options.sort ?? 'service'
+    const { all, parents, matching } = this.#services(criteria, sort)
+    const result = { total: matching.length, ...this.totals(matching.map((r) => r.id)), page, pageSize }
+    if (options.view !== 'hierarchy') return { ...result, items: matching.slice(skip, skip + pageSize).map((r) => this.historyItem(r.id)) }
+
+    const branch = (id: string, matches: boolean) => ({ id, parentId: parents.get(id) ?? null, matches, place: all.get(id)?.place })
+    const items = hierarchyPage(
+      matching.map((r) => branch(r.id, true)), (id) => branch(id, false), byPlace(sort), skip, pageSize,
+      (job, first) => void (job.place ??= first?.place)
+    )
     return {
-      items: ids.slice(skip, skip + pageSize).map((id) => this.historyItem(id)),
-      total: ids.length,
-      ...this.totals(ids),
-      page,
-      pageSize
+      ...result,
+      items: items.map(({ id, matches }) => {
+        const task = this.tasks.get(id)
+        return { task, targetName: this.targetName(task.target), matches }
+      })
     }
   }
 
@@ -510,6 +534,55 @@ export class Queries {
     }
   }
 }
+
+/**
+ * Each job right before its steps, with siblings in the order of `compare`. A step
+ * whose job is not among them stands by itself. `settle` gets each job with the
+ * first of its steps before the job is compared with its siblings.
+ */
+function arrange<B extends Omit<Branch, 'matches'>>(branches: B[], compare: (a: B, b: B) => number, settle?: (job: B, first: B | undefined) => void): B[] {
+  const ids = new Set(branches.map((b) => b.id))
+  const steps = new Map<string | null, B[]>()
+  for (const b of branches) {
+    const job = b.parentId !== null && ids.has(b.parentId) ? b.parentId : null
+    const siblings = steps.get(job)
+    if (siblings) siblings.push(b)
+    else steps.set(job, [b])
+  }
+  const under = (job: string | null): B[] => {
+    const own = (steps.get(job) ?? []).map((b) => ({ b, below: under(b.id) }))
+    if (settle) for (const { b, below } of own) settle(b, below[0])
+    return own.sort((x, y) => compare(x.b, y.b)).flatMap(({ b, below }) => [b, ...below])
+  }
+  return under(null)
+}
+
+/** One page of matches in the hierarchy, with every job above them. `find` gives a job that does not match itself (D63). */
+function hierarchyPage<B extends Branch>(
+  matching: B[], find: (id: string) => B, compare: (a: B, b: B) => number, skip: number, pageSize: number, settle?: (job: B, first: B | undefined) => void
+): B[] {
+  const nodes = new Map(matching.map((b) => [b.id, b]))
+  for (const { parentId } of matching) {
+    for (let id = parentId; id !== null && !nodes.has(id); id = nodes.get(id)!.parentId) nodes.set(id, find(id))
+  }
+  const ordered = arrange([...nodes.values()], compare, settle)
+  const shown = new Set(ordered.filter((b) => b.matches).slice(skip, skip + pageSize).map((b) => b.id))
+  const needed = new Set(shown)
+  for (const id of shown) {
+    for (let up = nodes.get(id)!.parentId; up !== null; up = nodes.get(up)!.parentId) needed.add(up)
+  }
+  // A matching job from another page is context here, so it isn't counted twice.
+  return ordered.filter((b) => needed.has(b.id)).map((b) => ({ ...b, matches: shown.has(b.id) }))
+}
+
+/** The latest first, and undated services last unless they are ordered by entry (D42). Zero when they tie. */
+const comparePlaces = (sort: HistorySort) => (a: ServicePlace, b: ServicePlace): number => {
+  const [x, y] = sort === 'recorded' ? [a.recordedAt, b.recordedAt] : [a.serviceDate ?? '', b.serviceDate ?? '']
+  return x === y ? 0 : x > y ? -1 : 1
+}
+/** Ties go by entry, the latest first, and then by ID. */
+const byPlace = (sort: HistorySort) => (a: { id: string; place?: ServicePlace }, b: { id: string; place?: ServicePlace }) =>
+  comparePlaces(sort)(a.place!, b.place!) || comparePlaces('recorded')(a.place!, b.place!) || (a.id < b.id ? -1 : 1)
 
 function compareWork(sort: WorkSort) {
   const priority = (i: TaskItem) => -PRIORITIES.indexOf(i.task.priority)

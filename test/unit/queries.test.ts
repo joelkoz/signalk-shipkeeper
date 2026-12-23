@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Queries, addMoney } from '../../src/service/queries.js'
+import { buildReport } from '../../src/export/report.js'
+import { type HistoryItem, Queries, addMoney } from '../../src/service/queries.js'
 import type { BackfillInput, TaskInput } from '../../src/service/tasks.js'
 import { type Services, createServices, hours } from './harness.js'
 
@@ -149,6 +150,139 @@ describe('history', () => {
     expect(titles(q.history().items)).toEqual(['new', 'old invoice'])
     expect(titles(q.history({}, { sort: 'recorded' }).items)).toEqual(['old invoice', 'new'])
     expect(titles(q.history({ search: ' INVOICE ' }).items)).toEqual(['old invoice'])
+  })
+})
+
+describe('history of jobs with steps (D97)', () => {
+  let minute = 0
+  /** Entered a minute after the one before it. */
+  const entered = (title: string, date: string | null, input: Parameters<typeof service>[2] = {}) => {
+    s.at(new Date(Date.UTC(2027, 1, 1, 12, minute++)).toISOString())
+    return service(title, date, input)
+  }
+  beforeEach(() => void (minute = 0))
+  /** Each title with its depth, and a mark for one that is there only for context. */
+  const tree = (options: Parameters<Queries['history']>[1] = {}, criteria: Parameters<Queries['history']>[0] = {}) => {
+    const depth = new Map<string | null, number>()
+    return q.history(criteria, { view: 'hierarchy', ...options }).items.map(({ task, matches }) => {
+      depth.set(task.id, (depth.get(task.parentTaskId) ?? -1) + 1)
+      return `${'-'.repeat(depth.get(task.id)!)}${task.title}${matches ? '' : '?'}`
+    })
+  }
+  const flat = (options: Parameters<Queries['history']>[1] = {}, criteria: Parameters<Queries['history']>[0] = {}) => titles(q.history(criteria, options).items)
+
+  it('puts steps after their job when they tie on the date, whichever was entered first', () => {
+    const job = entered('job', '2027-01-10')
+    entered('impeller', '2027-01-10', { parentTaskId: job })
+    const belts = entered('belts', '2027-01-10', { parentTaskId: job })
+    entered('bolt', '2027-01-10', { parentTaskId: belts })
+    entered('early step', '2027-01-08', { parentTaskId: job })
+    entered('late step', '2027-01-12', { parentTaskId: job })
+    entered('undated step', null, { parentTaskId: job })
+    entered('single', '2027-01-10')
+    entered('between', '2027-01-09')
+    expect(flat()).toEqual(['late step', 'single', 'job', 'belts', 'bolt', 'impeller', 'between', 'early step', 'undated step'])
+    expect(tree()).toEqual(['single', 'job', '-late step', '-belts', '--bolt', '-impeller', '-early step', '-undated step', 'between'])
+    // By entry, nothing ties. The job was entered first, so it comes last in Flat.
+    expect(flat({ sort: 'recorded' })).toEqual(['between', 'single', 'undated step', 'late step', 'early step', 'bolt', 'belts', 'impeller', 'job'])
+    expect(tree({ sort: 'recorded' })).toEqual(['between', 'single', 'job', '-undated step', '-late step', '-early step', '-belts', '--bolt', '-impeller'])
+    // An export is in the order of Flat.
+    expect(buildReport({ ...s, queries: q } as never, { format: 'csv', scope: 'all' } as never).rows.map((r) => r.title)).toEqual(flat())
+  })
+
+  it('keeps the steps of a job together when a filter leaves the job out', () => {
+    const job = entered('job', '2027-01-10')
+    entered('oil a', '2027-01-10', { parentTaskId: job })
+    entered('oil single', '2027-01-10')
+    entered('oil b', '2027-01-10', { parentTaskId: job })
+    expect(flat({}, { search: 'oil' })).toEqual(['oil single', 'oil b', 'oil a'])
+    // By entry the newest is first, even though all of them have one date.
+    expect(flat({ sort: 'recorded' })).toEqual(['oil b', 'oil single', 'oil a', 'job'])
+  })
+
+  it('keeps undated steps with an undated job, and passes over a job that was canceled or has another date', () => {
+    const job = entered('undated job', null)
+    entered('undated step', null, { parentTaskId: job })
+    entered('undated single', null)
+    const refit = task('refit')
+    const section = task('canceled section', { parentTaskId: refit })
+    entered('sanding', '2027-01-05', { parentTaskId: section })
+    s.tasks.cancel(section, s.tasks.get(section).revision, {})
+    s.tasks.complete(me, refit, s.tasks.get(refit).revision, { serviceDate: '2027-01-05', dateQuality: 'actual' })
+    const visit = entered('second visit', '2027-01-07', { parentTaskId: refit })
+    entered('primer', '2027-01-05', { parentTaskId: visit })
+    entered('other', '2027-01-05')
+    expect(flat()).toEqual(['second visit', 'other', 'refit', 'primer', 'sanding', 'undated single', 'undated job', 'undated step'])
+  })
+
+  it('shows a job that is open, canceled or filtered out for context, where its own or its first step puts it', () => {
+    const open = task('open job')
+    entered('open a', '2027-01-20', { parentTaskId: open })
+    entered('open b', '2027-01-02', { parentTaskId: open })
+    const canceled = task('canceled job')
+    entered('canceled a', null, { parentTaskId: canceled })
+    s.tasks.cancel(canceled, 1, {})
+    const done = entered('done job', '2027-01-25', { cost: '100', category: 'repair' })
+    entered('done a', '2027-01-03', { parentTaskId: done, cost: '5', category: 'inspection' })
+    entered('single', '2027-01-10')
+    expect(tree()).toEqual(['done job', '-done a', 'open job?', '-open a', '-open b', 'single', 'canceled job?', '-canceled a'])
+    for (const view of ['hierarchy', 'flat'] as const) {
+      expect(q.history({}, { view })).toMatchObject({ total: 6, undated: 1, costs: { USD: '105.00' }, missingCosts: 4 })
+      expect(q.history({ category: 'inspection' }, { view })).toMatchObject({ total: 1, undated: 0, costs: { USD: '5.00' }, missingCosts: 0 })
+    }
+    expect(tree({}, { category: 'inspection' })).toEqual(['done job?', '-done a'])
+    expect(flat({}, { category: 'inspection' })).toEqual(['done a'])
+    // The job matches the first two pages' worth of services once, and is context on the page after it.
+    expect([1, 2, 3].map((page) => tree({ page, pageSize: 1 }))).toEqual([['done job'], ['done job?', '-done a'], ['open job?', '-open a']])
+    // A client that does not ask for a view gets the services alone, as before.
+    expect(q.history().items.every((i) => i.matches && i.task.completion)).toBe(true)
+  })
+
+  it('lists every service once over all pages, in both views and orders, whatever the jobs are like', () => {
+    let seed = 97
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n
+    for (let round = 0; round < 6; round++) {
+      const made: string[] = []
+      for (let i = 0; i < 30; i++) {
+        const parentTaskId = made.length && random(3) ? made[random(made.length)]! : null
+        const title = `${round}-${i} ${random(2) ? 'oil' : 'zinc'}`
+        // Open work can only be a step of open work.
+        const isOpen = parentTaskId === null && random(4) === 0
+        if (isOpen) made.push(task(title))
+        else made.push((random(2) ? entered : service)(title, random(5) ? `2027-01-0${1 + random(4)}` : null, { parentTaskId, ...(random(2) ? { cost: '1.10' } : {}) }))
+      }
+    }
+    const compare = (sort: string) => (i: HistoryItem) => (sort === 'recorded' ? i.task.completion!.recordedAt : (i.task.completion!.serviceDate ?? ''))
+    for (const criteria of [{}, { search: 'oil' }, { from: '2027-01-02', includeUndated: true }]) {
+      for (const sort of ['service', 'recorded'] as const) {
+        const whole = q.history(criteria, { sort, pageSize: 500 })
+        const ids = whole.items.map((i) => i.task.id)
+        const keys = whole.items.map(compare(sort))
+        expect(keys).toEqual([...keys].sort().reverse())
+        for (const { task: { id, parentTaskId } } of whole.items) {
+          const job = ids.indexOf(parentTaskId!)
+          if (job >= 0 && keys[job] === keys[ids.indexOf(id)]) expect(job).toBeLessThan(ids.indexOf(id))
+        }
+        for (const view of ['hierarchy', 'flat'] as const) {
+          const all = q.history(criteria, { sort, view, pageSize: 500 })
+          const order = all.items.filter((i) => i.matches).map((i) => i.task.id)
+          expect([...order].sort()).toEqual([...ids].sort())
+          expect({ ...all, items: 0 }).toEqual({ ...whole, items: 0 })
+          const paged = Array.from({ length: Math.ceil(ids.length / 7) }, (_, n) => q.history(criteria, { sort, view, page: n + 1, pageSize: 7 }))
+          expect(paged.flatMap((p) => p.items.filter((i) => i.matches).map((i) => i.task.id))).toEqual(order)
+          if (view === 'flat') continue
+          // Every page can be read by itself: each row comes after the job it is under.
+          for (const { items } of [all, ...paged]) {
+            const seen = new Set<string>()
+            for (const { task: t } of items) {
+              if (t.parentTaskId) expect(seen).toContain(t.parentTaskId)
+              seen.add(t.id)
+            }
+            expect(seen.size).toBe(items.length)
+          }
+        }
+      }
+    }
   })
 })
 

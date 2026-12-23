@@ -11,7 +11,7 @@ const { link, match } = await import('../src/app/router')
 const criteria = await import('../src/views/work/criteria')
 const { showsTask, toRecord, toValues } = await import('../src/views/work/task-values')
 const { savePreference, parsePreferences, DEFAULTS } = await import('../src/views/work/preferences')
-const { closedFor, toNodes, visible } = await import('../src/views/work/hierarchy')
+const { closedFor, closedJobs, groupsOf, hiddenIn, toNodes, toggle, visible } = await import('../src/lib/hierarchy')
 const completion = await import('../src/views/work/completion')
 const { toSession } = await import('../src/session/session')
 
@@ -61,6 +61,39 @@ describe('jobs with steps (D62, D63)', () => {
   it('hides only what is under a closed job', () => {
     expect(visible(nodes, new Set(['part'])).map((n) => n.item.task.id)).toEqual(['job', 'part', 'seal', 'other'])
     expect(visible(nodes, new Set(['job', 'part'])).map((n) => n.item.task.id)).toEqual(['job', 'other'])
+  })
+  it('counts what a closed job hides, for the closed job in sight (D97)', () => {
+    const all = () => true
+    expect([...hiddenIn(nodes, new Set(['job', 'part']), all)]).toEqual([['job', 3]])
+    expect([...hiddenIn(nodes, new Set(['part']), all)]).toEqual([['part', 1]])
+    expect([...hiddenIn(nodes, new Set(['job']), (id) => id === 'bolt' || id === 'other')]).toEqual([['job', 1]])
+    expect(hiddenIn(nodes, new Set(), all).size).toBe(0)
+  })
+  it('puts a job without a service where its first step is, dated or not (D42, D97)', () => {
+    const service = (id: string, parentTaskId: string | null, date?: string | null) => ({ task: { id, parentTaskId, completion: date === undefined ? null : { serviceDate: date } } })
+    const list = toNodes([
+      service('dated', null, '2027-01-02'), service('its undated step', 'dated', null),
+      service('open', null), service('open section', 'open'), service('dated step', 'open section', '2027-01-01'), service('late step', 'open', null),
+      service('canceled', null), service('undated step', 'canceled', null),
+      service('undated', null, null), service('its dated step', 'undated', '2027-01-03')
+    ])
+    const groups = (byEntry: boolean) => groupsOf(list, byEntry).map((g) => [g.undated, [...g.ids]])
+    expect(groups(false)).toEqual([
+      [false, ['dated', 'its undated step', 'open', 'open section', 'dated step', 'late step']],
+      [true, ['canceled', 'undated step', 'undated', 'its dated step']]
+    ])
+    expect(groups(true)).toEqual([[false, list.map((n) => n.item.task.id)]])
+  })
+  it('keeps closed jobs over a reload, apart for each list (D94, D97)', () => {
+    const kept = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) })
+    toggle(closedJobs('history'), 'a', 'job')
+    expect([...closedFor(closedJobs('history').get(), 'a')]).toEqual(['job'])
+    expect(closedFor(closedJobs('history').get(), 'b').size).toBe(0)
+    expect(closedFor(closedJobs('tasks').get(), 'a').size).toBe(0)
+    kept.set('shipkeeper:closed:history', '{"filters":1')
+    expect(closedJobs('history').get().jobs.size).toBe(0)
+    vi.unstubAllGlobals()
   })
   it('opens everything again under new filters', () => expect(closedFor({ filters: 'a', jobs: new Set(['job']) }, 'b').size).toBe(0))
 })

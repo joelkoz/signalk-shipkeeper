@@ -1,4 +1,4 @@
-import { Button, NativeSelect, SegmentedControl, Text } from '@mantine/core'
+import { Button, NativeSelect, Text } from '@mantine/core'
 import { IconFilter, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useGrowing } from '../../api/growing'
@@ -13,6 +13,7 @@ import { useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import { EmptyState, LoadingState, QueryState } from '../../components/states'
+import { ViewControl } from '../../components/useNodes'
 import { useSession } from '../../session/session'
 import { type Filters, type WorkSearch, describe, filtersOf, hasFilters, toArguments } from './criteria'
 import { FilterPanel } from './Filters'
@@ -78,15 +79,7 @@ export function WorkList({ search, preferences, selected, waiting }: {
           onChange={(event) => setSort(event.currentTarget.value as WorkSort)}
           data={SORTS}
         />
-        <SegmentedControl
-          aria-label="View"
-          value={search.view ?? 'hierarchy'}
-          onChange={(view) => navigate(to({ ...search, view: view === 'flat' ? 'flat' : undefined }), { replace: true })}
-          data={[
-            { value: 'hierarchy', label: 'Hierarchy' },
-            { value: 'flat', label: 'Flat' }
-          ]}
-        />
+        <ViewControl view={search.view} onChange={(view) => navigate(to({ ...search, view }), { replace: true })} />
       </div>
       <ActiveFilters filters={active.map(({ key, text }) => ({ key, text, remove: () => without(key) }))} onClear={() => go({ saved: undefined })} />
       {waiting ? (

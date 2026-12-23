@@ -1047,7 +1047,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List completed services that match every filter, with totals for all of them. */
+        /**
+         * List completed services that match every filter, with totals for all of them.
+         * @description In the flat view by service date, a step comes right after its job when both have the same date, or both have none. By entry, the newest is first even if it is a step. In the hierarchy, steps are under their job whatever their dates, and each page repeats the jobs above its steps. A job is where its own service puts it, or else where its first listed step does. Both views have the same matches and totals.
+         */
         get: operations["listServiceHistory"];
         put?: never;
         /**
@@ -2637,10 +2640,12 @@ export interface components {
         };
         /** @description A service in the history. */
         HistoryItem: {
-            /** @description The completed task. */
+            /** @description The completed task. A job shown only for context can also be open or canceled, and then has no completion. */
             task: components["schemas"]["TaskInstance"];
             /** @description Name of what it was for. */
             targetName: string;
+            /** @description False for a job shown only to give a step its context, which only the hierarchy has. It is in no total. */
+            matches: boolean;
         };
         /** @description One page of the service history, with totals for every match. */
         HistoryPage: {
@@ -7969,6 +7974,8 @@ export interface operations {
                 includeUndated?: boolean;
                 /** @description By service date, or newest entry first. */
                 sort?: "service" | "recorded";
+                /** @description Defaults to flat. hierarchy adds parent jobs for context. */
+                view?: "hierarchy" | "flat";
                 /** @description From 1. */
                 page?: number;
                 /** @description Rows on each page. */

@@ -6,7 +6,7 @@ import { CATEGORY, UNASSIGNED, UNCLASSIFIED } from '../../lib/words'
 
 export type HistorySearch = Search<'history'>
 const KEYS = ['search', 'from', 'through', 'undated', 'component', 'exact', 'category', 'performer', 'assignee'] as const
-/** The filters themselves, without the order. */
+/** The filters themselves, without the order and the view. */
 export type Filters = Pick<HistorySearch, (typeof KEYS)[number]>
 
 const clean = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
@@ -28,7 +28,8 @@ export const toArguments = (search: HistorySearch): Omit<Args<'listServiceHistor
     category: search.category,
     assigneeId: search.assignee,
     performerId: search.performer,
-    sort: search.sort ?? ('service' as const)
+    sort: search.sort ?? ('service' as const),
+    view: search.view ?? ('hierarchy' as const)
   })
 
 /** The same criteria in an export request, where null means "without one". */

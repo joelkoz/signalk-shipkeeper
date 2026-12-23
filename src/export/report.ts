@@ -2,7 +2,7 @@
 // renders this same report (D74 to D78).
 import { createHash } from 'node:crypto'
 import type { Quantity } from '../domain/types.js'
-import { type HistoryCriteria, type HistoryItem, addMoney } from '../service/queries.js'
+import { type HistoryCriteria, type Service, addMoney } from '../service/queries.js'
 import { ServiceError, invalid } from '../service/errors.js'
 import type { Services } from '../service/services.js'
 
@@ -129,7 +129,7 @@ export function buildReport(services: Services, request: ExportRequest): Report 
   }
 
   const party = (id: string | null) => (id === null ? null : services.catalog.parties.get(id).displayName)
-  const rows = items.map(({ task, targetName }: HistoryItem): ReportRow => {
+  const rows = items.map(({ task, targetName }: Service): ReportRow => {
     const { completion: c } = task
     const meter = c.reading && services.meters.get(c.reading.meterId)
     const second = c.secondReading && services.meters.get(c.secondReading.meterId)
@@ -169,7 +169,7 @@ export function buildReport(services: Services, request: ExportRequest): Report 
 }
 
 /** Changes when a service joins, leaves or is corrected, whatever order they are in. */
-const versionOf = (items: HistoryItem[]) =>
+const versionOf = (items: Service[]) =>
   createHash('sha256').update(items.map(({ task }) => `${task.id}:${task.revision}`).sort().join()).digest('hex')
 
 function totals(rows: ReportRow[]) {

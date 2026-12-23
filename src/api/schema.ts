@@ -688,7 +688,14 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   CanceledItem: obj({ task: refTo('TaskInstance', 'The task.'), targetName: str('Name of what it was for.') }, 'A canceled task in a list.'),
   CanceledPage: obj({ items: list(ref('CanceledItem'), 'The tasks on this page.'), ...pageFields }, 'One page of canceled tasks.'),
-  HistoryItem: obj({ task: refTo('TaskInstance', 'The completed task.'), targetName: str('Name of what it was for.') }, 'A service in the history.'),
+  HistoryItem: obj(
+    {
+      task: refTo('TaskInstance', 'The completed task. A job shown only for context can also be open or canceled, and then has no completion.'),
+      targetName: str('Name of what it was for.'),
+      matches: bool('False for a job shown only to give a step its context, which only the hierarchy has. It is in no total.')
+    },
+    'A service in the history.'
+  ),
   HistoryPage: obj(
     {
       items: list(ref('HistoryItem'), 'The services on this page.'),

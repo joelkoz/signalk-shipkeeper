@@ -23,7 +23,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D59–D67 | Work lists and completion |
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
-| D80–D96 | Settled during implementation |
+| D80–D97 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1089,6 +1089,24 @@ Several types together find a document that has any of them, because each docume
 
 A filter must not make a document look lost. Adding one that the filter would hide therefore clears the filter, but changing the type of one does not: whoever sorts out a list of wrongly typed documents wants each to leave it. A message says so instead.
 
+## D97 · Jobs with steps in History (accepted)
+
+The owner asked for this on December 23, 2026. A yearly service with many steps was entered from one invoice, the job first. All of them have the same date, and History puts the latest entry first among those, so the steps came above their job.
+
+**Question.** How should History show a job and its steps?
+
+- A. In one list, with the steps after their job.
+- B. With the steps beneath their job, which can be closed.
+- **C. Either one, chosen as in Tasks (D62).** (chosen)
+
+**Decision.** History has [**Hierarchy** and **Flat**](webapp.md#jobs-with-steps-in-history-d97), and starts in Hierarchy as Tasks does. The rest was settled during implementation:
+
+- In Flat, a step follows its job only when they tie, which means on the same date, or both without one. Moving a service with another date would break the order that was asked for. With **Newest entry first**, two services tie only if they were entered at the same instant, so a job entered before its steps is still below them there.
+- In the hierarchy, a step is under its job whatever its date is, and the row shows the date. The job is where its own service puts it. A job that is still open or was canceled has no service, so it is where the first of its listed steps is, and is shown for context (D63).
+- A box selects the one service beside it, not the steps of a job. Each is a service with its own cost and documents, and with a filter or a long list the others may not be in sight. A closed job says how many are selected inside it.
+- Exports are in the order of Flat, so there too a job comes before its steps.
+- The API gives Flat unless asked for the hierarchy, because its clients expect only services. The dashboard's **Recent activity** leads to Flat, where the latest entry is on top even if it is a step of an old job.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, and D96 filters the documents by type. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, and D97 shows steps under their job in History. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

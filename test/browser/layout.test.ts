@@ -33,7 +33,8 @@ describe('D82: a list beside its record', () => {
     const page = await app.open('#/')
     await tab(page, name)
     await settles(() => path(page)).toMatch(address)
-    const links = pane(page, list).locator('li a')
+    // An open job above its completed step is in the history only for context (D97).
+    const links = pane(page, list).locator('li a:not([data-context])')
     await expect.poll(() => pane(page, list).locator('[aria-current="true"]').count()).toBe(1)
     expect(await links.first().getAttribute('aria-current')).toBe('true')
     const before = await steps(page)

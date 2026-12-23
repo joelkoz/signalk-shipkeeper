@@ -105,7 +105,7 @@ No list has pages. History, Tasks, Canceled tasks and the past runs in Settings 
 - If more cannot be loaded, keep what is there and say so at the end, with **Try again**. It does not go on trying by itself, except when the connection returns.
 - The end of what has loaded has a **Show more** button, which the keyboard and screen readers reach after the last entry. From there the focus goes to the first new entry. If the entry with the focus is removed, the next one gets it. Announce how many have loaded once for each part, and nothing while it loads.
 - Beside a record, the first stop in the list is **Skip to the open record**, because with Tab the way past the entries is as long as the list. It shows only while it has the focus.
-- In the hierarchy of Tasks, the server repeats a job with every part that has steps of it. Show the job once, with all its loaded steps under it. A job shown only for context is in no count, so 50 matching tasks can take more than 50 rows. The steps of a closed job load as well, and stay hidden.
+- In the hierarchy of Tasks and of History (D97), the server repeats a job with every part that has steps of it. Show the job once, with all its loaded steps under it. A job shown only for context is in no count, so 50 matches can take more than 50 rows. The steps of a closed job load as well, and stay hidden.
 - Nothing comes below such a list on its page, because it would be out of reach. So the past runs are the last thing on the page for automatic tasks.
 
 A list like this reads with `useGrowing` and puts its entries in `GrowingList`, inside `ListBody` if it has a record beside it.
@@ -537,9 +537,21 @@ Keep the selection while the list is scrolled, sorted or filtered. **Select all*
 
 ## Service history
 
-List completed instances by service date, newest first, followed by the Undated group. Break ties by recorded time and task ID. The dashboard’s Recent activity link instead orders the whole result by recording time so an old invoice entered today remains visible. Keep the service date distinct from the recording timestamp. Support searching by title and target, filtering by component scope, category, party role and service dates, and opening the original task and evidence.
+List completed instances by service date, newest first, followed by the Undated group. Break ties by recorded time and task ID, with each step after its job (D97). The dashboard’s Recent activity link instead opens Flat and orders the whole result by recording time, so an old invoice entered today remains visible. Keep the service date distinct from the recording timestamp. Support searching by title and target, filtering by component scope, category, party role and service dates, and opening the original task and evidence.
 
 Offer separate actions for correcting details, undoing a mistaken completion and creating a follow-up. Show the revised due points before resolving a D25 conflict. Correcting a service never creates a second service. A historical entry starts with unknown date and reading, independent of today's completion defaults.
+
+## Jobs with steps in History (D97)
+
+Offer **Hierarchy** and **Flat** on every layout, as in [Tasks](#multi-step-jobs-in-tasks-d62). Start in Hierarchy. The address keeps the view. Changing it keeps the filters, the order, the selection and the totals.
+
+- **Hierarchy** puts steps beneath their job, whatever their dates. Apply the order to the jobs and separately to the steps of each. A job is where its own date or entry puts it, and with no date it is under **Undated**. Every job can be closed, and stays closed until the filters change, also after a reload.
+- **Flat** shows each service once in the chosen order. By service date, a step comes right after its job when they have the same date, or both have none. By entry, the order is strictly that of the entries, so a job entered before its steps comes below them. If its job has another date, was canceled or is still open, the nearest job above that one with the same date counts. Name the job on each step.
+- A job is shown for context when it does not match the filters, or has no service because it is open or was canceled. It is subdued and labeled **Context only**, with its date or state but no cost. It is in no total and has no box. If it was selected before the filters changed, it says **Selected**. An open or canceled job is where its first listed step is, and opens as a task.
+- Each box selects the service beside it and nothing else. **Select all** takes every match, also in closed jobs. A closed job says how many are selected inside it.
+- Exports are always in the order of Flat.
+
+Show progress on each job in both views, as in Tasks. A step names its job for screen readers in the hierarchy too, where others see it from the indentation.
 
 ## History date filters (D79)
 

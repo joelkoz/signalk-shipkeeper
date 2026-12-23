@@ -1,7 +1,7 @@
 .tools {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--mantine-spacing-xs);
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) 0;
 }
@@ -74,6 +74,11 @@
   width: 48px;
   min-height: 44px;
   cursor: pointer;
+}
+/* A job shown for context has no box, but lines up with the entries that do. */
+.noTick {
+  flex: none;
+  width: 48px;
 }
 .group {
   margin: 0;

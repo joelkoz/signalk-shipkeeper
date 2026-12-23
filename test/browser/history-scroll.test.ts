@@ -327,7 +327,7 @@ it('D94: goes from the list to the open record without passing every entry', asy
   // And from above the list, past all of it, which stays where it is.
   await scroller(page, 400)
   const skip = page.getByRole('button', { name: 'Skip to the open record' })
-  await page.getByRole('combobox', { name: 'Order' }).focus()
+  await page.getByRole('radio', { name: 'Hierarchy' }).focus()
   await page.keyboard.press('Tab')
   expect(await skip.evaluate((e) => e === document.activeElement)).toBe(true)
   // In sight, with nothing over it.

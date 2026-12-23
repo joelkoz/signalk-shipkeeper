@@ -595,7 +595,7 @@ Returns [ResourceVersion](#resourceversion)
 
 ### list_service_history
 
-List completed services that match every filter, with totals for all of them.
+List completed services that match every filter, with totals for all of them. In the flat view by service date, a step comes right after its job when both have the same date, or both have none. By entry, the newest is first even if it is a step. In the hierarchy, steps are under their job whatever their dates, and each page repeats the jobs above its steps. A job is where its own service puts it, or else where its first listed step does. Both views have the same matches and totals.
 
 Access: read. REST operation: listServiceHistory.
 
@@ -611,6 +611,7 @@ Access: read. REST operation: listServiceHistory.
 | `through` | string (date) |  | Last service date, inclusive. |
 | `includeUndated` | boolean |  | With a date range, also include services without a date. |
 | `sort` | `service`, `recorded` |  | By service date, or newest entry first. |
+| `view` | `hierarchy`, `flat` |  | Defaults to flat. hierarchy adds parent jobs for context. |
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  | Rows on each page. |
 
@@ -1871,8 +1872,9 @@ A service in the history.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `task` | [TaskInstance](#taskinstance) | Yes | The completed task. |
+| `task` | [TaskInstance](#taskinstance) | Yes | The completed task. A job shown only for context can also be open or canceled, and then has no completion. |
 | `targetName` | string | Yes | Name of what it was for. |
+| `matches` | boolean | Yes | False for a job shown only to give a step its context, which only the hierarchy has. It is in no total. |
 
 ### HistoryPage
 
