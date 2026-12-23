@@ -60,37 +60,37 @@ export function groupsOf<T extends Entry & { task: { completion: { serviceDate: 
   return [{ undated: false, ids: groups[0] }, { undated: true, ids: groups[1] }].filter((g) => g.ids.size)
 }
 
-interface Folds {
-  filters: string
-  /** Whether each job the person opened or closed is open. The rest are as the list starts them. */
-  jobs: ReadonlyMap<string, boolean>
-}
-const NONE: ReadonlyMap<string, boolean> = new Map()
+/** Whether each job the person opened or closed is open. The rest are as the list starts them. */
+type Chosen = ReadonlyMap<string, boolean>
+/** What was chosen under each set of filters. */
+type Folds = ReadonlyMap<string, Chosen>
+const NONE: Chosen = new Map()
 export type FoldStore = Store<Folds>
 /**
  * What the person has opened and closed in one list. It is kept until the browser tab is
- * closed, because the place in the list is too (D94). New filters start afresh (D63).
+ * closed, because the place in the list is too (D94). Each set of filters has its own, so
+ * a search never undoes what was opened before it (D97).
  */
 export function foldsOf(list: string): FoldStore {
   const key = `shipkeeper:folds:${list}`
   const store = new Store<Folds>(readFolds(key))
-  store.subscribe(({ filters, jobs }) => sessionStorage.setItem(key, JSON.stringify({ filters, jobs: [...jobs] })))
+  store.subscribe((folds) => sessionStorage.setItem(key, JSON.stringify([...folds].map(([filters, jobs]) => [filters, [...jobs]]))))
   return store
 }
 function readFolds(key: string): Folds {
   try {
-    const { filters, jobs } = JSON.parse(sessionStorage.getItem(key)!) as { filters: string; jobs: [string, boolean][] }
-    return { filters, jobs: new Map(jobs) }
+    const kept = JSON.parse(sessionStorage.getItem(key)!) as [string, [string, boolean][]][]
+    return new Map(kept.map(([filters, jobs]) => [filters, new Map(jobs)]))
   } catch {
-    return { filters: '', jobs: NONE }
+    return new Map()
   }
 }
-const chosen = (state: Folds, filters: string) => (state.filters === filters ? state.jobs : NONE)
 /** The jobs that are closed now. One without steps has nothing to close. */
-export function closedIn<T extends Entry>(nodes: Node<T>[], state: Folds, filters: string, startClosed: boolean): ReadonlySet<string> {
-  const jobs = chosen(state, filters)
+export function closedIn<T extends Entry>(nodes: Node<T>[], folds: Folds, filters: string, startClosed: boolean): ReadonlySet<string> {
+  const jobs = folds.get(filters) ?? NONE
   return new Set(nodes.filter((n) => n.children > 0 && !(jobs.get(n.item.task.id) ?? !startClosed)).map((n) => n.item.task.id))
 }
 export function setOpen(store: FoldStore, filters: string, id: string, open: boolean) {
-  store.set({ filters, jobs: new Map(chosen(store.get(), filters)).set(id, open) })
+  const folds = store.get()
+  store.set(new Map(folds).set(filters, new Map(folds.get(filters)).set(id, open)))
 }

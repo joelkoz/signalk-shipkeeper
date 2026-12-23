@@ -202,7 +202,7 @@ it.each(ALL)('D71, D94: goes on to the oldest run without a break, and returns t
   const all = await order()
   await toEnd(page, all.length)
   expect(await listed(page)).toEqual(all)
-  await page.getByText(`All ${all.length} runs are shown`).waitFor()
+  await page.getByText(`All ${all.length} runs are loaded`).waitFor()
   await expectNoSideScroll(page)
   await scroller(page, 'end')
   await shot(page, `runs-end-${size}`)

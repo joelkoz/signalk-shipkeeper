@@ -103,7 +103,17 @@
   box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
 }
 .item[data-holding] {
-  box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
+  position: relative;
+}
+/* Above the link, which has a background of its own under the pointer. */
+.item[data-holding]::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--mantine-primary-color-filled);
+  pointer-events: none;
 }
 .item[data-selected] > a {
   background: none;

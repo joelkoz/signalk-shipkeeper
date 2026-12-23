@@ -143,10 +143,15 @@ it.each(ALL)('D97: starts every job closed at every level, also those that load 
   // Whatever is searched for is in sight. Without the search, the list is as it was left.
   await page.getByRole('searchbox').fill('keel')
   await settles(() => names(page)).toEqual(['survey', 'hull', 'keel'])
+  await fold(page, 'Old survey').click()
+  await settles(() => names(page)).toEqual(['survey'])
   await page.getByRole('searchbox').fill('')
   await settles(() => rows(page).count()).toBeGreaterThanOrEqual(FIRST)
   expect(await page.locator('[data-entry] button[aria-expanded="true"]').count()).toBe(2)
-  expect([await isOpen(page, 'Old survey'), await isOpen(page, 'Repower')]).toEqual(['false', 'true'])
+  expect([await isOpen(page, 'Old survey'), await isOpen(page, 'Yearly engine service'), await isOpen(page, 'Repower')]).toEqual(['false', 'true', 'true'])
+  // The search has its own.
+  await page.getByRole('searchbox').fill('keel')
+  await settles(() => names(page)).toEqual(['survey'])
   await page.context().close()
 })
 
@@ -163,6 +168,9 @@ it('D97: shows where a service is when it is opened from its job, and goes back 
     return a.y >= b.y - 1 && a.y + a.height <= b.y + b.height + 1
   }
   await settles(inView).toBe(true)
+  // The mark is in front of the row, also while the pointer is on it.
+  await row(page, ids.survey!).getByRole('link').hover()
+  expect(await row(page, ids.survey!).evaluate((e) => { const s = getComputedStyle(e, '::before'); return [s.width, s.zIndex, s.position] })).toEqual(['3px', '1', 'absolute'])
   // The mark goes down with the job that is still closed, and ends at the service itself.
   await fold(page, 'Old survey').click()
   await row(page, ids.hull!).getByText('Open service inside').waitFor()
@@ -255,7 +263,7 @@ it.each(ALL)('D97, D94: goes on through a long job in both views, each service o
   expect('2×50,3×50'.endsWith(parts.join())).toBe(true)
   // The refit came with every block, and matched in the first.
   expect(await page.getByText('Context only').count()).toBe(1)
-  await page.getByText(`All ${COUNT} services are shown`).waitFor()
+  await page.getByText(`All ${COUNT} services are loaded`).waitFor()
 
   // Back and a reload return to the place.
   const id = order[90]!
@@ -331,6 +339,7 @@ it('D97, D78: says that a job shown for context is still selected', async () => 
 
 it('D97, D94: loads every service for Select all, past those shown for context', async () => {
   const page = await open('desktop')
+  await settles(() => rows(page).count()).toBeGreaterThanOrEqual(FIRST)
   await unfold(page)
   await startPicking(page)
   await page.getByRole('checkbox', { name: `Select all (${COUNT})` }).click()

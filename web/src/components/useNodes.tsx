@@ -26,7 +26,7 @@ export function ViewControl({ view, onChange }: { view: ListView; onChange(view:
 /** The rows to show, in either view, and the control that folds a job. */
 export function useNodes<T extends { task: { id: string; parentTaskId: string | null; title: string } }>(items: T[], { view, filters, folds, startClosed = false }: {
   view: ListView
-  /** What is filtered by. With other filters, every job is as it starts again. */
+  /** What is filtered by. Each set of filters keeps its own open and closed jobs. */
   filters: object
   /** What the person opened and closed in this list. */
   folds: FoldStore

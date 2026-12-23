@@ -1109,7 +1109,7 @@ The owner asked for this on December 23, 2026. A yearly service with many steps 
 
 **Amendment, December 23, 2026.** The owner asked for a job with steps to be closed in History when it is first shown, so that the list reads as one line for each job. Every job there now [starts closed](webapp.md#jobs-with-steps-in-history-d97), at every level. Tasks still starts with its jobs open, because their steps are the work to do (D62). The rest was settled during implementation:
 
-- With a search or a filter, jobs start open. The steps listed then are the ones that were asked for, or lead to one. Closed, a search for a step would show only a job that does not match.
+- With a search or a filter, jobs start open. The steps listed then are the ones that were asked for, or lead to one. Closed, a search for a step would show only a job that does not match. What is opened or closed under a filter counts for that filter only, so clearing a search brings back the list as it was left.
 - A job that is open or was canceled starts closed too, and says **Services inside**, because it is no service itself.
 - The service that is open beside the list can be in a closed job. That job is marked and says **Open service inside**. It does not open by itself, because then the list would no longer start closed, and would move whenever a step is opened from its job.
 

@@ -45,7 +45,7 @@ it.each(ALL)('D94: goes on to the last service without a break, each of them onc
   await toEnd(page, COUNT)
   expect(await listed(page)).toEqual(order)
   expect(parts).toEqual(['2×50', '3×50'])
-  await page.getByText(`All ${COUNT} services are shown`).waitFor()
+  await page.getByText(`All ${COUNT} services are loaded`).waitFor()
   expect(await page.getByRole('heading', { name: 'Undated' }).count()).toBe(1)
   // The total stays in view where the heading does (D91).
   if (size !== 'phone') expect((await page.getByText(`${COUNT} services`, { exact: true }).boundingBox())!.y).toBeGreaterThan(0)

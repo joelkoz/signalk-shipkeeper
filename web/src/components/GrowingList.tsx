@@ -133,7 +133,7 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
 function End<P extends { items: unknown[]; total: number }>({ list, what }: { list: Growing<P>; what: string }) {
   const offline = useOffline()
   const { items, total } = list.query.data!
-  if (counted(items) >= total) return total > BLOCK ? <div className={classes.end}>All {total} {what} are shown</div> : null
+  if (counted(items) >= total) return total > BLOCK ? <div className={classes.end}>All {total} {what} are loaded</div> : null
   return (
     <div className={classes.end}>
       {list.failed && (

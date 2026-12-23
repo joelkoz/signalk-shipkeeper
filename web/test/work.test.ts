@@ -96,8 +96,10 @@ describe('jobs with steps (D62, D63)', () => {
     // Steps that come later do not change what was chosen, and a job among them starts as the others do.
     const more = toNodes([...nodes.map((n) => n.item), item('late', null), item('its step', 'late')])
     expect([...closedIn(more, folds.get(), '', true)]).toEqual(['job', 'late'])
-    // Other filters start afresh.
+    // Each set of filters has its own, and brings it back.
     expect([closed(true, 'b'), closed(false, 'b')]).toEqual([['job', 'part'], []])
+    setOpen(folds, 'b', 'part', false)
+    expect([closed(false, 'b'), closed(true)]).toEqual([['part'], ['job']])
   })
   it('keeps what was opened and closed over a reload, apart for each list (D94, D97)', () => {
     const kept = new Map<string, string>()
@@ -110,9 +112,9 @@ describe('jobs with steps (D62, D63)', () => {
     setOpen(foldsOf('history'), 'a', 'part', false)
     expect([closed('history', true), closed('history', false)]).toEqual([['part'], ['part']])
     expect([closed('tasks', true), closed('tasks', false)]).toEqual([['job', 'part'], []])
-    for (const bad of ['{"filters":1', '{"filters":"a","jobs":3}', 'null']) {
+    for (const bad of ['[["a"', '[["a",3]]', '{"filters":"a","jobs":[]}', 'null']) {
       kept.set('shipkeeper:folds:history', bad)
-      expect(foldsOf('history').get().jobs.size).toBe(0)
+      expect(foldsOf('history').get().size).toBe(0)
     }
     vi.unstubAllGlobals()
   })
