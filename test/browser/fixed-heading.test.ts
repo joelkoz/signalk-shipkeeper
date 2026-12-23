@@ -69,6 +69,8 @@ it.each([
   await page.getByRole('heading', { name, level: 1 }).waitFor()
   await settles(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(100)
   const parts = ['main h1', `main ${control}`]
+  // Once the page has loaded what its heading says.
+  await page.waitForLoadState('networkidle')
   const before = await Promise.all(parts.map((p) => top(page, p)))
   await page.mouse.move(700, 400)
   await page.mouse.wheel(0, 400)
@@ -159,17 +161,50 @@ it('D91: keeps the same entries in sight when the heading gives way, and when it
   await page.setViewportSize({ width: 1440, height: 900 - spare + 200 })
   await settles(() => pane.getAttribute('data-whole')).toBeNull()
   await row.scrollIntoViewIfNeeded()
-  const inSight = () => row.evaluate((e) => {
-    const [r, p] = [e.getBoundingClientRect(), e.closest('[data-list-pane]')!.getBoundingClientRect()]
-    return r.top >= p.top - 60 && r.top < p.bottom
+  // The box that was ticked, in what shows the entries: all of the pane, or the part below the heading.
+  const inSight = () => row.getByRole('checkbox').evaluate((e) => {
+    const pane = e.closest('[data-list-pane]')!
+    const [r, p] = [e.getBoundingClientRect(), (pane.hasAttribute('data-whole') ? pane : e.closest('[data-list-body]')!).getBoundingClientRect()]
+    return r.top >= p.top - 1 && r.bottom <= p.bottom + 1
   })
+  const at = () => row.evaluate((e) => Math.round(e.getBoundingClientRect().top))
   await row.getByRole('checkbox').click()
   await settles(() => pane.getAttribute('data-whole')).toBe('')
   await settles(inSight).toBe(true)
   await shot(page, 'low')
-  await row.getByRole('checkbox').click()
+  const tick = () => row.getByRole('checkbox').click()
+  const move = (to: 'foot' | 'top') => row.evaluate((e, to) => {
+    const pane = e.closest('[data-list-pane]')!
+    const [r, p, bar] = [e.getBoundingClientRect(), pane.getBoundingClientRect(), pane.querySelector('[role=group][aria-label="Selected services"]')!.getBoundingClientRect()]
+    pane.scrollTop += to === 'foot' ? r.bottom - p.bottom + 4 : r.top - Math.max(bar.bottom, p.top) - 4
+  }, to)
+  await move('foot')
+  const place = await at()
+  await tick()
   await settles(() => pane.getAttribute('data-whole')).toBeNull()
   await settles(inSight).toBe(true)
+  // The bar of ticked services is gone, so the entries may move up by its height.
+  expect(Math.abs((await at()) - place)).toBeLessThan(80)
+
+  await tick()
+  await settles(() => pane.getAttribute('data-whole')).toBe('')
+  await settles(inSight).toBe(true)
+  await move('top')
+  // Under where the heading comes back.
+  const high = await at()
+  // Safari does not focus what is clicked.
+  await page.evaluate(() => document.addEventListener('mousedown', (event) => event.preventDefault(), true))
+  await tick()
+  await settles(() => pane.getAttribute('data-whole')).toBeNull()
+  expect(high).toBeLessThan((await body(page).boundingBox())!.y - 20)
+  await settles(inSight).toBe(true)
+
+  // What was used before is left alone once it is scrolled away.
+  await body(page).evaluate((e) => void (e.scrollTop = 0))
+  await settles(inSight).toBe(false)
+  await page.setViewportSize({ width: 1440, height: 380 })
+  await settles(() => pane.getAttribute('data-whole')).toBe('')
+  expect(await pane.evaluate((e) => e.scrollTop)).toBe(0)
   await page.context().close()
 })
 

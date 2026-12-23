@@ -33,32 +33,39 @@ export function ListBody({ listed, children }: {
     const pane = fixed ? body.current!.closest<HTMLElement>('[data-list-fixed]') : null
     if (!pane) return
     pane.setAttribute('data-filled', '')
+    // What was last clicked or focused here, until it is scrolled out of sight. Safari does not focus what is clicked.
+    let used: Element | null = null
+    const use = ({ target }: Event) => void (used = (target as Element).closest('[data-list-body]') === body.current ? (target as Element) : null)
+    const scrolled = () => {
+      if (!used?.isConnected) return
+      const [a, b] = [used.getBoundingClientRect(), scrollerOf(used).getBoundingClientRect()]
+      if (a.bottom <= b.top || a.top >= b.bottom) used = null
+    }
     const measure = () => {
       const entries = body.current!
       const above = pane.scrollHeight - entries.offsetHeight
       // Comes out the same whether the heading gives way or not.
       const whole = parseFloat(getComputedStyle(pane).maxHeight) - above < ROOM
       if (whole === pane.hasAttribute('data-whole')) return
-      // The same entries stay in sight.
+      // Every entry stays where it is on the screen. The one just used stays in sight too,
+      // though a new bar pushed it down or the heading comes back over it.
       const place = scrollerOf(entries).scrollTop
-      const heading = () => entries.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop
-      if (whole) {
-        pane.setAttribute('data-whole', '')
-        if (place > 0) pane.scrollTop = place + heading()
-      } else {
-        const top = Math.max(0, place - heading())
-        pane.removeAttribute('data-whole')
-        entries.scrollTop = top
-      }
+      pane.toggleAttribute('data-whole', whole)
+      scrollerOf(entries).scrollTop = place
+      if (used?.isConnected) reveal(used)
     }
     measure()
     const observer = new ResizeObserver(measure)
     // The heading too: a list that fills the window keeps its height when that changes.
     for (const e of [pane, ...pane.children, body.current!.parentElement!, body.current!]) observer.observe(e)
     window.addEventListener('resize', measure)
+    for (const type of ['click', 'focusin']) pane.addEventListener(type, use)
+    pane.addEventListener('scroll', scrolled, { capture: true, passive: true })
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', measure)
+      for (const type of ['click', 'focusin']) pane.removeEventListener(type, use)
+      pane.removeEventListener('scroll', scrolled, { capture: true })
       pane.removeAttribute('data-whole')
       pane.removeAttribute('data-filled')
     }
@@ -90,7 +97,7 @@ export function scrollerOf(entry: Element): HTMLElement {
 }
 
 /** Scrolls a list to one of its entries, unless it is in sight already. */
-export function reveal(entry: HTMLElement) {
+export function reveal(entry: Element) {
   const scroller = scrollerOf(entry)
   const [a, b] = [entry.getBoundingClientRect(), scroller.getBoundingClientRect()]
   if (a.top < b.top || a.bottom > b.bottom) scroller.scrollTop += a.top - b.top - b.height / 3

@@ -101,8 +101,14 @@ it.each(ALL)('fits an image to the dialog, and shows it at full size to move aro
   const before = await place()
   if (size === 'phone') {
     const client = await page.context().newCDPSession(page)
-    // Chrome keeps a slightly slanted swipe on one axis, so swipe along each.
-    for (const way of [{ xDistance: 100 }, { yDistance: 80 }]) await client.send('Input.synthesizeScrollGesture', { x: cx, y: cy, ...way, gestureSourceType: 'touch' })
+    // Chrome keeps a slightly slanted swipe on one axis, so swipe along each. Its own scroll gesture does nothing on Linux.
+    for (const [dx, dy] of [[10, 0], [0, 8]] as const) {
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', step = 0) =>
+        client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: cx + dx * step, y: cy + dy * step }] })
+      await touch('touchStart')
+      for (let step = 1; step <= 10; step++) await touch('touchMove', step)
+      await touch('touchEnd')
+    }
   } else {
     await page.mouse.move(cx, cy)
     await page.mouse.down()
