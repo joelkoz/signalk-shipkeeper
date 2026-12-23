@@ -90,11 +90,11 @@ const tidy = (value: number) => Number(value.toPrecision(15))
 export class Meters {
   #suggestions = new Map<string, Suggestion>()
 
-  /** `changed` runs after commit when a reading or offset may affect schedules. */
+  /** `changed` runs after commit when a reading or offset may affect schedules. `feed` is a reading that came from Signal K by itself. */
   constructor(
     private readonly core: Core,
     private readonly hooks: {
-      changed(meterId: string, cause: 'reading' | 'offset'): void
+      changed(meterId: string, cause: 'reading' | 'feed' | 'offset'): void
       /** Runs `settle`, then follows up on services completed with these readings. */
       settling?(observationIds: string[], settle: () => void): void
       /** Runs in the same write as a reading entered by a person, unless a newer one is known (D87). */
@@ -540,6 +540,7 @@ export class Meters {
     }
   ): ObserveResult | null {
     const meterId = row.id as string
+    const cause = sample.source === 'signalk' && !sample.suggestedId ? 'feed' : 'reading'
     const value = requireAmount(sample.physicalReading, 'physicalReading', { whole: row.quantity_kind === 'cycles' })
     const { observation, physical, reset } = this.#state(row)
     const offsets = this.#offsets(meterId)
@@ -560,7 +561,7 @@ export class Meters {
     if (sample.source === 'signalk') {
       // After a reset, the current reading is still one of the old counter.
       const last = held ? this.#heldReadings(meterId).findLast((o) => o.source === 'signalk') : reset ? undefined : observation
-      if (!late && last?.physical_reading === value && sample.observedAt > seenAt(last)) return this.#confirm(row, last, sample.observedAt)
+      if (!late && last?.physical_reading === value && sample.observedAt > seenAt(last)) return this.#confirm(row, last, sample.observedAt, cause)
     }
     const named = sample.offsetId === undefined ? undefined : this.periodOf(meterId, sample.observedAt, sample.offsetId)
     if (named && !late && sample.offsetId !== this.currentPeriod(meterId)) throw offsetChanged()
@@ -599,7 +600,7 @@ export class Meters {
     }
     if (!late) {
       this.#makeCurrent(meterId, id)
-      this.#changed(meterId, 'reading')
+      this.#changed(meterId, cause)
     }
     return { observationId: id, status: 'accepted', current: !late, offsetId: offset?.id ?? null, meter: this.#version(row) }
   }
@@ -617,13 +618,13 @@ export class Meters {
   }
 
   /** Signal K still shows the number of this reading, so there is nothing to add to the history. */
-  #confirm(row: Row, observation: Row, at: Instant): ObserveResult {
+  #confirm(row: Row, observation: Row, at: Instant, cause: 'reading' | 'feed'): ObserveResult {
     const meterId = row.id as string
     this.core.db.run('UPDATE observations SET confirmed_at = ? WHERE id = ?', at, observation.id!)
     this.core.touch('shipkeeperMeters', meterId)
     const current = observation.status === 'accepted'
     // A reading that was too old to judge by may count again.
-    if (current) this.#changed(meterId, 'reading')
+    if (current) this.#changed(meterId, cause)
     return {
       observationId: observation.id as string,
       status: current ? 'accepted' : 'held',
@@ -633,7 +634,7 @@ export class Meters {
     }
   }
 
-  #changed(meterId: string, cause: 'reading' | 'offset') {
+  #changed(meterId: string, cause: 'reading' | 'feed' | 'offset') {
     this.core.db.onCommit(() => this.hooks.changed(meterId, cause))
   }
 

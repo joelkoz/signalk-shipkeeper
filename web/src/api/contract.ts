@@ -1291,7 +1291,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Evaluate every schedule now. Refused while generation is off. Safe to repeat. */
+        /**
+         * Read the meters connected to Signal K, then evaluate every schedule. Refused while generation is off. Safe to repeat.
+         * @description Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
+         */
         post: operations["runGeneration"];
         delete?: never;
         options?: never;
@@ -1809,7 +1812,7 @@ export interface components {
              * @enum {string}
              */
             sourceMode: "manual" | "signalk" | "signalkWithFallback";
-            /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received. */
+            /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received. */
             path: string | null;
             /** @description Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. */
             maxAgeSeconds: number | null;
@@ -3143,7 +3146,7 @@ export interface components {
              */
             id: string;
             /**
-             * @description What started it. meter follows a new reading, including those that each night starts with. change follows an edit to a schedule, to its service history or to its meter's offset.
+             * @description What started it. meter follows a new reading, including those that each night starts with. manual reads the meters first and covers those readings itself. change follows an edit to a schedule, to its service history or to its meter's offset.
              * @enum {string}
              */
             trigger: "enable" | "startup" | "nightly" | "meter" | "manual" | "retry" | "change";
@@ -3185,6 +3188,8 @@ export interface components {
             failedCount: number;
             /** @description One entry for each schedule evaluated. */
             details?: components["schemas"]["RunDetail"][];
+            /** @description Only in the answer to runGeneration. True if it went on before every meter connected to Signal K was read. The schedules of the others were evaluated with their stored readings, and are evaluated again if a new one arrives. */
+            metersPending?: boolean;
         };
         /** @description What a run would do now. Nothing is saved. */
         GenerationPreview: {
@@ -4330,7 +4335,7 @@ export interface operations {
                      * @enum {string}
                      */
                     sourceMode?: "manual" | "signalk" | "signalkWithFallback";
-                    /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received. */
+                    /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received. */
                     path?: string | null;
                     /** @description Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. */
                     maxAgeSeconds?: number | null;

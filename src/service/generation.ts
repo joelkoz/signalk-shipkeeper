@@ -4,7 +4,7 @@ import { addDays, dateAt } from '../domain/dates.js'
 import type { Instant, LocalDate } from '../domain/types.js'
 import type { Row } from '../storage/database.js'
 import type { Core } from './core.js'
-import { conflict, invalid, notFound } from './errors.js'
+import { ServiceError, conflict, invalid, notFound } from './errors.js'
 import { requireAmount } from './input.js'
 import type { EvaluationResult, Schedules } from './schedules.js'
 
@@ -59,6 +59,8 @@ export interface RunSummary extends OutcomeCounts {
 export interface GenerationRun extends RunSummary {
   details: RunDetail[]
 }
+/** What Run Now answers. `metersPending` means that it went on before every meter was read. */
+export type ManualRun = GenerationRun & { metersPending: boolean }
 export interface RunPage {
   items: RunSummary[]
   total: number
@@ -110,6 +112,8 @@ const MAX_RETRIES = 3
 const RETRY_DELAY = 15 * MINUTE
 /** Leaves history plugins time to start before a missed reading is made up for. */
 const CATCH_UP_DELAY = 2 * MINUTE
+/** How long Run Now waits for the meters. The webapp and many other clients give up on an answer after 30 seconds. */
+const RUN_NOW_WAIT = 20_000
 // Waking hourly also notices a corrected clock, a changed time zone, or sleep.
 const MAX_WAIT = 60 * MINUTE
 const DEFAULT_PAGE_SIZE = 50
@@ -174,8 +178,14 @@ export class Generation {
   readonly #readMeters: (() => Promise<void>) | undefined
   #timer: unknown
   #nextNightly = 0
-  /** When to read the meters, if that was missed last night. */
+  /** When to read the meters, if that was missed last night or one never had a reading. */
   #catchUpAt = Infinity
+  /** The reading of the meters that is under way. Resolves to whether it worked. */
+  #reading: Promise<boolean> | null = null
+  /** The Run Now that is under way. */
+  #manual: Promise<ManualRun> | null = null
+  /** Set while Run Now waits for the meters. It checks every schedule after that. */
+  #stopWaiting: (() => void) | null = null
   /** Set while started. */
   #unsubscribe: (() => void) | null = null
 
@@ -186,7 +196,7 @@ export class Generation {
       timers?: Timers
       onWarning(warning: GenerationWarning | null): void
       onChange?(): void
-      /** Reads the meters connected to Signal K. Whether or not generation is on, each night starts with it. */
+      /** Reads the meters connected to Signal K. Each night starts with it, whether or not generation is on, and so does Run Now. */
       readMeters?(): Promise<void>
     }
   ) {
@@ -270,8 +280,8 @@ export class Generation {
     } catch (error) {
       this.#core.db.onCallbackError(error)
     }
-    const missed = this.#readMeters && this.#scheduler().lastReadingDate !== this.#core.vesselDate()
-    this.#catchUpAt = missed ? this.#core.clock.now().getTime() + CATCH_UP_DELAY : Infinity
+    const due = this.#readMeters && (this.#scheduler().lastReadingDate !== this.#core.vesselDate() || this.#hasUnreadMeter())
+    this.#catchUpAt = due ? this.#core.clock.now().getTime() + CATCH_UP_DELAY : Infinity
     this.#arm()
   }
 
@@ -279,6 +289,8 @@ export class Generation {
     this.#unsubscribe?.()
     this.#unsubscribe = null
     this.#disarm()
+    this.#reading = null
+    this.#stopWaiting?.()
   }
 
   #disarm() {
@@ -286,7 +298,7 @@ export class Generation {
     this.#timer = undefined
   }
 
-  /** Waits for whichever comes first: the next nightly run, a missed reading or the next retry. */
+  /** Waits for whichever comes first: the next nightly run, a reading to make up for or the next retry. */
   #arm(minimum = 0) {
     this.#disarm()
     if (!this.#unsubscribe) return
@@ -303,9 +315,11 @@ export class Generation {
     const session = this.#unsubscribe
     const isRunning = () => session !== null && this.#unsubscribe === session
     this.#catchUpAt = Infinity
-    void this.#readMeters()
-      .then(() => {
-        if (!isRunning()) return
+    // Never the one that Run Now began, which may have given up on a history that had not started yet.
+    const reading = this.#reading?.then(() => (isRunning() ? this.#read() : false)) ?? this.#read()
+    void reading
+      .then((worked) => {
+        if (!worked || !isRunning()) return
         this.#core.write(() =>
           this.#core.db.run('UPDATE scheduler SET last_reading_date = ?, revision = revision + 1', this.#core.vesselDate())
         )
@@ -317,6 +331,49 @@ export class Generation {
       .then(() => {
         if (isRunning()) this.#work()
       })
+  }
+
+  /** Reads the meters, or joins the reading that is under way. */
+  #read(): Promise<boolean> {
+    if (this.#reading) return this.#reading
+    const session = this.#unsubscribe
+    const reading = this.#readMeters!()
+      .then(
+        () => true,
+        (error: unknown) => {
+          if (this.#unsubscribe === session) this.#core.db.onCallbackError(error)
+          return false
+        }
+      )
+      .finally(() => {
+        if (this.#reading === reading) this.#reading = null
+      })
+    this.#reading = reading
+    return reading
+  }
+
+  /** Waits for the meters to be read, but not for long. Returns whether they were. Rejects if ShipKeeper stops. */
+  async #readInTime(): Promise<boolean> {
+    let timer: unknown
+    const late = new Promise<false>((done) => (timer = this.#timers.set(() => done(false), RUN_NOW_WAIT)))
+    const stopped = new Promise<never>((_, refuse) => {
+      this.#stopWaiting = () => refuse(new ServiceError(503, 'stopped', 'ShipKeeper stopped before it checked the schedules'))
+    })
+    try {
+      return await Promise.race([this.#read().then(() => true), late, stopped])
+    } finally {
+      this.#timers.clear(timer)
+      this.#stopWaiting = null
+    }
+  }
+
+  /** Whether a meter is connected to Signal K and has never had a reading from anywhere. */
+  #hasUnreadMeter(): boolean {
+    return (
+      this.#core.db.get(
+        'SELECT 1 AS found FROM meters WHERE path IS NOT NULL AND NOT EXISTS (SELECT 1 FROM observations WHERE meter_id = meters.id)'
+      ) !== undefined
+    )
   }
 
   #work() {
@@ -377,21 +434,36 @@ export class Generation {
     return { evaluatedAt: now.instant, details, ...countOutcomes(details) }
   }
 
-  runNow(): GenerationRun {
-    const run = this.#runVessel('manual')
-    if (!run) throw conflict('generationDisabled', 'Turn on automatic task generation first')
-    return run
+  /**
+   * Reads the meters, then checks every schedule (D70). Asking again meanwhile
+   * gives the same run. It is not the reading of the day (D69): shortly after a
+   * startup, the history plugins may not have started yet.
+   */
+  async runNow(): Promise<ManualRun> {
+    this.#refuseTransaction()
+    if (!this.#enabled()) throw generationDisabled()
+    this.#manual ??= this.#runManually().finally(() => (this.#manual = null))
+    return this.#manual
   }
 
-  /** Evaluates the work a reading or an offset change could affect. */
-  meterChanged(meterId: string, cause: 'reading' | 'offset' = 'reading'): GenerationRun | null {
+  async #runManually(): Promise<ManualRun> {
+    const metersPending = this.#readMeters !== undefined && !(await this.#readInTime())
+    const run = this.#runVessel('manual')
+    if (!run) throw generationDisabled()
+    return { ...run, metersPending }
+  }
+
+  /** Evaluates the work a reading or an offset change could affect. `feed` is a reading that came from Signal K by itself. */
+  meterChanged(meterId: string, cause: 'reading' | 'feed' | 'offset' = 'reading'): GenerationRun | null {
+    // Run Now is about to check every schedule, and then its result names the work it creates.
+    if (cause === 'feed' && this.#stopWaiting) return null
     const bound = this.#core.db.all<{ id: string }>(
       "SELECT id FROM definitions WHERE meter_id = ? AND status = 'active' ORDER BY id",
       meterId
     )
     return this.evaluateDefinitions(
       bound.map((d) => d.id),
-      cause === 'reading' ? 'meter' : 'change'
+      cause === 'offset' ? 'change' : 'meter'
     )
   }
 
@@ -681,6 +753,8 @@ export class Generation {
     return { ...summaryOf(row), ...countOutcomes(details), details }
   }
 }
+
+const generationDisabled = () => conflict('generationDisabled', 'Turn on automatic task generation first')
 
 const summaryOf = (row: Row) => ({
   id: row.id as string,

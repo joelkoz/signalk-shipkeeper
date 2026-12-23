@@ -746,7 +746,8 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'runGeneration', method: 'post', path: '/generation/run', access: 'write', tag: 'Generation',
-    summary: 'Evaluate every schedule now. Refused while generation is off. Safe to repeat.',
+    summary: 'Read the meters connected to Signal K, then evaluate every schedule. Refused while generation is off. Safe to repeat.',
+    description: 'Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.',
     response: ref('GenerationRun'),
     run: ({ services }) => services.generation.runNow()
   },

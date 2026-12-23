@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type App, startApp } from './app.js'
 import { shot } from './helpers.js'
@@ -119,6 +120,40 @@ describe('D72, D73: the generation warning', () => {
     expect(await alert.getByRole('link', { name: 'See past runs' }).getAttribute('href')).toBe('#/settings/generation')
     await page.context().close()
   })
+})
+
+it('D70, D72: Run now in the warning says that it reads the meters, and what became of it', async () => {
+  const { settings } = await app.api.ok('getGenerationStatus')
+  await app.api.ok('updateGenerationSettings', { expectedRevision: settings.revision, enabled: true })
+  const failure = { failedAt: new Date().toISOString(), runId: randomUUID(), vesselWide: true, definitionIds: [], message: 'Some maintenance schedules could not be checked.' }
+  const page = await app.open('#/more')
+  await page.route('**/plugins/signalk-shipkeeper/generation', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), failure } }))
+  // The first answer is lost, which is no reason for alarm: a run can be repeated.
+  let [tries, outcome] = [0, 'partial']
+  let answer = () => {}
+  await page.route('**/plugins/signalk-shipkeeper/generation/run', async (route) => {
+    if (++tries === 1) return route.abort()
+    await new Promise<void>((done) => (answer = done))
+    await route.fulfill({ json: { ...(await (await route.fetch()).json()), outcome, metersPending: true } })
+  })
+  await page.reload()
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/`)
+  const alert = page.getByRole('alert').filter({ hasText: 'Task generation failed' })
+  const button = alert.getByRole('button', { name: 'Run now' })
+  await button.click()
+  await alert.getByRole('status').getByText(/^Reading the meters connected to Signal K/).waitFor()
+  await settles(() => tries).toBe(2)
+  await shot(page, 'warning-run-now')
+  answer()
+  await settles(() => alert.getByText(/^Reading the meters/).count()).toBe(0)
+  expect(await page.getByText('Every schedule was checked.').count()).toBe(0)
+  outcome = 'succeeded'
+  await button.click()
+  await settles(() => tries).toBe(3)
+  answer()
+  await page.getByText(/^Every schedule was checked\. Some meters have not been read yet/).waitFor()
+  await page.context().close()
+  await app.api.ok('updateGenerationSettings', { expectedRevision: settings.revision + 1, enabled: settings.enabled })
 })
 
 it('D01, D52: a lost connection never reads as a clean bill of health', async () => {

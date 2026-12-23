@@ -846,7 +846,7 @@ Returns [GenerationPreview](#generationpreview)
 
 ### run_generation
 
-Evaluate every schedule now. Refused while generation is off. Safe to repeat.
+Read the meters connected to Signal K, then evaluate every schedule. Refused while generation is off. Safe to repeat. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
 
 Access: write. REST operation: runGeneration.
 
@@ -1508,7 +1508,7 @@ A counter on one piece of equipment, such as engine hours. Cumulative usage is t
 | `componentId` | string (uuid) | Yes | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it. |
 | `quantity` | [QuantityInput](#quantityinput) | Yes | What it counts, and the unit its readings are stored in. |
 | `sourceMode` | `manual`, `signalk`, `signalkWithFallback` | Yes | Where readings come from. signalk is read only. The other two take readings entered by hand. |
-| `path` | string or null | Yes | Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received. |
+| `path` | string or null | Yes | Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received. |
 | `maxAgeSeconds` | integer or null | Yes | Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. |
 | `currentObservationId` | string (uuid) or null | Yes | Derived. The latest accepted reading. |
 | `currentOffset` | number | Yes | Derived. The offset in effect now. Zero until changed. Change it with the offset operations. |
@@ -2101,7 +2101,7 @@ One evaluation of the schedules. Summaries are kept for the configured number of
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | Stable ID. |
-| `trigger` | `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change` | Yes | What started it. meter follows a new reading, including those that each night starts with. change follows an edit to a schedule, to its service history or to its meter's offset. |
+| `trigger` | `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change` | Yes | What started it. meter follows a new reading, including those that each night starts with. manual reads the meters first and covers those readings itself. change follows an edit to a schedule, to its service history or to its meter's offset. |
 | `startedAt` | string (date-time) | Yes | When it started. |
 | `finishedAt` | string (date-time) or null | Yes | When it finished. Null while running. |
 | `outcome` | `running`, `succeeded`, `partial`, `failed` | Yes | Schedules skipped for ordinary reasons still succeed. |
@@ -2115,6 +2115,7 @@ One evaluation of the schedules. Summaries are kept for the configured number of
 | `skippedCount` | integer | Yes | Schedules that could not be evaluated. The details give the reasons. |
 | `failedCount` | integer | Yes | Schedules whose evaluation failed. A run that failed as a whole may count none. |
 | `details` | list of [RunDetail](#rundetail) |  | One entry for each schedule evaluated. |
+| `metersPending` | boolean |  | Only in the answer to runGeneration. True if it went on before every meter connected to Signal K was read. The schedules of the others were evaluated with their stored readings, and are evaluated again if a new one arrives. |
 
 ### GenerationPreview
 

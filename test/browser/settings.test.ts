@@ -97,6 +97,64 @@ it('D70: Run Now uses what is recorded at that moment, not the preview', async (
   await page.context().close()
 })
 
+it('D70, D19: says that the meters are read first, and which run did not wait for them all', async () => {
+  await configure({ enabled: true })
+  const page = await app.open('#/settings/generation')
+  await page.getByText('Run now reads the meters connected to Signal K first.').waitFor()
+  let answer = () => {}
+  let sent = 0
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(`**${PLUGIN_BASE}/generation/run`, async (route) => {
+    sent++
+    const response = await route.fetch()
+    await held
+    await route.fulfill({ response, json: { ...(await response.json()), metersPending: true } })
+  })
+  const button = page.getByRole('button', { name: 'Run now' })
+  await button.click()
+  await page.getByRole('status').getByText(/^Reading the meters connected to Signal K/).waitFor()
+  expect(await button.isDisabled()).toBe(true)
+  await shot(page, 'run-now-reading')
+  answer()
+  await region(page, 'Result').getByText(/^Some meters have not been read yet/).waitFor()
+  await page.getByText('Run now reads the meters connected to Signal K first.').waitFor()
+  await shot(page, 'run-now-pending')
+  expect(sent).toBe(1)
+  await page.unroute(`**${PLUGIN_BASE}/generation/run`)
+  await button.click()
+  await settles(() => region(page, 'Result').getByText(/^Some meters have not been read yet/).count()).toBe(0)
+  await page.context().close()
+})
+
+it('D70: says so when ShipKeeper stops during a run', async () => {
+  await configure({ enabled: true })
+  const page = await app.open('#/settings/generation')
+  await page.route(`**${PLUGIN_BASE}/generation/run`, (route) => route.fulfill({ status: 503, json: { code: 'stopped', message: 'ShipKeeper stopped before it checked the schedules' } }))
+  await page.getByRole('button', { name: 'Run now' }).click()
+  await page.getByRole('alert').getByText('ShipKeeper stopped before it checked the schedules').waitFor()
+  expect(await page.getByRole('button', { name: 'Run now' }).isEnabled()).toBe(true)
+  await page.getByText('Run now reads the meters connected to Signal K first.').waitFor()
+  await page.context().close()
+})
+
+it('D70: tells someone who leaves during a run how it ended', async () => {
+  await configure({ enabled: true })
+  const page = await app.open('#/settings/generation')
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(`**${PLUGIN_BASE}/generation/run`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByRole('button', { name: 'Run now' }).click()
+  await page.getByRole('status').getByText(/^Reading the meters/).waitFor()
+  await page.getByRole('link', { name: 'Settings' }).first().click()
+  await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
+  answer()
+  await page.getByText('Every schedule was checked.').waitFor()
+  await page.context().close()
+})
+
 it('D71: says what a shorter retention deletes, then deletes only that', async () => {
   await configure({ enabled: true, retentionDays: 30 })
   const old = randomUUID()

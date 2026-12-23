@@ -250,6 +250,8 @@ ShipKeeper never writes a correction back to the engine. Keep the reading's sour
 
 Amended by the owner on December 22, 2026: a connected meter is read once a day, as the first step of the nightly run (D69), instead of continuously. Take the latest value from the Signal K History API if the server has a history provider. Otherwise use the last value received on the path. Add a reading only when the number differs from the most recent one. Engine values time out and disappear from Signal K when the engine stops or the server restarts, while the history keeps the last one. The history of a meter then holds about one reading a day, which is worth keeping. Values that only Signal K's current data has are also recorded before they would be lost: when the server stops, and when equipment reports again after a night without anything new. See [how meters are read](signal-k-integration.md#reading-meters-d19-d21).
 
+Amended by the owner on December 23, 2026: Run Now reads the connected meters too (D70), and so does a startup that finds a connected meter without any reading (D69).
+
 ## D20 · Meter continuity (accepted)
 
 **Question.** A generator's meter is replaced at 2,450 hours. The new meter starts at zero. How should existing schedules continue?
@@ -830,7 +832,9 @@ Amended by D88: a value that Signal K showed and the meter does not have yet goe
 
 Amended by the owner on December 22, 2026: the nightly run first reads every meter connected to Signal K (D19) and then evaluates the schedules with those readings. The meters are read even while generation is off. If the server was off at that time, they are read two minutes after it starts, once the history plugins have had time to start.
 
-## D70 · Manual reconciliation and preview (accepted)
+Amended by the owner on December 23, 2026: that also happens when the meters were read that day already, but one of them has never had a reading from Signal K or by hand. A copy of the records on another server says that the day's reading was done, although only the new server may have the history to read from. Once every connected meter has a reading, startup adds nothing.
+
+## D70 · Manual reconciliation and preview (accepted, amended)
 
 **Question.** Can the owner run generation on demand or see what it would do while generation is disabled?
 
@@ -841,6 +845,16 @@ Amended by the owner on December 22, 2026: the nightly run first reads every met
 **From the interview.** Preview makes no changes. Run Now still requires generation to be enabled.
 
 **Decision.** The owner selected C. Offer [Run Now and Preview](webapp.md#manual-reconciliation-d70). Run Now requires generation to be enabled. Preview shows the outcome of evaluating current data with generation enabled, even during backfill. Neither operation changes the generation switch.
+
+Amended by the owner on December 23, 2026: Run Now first reads every meter connected to Signal K, as the nightly run does (D69), and then evaluates the schedules with those readings. The rest was settled during implementation:
+
+- It waits at most 20 seconds for the meters. Clients give up on an answer after about 30, and a person should not wonder whether anything happens. It then goes on with the readings that are there and says that some are missing. The slower meters are still read, and each new reading evaluates its schedules. A meter that cannot be read never fails the run.
+- One meter that is slow must not hold up the others. Every reading of all meters, also at night, therefore gives each one 3 seconds first, and those without any new value more time at the end. Run Now can still leave meters for later if more than six in a row do not answer, or if a meter was added a moment ago and its history is slow. It says so.
+- A second Run Now meanwhile gets the same run. If the nightly run is reading the meters, Run Now waits for that reading instead of starting another.
+- Readings that arrive from Signal K do not evaluate their schedules one by one while Run Now waits, because it is about to evaluate all of them. Otherwise it would report the work that it just caused as already there. A reading that a person enters is still evaluated immediately (D22).
+- If ShipKeeper stops in the middle, the request ends with an error. The readings made so far stay, and the next startup evaluates every schedule.
+- It does not count as the reading of the day. It could come in the first two minutes after a startup, before the history plugins have started, and would then cancel the reading that makes up for a missed night. For the same reason, a nightly or late reading that falls due while Run Now reads the meters waits and then makes its own. Reading twice costs nothing, because an unchanged number adds no reading.
+- Preview reads nothing and stores nothing, so Run Now can create work that a preview just before it did not show. Turning generation on and the automatic retries use the stored readings, as before.
 
 ## D71 · Configurable reconciliation history (accepted)
 

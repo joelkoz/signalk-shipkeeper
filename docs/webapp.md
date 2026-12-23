@@ -372,6 +372,8 @@ Show the fixed schedule as **12:05 AM** with the server time zone beside the aut
 
 Place **Preview** and **Run Now** beside the generation switch. Keep Preview available during backfill. Disable Run Now when generation is off and explain why. Neither action requires toggling the switch.
 
+Say that Run Now reads the meters connected to Signal K first. While it does, which takes up to 20 seconds, show that instead, with the button busy. If it went on before every meter was read, say so with the result, and that their schedules are checked again if a new reading arrives. Someone who leaves the page meanwhile gets a brief message with the outcome. The warning on the dashboard also shows that the meters are being read, and a brief message when the run succeeded. After another failure the warning stays.
+
 Show the evaluation time and distinguish proposed actions from committed results. Group tasks by create, reactivate or reuse. Show future forecasts and skipped definitions with reasons. Link to affected definitions and existing tasks. A preview must leave the last actual run summary intact.
 
 ### Manual reconciliation acceptance

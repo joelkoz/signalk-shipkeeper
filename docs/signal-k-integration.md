@@ -55,14 +55,18 @@ Connected meters are read once a day, as the first step of the nightly run at 00
 For each meter:
 
 1. Ask one provider, the default one chosen in the Signal K server, of the [History API](https://github.com/SignalK/signalk-server/blob/master/packages/server-api/src/history.ts), through `app.getHistoryApi`, for the last value since the newest sample already known, at most two years back. The search starts with the last day and goes back 30 days at a time. Providers answer in time buckets, date each by its edge and may average long ones. So a query over a long range only shows where the last value is, and the value itself comes from a query in buckets of one second.
-2. Otherwise use the last value received from the subscription to the path, which ShipKeeper keeps in memory only. This applies without a provider, when it fails or has nothing new, when it takes more than 30 seconds for a meter or 5 minutes for all of them, and when it is more than 10 minutes behind the value received, because it is then not recording the path. A server with several history plugins needs the one that records the engines as its default.
+2. Otherwise use the last value received from the subscription to the path, which ShipKeeper keeps in memory only. This applies without a provider, when it fails or has nothing new, when it is too slow (see below), and when it is more than 10 minutes behind the value received, because it is then not recording the path. A server with several history plugins needs the one that records the engines as its default.
 3. Check the unit, then record the value with the time it was reported. If the number equals the current reading, only set `confirmedAt` on that reading. If it is lower, hold it for review (D20). Ignore a sample that is no newer than the newest one known, including one the owner discarded.
+
+A slow history must not hold up the other meters. Each meter first gets 3 seconds. If its history has not answered by then, or failed, and there is no new value from the subscription either, it is tried again after all the others, for up to 30 seconds. All of them together get 5 minutes. A meter that was just added is read by itself with the longer limit, and a reading of all meters waits for it.
 
 A meter is also read when it is added or given another path.
 
 If a meter had nothing new when it was read, the next value received is recorded when it arrives. Without this, a server that is off at night and has no history provider would never record the hours run during the day. The next value is usually the number already known, so it adds no reading. For the same reason, the last values received are recorded when the plugin stops.
 
-If the server was off at 00:05, or stopped before the readings were finished, the startup evaluation uses the stored readings. The meters are read two minutes later, so that history plugins have started, and new readings evaluate their schedules. Several missed nights are made up for once. Readings already made that day are not repeated.
+If the server was off at 00:05, or stopped before the readings were finished, the startup evaluation uses the stored readings. The meters are read two minutes later, so that history plugins have started, and new readings evaluate their schedules. Several missed nights are made up for once. Readings already made that day are not repeated, unless a connected meter has no reading at all. All of them are then read, as after a missed night. This happens after a copy of the records moves to a server that has the history.
+
+Run Now reads the meters in the same way before it evaluates the schedules (D70). It waits up to 20 seconds and leaves the rest of the reading to finish by itself. Only one reading of all meters is ever under way. Run Now shares that of a nightly run. A nightly run that falls due while Run Now reads them waits and then reads them again.
 
 ### The current value (D88)
 
@@ -101,7 +105,7 @@ Use plugin actions for removals requiring revision checks. A generic delete call
 
 ### Manual reconciliation (D70)
 
-Expose separate plugin operations for read-only Preview and mutating Run Now. Apply the corresponding read and write permissions to REST and MCP. Enforce the generation switch in the provider for Run Now. Distinguish projected and committed results in the shared response contract. A preview emits no resource changes.
+Expose separate plugin operations for read-only Preview and mutating Run Now. Apply the corresponding read and write permissions to REST and MCP. Enforce the generation switch in the provider for Run Now. Distinguish projected and committed results in the shared response contract. A preview emits no resource changes and reads no meters. Run Now answers after at most 20 seconds of reading meters, plus the time to evaluate the schedules. `metersPending` in its answer says that it did not wait for all of them. If the plugin stops first, it answers 503 with the code `stopped`.
 
 Announce a change of generation settings or a finished run with a v2 delta at `resources.shipkeeperGeneration.status`. It carries only the time. Clients read the status again through getGenerationStatus.
 

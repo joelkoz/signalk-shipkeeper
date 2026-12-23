@@ -361,7 +361,7 @@ export const SCHEMAS: Record<string, Schema> = {
         ['manual', 'signalk', 'signalkWithFallback'],
         'Where readings come from. signalk is read only. The other two take readings entered by hand.'
       ),
-      path: nStr('Signal K path on this vessel, for connected modes. Required for them. It is read when it is set and then once a day, before the nightly check of the schedules: the last value that a Signal K history provider has, or else the last one received.'),
+      path: nStr('Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received.'),
       maxAgeSeconds: nullable(int('Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting.', { minimum: 1 })),
       currentObservationId: nUuid('Derived. The latest accepted reading.'),
       currentOffset: num('Derived. The offset in effect now. Zero until changed. Change it with the offset operations.'),
@@ -922,7 +922,7 @@ export const SCHEMAS: Record<string, Schema> = {
       id: uuid('Stable ID.'),
       trigger: oneOf(
         ['enable', 'startup', 'nightly', 'meter', 'manual', 'retry', 'change'],
-        "What started it. meter follows a new reading, including those that each night starts with. change follows an edit to a schedule, to its service history or to its meter's offset."
+        "What started it. meter follows a new reading, including those that each night starts with. manual reads the meters first and covers those readings itself. change follows an edit to a schedule, to its service history or to its meter's offset."
       ),
       startedAt: instant('When it started.'),
       finishedAt: nInstant('When it finished. Null while running.'),
@@ -931,7 +931,8 @@ export const SCHEMAS: Record<string, Schema> = {
       attempt: int('Zero for a first run. 1 to 3 for a retry.'),
       error: nStr('What went wrong, for a partial or failed run. Shown to every reader, so it never holds credentials or private content.'),
       ...outcomeCounts,
-      details: opt(list(ref('RunDetail'), 'One entry for each schedule evaluated.'))
+      details: opt(list(ref('RunDetail'), 'One entry for each schedule evaluated.')),
+      metersPending: opt(bool('Only in the answer to runGeneration. True if it went on before every meter connected to Signal K was read. The schedules of the others were evaluated with their stored readings, and are evaluated again if a new one arrives.'))
     },
     'One evaluation of the schedules. Summaries are kept for the configured number of days.'
   ),

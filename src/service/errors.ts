@@ -1,7 +1,7 @@
 /** A refusal a client can act on. `code` is stable, and the message is for people. */
 export class ServiceError extends Error {
   constructor(
-    readonly status: 400 | 403 | 404 | 409,
+    readonly status: 400 | 403 | 404 | 409 | 503,
     readonly code: string,
     message: string,
     /** Problems by input field, so a form can show each beside its control. */

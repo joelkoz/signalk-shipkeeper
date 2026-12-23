@@ -19,7 +19,7 @@ export interface ServiceOptions {
   onWarning?(warning: GenerationWarning | null): void
   onGenerationChange?(): void
   unitsOf?(path: string): string | undefined
-  /** Reads every meter connected to Signal K. Each night starts with it (D22). */
+  /** Reads every meter connected to Signal K. Each night and Run Now start with it (D22, D70). */
   readMeters?(): Promise<void>
   /** What Signal K shows for a connected meter now, or null. Answers within a few seconds (D88). */
   latestSample?(meterId: string): Promise<SignalKSample | null>

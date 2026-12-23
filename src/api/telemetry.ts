@@ -1,5 +1,6 @@
 // Reads connected meters: from Signal K's history if there is one, or else the
-// last value received. Every night, and when someone is about to use a reading.
+// last value received. Every night, before Run Now checks the schedules, and when
+// someone is about to use a reading.
 import type { ServerAPI } from '@signalk/server-api'
 import type { SignalKSample } from '../domain/types.js'
 import type { Services } from '../service/services.js'
@@ -7,8 +8,8 @@ import { type Sample, lastRecorded, unlessAborted } from './history.js'
 
 /** A provider this far behind the live value isn't recording the path. */
 const HISTORY_LAG_MS = 10 * 60_000
-/** How long to wait for the history of one meter, of all of them on one night, and of one while someone waits for a form. */
-const LIMITS = { meter: 30_000, pass: 5 * 60_000, form: 3_000 }
+/** How long to wait for the history of one meter, of all of them together, and of one while a person or the other meters wait. */
+const LIMITS = { meter: 30_000, pass: 5 * 60_000, short: 3_000 }
 /** The live value of the latest reading may have come between two samples of the history, so look a little further back. */
 const LOOK_BACK_MS = 24 * 60 * 60_000
 
@@ -49,7 +50,7 @@ export class Telemetry {
       const before = this.#paths
       this.#paths = this.#connected()
       this.#subscribe()
-      for (const [id, path] of this.#paths) if (before.get(id) !== path) void this.#enqueue(() => this.#read(id))
+      for (const [id, path] of this.#paths) if (before.get(id) !== path) void this.#enqueue(async () => void (await this.#read(id)))
     })
   }
 
@@ -66,13 +67,22 @@ export class Telemetry {
     this.#unsubscribes = []
   }
 
-  /** Reads every connected meter. One that can't be read leaves the others, and never rejects. */
+  /**
+   * Reads every connected meter. One that can't be read leaves the others, and
+   * never rejects. A history that is slow for one meter must not hold up the
+   * rest, so those without any new value by then get more time at the end.
+   */
   readAll(): Promise<void> {
     return this.#enqueue(async () => {
       const end = performance.now() + this.limits.pass
+      const slow: string[] = []
       for (const id of [...this.#paths.keys()]) {
         if (this.#stopped) return
-        await this.#read(id, end - performance.now())
+        if (!(await this.#read(id, Math.min(this.limits.short, end - performance.now()), false))) slow.push(id)
+      }
+      for (const id of slow) {
+        if (this.#stopped) return
+        await this.#read(id, Math.min(this.limits.meter, end - performance.now()))
       }
     })
   }
@@ -86,7 +96,7 @@ export class Telemetry {
     if (path === undefined) return null
     const { meters } = this.services
     const newest = meters.newestSample(id)
-    const recorded = await this.#fromHistory(path, newest === null ? null : Date.parse(newest) - LOOK_BACK_MS, this.limits.form, () => {})
+    const recorded = await this.#fromHistory(path, newest === null ? null : Date.parse(newest) - LOOK_BACK_MS, this.limits.short, () => {})
     // Stopped, or connected to another path meanwhile.
     if (this.#stopped || this.#paths.get(id) !== path || !this.#unitFits(id, path)) return null
     return this.#choose(id, path, recorded)
@@ -136,16 +146,22 @@ export class Telemetry {
     }
   }
 
-  async #read(id: string, remaining = Infinity) {
+  /** Returns false if it is worth another try, unless this is the last one: the history failed, and Signal K has no new value either. */
+  async #read(id: string, limit = this.limits.meter, isLast = true): Promise<boolean> {
     const path = this.#paths.get(id)
-    if (path === undefined) return
+    if (path === undefined) return true
     const newest = this.services.meters.newestSample(id)
-    const recorded = remaining > 0 ? await this.#fromHistory(path, newest === null ? null : Date.parse(newest), Math.min(remaining, this.limits.meter)) : null
+    const problems: string[] = []
+    const recorded = limit > 0 ? await this.#fromHistory(path, newest === null ? null : Date.parse(newest), limit, (problem) => problems.push(problem)) : null
     // The meter may have been removed or connected to another path meanwhile.
-    if (this.#stopped || this.#paths.get(id) !== path) return
+    if (this.#stopped || this.#paths.get(id) !== path) return true
     const sample = this.#choose(id, path, recorded)
-    if (sample && this.services.meters.isNewSample(id, sample.at)) this.#record(id, path, sample)
+    const isNew = sample !== null && this.services.meters.isNewSample(id, sample.at)
+    if (!isLast && !isNew && (problems.length > 0 || limit <= 0)) return false
+    for (const problem of problems) this.app.error(problem)
+    if (isNew) this.#record(id, path, sample)
     else this.#waiting.add(id)
+    return true
   }
 
   /** The history goes first, unless only the live value is new or the history is far behind it. */
@@ -163,14 +179,17 @@ export class Telemetry {
   }
 
   /** Null if there is no provider, or it has nothing new or doesn't answer in time. */
-  async #fromHistory(path: string, since: number | null, limit: number, report = (problem: string) => this.app.error(problem)): Promise<Sample | null> {
+  async #fromHistory(path: string, since: number | null, limit: number, report: (problem: string) => void): Promise<Sample | null> {
     if (!this.app.getHistoryApi) return null
     const reading = new AbortController()
     this.#reading.add(reading)
     const timer = setTimeout(() => reading.abort(new Error('It did not answer in time')), limit)
     try {
       // Rejects if no provider is installed, which is nothing to report.
-      const history = await unlessAborted(reading.signal, () => this.app.getHistoryApi!()).catch(() => null)
+      const history = await unlessAborted(reading.signal, () => this.app.getHistoryApi!()).catch(() => {
+        reading.signal.throwIfAborted()
+        return null
+      })
       if (!history) return null
       return await lastRecorded(history, path, { since, now: this.services.core.clock.now().getTime(), signal: reading.signal })
     } catch (error) {

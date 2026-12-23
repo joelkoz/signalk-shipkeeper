@@ -16,8 +16,8 @@ afterEach(async () => {
   server = undefined
 })
 
-it('reads the meters from the history at 00:05, then creates the work that has come due (D19, D22, D69)', async () => {
-  const env: Record<string, string> = { TZ: 'UTC', TEST_CLOCK: '2027-03-01T17:00:00Z' }
+/** A server with a small history provider and one connected meter, whose work was last done at 900 h and is due every 100 h. */
+async function engineAt999Hours(env: Record<string, string>) {
   const s = (server = await startServer({ env, preload: [join(FIXTURES, 'clock.cjs')], start: false }))
   symlinkSync(join(FIXTURES, 'fake-history'), join(s.configDir, 'node_modules', 'shipkeeper-test-history'), 'dir')
   // The server directory may hold other plugins that keep a history.
@@ -59,6 +59,12 @@ it('reads the meters from the history at 00:05, then creates the work that has c
   await s.request(`${PLUGIN_BASE}/generation/settings`, { as: 'writer', method: 'POST', body: { expectedRevision: settings.revision, enabled: true } })
   const work = async () => (await get(`${PLUGIN_BASE}/tasks/outstanding`)).items
   expect(await work()).toEqual([])
+  return { s, record, get, post, meterId, meter, work }
+}
+
+it('reads the meters from the history at 00:05, then creates the work that has come due (D19, D22, D69)', async () => {
+  const env: Record<string, string> = { TZ: 'UTC', TEST_CLOCK: '2027-03-01T17:00:00Z' }
+  const { s, record, get, post, meterId, meter, work } = await engineAt999Hours(env)
 
   // The engine runs that evening, and the server restarts, so Signal K forgets the value.
   record({ [PATH]: [['2027-02-20T10:00:07.000Z', 999 * HOUR], ['2027-03-01T21:29:00.000Z', 1000 * HOUR], ['2027-03-01T21:30:12.000Z', 1001 * HOUR]] })
@@ -81,4 +87,18 @@ it('reads the meters from the history at 00:05, then creates the work that has c
   expect(done.observation).toMatchObject({ observationId: current.observationId, current: true })
   expect(await meter()).toMatchObject({ physicalReading: 1003 * HOUR, observedAt: '2027-03-02T00:04:46.000Z' })
   expect((await get(`${RESOURCE_BASE}/shipkeeperTasks/${task.id}`)).completion.reading.physicalReading).toBe(1003 * HOUR)
+})
+
+it('Run Now reads the meters from the history first, and creates the work that has come due (D19, D70)', async () => {
+  const { s, record, get, meter } = await engineAt999Hours({ TZ: 'UTC', TEST_CLOCK: '2027-03-01T17:00:00Z' })
+  record({ [PATH]: [['2027-02-20T10:00:07.000Z', 999 * HOUR], ['2027-03-01T16:30:12.000Z', 1001 * HOUR]] })
+  const run = await s.request(`${PLUGIN_BASE}/generation/run`, { as: 'writer', method: 'POST', body: {} })
+  expect(run).toMatchObject({ status: 200, body: { trigger: 'manual', outcome: 'succeeded', createdCount: 1, metersPending: false } })
+  expect(await meter()).toMatchObject({ physicalReading: 1001 * HOUR, observedAt: '2027-03-01T16:30:12.000Z' })
+  // Refused before anything is read.
+  record({ [PATH]: [['2027-03-01T16:40:00.000Z', 1002 * HOUR]] })
+  const { settings } = await get(`${PLUGIN_BASE}/generation`)
+  await s.request(`${PLUGIN_BASE}/generation/settings`, { as: 'writer', method: 'POST', body: { expectedRevision: settings.revision, enabled: false } })
+  expect((await s.request(`${PLUGIN_BASE}/generation/run`, { as: 'writer', method: 'POST', body: {} })).status).toBe(409)
+  expect((await meter()).physicalReading).toBe(1001 * HOUR)
 })

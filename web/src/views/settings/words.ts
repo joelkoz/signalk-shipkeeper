@@ -2,6 +2,11 @@ import type { GenerationRun } from '../../api/types'
 
 type Counts = Pick<GenerationRun, 'createdCount' | 'reactivatedCount' | 'reusedCount' | 'forecastCount' | 'skippedCount' | 'failedCount'>
 
+/** While Run now is under way. It waits up to 20 seconds for the meters (D70). */
+export const READING = 'Reading the meters connected to Signal K, then checking every schedule. This can take up to 20 seconds.'
+/** After a run that did not wait for every meter. */
+export const PENDING = 'Some meters have not been read yet, so their last known readings were used. Their schedules are checked again if a new reading arrives.'
+
 export function triggerText({ trigger, attempt }: Pick<GenerationRun, 'trigger' | 'attempt'>): string {
   if (trigger === 'retry') return `Automatic retry ${attempt} of 3`
   return {

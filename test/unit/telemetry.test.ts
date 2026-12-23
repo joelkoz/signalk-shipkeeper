@@ -246,9 +246,21 @@ describe('with a history provider', () => {
     expect(problems.splice(0)).toEqual([expect.stringMatching(/could not be read for propulsion\.port\.runTime/)])
   })
 
+  it('tries again, and says so once, when the provider itself cannot be had in time', async () => {
+    const id = await add()
+    telemetry.stop()
+    let asked = 0
+    const slow = Object.defineProperty(Object.create(app as object), 'getHistoryApi', { value: () => (asked++, new Promise(() => {})) })
+    telemetry = new Telemetry(slow as never, s, { meter: 20, pass: 1000, short: 20 })
+    telemetry.start()
+    await telemetry.readAll()
+    expect([asked, recorded(id)]).toEqual([2, []])
+    expect(problems.splice(0)).toEqual([expect.stringMatching(/could not be read for propulsion\.port\.runTime/)])
+  })
+
   it('does not wait for one that never answers', async () => {
     telemetry.stop()
-    telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30, form: 20 })
+    telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30, short: 20 })
     telemetry.start()
     // Far more than the night has time for. A timer can end a little early, which leaves a moment for another one or two.
     const paths = [PATH, ...Array.from({ length: 11 }, (_, i) => `tank${i}.runTime`)]
@@ -411,7 +423,7 @@ describe('the reading to suggest now (D88)', () => {
   it('falls back to the latest stored reading when neither answers, without waiting long', async () => {
     const id = await known()
     telemetry.stop()
-    telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30, form: 20 })
+    telemetry = new Telemetry(app as never, s, { meter: 20, pass: 30, short: 20 })
     telemetry.start()
     history.fail = () => new Promise<never>(() => {})
     expect(await suggest(id)).toMatchObject({ source: 'stored', physicalReading: 100 * H, observedAt: at(now - DAY), observationId: s.meters.get(id).currentObservationId })

@@ -136,32 +136,32 @@ describe('a 21-day-old reading with a 7-day limit (D21)', () => {
     return { id, meterId }
   }
 
-  it('raises nothing at 995 h, however often it is evaluated', () => {
+  it('raises nothing at 995 h, however often it is evaluated', async () => {
     const { id } = old(995)
-    boat.services.generation.runNow()
+    await boat.services.generation.runNow()
     expect(boat.tasks(id).filter((t) => t.state !== 'completed')).toEqual([])
     expect(boat.forecast(id)).toMatchObject({ usageStatus: 'stale', status: 'uncertain', remainingUsage: 5 * HOUR, observedAt: boat.ago(21) })
   })
 
-  it('raises one task at 1,000 h all the same', () => {
+  it('raises one task at 1,000 h all the same', async () => {
     const { id } = old(1000)
     const [task, ...others] = boat.pending(id)
     expect(others).toEqual([])
     expect(task!.due!.usage).toBe(1000 * HOUR)
-    boat.services.generation.runNow()
+    await boat.services.generation.runNow()
     expect(boat.pending(id)).toEqual([task])
   })
 
-  it('reaches the same occurrence by date, and then by reading', () => {
+  it('reaches the same occurrence by date, and then by reading', async () => {
     const { id, meterId } = old(995, { service: '2026-01-16' })
     expect(boat.pending(id)).toEqual([])
     boat.at('2027-01-16T12:00:00Z')
-    boat.services.generation.runNow()
+    await boat.services.generation.runNow()
     const [task, ...others] = boat.pending(id)
     expect(others).toEqual([])
     expect(task!.due).toMatchObject({ date: '2027-01-16', usage: 1000 * HOUR })
     read(meterId, 1000)
-    boat.services.generation.runNow()
+    await boat.services.generation.runNow()
     expect(boat.pending(id)).toEqual([task])
   })
 })
@@ -187,7 +187,7 @@ describe('every kind of meter (D18)', () => {
   })
 })
 
-it('keeps the tasks and services of a run whose summary has expired (D71)', () => {
+it('keeps the tasks and services of a run whose summary has expired (D71)', async () => {
   const { services } = boat
   const fixed = (title: string, firstDate: string) => boat.schedule({ title, calendar: { kind: 'fixedAnnual', firstDate } })
   const [first, second] = [fixed('Survey', '2027-01-15'), fixed('Registration', '2027-01-17')]
@@ -196,7 +196,7 @@ it('keeps the tasks and services of a run whose summary has expired (D71)', () =
   const [done] = boat.pending(first)
   services.tasks.complete(ann, done!.id, done!.revision, { serviceDate: '2027-01-15', dateQuality: 'actual', notes: 'Passed' })
   boat.at('2027-01-17T12:00:00Z')
-  const recent = services.generation.runNow()
+  const recent = await services.generation.runNow()
   expect(recent).toMatchObject({ createdCount: 1 })
   const before = boat.tasks()
   expect(before.map((t) => [t.definitionId, t.state]).sort()).toEqual([[first, 'completed'], [second, 'pending']].sort())

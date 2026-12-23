@@ -1,6 +1,6 @@
 import { Alert, Anchor, Button, Group, Stack, Text } from '@mantine/core'
 import { useOperation } from '../../api/queries'
-import type { GenerationStatus } from '../../api/types'
+import type { GenerationRun, GenerationStatus } from '../../api/types'
 import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { SaveNotice } from '../../components/SaveNotice'
@@ -9,6 +9,8 @@ import { useSave } from '../../components/useSave'
 import { formatMoment } from '../../lib/dates'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
+import { runIntent } from '../settings/intents'
+import { PENDING, READING } from '../settings/words'
 
 const RETRIES = 3
 
@@ -17,6 +19,12 @@ export function retryText(retry: GenerationStatus['retry'], at: (instant: string
   if (!retry) return null
   if (retry.nextRetryAt === null || retry.nextAttempt === null) return 'Automatic retries are used up.'
   return `Retry ${retry.nextAttempt} of ${RETRIES} at ${at(retry.nextRetryAt)}.`
+}
+
+/** Briefly says how a run ended, where its result is not shown. */
+export function reportRun({ outcome, metersPending }: GenerationRun) {
+  if (outcome === 'succeeded') toast.success(`Every schedule was checked.${metersPending ? ` ${PENDING}` : ''}`)
+  else toast.attention('Some schedules could not be checked', 'Open Settings, then Automatic tasks, for details.')
 }
 
 /** Warns when automatic tasks failed (D72, D73), and says when they are off. */
@@ -30,8 +38,9 @@ export function GenerationNotice({ ready }: { ready: number | undefined }) {
   const { failure, retry, settings } = data
 
   async function runNow() {
-    const run = await save.operation('runGeneration', {})
-    if (run && run.outcome === 'succeeded') toast.success('Every schedule was checked.')
+    const run = await save.run(runIntent(), { late: reportRun })
+    // A failure stays in this notice.
+    if (run?.outcome === 'succeeded') reportRun(run)
   }
   if (failure) {
     return (
@@ -41,6 +50,7 @@ export function GenerationNotice({ ready }: { ready: number | undefined }) {
             {formatMoment(failure.failedAt, vessel)}. {failure.message} Outstanding tasks may be incomplete.{' '}
             {retryText(retry, (instant) => formatMoment(instant, vessel))}
           </Text>
+          {save.busy && <Text role="status">{READING}</Text>}
           <SaveNotice save={save} />
           <Group>
             {canWrite && settings.enabled && (

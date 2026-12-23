@@ -47,6 +47,16 @@ const replaceAt2450 = () => {
 }
 
 describe('source modes (D19)', () => {
+  it('tells a reading that came from Signal K by itself from one that somebody used (D70, D88)', () => {
+    const sample = (hours: number) => ({ source: 'live' as const, value: hours * H, at: Date.parse(now) })
+    meters.observeSignalK('feed', 900 * H, now)
+    at('2027-03-01T13:00:00Z')
+    const { observationId } = meters.currentReading('feed', sample(901))
+    core.write(() => void meters.storeSuggested(observationId!, '2027-03-01', 'observationId'))
+    expect(hours('feed')).toEqual([901, 0, 901])
+    expect(changed).toEqual(['feed:feed', 'feed:reading'])
+  })
+
   it('refuses manual readings on a read-only feed, even when it is stale', () => {
     const m = meters.get('feed')
     meters.put('feed', { revision: m.revision, maxAgeSeconds: 60 })
@@ -242,7 +252,7 @@ describe('configuration', () => {
       expect(meters.view('feed').observedAt).toBe(day(2))
       expect(meters.observeSignalK('feed', 901 * H, day(1, '12:00:00'))).toBeNull()
       // Schedules are checked again, because an old reading may have become a usable one.
-      expect(changed).toEqual(['feed:reading', 'feed:reading'])
+      expect(changed).toEqual(['feed:feed', 'feed:feed'])
     })
 
     it('does the same for a reading typed in, which stays the person’s own', () => {

@@ -21,11 +21,11 @@ import { useSave } from '../../components/useSave'
 import { formatInstant, formatMoment } from '../../lib/dates'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
-import { retryText } from '../dashboard/GenerationNotice'
+import { reportRun, retryText } from '../dashboard/GenerationNotice'
 import { runIntent, settingsIntent } from './intents'
 import { RunResult } from './RunResult'
 import classes from './Settings.module.css'
-import { countsText, outcomeText, triggerText } from './words'
+import { PENDING, READING, countsText, outcomeText, triggerText } from './words'
 
 type Preview = Result<'previewGeneration'>
 type Shown = { kind: 'preview'; result: Preview } | { kind: 'run'; result: GenerationRun }
@@ -61,6 +61,7 @@ function Control({ status }: { status: GenerationStatus }) {
   const save = useSave()
   const [shown, setShown] = useState<Shown | null>(null)
   const [looking, setLooking] = useState(false)
+  const [running, setRunning] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const busy = save.busy || looking
 
@@ -81,7 +82,9 @@ function Control({ status }: { status: GenerationStatus }) {
     if (result) setShown({ kind: 'preview', result })
   }
   async function runNow() {
-    const result = await save.run(runIntent())
+    setRunning(true)
+    const result = await save.run(runIntent(), { late: reportRun })
+    setRunning(false)
     if (result) setShown({ kind: 'run', result })
   }
   async function change(enabled: boolean) {
@@ -132,8 +135,10 @@ function Control({ status }: { status: GenerationStatus }) {
               <Button variant="default" onClick={() => void showPreview()} loading={looking} disabled={offline || busy}>Preview</Button>
               {canWrite && <Button onClick={() => void runNow()} loading={save.busy} disabled={offline || busy || !settings.enabled} aria-describedby="run-note">Run now</Button>}
             </Group>
-            <Text c="dimmed" mt="xs" id="run-note">
-              Preview shows what would happen and changes nothing.{canWrite && !settings.enabled && ' Run now works once automatic tasks are on.'}
+            <Text c="dimmed" mt="xs" id="run-note" role="status">
+              {running
+                ? READING
+                : `Preview shows what would happen and changes nothing.${!canWrite ? '' : settings.enabled ? ' Run now reads the meters connected to Signal K first.' : ' Run now works once automatic tasks are on.'}`}
             </Text>
           </div>
           <SaveNotice save={save} />
@@ -144,6 +149,7 @@ function Control({ status }: { status: GenerationStatus }) {
         <Stack gap="sm" role="region" aria-label={shown.kind === 'preview' ? 'Preview' : 'Result'}>
           <Alert color={shown.kind === 'preview' ? 'gray' : shown.result.outcome === 'succeeded' ? 'teal' : 'red'} title={shown.kind === 'preview' ? 'Preview only. Nothing was changed.' : outcomeText(shown.result)} role="status">
             Checked {formatMoment(shown.kind === 'preview' ? shown.result.evaluatedAt : shown.result.startedAt, vessel)}. {shown.kind === 'run' && countsText(shown.result)}
+            {shown.kind === 'run' && shown.result.metersPending && <div>{PENDING}</div>}
           </Alert>
           <RunResult details={shown.result.details ?? []} preview={shown.kind === 'preview'} />
           <div><Button variant="default" onClick={() => setShown(null)}>Close {shown.kind === 'preview' ? 'preview' : 'result'}</Button></div>
