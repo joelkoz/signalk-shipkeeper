@@ -57,3 +57,15 @@ If a conversation supports several records, a transcript in Markdown is easier t
 - Work on a copy, and leave the owner's originals as they are.
 - Convert HEIC to JPEG, because most browsers can't show HEIC.
 - Remove the GPS position, which can give away the owner's home. Keep the date taken.
+
+### Photos inside a transcript
+
+A transcript can show its photos where they were sent. Put each in a paragraph of its own, with a few words on what it shows:
+
+```markdown
+![Worn impeller](#/documents/<id>)
+```
+
+- Upload the photos first, because the text needs the ID of each one. With the toolkit, run `populate` with the photos, then read their IDs in `.shipkeeper/keys.json`. They stay the same on the boat.
+- Settle the photos and the wording before you upload the transcript. A stored file can't be replaced, and a photo that is uploaded again gets a new ID.
+- Link a photo that shows work or damage to that service or task too, so that it is found from there.

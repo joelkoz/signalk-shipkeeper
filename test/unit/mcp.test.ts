@@ -59,7 +59,8 @@ describe('the setup skill', () => {
     }
   })
   it('links only to files it ships, and reaches every one of them', () => {
-    const linked = text.flatMap(([, c]) => [...c.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]!))
+    // An address in the app, as in the example of a photo in a transcript, is no file.
+    const linked = text.flatMap(([, c]) => [...c.matchAll(/\]\((?!#\/)([^)]+)\)/g)].map((m) => m[1]!))
     expect(new Set(linked)).toEqual(new Set(files.slice(1)))
   })
 })
