@@ -32,6 +32,13 @@ describe('searching by word (D100)', () => {
     for (const word of excerpt.split(' ')) expect(['…', ...text.split(' ')]).toContain(word)
   })
 
+  it('takes an accent as it comes, and finds its place after letters that grow', () => {
+    expect(matcher('écluse')('E\u0301cluse.pdf')).toBe(true)
+    expect(matcher('e\u0301cluse')('Écluse')).toBe(true)
+    expect(excerptOf(`${'İ'.repeat(150)} pump leaks`, ['pump'])).toContain('pump leaks')
+    expect(excerptOf('E\u0301cluse '.repeat(30) + 'pump', ['pump'])).toMatch(/pump$/)
+  })
+
   it('never cuts off what was found in a text without spaces', () => {
     const excerpt = excerptOf(`${'x'.repeat(200)}AB-1234${'y'.repeat(200)}`, ['ab-1234'])
     expect(excerpt).toContain('AB-1234')

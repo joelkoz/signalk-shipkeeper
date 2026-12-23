@@ -76,7 +76,7 @@ function shownText(total: number, page: number, pageSize: number, rest: string |
 }
 
 /** Sends the rows of a result in pages, and short ones unless whole ones are asked for (D102). */
-function forReading(tool: Tool, { page: paged, brief, rest, all }: AgentView): Tool {
+function forReading(tool: Tool, { page: paged, brief, rest, all, aside }: AgentView): Tool {
   const { page: _page, pageSize: own, ...given } = tool.input.properties ?? {}
   const options = {
     ...(brief ? { full: opt(bool(`Whole records in place of short rows.${paged && !rest ? ` At most ${MAX_WHOLE} on a page.` : ''}`)) } : {}),
@@ -105,7 +105,7 @@ function forReading(tool: Tool, { page: paged, brief, rest, all }: AgentView): T
       if (rows) {
         const total = own ? (result.total as number) : rows.length
         const place = { total, page, pageSize }
-        head = { shown: shownText(total, page, pageSize, rest), ...(own ? {} : paged === 'items' ? place : { listed: place }) }
+        head = { shown: [shownText(total, page, pageSize, rest), aside?.(result)].filter(Boolean).join(' '), ...(own ? {} : paged === 'items' ? place : { listed: place }) }
         if (!own) result = replaceAt(result, paged, () => rows.slice((page - 1) * pageSize, page * pageSize))
       }
       if (brief && !full) {

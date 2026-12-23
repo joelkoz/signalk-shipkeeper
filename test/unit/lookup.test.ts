@@ -92,7 +92,7 @@ describe('one search over everything (D103)', () => {
     const paint = boat.create('shipkeeperTasks', { title: 'Paint', target: on(pump) })
     boat.services.tasks.cancel(paint, boat.task(paint).revision, { reason: 'Pump is plastic' })
     boat.create('shipkeeperDocuments', { title: 'Pump leaflet', type: 'manual', sourceKind: 'external', locator: 'Shelf' })
-    const flush = boat.schedule({ title: 'Flush the pump', calendar: { kind: 'elapsed', interval: 1, unit: 'year' } })
+    const flush = boat.schedule({ title: 'Flush the pump', description: 'Use vinegar', calendar: { kind: 'elapsed', interval: 1, unit: 'year' } })
     boat.services.schedules.setBaseline(flush, 1, { choice: 'dueNow' } as never)
     const all = ask('searchEverything', { search: 'PUMP' })
     expect(titles(all.equipment)).toEqual(['Bilge Pump', 'Old Bilge Pump'])
@@ -100,6 +100,7 @@ describe('one search over everything (D103)', () => {
     expect(all.services.items).toMatchObject([{ title: 'New hose', foundIn: [{ field: 'completion.notes', text: 'The pump ran dry' }] }])
     expect(titles(all.canceledTasks)).toEqual(['Paint'])
     expect(titles(all.schedules)).toEqual(['Flush the pump'])
+    expect(ask('searchEverything', { search: 'pump vinegar' }).schedules.items).toMatchObject([{ id: flush, foundIn: [{ field: 'description', text: 'Use vinegar' }] }])
     expect(titles(all.documents)).toEqual(['Pump leaflet'])
     expect(all.total).toBe(7)
     expect(all).not.toHaveProperty('words')
@@ -111,7 +112,7 @@ describe('one search over everything (D103)', () => {
     await boat.enable()
     const { id } = boat.services.tasks.createNext(schedule, {}).task as { id: string }
     boat.services.tasks.returnToForecast(id, boat.task(id).revision)
-    expect(ask('searchEverything', { search: 'raft' }).openTasks).toMatchObject({ total: 1, items: [{ id, state: 'returned' }] })
+    expect(ask('searchEverything', { search: 'raft' }).returnedTasks).toMatchObject({ total: 1, items: [{ id, state: 'returned' }] })
   })
 
   it('keeps to the limit, and says which word finds nothing', () => {
@@ -119,5 +120,6 @@ describe('one search over everything (D103)', () => {
     expect(ask('searchEverything', { search: 'zinc', limit: 3 }).openTasks).toMatchObject({ total: 12, items: [{}, {}, {}] })
     expect(ask('searchEverything', { search: 'zinc gremlin' })).toMatchObject({ total: 0, words: [{ word: 'zinc', total: 12 }, { word: 'gremlin', total: 0 }] })
     expect(() => ask('searchEverything', { search: '  ' })).toThrow(/at least one word/)
+    expect(() => ask('searchEverything', { search: 'a b c d e f g h i' })).toThrow(/at most 8 words/)
   })
 })

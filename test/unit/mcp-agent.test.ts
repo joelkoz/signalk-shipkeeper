@@ -27,7 +27,7 @@ it('sends a tool list that leaves room for the work', async () => {
   const reader = await startAgent(() => boat.services, { write: false })
   // Every session of an agent reads this list before it can do anything. If a new tool goes past
   // the limit, first look for text that is there twice. Raise it rather than cut what an agent needs.
-  expect(await size(agent)).toBeLessThan(140_000)
+  expect(await size(agent)).toBeLessThan(130_000)
   expect(await size(reader)).toBeLessThan(50_000)
   await reader.close()
 })
@@ -134,6 +134,17 @@ describe('lists (D102)', () => {
     })
     expect(await agent.call('search_everything', { search: 'port vane' })).toMatchObject({ total: 1, services: { items: [{ id: service, foundIn: [{ field: 'completion.notes' }] }] } })
     expect(await agent.call('search_everything', { search: 'vane gremlin' })).toMatchObject({ total: 0, words: [{ word: 'vane', total: 1 }, { word: 'gremlin', total: 0 }] })
+  })
+
+  it('says so when a default leaves out units that match', async () => {
+    const units = ['Bilge pump', 'Old bilge pump', 'Older bilge pump'].map((name) => boat.component(name))
+    const retire = (id: string) => boat.services.lifecycle.retire(id, { expectedRevision: boat.services.catalog.components.get(id).revision })
+    expect((await agent.call('explore_equipment', { search: 'bilge' })).shown).toBe('All 3.')
+    retire(units[1]!)
+    expect((await agent.call('explore_equipment', { search: 'bilge' })).shown).toBe('All 2. 1 retired unit matches too, and is not listed. Ask with status all to see it.')
+    retire(units[2]!)
+    expect((await agent.call('explore_equipment', { search: 'bilge old' })).shown).toBe('Nothing to list. 2 retired units match too, and are not listed. Ask with status all to see them.')
+    expect((await agent.call('explore_equipment', { search: 'bilge', status: 'all' })).shown).toBe('All 3.')
   })
 
   it('says how much there is, and gives every row once over all pages', async () => {

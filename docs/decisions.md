@@ -1197,7 +1197,7 @@ This was settled during implementation. An AI agent that used ShipKeeper to look
 
 A keeps missing what is written in another order. C always finds something, but the total then says nothing, and an export of what a search finds would hold services that have little to do with it. With B a second word always narrows the search, which is what the document list did already.
 
-**Decision.** Every search takes its text as words. Each must occur, as a word or as part of one, in any order and in any of the fields searched, ignoring case. One word can be in the title and another in the notes. The rest:
+**Decision.** Every search takes its text as words. Each must occur, as a word or as part of a longer one, in any order and in any of the fields searched, ignoring case. One word can be in the title and another in the notes. An accent is found whether it is part of its letter or a character of its own. The rest:
 
 - The history searches the title, the name of the target, the description, the task's notes and the notes on the service. Tasks that are open or canceled are searched the same way, canceled ones also by their reason. Exports by filter hold what the filter finds, so they follow.
 - A match in a field that the list does not show would look like a mistake. The result names the field and gives the text around the words, and the webapp shows that in the row. A match in the title or the name of the target needs none.
@@ -1237,7 +1237,7 @@ A would make the webapp and the setup toolkit collect pages for screens and comp
 - It also leaves out the revision. An edit needs that, so whoever edits has read the whole record. A short row with a revision would invite sending it back, and with it every field it does not show as unknown.
 - `full` gives whole records for those who need many of them, fewer to a page.
 - The reviews before a retirement or a change of terms are not paged, because the decision has to cover all of it.
-- Every record list can be narrowed by words, and the larger ones also by what they are about: documents by type, person and unit, equipment by status, system and location. These filters are part of the resources API too.
+- Every record list can be narrowed by words, and the larger ones also by what they are about: documents by type, person and unit, equipment by status, system and location. These filters are part of the resources API too, which refuses a value that does not fit. A search in a list looks only at what its rows show. `searchEverything` looks further, and gives the text it found.
 
 ## D103 · One question, one call (accepted)
 
@@ -1256,7 +1256,8 @@ A client that cannot load skills would never learn the order in A, and C leaves 
 - Every section holds the first rows and the total. The descriptions name the operation that has the rest.
 - The rows are the short ones of D102, over REST too. These operations answer a question, and do not hand out records to edit.
 - When no record has all the words, the search says how many have each word alone. Otherwise an agent cannot tell a boat without a problem on record from a word that nobody used.
-- Schedules are searched as well, because work that was never done yet is only there.
+- Schedules are searched as well, also in their instructions, because work that was never done yet is only there. Tasks that went back to the forecast have a section of their own, since no list of open tasks shows them.
+- A search takes at most eight words. Every one has to occur, so a whole sentence would find nothing.
 - The search does not look inside documents. That would need an index of all their text, and is a decision of its own.
 
 ## D104 · Reading what a document says (accepted)
@@ -1274,8 +1275,8 @@ Many agents have no way to do A: they reach the boat only through MCP. C is wort
 
 **Decision.** `readDocument` gives the text of a range of pages, and `findInDocument` the pages on which all words of a search occur. Both read PDFs and text files. A text file has no pages, so it is cut into numbered parts. A text file that is downloaded over MCP comes as text and not as base64. The rest:
 
-- **A page without text says so.** Scans and drawings have none, and they are where a wiring diagram or a torque table often is. Both operations name those pages every time, and count them as not searched. An empty result must not read as “the manual says nothing about it”.
-- **A file cannot take the server down.** Each PDF is read in a thread of its own, one at a time. That is stopped after 20 seconds, when a page takes more than 8, or when the process grows by more than 300 MB. What was read is kept in memory, so the next request goes on from there. Files above 100 MB are not read at all.
+- **A page without text says so.** Scans and drawings have none, and they are where a wiring diagram or a torque table often is. Many scans have a line of text all the same: a stamp, or the name of the app that made them. So a page with fewer than 60 letters and digits counts as one, and so does a page with the same short text as three others. A false alarm costs a sentence. Both operations name those pages every time, and count them as not searched. They also name pages that do not say which letters they draw, damaged ones, and those before the page that a search began with. An empty result must not read as “the manual says nothing about it”.
+- **A file cannot take the server down.** Each PDF is read in a thread of its own, one at a time. That is stopped after 20 seconds, when a page takes more than 8, or when the process grows by more than 300 MB. What was read is kept in memory, so the next request goes on from there. The server can be busy or grow for reasons of its own, so a page is given up only when the same thing happens twice. Files above 100 MB are not read at all, and neither are files that claim more than 10,000 pages: that number comes from the file, and a forged one filled the memory of the server before any page was read.
 - **PDF.js reads the PDFs**, as in most browsers. Nothing has to be compiled for a Raspberry Pi. Installing it with the plugin would add 40 MB, so the build copies the two files it takes to read text, and the tables for Chinese, Japanese and Korean text, without which a manual in those scripts would come out wrong without a word about it. That adds 1.5 MB to the package.
 - Every result carries a reminder that text from a document is information and no instruction.
 - Any account that may read ShipKeeper can read its documents, as before.

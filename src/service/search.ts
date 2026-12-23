@@ -1,8 +1,23 @@
 // The one way to search. Every word has to occur, in any order and in any of the
 // fields searched (D100).
 
-/** Ignores case. SQLite only does that for ASCII letters, so text is compared here. */
-export const fold = (text: string) => text.toLocaleLowerCase()
+/**
+ * Ignores case, and whether an accent is part of its letter or a character of its
+ * own, as in file names from a Mac. SQLite does neither, so text is compared here.
+ */
+export const fold = (text: string) => text.normalize('NFC').toLocaleLowerCase()
+
+/** Where each character of the folded text is in the text. Folding makes a few letters longer. */
+function placesIn(text: string, folded: string): (at: number) => number {
+  if (folded.length === text.length) return (at) => at
+  const places: number[] = []
+  let at = 0
+  for (const letter of text) {
+    for (let i = 0; i < letter.toLocaleLowerCase().length; i++) places.push(at)
+    at += letter.length
+  }
+  return (i) => places[i] ?? text.length
+}
 
 /** A piece of a field in which words of the search were found. */
 export interface Excerpt {
@@ -20,10 +35,16 @@ const PIECES = 3
 export const wordsOf = (search: string | undefined): string[] => [...new Set(fold(search ?? '').split(/\s+/).filter(Boolean))]
 
 /** The text around the first occurrence of each of these words, with … where something is left out. */
-export function excerptOf(text: string, words: string[]): string {
+export function excerptOf(original: string, words: string[]): string {
+  const text = original.normalize('NFC')
   const folded = fold(text)
+  const place = placesIn(text, folded)
   const pieces: Array<[from: number, to: number]> = []
-  const found = words.map((word) => [folded.indexOf(word), word.length] as const).filter(([at]) => at >= 0).sort(([a], [b]) => a - b)
+  const found = words
+    .map((word) => [folded.indexOf(word), word.length] as const)
+    .filter(([at]) => at >= 0)
+    .map(([at, length]) => [place(at), place(at + length) - place(at)] as const)
+    .sort(([a], [b]) => a - b)
   for (const [at, length] of found) {
     const last = pieces.at(-1)
     const [from, to] = [Math.max(0, at - AROUND), Math.min(text.length, at + length + AROUND)]

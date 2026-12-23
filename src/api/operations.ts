@@ -55,6 +55,8 @@ export interface AgentView {
   brief?: Record<string, BriefName>
   /** For a write, which must not be repeated to see the next page: the operation that reads the rest. */
   rest?: string
+  /** What else to say beside which rows these are, such as matches that a default left out. */
+  aside?(result: Args): string | null
   /** Arguments that make the operation return every row. They take the place of its own limit. */
   all?: Args
 }
@@ -193,9 +195,9 @@ export const OPERATIONS: Operation[] = [
     id: 'searchEverything', method: 'get', path: '/search', access: 'read', tag: 'Overview',
     summary: 'Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.',
     description:
-      'Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing.',
+      'Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing. Part of a word is enough.',
     query: {
-      search: str('Words that must all occur in one record, in any order and ignoring case.', { minLength: 1, maxLength: 200 }),
+      search: str('Up to eight words that must all occur in one record, in any order and ignoring case.', { minLength: 1, maxLength: 200 }),
       limit: opt(int('Rows of each kind.', { minimum: 1, maximum: 50, default: 10 }))
     },
     response: ref('SearchResult'),
@@ -226,7 +228,14 @@ export const OPERATIONS: Operation[] = [
       ...page
     },
     response: ref('ComponentPage'),
-    agent: { page: 'items', brief: { items: 'component' } },
+    agent: {
+      page: 'items',
+      brief: { items: 'component' },
+      aside: ({ hiddenByStatus }) => {
+        const [status, count] = Object.entries(hiddenByStatus as Record<string, number>).find(([, hidden]) => hidden > 0) ?? []
+        return count ? `${count} ${status} ${count === 1 ? 'unit matches' : 'units match'} too, and ${count === 1 ? 'is' : 'are'} not listed. Ask with status all to see ${count === 1 ? 'it' : 'them'}.` : null
+      }
+    },
     run: ({ services }, a) => services.catalog.explore(a)
   },
   {
@@ -940,7 +949,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
     managed: ['sourceDocumentIds'],
     lists: 'What models recommend. The schedules of each unit come from these.',
     brief: 'recommendation',
-    query: { modelId: opt(uuid('Only those of this model.')), search: words('the title or instructions') }
+    query: { modelId: opt(uuid('Only those of this model.')), search: words('the title or the name of the model') }
   },
   shipkeeperDocuments: {
     schema: 'Document', one: 'Document', many: 'Documents', tag: 'Documents',
@@ -967,7 +976,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
     managed: ['templateId', 'procedure', 'status', 'schedule'],
     lists: 'Of any status, with when each is due. listUpcoming has them in the order they are due.',
     brief: 'schedule',
-    query: { componentId: opt(uuid('Only those of this unit.')), search: words('the title, the instructions or the name of the target'), status: opt(oneOf(['active', 'suspended', 'retired'], 'Only those with this status.')) }
+    query: { componentId: opt(uuid('Only those of this unit.')), search: words('the title or the name of the target'), status: opt(oneOf(['active', 'suspended', 'retired'], 'Only those with this status.')) }
   },
   shipkeeperTasks: {
     schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Tasks',

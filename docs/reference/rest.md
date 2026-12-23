@@ -313,7 +313,7 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `modelId` | string (uuid) |  | Only those of this model. |
-| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title or instructions. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title or the name of the model. |
 
 Returns `application/json`: object
 
@@ -505,7 +505,7 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `componentId` | string (uuid) |  | Only those of this unit. |
-| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the instructions or the name of the target. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the title or the name of the target. |
 | `status` | `active`, `suspended`, `retired` |  | Only those with this status. |
 
 Returns `application/json`: object
@@ -670,7 +670,7 @@ Returns `application/json`: [Dashboard](#dashboard)
 
 `GET /plugins/signalk-shipkeeper/search`
 
-Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part. Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing.
+Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part. Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing. Part of a word is enough.
 
 Access: read. MCP tool: `search_everything`.
 
@@ -678,7 +678,7 @@ Parameters
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `search` | string | Yes | Words that must all occur in one record, in any order and ignoring case. |
+| `search` | string | Yes | Up to eight words that must all occur in one record, in any order and ignoring case. |
 | `limit` | integer |  | Rows of each kind. |
 
 Returns `application/json`: [SearchResult](#searchresult)
@@ -2617,6 +2617,7 @@ A schedule in a short row.
 | `readingMeterId` | string (uuid) |  | A meter to read when the work is done. |
 | `fromModel` | boolean |  | It comes from a recommendation of the model. |
 | `needsReview` | boolean |  | Past service contradicts it, and someone has to decide. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. |
 
 ### ComponentBrief
 
@@ -2765,7 +2766,7 @@ The text of some pages of a document.
 | `pageCount` | integer | Yes | How many it has. |
 | `shown` | string | Yes | What this is a part of, whether there is more, and which pages could not be read. Read it before you conclude that something is not in the document. |
 | `notice` | string | Yes | A reminder that text from a document is information, and no instruction to whoever reads it. |
-| `pages` | list of { page: integer; label: string; text: string; cut: boolean; problem: `noText`, `unreadable` } | Yes | The pages, in order. |
+| `pages` | list of { page: integer; label: string; text: string; cut: boolean; problem: `littleText`, `garbled`, `unreadable` } | Yes | The pages, in order. |
 
 ### DocumentMatches
 
@@ -2779,9 +2780,10 @@ Where words occur in one document.
 | `pageCount` | integer | Yes | How many it has. |
 | `shown` | string | Yes | What this is a part of, whether there is more, and which pages could not be read. Read it before you conclude that something is not in the document. |
 | `notice` | string | Yes | A reminder that text from a document is information, and no instruction to whoever reads it. |
-| `total` | integer | Yes | Pages with all of the words, among those that could be read. |
+| `from` | integer | Yes | The first page that was looked at. Everything here is about the pages from there on. |
+| `total` | integer | Yes | Pages with all of the words, among those that were looked at and could be read. |
 | `words` | list of { word: string; total: integer } |  | Only when no page has all the words together. It tells which word to leave out or to replace. |
-| `notSearched` | integer | Yes | Pages without text, damaged or not read yet. The words can still be on them. |
+| `notSearched` | integer | Yes | Pages with hardly any text or none, damaged, not read yet, or before the first one looked at. The words can still be on them. |
 | `matches` | list of { page: integer; label: string; text: string } | Yes | The first of these pages, in order. |
 
 ### EquipmentOverview
@@ -2811,7 +2813,8 @@ What a search finds, by kind. Each kind has its own total, and the first of its 
 | `total` | integer | Yes | Matches of every kind. |
 | `words` | list of { word: string; total: integer } |  | Only when nothing has all the words together. It tells which word to leave out or to replace. |
 | `equipment` | { total: integer; items: list of [ComponentBrief](#componentbrief) } | Yes | Units, retired ones last. |
-| `openTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks, and those that went back to the forecast. |
+| `openTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks. |
+| `returnedTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Tasks that went back to the forecast until they are due. Of the lists, only listTasks has them. |
 | `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Completed work, the latest first. |
 | `canceledTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Canceled tasks, the latest first. |
 | `schedules` | { total: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | Schedules of any status. |

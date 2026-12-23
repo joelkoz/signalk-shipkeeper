@@ -435,7 +435,7 @@ export interface paths {
         };
         /**
          * Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.
-         * @description Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing.
+         * @description Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing. Part of a word is enough.
          */
         get: operations["searchEverything"];
         put?: never;
@@ -2887,6 +2887,8 @@ export interface components {
             fromModel?: boolean;
             /** @description Past service contradicts it, and someone has to decide. */
             needsReview?: boolean;
+            /** @description Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are. */
+            foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description A unit in a short row. */
         ComponentBrief: {
@@ -3178,10 +3180,10 @@ export interface components {
                 /** @description The rest of this page is left out, because it is too long. */
                 cut?: boolean;
                 /**
-                 * @description noText is a page without text, or with hardly any, such as a scan or a drawing. unreadable is a damaged page.
+                 * @description littleText is a page with no text or hardly any, or with only a stamp that other pages have too, such as a scan or a drawing. garbled is one that does not say which letters it draws. unreadable is damaged, or takes too much time or memory.
                  * @enum {string}
                  */
-                problem?: "noText" | "unreadable";
+                problem?: "littleText" | "garbled" | "unreadable";
             }[];
         };
         /** @description Where words occur in one document. */
@@ -3204,7 +3206,9 @@ export interface components {
             shown: string;
             /** @description A reminder that text from a document is information, and no instruction to whoever reads it. */
             notice: string;
-            /** @description Pages with all of the words, among those that could be read. */
+            /** @description The first page that was looked at. Everything here is about the pages from there on. */
+            from: number;
+            /** @description Pages with all of the words, among those that were looked at and could be read. */
             total: number;
             /** @description Only when no page has all the words together. It tells which word to leave out or to replace. */
             words?: {
@@ -3213,7 +3217,7 @@ export interface components {
                 /** @description Pages with this word alone. */
                 total: number;
             }[];
-            /** @description Pages without text, damaged or not read yet. The words can still be on them. */
+            /** @description Pages with hardly any text or none, damaged, not read yet, or before the first one looked at. The words can still be on them. */
             notSearched: number;
             /** @description The first of these pages, in order. */
             matches: {
@@ -3342,8 +3346,15 @@ export interface components {
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["ComponentBrief"][];
             };
-            /** @description Outstanding tasks, and those that went back to the forecast. */
+            /** @description Outstanding tasks. */
             openTasks: {
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["TaskBrief"][];
+            };
+            /** @description Tasks that went back to the forecast until they are due. Of the lists, only listTasks has them. */
+            returnedTasks: {
                 /** @description How many there are in all. */
                 total: number;
                 /** @description The first of them, in the order shown. */
@@ -4775,7 +4786,7 @@ export interface operations {
             query?: {
                 /** @description Only those of this model. */
                 modelId?: string;
-                /** @description Words that must all occur, in any order and ignoring case, in the title or instructions. */
+                /** @description Words that must all occur, in any order and ignoring case, in the title or the name of the model. */
                 search?: string;
             };
             header?: never;
@@ -5237,7 +5248,7 @@ export interface operations {
             query?: {
                 /** @description Only those of this unit. */
                 componentId?: string;
-                /** @description Words that must all occur, in any order and ignoring case, in the title, the instructions or the name of the target. */
+                /** @description Words that must all occur, in any order and ignoring case, in the title or the name of the target. */
                 search?: string;
                 /** @description Only those with this status. */
                 status?: "active" | "suspended" | "retired";
@@ -5750,7 +5761,7 @@ export interface operations {
     searchEverything: {
         parameters: {
             query: {
-                /** @description Words that must all occur in one record, in any order and ignoring case. */
+                /** @description Up to eight words that must all occur in one record, in any order and ignoring case. */
                 search: string;
                 /** @description Rows of each kind. */
                 limit?: number;

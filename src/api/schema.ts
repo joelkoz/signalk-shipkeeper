@@ -773,7 +773,8 @@ export const SCHEMAS: Record<string, Schema> = {
       meterId: opt(uuid('The meter it counts by.')),
       readingMeterId: opt(uuid('A meter to read when the work is done.')),
       fromModel: opt(bool('It comes from a recommendation of the model.')),
-      needsReview: opt(bool('Past service contradicts it, and someone has to decide.'))
+      needsReview: opt(bool('Past service contradicts it, and someone has to decide.')),
+      foundIn
     },
     'A schedule in a short row.'
   ),
@@ -861,9 +862,9 @@ export const SCHEMAS: Record<string, Schema> = {
         obj({
           page: int('Number of the page, from 1.'),
           label: opt(str('The number printed on the page, where the file says that it differs.')),
-          text: str('What it says. Columns and tables can run together.'),
+          text: str('What it says. Columns and tables can run together.', { maxLength: 40_000 }),
           cut: opt(bool('The rest of this page is left out, because it is too long.')),
-          problem: opt(oneOf(['noText', 'unreadable'], 'noText is a page without text, or with hardly any, such as a scan or a drawing. unreadable is a damaged page.'))
+          problem: opt(oneOf(['littleText', 'garbled', 'unreadable'], 'littleText is a page with no text or hardly any, or with only a stamp that other pages have too, such as a scan or a drawing. garbled is one that does not say which letters it draws. unreadable is damaged, or takes too much time or memory.'))
         }),
         'The pages, in order.'
       )
@@ -873,11 +874,12 @@ export const SCHEMAS: Record<string, Schema> = {
   DocumentMatches: obj(
     {
       ...textFields,
-      total: int('Pages with all of the words, among those that could be read.'),
+      from: int('The first page that was looked at. Everything here is about the pages from there on.'),
+      total: int('Pages with all of the words, among those that were looked at and could be read.'),
       words: opt(
         list(obj({ word: str('One word of the search.'), total: int('Pages with this word alone.') }), 'Only when no page has all the words together. It tells which word to leave out or to replace.')
       ),
-      notSearched: int('Pages without text, damaged or not read yet. The words can still be on them.'),
+      notSearched: int('Pages with hardly any text or none, damaged, not read yet, or before the first one looked at. The words can still be on them.'),
       matches: list(
         obj({
           page: int('Number of the page, from 1.'),
@@ -926,7 +928,8 @@ export const SCHEMAS: Record<string, Schema> = {
         )
       ),
       equipment: section('ComponentBrief', 'Units, retired ones last.'),
-      openTasks: section('TaskBrief', 'Outstanding tasks, and those that went back to the forecast.'),
+      openTasks: section('TaskBrief', 'Outstanding tasks.'),
+      returnedTasks: section('TaskBrief', 'Tasks that went back to the forecast until they are due. Of the lists, only listTasks has them.'),
       services: section('TaskBrief', 'Completed work, the latest first.'),
       canceledTasks: section('TaskBrief', 'Canceled tasks, the latest first.'),
       schedules: section('ScheduleBrief', 'Schedules of any status.'),

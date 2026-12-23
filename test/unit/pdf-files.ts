@@ -18,17 +18,8 @@ export async function pdfOf(pages: Array<string | null>, options: PDFKit.PDFDocu
   return Buffer.concat(chunks)
 }
 
-/** A small file with one page that unpacks to this many megabytes of drawing instructions. */
-export function bombPdf(megabytes: number): Buffer {
-  const line = Buffer.from('BT /F1 9 Tf 10 10 Td (x) Tj ET\n')
-  const packed = deflateSync(Buffer.alloc(megabytes * 1024 * 1024, line), { level: 9 })
-  const objects = [
-    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
-    Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
-    Buffer.from('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>'),
-    Buffer.concat([Buffer.from(`<< /Length ${packed.length} /Filter /FlateDecode >>\nstream\n`), packed, Buffer.from('\nendstream')]),
-    Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
-  ]
+/** The bytes of a file with these objects, the first of which is the catalog. */
+function assemble(objects: Buffer[]): Buffer {
   const parts = [Buffer.from('%PDF-1.4\n')]
   const offsets: number[] = []
   let at = parts[0]!.length
@@ -42,3 +33,30 @@ export function bombPdf(megabytes: number): Buffer {
   parts.push(Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${table}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`))
   return Buffer.concat(parts)
 }
+const FONT = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+
+/** A small file with one page that unpacks to this many megabytes of drawing instructions. */
+export function bombPdf(megabytes: number): Buffer {
+  const line = Buffer.from('BT /F1 9 Tf 10 10 Td (x) Tj ET\n')
+  const packed = deflateSync(Buffer.alloc(megabytes * 1024 * 1024, line), { level: 9 })
+  return assemble([
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
+    Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    Buffer.from('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>'),
+    Buffer.concat([Buffer.from(`<< /Length ${packed.length} /Filter /FlateDecode >>\nstream\n`), packed, Buffer.from('\nendstream')]),
+    Buffer.from(FONT)
+  ])
+}
+
+/** A file of a few hundred bytes that says it has this many pages. PDF.js believes it, since the pages are nested. */
+export const forgedPdf = (pages: number): Buffer =>
+  assemble(
+    [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      `<< /Type /Pages /Kids [6 0 R 3 0 R] /Count ${pages} >>`,
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+      '<< /Length 0 >>\nstream\n\nendstream',
+      FONT,
+      `<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] /Count ${pages - 1} >>`
+    ].map((object) => Buffer.from(object))
+  )

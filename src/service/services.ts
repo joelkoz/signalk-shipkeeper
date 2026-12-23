@@ -100,11 +100,7 @@ export class Services {
   // The ordinary resource operations, alike for every collection
 
   list(type: ResourceType, query: Record<string, unknown> = {}): Array<{ id: string }> {
-    if (type === 'shipkeeperComponents' && Object.keys(query).length) {
-      const { status, ...where } = query as Record<string, string | undefined>
-      return this.catalog.units(where).filter((unit) => status === undefined || unit.status === status)
-    }
-    return narrow(type, this.#stores[type].list(query), query, this)
+    return narrow(type, () => this.#stores[type].list(query), query, this)
   }
   get(type: ResourceType, id: string): unknown {
     const record = this.core.read(type, id)

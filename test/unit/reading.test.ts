@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OPERATIONS } from '../../src/api/operations.js'
 import { checkResponse } from '../../src/api/validate.js'
 import { PdfReader } from '../../src/files/pdf.js'
@@ -10,7 +10,7 @@ import { decodeText, isPdf, isText, splitText } from '../../src/files/text.js'
 import { rangesText } from '../../src/service/reading.js'
 import { Boat, ann } from './acceptance-boat.js'
 import { type Agent, startAgent } from './mcp-agent.js'
-import { bombPdf, pdfOf } from './pdf-files.js'
+import { bombPdf, forgedPdf, pdfOf } from './pdf-files.js'
 
 let boat: Boat
 beforeEach(() => void (boat = new Boat('2027-01-15T12:00:00Z')))
@@ -32,7 +32,9 @@ const ask = async (id: 'readDocument' | 'findInDocument', args: object): Promise
   return answer
 }
 const refusal = (promise: Promise<unknown>) => promise.then(() => expect.fail('was not refused'), (error) => error)
-const page = (n: number) => `Page ${n} of the service manual describes the engine in some detail.`
+/** Text enough for a page, and different on each. */
+const NAMES = ['alternator', 'strainer', 'gearbox', 'bilge', 'thermostat', 'windlass', 'rudder']
+const page = (n: number) => `Page ${n} of the service manual describes the ${NAMES[n % 7]} and the ${NAMES[Math.floor(n / 7) % 7]} number ${'x'.repeat((n % 40) + 1)}, with drawings.`
 
 describe('PDFs', () => {
   it('gives the text by page, and says where to go on', async () => {
@@ -48,7 +50,7 @@ describe('PDFs', () => {
   })
 
   it('finds the pages with every word, in any order, also when a word is broken at the end of a line', async () => {
-    const documentId = await store(await pdfOf([page(1), 'Replace the impeller of the raw water pump every 500 hours.', 'Loosen the im-\npeller cover of the water pump.', page(4)]))
+    const documentId = await store(await pdfOf([page(1), 'Replace the impeller of the raw water pump every 500 hours of running, or once a year.', 'Loosen the im-\npeller cover of the water pump with a flat screwdriver, and catch the water in a bucket.', page(4)]))
     const found = await ask('findInDocument', { documentId, search: 'PUMP impeller' })
     expect(found).toMatchObject({ shown: 'All 2 pages with all of these words.', total: 2, notSearched: 0 })
     expect(found.matches.map((m: any) => m.page)).toEqual([2, 3])
@@ -57,15 +59,57 @@ describe('PDFs', () => {
       total: 0, shown: 'No page that could be read has all of these words.', words: [{ word: 'pump', total: 2 }, { word: 'gremlin', total: 0 }]
     })
     expect(await ask('findInDocument', { documentId, search: 'pump', limit: 1 })).toMatchObject({ total: 2, shown: 'The first 1 of 2 pages with all of these words. For the next ones, ask from page 3.' })
-    expect((await ask('findInDocument', { documentId, search: 'pump', from: 3 })).matches.map((m: any) => m.page)).toEqual([3])
+    // What is said about a part of the document must not sound like all of it.
+    expect(await ask('findInDocument', { documentId, search: 'pump', from: 3 })).toMatchObject({
+      from: 3, total: 1, notSearched: 2, matches: [{ page: 3 }], shown: 'Only from page 3 on: pages 1, 2 were not looked at. All 1 page with all of these words.'
+    })
+    expect((await ask('findInDocument', { documentId, search: 'pump', from: 4 })).shown).toMatch(/^Only from page 4 on: pages 1 to 3 were not looked at\. No page/)
     expect((await refusal(ask('findInDocument', { documentId, search: ' ' }))).fields).toHaveProperty('search')
+  })
+
+  it('finds words that a line ends in, whichever way they are broken', async () => {
+    const rest = ' and tighten the four screws of the cover crosswise, a little at a time.'
+    const texts = [`Remove the RAW-WATER-\nPUMP${rest}`, `Order the seal 45-\n1234${rest}`, `Grease the im\npeller${rest}`]
+    const documentId = await store(await pdfOf(texts))
+    for (const [i, search] of ['raw-water-pump', '45-1234', 'impeller'].entries()) {
+      expect((await ask('findInDocument', { documentId, search: `${search} crosswise` })).matches.map((m: any) => m.page), search).toEqual([i + 1])
+    }
+    // Two short words that only meet at the end of a line are no word.
+    const other = await store(await pdfOf([`Take care of the\nart${rest}`]))
+    expect((await ask('findInDocument', { documentId: other, search: 'heart' })).total).toBe(0)
+  })
+
+  it('takes a stamp on a scan for what it is, and text that is only numbers of shapes', async () => {
+    const stamped = await store(await pdfOf(['Scanned with CamScanner', 'Scanned with CamScanner']))
+    expect(await ask('findInDocument', { documentId: stamped, search: 'zinc' })).toMatchObject({ notSearched: 2, shown: expect.stringMatching(/^Pages 1, 2 have no text, or hardly any\./) })
+    const long = (n: number) => `Downloaded from the free library of manuals for boats, engines and generators, copy ${n}`
+    const library = await store(await pdfOf([1, 2, 3, 4].map(long).concat(page(5))))
+    expect((await ask('findInDocument', { documentId: library, search: 'thermostat' })).notSearched).toBe(4)
+    // A made-up answer of the thread, since pdfkit always says which letters it draws.
+    const key = boat.services.catalog.documents.get(library).contentDigest!
+    const known = await (boat.services.texts as any).pdf.read(key, '', 1, () => [])
+    known.pages.set(5, '5HSODFH\u0003WKH\u0003LPSHOOHU\u0003HYHU\\\u0003\u0018\u0013\u0013\u0003KRXUV\u0003RI\u0003UXQQLQJ\u0003DQG\u0003FKHFN\u0003WKH\u0003FRYHU')
+    const garbled = await ask('readDocument', { documentId: library, from: 5 })
+    expect(garbled).toMatchObject({ pages: [{ page: 5, text: '', problem: 'garbled' }], shown: expect.stringContaining('does not say which letters it draws') })
+    expect((await ask('findInDocument', { documentId: library, search: 'thermostat' })).notSearched).toBe(5)
+  })
+
+  it('says so when the end of a page is left out', async () => {
+    const documentId = await store(await pdfOf([page(1)]))
+    const key = boat.services.catalog.documents.get(documentId).contentDigest!
+    const known = await (boat.services.texts as any).pdf.read(key, boat.services.storedFile(documentId).path, 1, () => [1])
+    known.pages.set(1, `${'word '.repeat(12_000)}impeller`)
+    const read = await ask('readDocument', { documentId })
+    expect(read.pages[0]).toMatchObject({ cut: true })
+    expect(read.shown).toBe('Page 1 of 1. Page 1 is too long, and the end is left out. A search in the document covers all of it.')
+    expect((await ask('findInDocument', { documentId, search: 'impeller' })).total).toBe(1)
   })
 
   it('never passes a scan off as a page without the words', async () => {
     const mixed = await store(await pdfOf([page(1), null, null, page(4), '7']))
     const read = await ask('readDocument', { documentId: mixed })
-    expect(read.pages.map((p: any) => p.problem)).toEqual([undefined, 'noText', 'noText', undefined, 'noText'])
-    expect(read.shown).toMatch(/^All of it, 5 pages\. Pages 2, 3, 5 have no text, or hardly any.*probably scanned/)
+    expect(read.pages.map((p: any) => p.problem)).toEqual([undefined, 'littleText', 'littleText', undefined, 'littleText'])
+    expect(read.shown).toMatch(/^All of it, 5 pages\. Pages 2, 3, 5 have no text, or hardly any.*probably scans/)
     const found = await ask('findInDocument', { documentId: mixed, search: 'zinc' })
     expect(found).toMatchObject({ total: 0, notSearched: 3 })
     expect(found.shown).toMatch(/^No page that could be read .* Pages 2, 3, 5 have no text/)
@@ -99,6 +143,42 @@ describe('the limits on reading a PDF', () => {
     return [path, bytes.length] as const
   }
   const all = (count: number) => Array.from({ length: count }, (_, i) => i + 1)
+
+  it('refuses a file that claims more pages than there can be, before anyone counts them', async () => {
+    for (const count of [5_000_000_000, 100_000_000, 10_001]) {
+      const documentId = await store(forgedPdf(count))
+      const error = await refusal(ask('findInDocument', { documentId, search: 'pump' }))
+      expect(error, String(count)).toMatchObject({ code: 'documentUnreadable', message: expect.stringMatching(/more pages than any real one/) })
+    }
+  })
+
+  it('lets no error in here end the server', async () => {
+    const [path, size] = file(await pdfOf([page(1)]))
+    const reader = new PdfReader()
+    await expect(reader.read('bad', path, size, () => { throw new RangeError('Invalid array length') })).rejects.toThrow('Invalid array length')
+    expect((await reader.read('good', path, size, all)).pages.size).toBe(1)
+  })
+
+  it('does not hold it against a document that something else went wrong', async () => {
+    const [path, size] = file(await pdfOf([page(1), page(2)]))
+    const reader = new PdfReader()
+    await expect(reader.read('gone', `${path}-gone`, size, all)).rejects.toMatchObject({ code: 'fileMissing' })
+    expect((await reader.read('gone', path, size, all)).pages.get(1)).toBe(page(1))
+    // The server grows for a reason of its own while a page is read. That page is tried again.
+    const usage = vi.spyOn(process.memoryUsage, 'rss')
+    const real = process.memoryUsage().rss
+    let calls = 0
+    usage.mockImplementation(() => (++calls === 2 ? real + 10 ** 9 : real))
+    const [long, length] = file(await pdfOf(Array.from({ length: 1500 }, (_, i) => page(i + 1))))
+    try {
+      const text = await reader.read('shared', long, length, all)
+      expect(calls).toBeGreaterThan(2)
+      expect([...text.pages.values()].filter((t) => t === null)).toEqual([])
+      expect(text.pages.size).toBe(1500)
+    } finally {
+      usage.mockRestore()
+    }
+  })
 
   it('stops a file that unpacks to more memory than allowed, and leaves the process alone', async () => {
     const reader = new PdfReader({ bytes: 60 * 1024 * 1024 })
@@ -137,9 +217,14 @@ describe('the limits on reading a PDF', () => {
     const answers = await Promise.allSettled([1, 2, 3, 4].map((n) => reader.read(`copy ${n}`, path, size, all)))
     expect(answers.map((a) => a.status)).toEqual(['fulfilled', 'fulfilled', 'rejected', 'rejected'])
     expect((answers[3] as PromiseRejectedResult).reason.code).toBe('documentReaderBusy')
-    const last = reader.read('another', path, size, all)
+    // In the middle of a page, with another request waiting.
+    const [bomb, length] = file(bombPdf(400))
+    const last = [reader.read('another', bomb, length, all), reader.read('waiting', path, size, all)].map(refusal)
+    await new Promise((done) => setTimeout(done, 300))
+    const since = Date.now()
     reader.stop()
-    expect((await refusal(last)).code).toBe('documentReaderBusy')
+    for (const error of await Promise.all(last)) expect(error.code).toBe('documentReaderBusy')
+    expect(Date.now() - since).toBeLessThan(1000)
     await expect(new PdfReader({ fileBytes: 10 }).read('large', path, size, all)).rejects.toMatchObject({ code: 'documentUnreadable' })
   })
 
@@ -209,9 +294,10 @@ describe('over MCP', () => {
   })
 
   it('reads a manual for an account that can only read', async () => {
-    const documentId = await store(await pdfOf([page(1), 'Replace the impeller every 500 hours.']))
+    const task = 'Replace the impeller of the raw water pump every 500 hours of running, or else once a year.'
+    const documentId = await store(await pdfOf([page(1), task]))
     const { matches } = await agent.call('find_in_document', { documentId, search: 'impeller' })
-    expect(matches).toEqual([{ page: 2, text: 'Replace the impeller every 500 hours.' }])
-    expect((await agent.call('read_document', { documentId, from: 2 })).pages).toEqual([{ page: 2, text: 'Replace the impeller every 500 hours.' }])
+    expect(matches).toEqual([{ page: 2, text: expect.stringContaining('Replace the impeller of the raw water pump') }])
+    expect((await agent.call('read_document', { documentId, from: 2 })).pages).toEqual([{ page: 2, text: task }])
   })
 })

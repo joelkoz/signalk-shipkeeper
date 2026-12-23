@@ -8,7 +8,7 @@ import { finder, wordsOf } from './search.js'
 import type { Services } from './services.js'
 
 const DEFAULT_ROWS = 10
-/** Words that a search without a result is taken apart into. */
+/** Each is looked for by itself when nothing has them all, and more would only find less. */
 const MAX_WORDS = 8
 
 type Row = Record<string, unknown>
@@ -78,16 +78,17 @@ export function equipmentOverview(services: Services, componentId: string, { lim
 export function searchEverything(services: Services, search: string, limit = DEFAULT_ROWS) {
   const words = wordsOf(search)
   if (!words.length) throw invalid('search', 'Give at least one word')
+  if (words.length > MAX_WORDS) throw invalid('search', `Give at most ${MAX_WORDS} words. All of them have to occur, so one or two find more`)
   return services.schedules.reading(() => {
     const { sections, total } = everywhere(services, search, limit)
     // Says which word is the one that nothing has.
-    const alone = total === 0 && words.length > 1 ? { words: words.slice(0, MAX_WORDS).map((word) => ({ word, total: everywhere(services, word, 0).total })) } : {}
+    const alone = total === 0 && words.length > 1 ? { words: words.map((word) => ({ word, total: everywhere(services, word, 0).total })) } : {}
     return { total, ...alone, ...sections }
   })
 }
 
 function everywhere(services: Services, search: string, limit: number) {
-  const { catalog, core, queries } = services
+  const { catalog, core, queries, schedules } = services
   const briefs = new Briefs(services)
   const page = { pageSize: Math.max(1, limit) }
   const find = finder(search)
@@ -102,14 +103,20 @@ function everywhere(services: Services, search: string, limit: number) {
       const foundIn = find([item.task.title, item.targetName], { description: item.task.description, notes: item.task.notes })
       return foundIn ? [{ ...item, foundIn }] : []
     })
+  // The row shows the title and the target, so a match in the instructions has to be explained.
+  const scheduled = schedules.list().flatMap((item) => {
+    const foundIn = find([item.procedure.title, queries.targetName(item.target)], { description: item.procedure.description })
+    return foundIn ? [{ item, foundIn }] : []
+  })
   const history = queries.history({ search }, page)
   const canceled = queries.canceledWork({ search }, page)
   const sections = {
     equipment: section(units, limit, briefs.component),
-    openTasks: section([...open.items, ...returned], limit, briefs.task, open.total + returned.length),
+    openTasks: section(open.items, limit, briefs.task, open.total),
+    returnedTasks: section(returned, limit, briefs.task),
     services: section(history.items, limit, briefs.task, history.total),
     canceledTasks: section(canceled.items, limit, briefs.task, canceled.total),
-    schedules: section(services.list('shipkeeperDefinitions', { search }) as ReturnType<typeof services.schedules.list>, limit, briefs.schedule),
+    schedules: section(scheduled, limit, ({ item, foundIn }) => compact({ ...briefs.schedule(item), foundIn })),
     documents: section(services.list('shipkeeperDocuments', { search }) as ReturnType<typeof catalog.documents.list>, limit, briefs.document)
   }
   return { sections, total: Object.values(sections).reduce((sum, { total }) => sum + total, 0) }

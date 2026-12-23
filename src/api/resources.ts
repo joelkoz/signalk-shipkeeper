@@ -5,7 +5,7 @@ import { type Change, RESOURCE_TYPES, type ResourceType } from '../service/core.
 import { ServiceError } from '../service/errors.js'
 import type { Services } from '../service/services.js'
 import { uuid } from './schema.js'
-import { checkValue, resourceInput } from './validate.js'
+import { checkValue, listQuery, resourceInput } from './validate.js'
 
 /** The server treats ENOENT as an absent resource, and anything else as a failure. */
 const absent = (id: string) => Object.assign(new Error(`No record with ID ${id}`), { code: 'ENOENT' })
@@ -13,7 +13,7 @@ const absent = (id: string) => Object.assign(new Error(`No record with ID ${id}`
 export function registerResources(app: ServerAPI, services: () => Services, pluginId: string) {
   const provider = (type: ResourceType) => ({
     async listResources(query: Record<string, unknown>) {
-      return Object.fromEntries(services().list(type, query ?? {}).map((r) => [r.id, r]))
+      return Object.fromEntries(services().list(type, listQuery(type, query ?? {})).map((r) => [r.id, r]))
     },
     async getResource(id: string, property?: string) {
       const record = services().core.read(type, id) as Record<string, unknown> | null

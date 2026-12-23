@@ -127,6 +127,18 @@ export function resourceInput(type: keyof typeof COLLECTIONS, value: Record<stri
   return record
 }
 
+/**
+ * The filters in the address of a resources API list. Anything else there is
+ * passed over, as Signal K does. A filter that does not fit is refused, because
+ * a complete list would look like the answer.
+ */
+export function listQuery(type: keyof typeof COLLECTIONS, given: Json): Json {
+  const known = COLLECTIONS[type].query ?? {}
+  const query = Object.fromEntries(Object.entries(given).filter(([name, value]) => name in known && value !== ''))
+  check(bodies, `${type}:query`, () => obj(known), query)
+  return query
+}
+
 /** Checks any value against a schema from the contract. */
 export function checkValue(key: string, schema: Schema, value: unknown) {
   check(bodies, key, () => schema, value)

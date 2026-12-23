@@ -33,13 +33,17 @@ const FILTERS: { [T in ResourceType]?: (query: Query, services: Services) => Kee
     const matches = matcher(search)
     return (m: Meter) => matches(m.displayName) && (componentId === undefined || m.componentId === componentId)
   },
-  shipkeeperTemplates: ({ search }) => {
+  // These look only where a short row shows it. A match in the instructions would need an excerpt, as searchEverything gives.
+  shipkeeperTemplates: ({ search }, { catalog }) => {
     const matches = matcher(search)
-    return ({ procedure }: ScheduleTemplate) => matches(procedure.title, procedure.description)
+    return ({ procedure, modelId }: ScheduleTemplate) => {
+      const { manufacturer, modelNumber, variant } = catalog.models.get(modelId)
+      return matches(procedure.title, manufacturer, modelNumber, variant)
+    }
   },
   shipkeeperDefinitions: ({ search }, { queries }) => {
     const matches = matcher(search)
-    return ({ procedure, target }: TaskDefinition) => matches(procedure.title, procedure.description, queries.targetName(target))
+    return ({ procedure, target }: TaskDefinition) => matches(procedure.title, queries.targetName(target))
   },
   shipkeeperTasks: ({ componentId }) => ({ target }: TaskInstance) => componentId === undefined || (target.kind === 'component' && target.id === componentId)
 }
@@ -48,9 +52,13 @@ function named({ search }: Query): Keep<System | Location> {
   return ({ name }) => matches(name)
 }
 
-/** The records that fit the query, in the order given. */
-export function narrow<T>(type: ResourceType, records: T[], query: Record<string, unknown>, services: Services): T[] {
-  const given = Object.fromEntries(Object.entries(query).filter(([, value]) => typeof value === 'string' && value !== '')) as Query
-  if (!Object.keys(given).length) return records
-  return records.filter((FILTERS[type]?.(given, services) ?? (() => true)) as Keep<T>)
+/** The records that fit the query, in the order of `all`. The callers have checked it against the contract. */
+export function narrow(type: ResourceType, all: () => Array<{ id: string }>, query: Record<string, unknown>, services: Services): Array<{ id: string }> {
+  const given = query as Query
+  if (!Object.keys(given).length) return all()
+  if (type === 'shipkeeperComponents') {
+    const { status, search, systemId, locationId } = given
+    return services.catalog.units({ search, systemId, locationId }).filter((unit) => status === undefined || unit.status === status)
+  }
+  return all().filter((FILTERS[type]?.(given, services) ?? (() => true)) as Keep<{ id: string }>)
 }

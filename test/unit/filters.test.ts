@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { listQuery } from '../../src/api/validate.js'
 import { Boat, vessel } from './acceptance-boat.js'
 
 let boat: Boat
@@ -46,4 +47,10 @@ it('D102: narrows the record lists, which stay complete without a filter', () =>
   expect(names('shipkeeperMeters', { componentId: engine })).toEqual(['Engine hours'])
   expect(names('shipkeeperMeters', { componentId: pump })).toEqual([])
   expect(names('shipkeeperDefinitions', { search: 'vessel renew' })).toEqual(['Renew registration'])
+})
+
+it('D102: passes over what is no filter in the address of a resource list, and refuses a filter that does not fit', () => {
+  expect(listQuery('shipkeeperComponents', { provider: 'x', search: 'pump', status: '' })).toEqual({ search: 'pump' })
+  for (const query of [{ status: 'all' }, { search: ['a', 'b'] }, { systemId: 'x' }]) expect(() => listQuery('shipkeeperComponents', query)).toThrow(/not valid/)
+  expect(() => listQuery('shipkeeperDocuments', { type: ['manual', 'invoice'] })).toThrow(/not valid/)
 })
