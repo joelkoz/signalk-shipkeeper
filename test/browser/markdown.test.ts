@@ -3,7 +3,7 @@ import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, expectNoSideScroll, startApp } from './app.js'
 import { settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
-import { ALL, downloaded, upload } from './records.js'
+import { ALL, downloaded, png, upload } from './records.js'
 
 const GUIDE = `# Winter storage
 
@@ -248,5 +248,440 @@ it('follows links to headings in any script, and back to the top', async () => {
   }
   await dialog.getByRole('button', { name: 'up' }).click()
   await focused().toContain('к два')
+  await page.context().close()
+})
+
+// Links to ShipKeeper's own pages, and uploaded images in the text (D93)
+
+const FILLER = 'Nothing else to report from the yard today.\n\n'
+const doc = (id: string) => `#/documents/${id}`
+const open = (page: Page) => page.evaluate(() => location.hash)
+const scrolled = (page: Page, title: string) => viewer(page, title).evaluate((e) => e.scrollTop)
+const picture = (page: Page, name: string) => page.locator('[data-markdown]').getByRole('img', { name, exact: true })
+const isContent = (id: string) => (url: URL) => url.pathname.endsWith(`/documents/${id}/content`)
+/** Counts the downloads of each document on a page. */
+function downloads(page: Page) {
+  const seen: string[] = []
+  page.on('request', (request) => {
+    const id = /\/documents\/([^/]+)\/content$/.exec(new URL(request.url()).pathname)?.[1]
+    if (id) seen.push(id)
+  })
+  return seen
+}
+
+it.each(ALL)('shows uploaded images in the text, and Back returns to the same place in it, on a %s', async (size) => {
+  const leak = await upload(app, `Shaft leak ${size}`, 'leak.png', png(1200, 1600), 'photo', 'image/png')
+  const id = await upload(app, `Messages ${size}`, 'messages.md', `${FILLER.repeat(30)}Look at this:\n\n![The leak](${doc(leak)})\n\n${FILLER.repeat(30)}`)
+  const page = await app.open(doc(id), { size, dark: size === 'tablet', as: 'reader' })
+  const title = `Messages ${size}`
+  await view(page, title).click()
+  const link = viewer(page, title).getByRole('link', { name: 'The leak' })
+  await link.scrollIntoViewIfNeeded()
+  await picture(page, 'The leak').waitFor()
+  const [box, room] = [(await picture(page, 'The leak').boundingBox())!, (await link.boundingBox())!]
+  expect(box.width / box.height).toBeCloseTo(0.75, 1)
+  expect(box.height).toBeLessThanOrEqual(room.height + 1)
+  expect(await viewer(page, title).evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  await expectNoSideScroll(page)
+  await picture(page, 'The leak').evaluate((e) => (e as HTMLImageElement).decode())
+  await shot(page, `picture-${size}`)
+
+  const before = await scrolled(page, title)
+  expect(before).toBeGreaterThan(200)
+  await link.click()
+  await viewer(page, `Shaft leak ${size}`).getByRole('img', { name: `Shaft leak ${size}` }).waitFor()
+  expect(await open(page)).toBe(doc(leak))
+  expect(page.context().pages()).toHaveLength(1)
+  // Everything is still in reach without scrolling the dialog.
+  const tools = (await viewer(page, `Shaft leak ${size}`).getByRole('button', { name: 'Full size' }).boundingBox())!
+  expect(tools.y + tools.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  await shot(page, `picture-${size}-opened`)
+  await page.goBack()
+  await picture(page, 'The leak').waitFor()
+  expect(await scrolled(page, title)).toBe(before)
+  await settles(() => link.evaluate((e) => e === document.activeElement)).toBe(true)
+
+  // Also with the button, for a screen without a browser's own, and with the keyboard.
+  await page.keyboard.press('Enter')
+  await viewer(page, `Shaft leak ${size}`).getByRole('button', { name: `Back to ${title}` }).click()
+  await picture(page, 'The leak').waitFor()
+  expect(await scrolled(page, title)).toBe(before)
+  expect(await open(page)).toBe(doc(id))
+  // Closing it is final, and the page is still there to use.
+  await page.keyboard.press('Escape')
+  await viewer(page, title).waitFor({ state: 'hidden' })
+  await settles(() => view(page, title).evaluate((e) => e === document.activeElement)).toBe(true)
+  await page.goForward()
+  await viewer(page, `Shaft leak ${size}`).waitFor()
+  await page.keyboard.press('Escape')
+  await viewer(page, `Shaft leak ${size}`).waitFor({ state: 'hidden' })
+  await settles(() => view(page, `Shaft leak ${size}`).evaluate((e) => e === document.activeElement)).toBe(true)
+  await page.goBack()
+  await view(page, title).waitFor()
+  await page.waitForTimeout(300)
+  expect(await page.getByRole('dialog').count()).toBe(0)
+  await page.context().close()
+})
+
+it('links to other pages in the app, and back', async () => {
+  const task = await app.api.create('shipkeeperTasks', { title: 'Repack the gland', target: { kind: 'vessel' } })
+  const [systemId, locationId] = [await app.api.create('shipkeeperSystems', { name: 'Drive' }), await app.api.create('shipkeeperLocations', { name: 'Aft' })]
+  const unit = await app.api.create('shipkeeperComponents', { displayName: 'Shaft seal', locationId, systemIds: [systemId] })
+  const manual = await upload(app, 'Seal manual', 'seal.pdf', '%PDF-1.4', 'manual', 'application/pdf')
+  const home = `${app.signalk.origin}/signalk-shipkeeper/`
+  const id = await upload(app, 'Log', 'log.md', `# Log
+
+[the task](#/tasks/${task}), [the service](#/history/${ids.service}), [the seal](#/equipment/${unit}), [the manual](${doc(manual)}), [the guide][g], [overdue](#/tasks?status=overdue)
+
+[from the address bar](${home}#/tasks/${task}) and ${home}#/equipment/${unit}
+
+[g]: ${doc(ids.guide!)}`)
+  const self = await upload(app, 'Self', 'self.md', '# Self')
+  const page = await app.open(doc(id))
+  const dialog = viewer(page, 'Log')
+  await view(page, 'Log').click()
+  for (const [name, heading, to] of [
+    ['the task', 'Repack the gland', `#/tasks/${task}`],
+    ['the service', 'Lay up', `#/history/${ids.service}`],
+    ['the seal', 'Shaft seal', `#/equipment/${unit}`],
+    ['the manual', 'Seal manual', doc(manual)],
+    ['from the address bar', 'Repack the gland', `#/tasks/${task}`],
+    [`${home}#/equipment/${unit}`, 'Shaft seal', `#/equipment/${unit}`]
+  ] as const) {
+    const link = dialog.getByRole('link', { name, exact: true })
+    expect([await link.getAttribute('href'), await link.getAttribute('target')]).toEqual([to, null])
+    await link.click()
+    await page.getByRole('heading', { level: 1, name: heading }).waitFor()
+    expect(await open(page)).toBe(to)
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    await page.goBack()
+    await settles(() => link.evaluate((e) => e === document.activeElement)).toBe(true)
+  }
+  // Another Markdown document opens in its place, over its own page.
+  await dialog.getByRole('link', { name: 'the guide' }).click()
+  await viewer(page).getByRole('heading', { name: 'Winter storage' }).waitFor()
+  expect(await page.getByRole('dialog').count()).toBe(1)
+  await viewer(page).getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Winter guide' }).waitFor()
+  // The breadcrumb leads back to the text too.
+  await page.getByRole('navigation', { name: /./ }).getByRole('link', { name: 'Log', exact: true }).click()
+  await dialog.getByRole('heading', { name: 'Log', level: 3 }).waitFor()
+  // A new tab when asked for.
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), dialog.getByRole('link', { name: 'the task' }).click({ modifiers: ['ControlOrMeta'] })])
+  await tab.getByRole('heading', { level: 1, name: 'Repack the gland' }).waitFor()
+  expect(await open(page)).toBe(doc(id))
+  await page.context().close()
+
+  // A document of a task that links to that task closes, because the page is right beneath.
+  const note = await upload(app, 'Note', 'note.md', `[its task](#/tasks/${task}) [itself](${doc(self)})`)
+  await app.api.ok('linkDocument', { ownerKind: 'task', ownerId: task, documentId: note })
+  const beneath = await app.open(`#/tasks/${task}`)
+  await view(beneath, 'Note').click()
+  await viewer(beneath, 'Note').getByRole('link', { name: 'its task' }).click()
+  await viewer(beneath, 'Note').waitFor({ state: 'hidden' })
+  expect(await open(beneath)).toBe(`#/tasks/${task}`)
+  // Back also returns to a text that was open over another page than its own.
+  await view(beneath, 'Note').click()
+  await viewer(beneath, 'Note').getByRole('link', { name: 'itself' }).click()
+  await viewer(beneath, 'Self').waitFor()
+  await beneath.goBack()
+  await viewer(beneath, 'Note').getByRole('link', { name: 'itself' }).waitFor()
+  expect(await open(beneath)).toBe(`#/tasks/${task}`)
+  await beneath.context().close()
+})
+
+it('says why an image is not shown, and never shows a broken one', async () => {
+  const gone = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+  const heic = await upload(app, 'Bilge', 'IMG_1.HEIC', 'not really', 'photo', 'image/heic')
+  const broken = await upload(app, 'Broken', 'broken.png', 'not an image', 'photo', 'image/png')
+  const whole = png(400, 300)
+  const cut = await upload(app, 'Cut', 'cut.png', whole.subarray(0, whole.length - 60), 'photo', 'image/png')
+  const vast = await upload(app, 'Vast', 'vast.png', png(20_000, 8000, 1), 'photo', 'image/png')
+  const fine = await upload(app, 'Fine', 'fine.png', png(400, 300), 'photo', 'image/png')
+  // Not the same one twice, because one retry serves both.
+  const untitled = await upload(app, 'Untitled', 'untitled.png', png(400, 300), 'photo', 'image/png')
+  const lines = [[gone, 'gone'], [ids.link, 'web'], [ids.text, 'words'], [ids.guide, 'guide'], [heic, 'heic'], [broken, 'broken'], [vast, 'vast'], [cut, 'cut'], [fine, 'late'], [untitled, '']]
+  const id = await upload(app, 'Reasons', 'reasons.md', lines.map(([to, alt]) => `![${alt}](${doc(to!)})`).join('\n\n'))
+  const page = await app.open(doc(id))
+  const seen = downloads(page)
+  let fail = true
+  await page.route(isContent(fine), (route) => (fail ? route.fulfill({ status: 404, json: { code: 'fileMissing', message: 'The stored file is missing from the server.' } }) : route.fallback()))
+  await view(page, 'Reasons').click()
+  const frame = (i: number) => page.locator('[data-markdown] [data-place]').nth(i)
+  await frame(9).waitFor()
+  const heights = await page.locator('[data-markdown] [data-place]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height))
+  for (const [i, [alt, why]] of [
+    ['gone', 'no longer in ShipKeeper'], ['web', 'kept elsewhere'], ['words', 'not an image'], ['guide', 'not an image'], ['heic', 'cannot show HEIC images'],
+    ['broken', 'may be damaged'], ['vast', 'too large to show here'], ['cut', 'seems to be damaged'], ['late', 'The stored file is missing from the server.']
+  ].entries()) {
+    await frame(i).scrollIntoViewIfNeeded()
+    await frame(i).getByText(why!).waitFor()
+    if (alt !== 'cut') await frame(i).getByText(alt!, { exact: true }).waitFor()
+    expect(await frame(i).getByRole('img').count(), alt).toBe(alt === 'cut' ? 1 : 0)
+    expect(await frame(i).getByRole('link', { name: 'Open its document' }).count(), alt).toBe(['gone', 'cut'].includes(alt!) ? 0 : 1)
+  }
+  await shot(page, 'picture-reasons')
+  // By keyboard, which keeps its place whatever comes of it.
+  const again = frame(8).getByRole('button', { name: 'Try again' })
+  const focused = (what: typeof again) => settles(() => what.evaluate((e) => e === document.activeElement)).toBe(true)
+  await again.focus()
+  const answered = page.waitForResponse((r) => isContent(fine)(new URL(r.url())))
+  await page.keyboard.press('Enter')
+  await answered
+  await frame(8).getByRole('status').getByText('The stored file is missing from the server.').waitFor()
+  await focused(again)
+  fail = false
+  await page.keyboard.press('Enter')
+  await picture(page, 'late').waitFor()
+  await focused(frame(8).getByRole('link', { name: 'late' }))
+  // Without a description it gets the document's title.
+  await frame(9).scrollIntoViewIfNeeded()
+  await picture(page, 'Untitled').waitFor()
+  // Nothing moved, whatever came of it.
+  expect(await page.locator('[data-markdown] [data-place]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height))).toEqual(heights)
+  // What cannot be shown was not even asked for.
+  for (const never of [gone, ids.link, ids.text, heic]) expect(seen).not.toContain(never)
+  await frame(4).getByRole('link', { name: 'Open its document' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Bilge' }).waitFor()
+
+  // A link to it says so too.
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/${doc(gone)}`)
+  await page.getByText('This record no longer exists.').waitFor()
+  await page.context().close()
+})
+
+it('loads images only near the place being read, two at a time, and keeps them', async () => {
+  const photos: string[] = []
+  for (let i = 0; i < 8; i++) photos.push(await upload(app, `Photo ${i}`, `${i}.png`, png(400, 300), 'photo', 'image/png'))
+  const id = await upload(app, 'Album', 'album.md', photos.map((p, i) => `![p${i}](${doc(p)})`).join(`\n\n${FILLER.repeat(12)}`) + `\n\n${FILLER.repeat(30)}`)
+  const page = await app.open(doc(id), { size: 'phone' })
+  const seen = downloads(page)
+  await view(page, 'Album').click()
+  await picture(page, 'p0').waitFor()
+  await page.waitForTimeout(500)
+  expect(seen).not.toContain(photos[3])
+  const frame = (i: number) => page.locator('[data-markdown] [data-place]').nth(i)
+  const height = await viewer(page, 'Album').evaluate((e) => e.scrollHeight)
+
+  // Passed before it arrived, so its download stops.
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route(isContent(photos[3]!), async (route) => (await held, route.fallback()))
+  const stopped = page.waitForEvent('requestfailed', (r) => isContent(photos[3]!)(new URL(r.url())))
+  await frame(3).scrollIntoViewIfNeeded()
+  await settles(() => seen.includes(photos[3]!)).toBe(true)
+  await frame(7).scrollIntoViewIfNeeded()
+  await picture(page, 'p7').waitFor()
+  await stopped
+  release()
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await frame(3).scrollIntoViewIfNeeded()
+  await picture(page, 'p3').waitFor()
+  await frame(0).scrollIntoViewIfNeeded()
+  await picture(page, 'p0').waitFor()
+  expect(seen.filter((x) => x === photos[0])).toHaveLength(1)
+  expect(await viewer(page, 'Album').evaluate((e) => e.scrollHeight)).toBe(height)
+  await page.context().close()
+
+  // Side by side, so that all of them are wanted at once.
+  const wall = await upload(app, 'Wall', 'wall.md', `|${' |'.repeat(6)}\n|${'---|'.repeat(6)}\n|${photos.slice(0, 6).map((p, i) => ` ![p${i}](${doc(p)}) |`).join('')}`)
+  const busy = await app.open(doc(wall))
+  let [now, most] = [0, 0]
+  await busy.route((url) => photos.some((p) => isContent(p)(url)), async (route) => {
+    most = Math.max(most, ++now)
+    await new Promise((done) => setTimeout(done, 100))
+    now--
+    await route.fallback()
+  })
+  await view(busy, 'Wall').click()
+  for (let i = 0; i < 4; i++) await picture(busy, `p${i}`).waitFor()
+  expect(most).toBe(2)
+  await busy.context().close()
+})
+
+it('lets no document lead or fetch outside the pages of ShipKeeper', async () => {
+  const id = await upload(app, 'Tricks', 'tricks.md', `
+[a1](#/nowhere) [a2](#/documents/..) [a3](#/documents/%2e%2e%2f%2e%2e) [a4](#/tasks/new?for=vessel) [a5](#/equipment/${ids.guide}/retire) [a6](/admin/#/tasks) [a7](/plugins/signalk-shipkeeper/documents)
+[a8](${app.signalk.origin}/signalk-shipkeeper/#/equipment/${ids.guide}/retire) [a9](${app.signalk.origin}/signalk-shipkeeper/index.html#/tasks/new?for=vessel) [a10](${app.signalk.origin}/signalk-shipkeeper#/nowhere)
+
+![b1](/signalk/v1/api/vessels/self) ![b2](${app.signalk.origin}/signalk/v1/api/vessels/self) ![b3](#/documents/..%2f..%2fstatus) ![b4](#/tasks/${ids.service}) ![b5](https://evil.example/#/documents/${ids.guide}) ![b6](${app.signalk.origin}/admin/#/documents/${ids.guide}) ![b7](#b7)
+
+[admin](${app.signalk.origin}/admin/#/tasks)
+
+[![inside](${doc(ids.guide!)})](https://yard.example/ok)
+
+The end`)
+  const page = await app.open(doc(id))
+  await view(page, 'Tricks').waitFor()
+  const requests: string[] = []
+  page.on('request', (r) => requests.push(new URL(r.url()).pathname))
+  await view(page, 'Tricks').click()
+  const text = page.locator('[data-markdown]')
+  await text.getByText('The end').waitFor()
+  await text.getByText('not an image').waitFor()
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) await text.getByText(`Image not shown: b${n}`).waitFor()
+  // Any other page of the server is an ordinary web link, in a new tab.
+  expect(await text.locator('a').evaluateAll((all) => all.map((a) => [a.getAttribute('href'), a.getAttribute('target')]))).toEqual([
+    [`${app.signalk.origin}/admin/#/tasks`, '_blank'], ['https://yard.example/ok', '_blank']
+  ])
+  // What leads nowhere is only text: no link, and no button that looks for a heading.
+  expect(await text.locator('img, button').count()).toBe(0)
+  await text.getByText('a1 a2 a3 a4 a5 a6 a7 a8 a9 a10', { exact: true }).waitFor()
+  // The text itself, the code that formats it and the list of documents.
+  expect(requests.filter((path) => !/\.(js|css)$/.test(path) && !path.endsWith('/resources/shipkeeperDocuments'))).toEqual([`${PLUGIN_BASE}/documents/${id}/content`])
+  await page.context().close()
+})
+
+it('asks before a link in a document leaves entries behind', async () => {
+  const task = await app.api.create('shipkeeperTasks', { title: 'Paint the locker', target: { kind: 'vessel' } })
+  const note = await upload(app, 'Paint note', 'paint.md', `[other](${doc(ids.guide!)})`)
+  await app.api.ok('linkDocument', { ownerKind: 'task', ownerId: task, documentId: note })
+  const page = await app.open(doc(note))
+  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('textbox', { name: 'Title' }).fill('Paint note, changed')
+  await view(page, 'Paint note').click()
+  page.once('dialog', (d) => void d.dismiss())
+  await viewer(page, 'Paint note').getByRole('link', { name: 'other' }).click()
+  expect(await open(page)).toBe(doc(note))
+  await viewer(page, 'Paint note').getByRole('button', { name: 'Close' }).click()
+  expect(await page.getByRole('textbox', { name: 'Title' }).inputValue()).toBe('Paint note, changed')
+  await page.context().close()
+})
+
+it.each([['over HTTPS', false], ['over plain HTTP', true]])('copies a link that shows or opens the document elsewhere, %s', async (_, plainHttp) => {
+  const title = `Seal [port] *${plainHttp ? 'http' : 'https'}*`
+  const photo = await upload(app, title, 'seal.png', png(40, 30), 'photo', 'image/png')
+  const page = await app.open(doc(photo), { as: 'reader', plainHttp })
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  const pasted = await page.evaluateHandle(() => navigator.clipboard)
+  // Browsers leave it out over plain HTTP.
+  if (plainHttp) await page.evaluate(() => void Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+  const copy = page.getByRole('button', { name: 'Copy link' })
+  await copy.click()
+  await page.getByText('Link copied.').waitFor()
+  expect(await copy.evaluate((e) => e === document.activeElement)).toBe(true)
+  const link = await pasted.evaluate((clipboard) => clipboard.readText())
+  expect(link).toBe(`![Seal \\[port\\] \\*${plainHttp ? 'http' : 'https'}\\*](${doc(photo)})`)
+  await page.context().close()
+  const text = await show(`Pasted ${plainHttp}`, 'pasted.md', `Here: ${link}`)
+  await picture(text.page, title).waitFor()
+  await text.page.context().close()
+})
+
+it('offers the link to copy by hand when the browser refuses', async () => {
+  const page = await app.open(doc(ids.link!))
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+    document.execCommand = () => false
+  })
+  await page.getByRole('button', { name: 'Copy link' }).click()
+  const field = page.getByRole('dialog', { name: 'Copy this link' }).getByRole('textbox', { name: 'Link' })
+  expect(await field.inputValue()).toBe(`[Web notes](${doc(ids.link!)})`)
+  await settles(() => field.evaluate((e) => (e as HTMLInputElement).selectionEnd! - (e as HTMLInputElement).selectionStart!)).toBe(`[Web notes](${doc(ids.link!)})`.length)
+  await page.context().close()
+})
+
+it('keeps the size of every frame on a phone, whatever it has to say and wherever it is', async () => {
+  const broken = await upload(app, 'Torn', 'torn.png', 'not an image', 'photo', 'image/png')
+  const long = 'A long description of what the yard found behind the panel. '.repeat(6).trim()
+  const id = await upload(app, 'Narrow', 'narrow.md', `| Photo | Remark |\n|---|---|\n| ![cell](${doc(broken)}) | Seen |\n\n- One\n  - Two\n    - ![nested](${doc(broken)})\n\n![${long}](${doc(broken)})\n\n![${long}](${doc('3f2504e0-4f89-41d3-9a0c-0305e82c3301')})`)
+  const page = await app.open(doc(id), { size: 'phone' })
+  // Held back, to measure the frames before anything is known.
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route(isContent(broken), async (route) => (await held, route.fallback()))
+  await view(page, 'Narrow').click()
+  const frames = page.locator('[data-markdown] [data-place]')
+  await frames.nth(3).waitFor()
+  const sizes = () => frames.evaluateAll((all) => all.map((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]))
+  const before = await sizes()
+  for (const [width, height] of before) expect(width! / height!).toBeCloseTo(4 / 3, 1)
+  release()
+  for (const i of [0, 1, 2]) {
+    await frames.nth(i).scrollIntoViewIfNeeded()
+    await frames.nth(i).getByText('may be damaged').waitFor()
+  }
+  await frames.nth(3).scrollIntoViewIfNeeded()
+  await frames.nth(3).getByText('no longer in ShipKeeper').waitFor()
+  expect(await sizes()).toEqual(before)
+  // Everything in it can be reached, from its first line to its last button.
+  const [frame, name] = [(await frames.nth(2).boundingBox())!, (await frames.nth(2).locator('strong').boundingBox())!]
+  expect(name.y).toBeGreaterThanOrEqual(frame.y)
+  await frames.nth(0).getByRole('link', { name: 'Open its document' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Torn' }).waitFor()
+  await page.context().close()
+})
+
+it('keeps the way back through several documents', async () => {
+  const c = await upload(app, 'Third', 'c.md', '# The end of it')
+  const b = await upload(app, 'Second', 'b.md', `[to the third](${doc(c)})`)
+  const a = await upload(app, 'First', 'a.md', `[to the second](${doc(b)})`)
+  const page = await app.open(doc(a))
+  await view(page, 'First').click()
+  await viewer(page, 'First').getByRole('link', { name: 'to the second' }).click()
+  await viewer(page, 'Second').getByRole('link', { name: 'to the third' }).click()
+  await viewer(page, 'Third').getByRole('button', { name: 'Back to Second' }).click()
+  await viewer(page, 'Second').getByRole('button', { name: 'Back to First' }).click()
+  await viewer(page, 'First').getByRole('link', { name: 'to the second' }).waitFor()
+  await page.context().close()
+})
+
+it('goes back to a document at the end of a long list', async () => {
+  const systemId = await app.api.create('shipkeeperSystems', { name: 'Rig' })
+  const task = await app.api.create('shipkeeperTasks', { title: 'Check the rig', target: { kind: 'system', id: systemId } })
+  const titles = Array.from({ length: 12 }, (_, i) => `Rig note ${String(i + 1).padStart(2, '0')}`)
+  for (const title of titles) await app.api.ok('linkDocument', { ownerKind: 'task', ownerId: task, documentId: await upload(app, title, 'rig.md', `[the guide](${doc(ids.guide!)})`) })
+  const page = await app.open(`#/equipment/systems/${systemId}`)
+  await page.getByRole('button', { name: 'Show all 12' }).click()
+  const buttons = page.getByRole('button', { name: /^View Document: Rig note/ })
+  await settles(() => buttons.count()).toBe(12)
+  const title = (await buttons.last().getAttribute('aria-label'))!.replace('View Document: ', '')
+  await buttons.last().click()
+  await viewer(page, title).getByRole('link', { name: 'the guide' }).click()
+  await viewer(page).getByRole('button', { name: `Back to ${title}` }).click()
+  await viewer(page, title).getByRole('link', { name: 'the guide' }).waitFor()
+  await page.keyboard.press('Escape')
+  await settles(() => view(page, title).evaluate((e) => e === document.activeElement)).toBe(true)
+  await page.context().close()
+})
+
+/** 80 by 40 pixels, with a note that it has to be turned a quarter to the right. */
+const TURNED = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAoAFADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAUG/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABcBAQEBAQAAAAAAAAAAAAAAAAUABgT/xAAYEQEAAwEAAAAAAAAAAAAAAAAABUKBwf/aAAwDAQACEQMRAD8AywB9xACQsI6wGl6bw3DXzoAGNgCSOA2TEgCQsI6wGl6bw3DXzoAGNgCSOA2TEgCQsAGl6bw3DXzoAGNgCT//2Q==', 'base64')
+it('shows a photo the right way up', async () => {
+  const photo = await upload(app, 'Turned', 'turned.jpg', TURNED, 'photo', 'image/jpeg')
+  const { page } = await show('Phone photo', 'phone.md', `![on its side](${doc(photo)})`)
+  await picture(page, 'on its side').waitFor()
+  expect(await picture(page, 'on its side').evaluate((e) => [e.clientWidth, e.clientHeight])).toEqual([40, 80])
+  await page.locator('[data-markdown]').getByRole('link', { name: 'on its side' }).click()
+  await viewer(page, 'Turned').getByText('40 × 80 pixels').waitFor()
+  await page.context().close()
+})
+
+it('prints an image without the page beneath it', async () => {
+  const photo = await upload(app, 'Poster', 'poster.png', png(1200, 900), 'photo', 'image/png')
+  const page = await app.open(doc(photo))
+  await view(page, 'Poster').click()
+  await viewer(page, 'Poster').getByRole('img', { name: 'Poster' }).waitFor()
+  expect(((await page.pdf({ format: 'A4' })).toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(1)
+  await page.keyboard.press('Escape')
+  await viewer(page, 'Poster').waitFor({ state: 'hidden' })
+  await page.emulateMedia({ media: 'print' })
+  await page.getByRole('heading', { level: 1, name: 'Poster' }).waitFor()
+  await page.context().close()
+})
+
+it('prints the whole document, not only the part in view', async () => {
+  const photo = await upload(app, 'Printed', 'printed.png', png(400, 300), 'photo', 'image/png')
+  const id = await upload(app, 'Long log', 'long.md', `![first](${doc(photo)})\n\n${FILLER.repeat(120)}![last](${doc(photo)})`)
+  const page = await app.open(doc(id))
+  await view(page, 'Long log').click()
+  await picture(page, 'first').waitFor()
+  const pages = ((await page.pdf({ format: 'A4' })).toString('latin1').match(/\/Type \/Page\b/g) ?? []).length
+  expect(pages).toBeGreaterThan(2)
+  if (process.env.SHOTS_DIR) await page.pdf({ format: 'A4', path: `${process.env.SHOTS_DIR}/print.pdf` })
+  await page.emulateMedia({ media: 'print' })
+  expect(await page.getByRole('navigation').count()).toBe(0)
+  // What has not loaded is still named.
+  await page.locator('[data-markdown]').getByText('last', { exact: true }).waitFor()
   await page.context().close()
 })

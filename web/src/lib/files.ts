@@ -18,6 +18,38 @@ export function webAddress(locator: string | null): string | null {
 }
 /** Where a link inside a document may lead. One relative to the file has nowhere to go. */
 export const linkAddress = (href: string): string | null => webAddress(href) ?? (/^(mailto|tel):/i.test(href) ? href : null)
+/** The server takes all of these for one folder: other capitals, encoded letters, doubled slashes and its `index.html`. */
+function folder(path: string): string {
+  let text = path
+  try {
+    text = decodeURIComponent(path)
+  } catch {
+    // Not encoded, so it is the path itself.
+  }
+  return text.replace(/\/+/g, '/').replace(/\/(index\.html)?$/i, '').toLowerCase()
+}
+/**
+ * An address in this app, such as `#/tasks`, given as that or as a full address
+ * that opens it. `here` is the app's own. Null for anything else, also on the same
+ * server. Says nothing about whether there is such a page, or whether a document may
+ * lead to it. So an address that this returns must never be used as a web address.
+ */
+export function ownAddress(href: string, here: string): string | null {
+  if (href.startsWith('#/')) return href
+  try {
+    const [to, own] = [new URL(href), new URL(here)]
+    return to.origin === own.origin && folder(to.pathname) === folder(own.pathname) && to.hash.startsWith('#/') ? to.hash : null
+  } catch {
+    return null
+  }
+}
+/** Any mark that would format a title, or end it early. */
+const MARKS = /[\\`*_[\]<>~|&]|:(?=\/\/)/g
+/** A link to a document, ready to paste into Markdown. An image is shown there. */
+export const markdownLink = (d: { id: string; title: string; mediaType: string | null; originalFilename: string | null }) =>
+  `${imageType(d) && !isMarkdown(d) ? '!' : ''}[${d.title.replace(/\s+/g, ' ').trim().replace(MARKS, '\\$&')}](#/documents/${d.id})`
+/** Well above any phone's photo. The browser holds all of it in memory. */
+export const MAX_IMAGE_BYTES = 60_000_000
 /** By name as well as type, because browsers often upload Markdown as plain text or without a type. */
 export const isMarkdown = (file: { mediaType: string | null; originalFilename: string | null }) =>
   /^text\/(x-)?markdown$/i.test(file.mediaType ?? '') || /\.(md|markdown)$/i.test(file.originalFilename ?? '')
@@ -36,6 +68,8 @@ export function imageType(file: { mediaType: string | null; originalFilename: st
   const extension = /\.([a-z]+)$/i.exec(file.originalFilename ?? '')?.[1]?.toLowerCase() ?? ''
   return Object.hasOwn(IMAGE_NAMES, extension) ? IMAGE_NAMES[extension]! : null
 }
+/** The name of a format that only some browsers show. */
+export const rareFormat = (type: string) => (/tiff/.test(type) ? 'TIFF' : 'HEIC')
 /** Shown by some browsers only, which are mostly Apple's. */
 export const isRareImage = (type: string) => /heic|heif|tiff/.test(type)
 export const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1)

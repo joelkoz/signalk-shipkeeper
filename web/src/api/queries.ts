@@ -75,16 +75,16 @@ export function useFileText(documentId: string): UseQueryResult<string, Error> {
     ...settings({}, canRead)
   })
 }
-/** An uploaded file, as the type given. */
-export function useFile(documentId: string, type: string): UseQueryResult<Blob, Error> {
+/** An uploaded file, as the type given. Pass null while it is not wanted, which also stops a download that nothing else waits for. */
+export function useFile(documentId: string | null, type: string): UseQueryResult<Blob, Error> {
   const { canRead } = useSession()
   return useQuery<Blob, Error>({
     queryKey: ['file', documentId, type],
-    queryFn: ({ signal }) => readFile(documentId, type, signal),
+    queryFn: ({ signal }) => readFile(documentId!, type, signal),
     staleTime: Infinity,
     // Photos are large, so they are let go soon after closing.
     gcTime: 60_000,
-    ...settings({}, canRead)
+    ...settings({ enabled: documentId !== null }, canRead)
   })
 }
 

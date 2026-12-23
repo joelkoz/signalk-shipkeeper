@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { headingName, withoutComments } from '../src/lib/markdown'
 
 describe('comments in Markdown', () => {
@@ -38,3 +38,25 @@ it.each([
   ['Два насоса', 'два-насоса'],
   ['Zündung (V8)', 'zündung-v8']
 ])('names the heading %s as %s', (title, name) => expect(headingName(title)).toBe(name))
+
+describe('pages that a document can link to', () => {
+  const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+  let shownPage: typeof import('../src/app/router').shownPage
+  beforeAll(async () => {
+    vi.stubGlobal('window', { location: { hash: '' } })
+    ;({ shownPage } = await import('../src/app/router'))
+    vi.unstubAllGlobals()
+  })
+  it.each([
+    '#/', '#/tasks', '#/tasks?status=overdue&category=repair', `#/tasks/${ID}`, `#/history/${ID}`, `#/documents/${ID}`, `#/equipment/${ID}`, `#/equipment/systems/${ID}`,
+    `#/equipment/meters/${ID}`, `#/schedules/${ID}`, '#/schedules/for/vessel', `#/people/${ID}`, '#/settings/generation'
+  ])('includes %s', (address) => expect(shownPage(address)?.to).toBe(address))
+  it('keeps a target', () => expect(shownPage(`#/schedules/for/component:${ID}`)?.to).toBe(`#/schedules/for/component%3A${ID}`))
+  it('drops what the page does not know', () => expect(shownPage(`#/tasks/${ID}?evil=https://evil.example&status=nonsense`)?.to).toBe(`#/tasks/${ID}`))
+  it.each([
+    '#/nowhere', '#/documents/..', '#/documents/%2e%2e', `#/documents/..%2F..%2F${ID}`, `#/documents/${ID}%2Fcontent`, `#/documents/${ID}/content`, '#/documents/https:%2F%2Fevil.example', '#/documents/%',
+    `#/documents/${ID.toUpperCase()}`, '#/tasks/leak.jpg', '#//evil.example', '#/plugins/signalk-shipkeeper',
+    // Forms, which a document has no business opening.
+    '#/tasks/new?for=vessel', `#/tasks/${ID}/edit`, '#/equipment/new', `#/equipment/${ID}/retire`, `#/equipment/${ID}/replace`, `#/equipment/${ID}/model`, `#/schedules/${ID}/review`, `#/schedules/recommendations/${ID}/edit`, '#/history/new'
+  ])('leaves out %s', (address) => expect(shownPage(address)).toBeNull())
+})

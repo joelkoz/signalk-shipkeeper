@@ -23,6 +23,7 @@ import { dateWords } from '../history/ServiceText'
 import { NAMES, useLoadProblem } from '../records/LoadProblem'
 import { Stale } from '../records/Stale'
 import { useDiscard } from '../records/useDiscard'
+import { CopyLink } from './CopyLink'
 import { DescriptionFields, type Description, checkDescription } from './DescriptionFields'
 import classes from './Documents.module.css'
 import { NotShownHere, OpenDocument } from './OpenDocument'
@@ -51,7 +52,7 @@ function Found({ document: d, back, onRemoved }: { document: Document; back: { l
   const external = d.sourceKind === 'external'
   return (
     <>
-      <PageHeader title={d.title} subtitle={capitalized(d.type)} back={back} actions={!missing && <OpenDocument document={d} variant="filled" />} />
+      <PageHeader title={d.title} subtitle={capitalized(d.type)} back={back} actions={<><CopyLink document={d} />{!missing && <OpenDocument document={d} variant="filled" />}</>} />
       <Stack>
         {missing && (
           <Alert color="red" title="The file is missing from the server" role="alert">

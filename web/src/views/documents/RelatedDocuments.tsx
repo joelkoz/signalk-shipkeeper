@@ -1,8 +1,8 @@
 import { Button } from '@mantine/core'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
 import type { RelatedDocument } from '../../api/types'
-import { link } from '../../app/router'
+import { link, useReading } from '../../app/router'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { QueryState } from '../../components/states'
@@ -24,6 +24,12 @@ export function RelatedDocuments({ target, exact = false }: { target: { kind: 'c
   const { data: units } = useRecords('shipkeeperComponents')
   // Kept for this record only, as the same panel shows the next one.
   const [all, setAll] = useState<string | null>(null)
+  // Going back to one that is open brings back the list it was opened from.
+  const open = useReading()?.id
+  const beyond = query.data?.slice(SHOWN).some((r) => r.document.id === open)
+  useEffect(() => {
+    if (beyond) setAll(id)
+  }, [beyond, id])
   const nameOf = (componentId: string) => units?.find((u) => u.id === componentId)?.displayName ?? '…'
   const uses = ({ manualFor, tasks }: RelatedDocument) => {
     const own = manualFor.some((m) => m.componentIds.includes(id))

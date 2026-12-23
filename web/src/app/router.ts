@@ -210,6 +210,25 @@ const matchOrder = (Object.keys(ROUTES) as RouteName[]).sort(
   (a, b) => Number(ROUTES[a].path.includes(':')) - Number(ROUTES[b].path.includes(':'))
 )
 
+/** Pages that show something. A form is not among them, so that a document can lead nobody into one. */
+const SHOWS: ReadonlySet<RouteName> = new Set<RouteName>([
+  'dashboard', 'work', 'task', 'upcoming', 'equipment', 'system', 'location', 'models', 'model', 'meter', 'component',
+  'schedules', 'scheduleModel', 'scheduleRule', 'scheduleTarget', 'schedule', 'history', 'service', 'documents', 'document',
+  'people', 'person', 'settings', 'generation', 'generationRun'
+])
+/** The ID of a record, or a target such as `component:…`. */
+const ID = /^(vessel|([a-z]+:)?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
+/**
+ * The page that a link in an uploaded document leads to, given its address in this
+ * app. Null unless it is one that shows something. The document is untrusted, so
+ * the address is built anew from what was understood of it.
+ */
+export function shownPage(address: string): { to: string; page: Match } | null {
+  const page = match(address)
+  if (!page || !SHOWS.has(page.name) || !Object.values(page.params).every((id) => ID.test(id))) return null
+  return { to: link(page.name as 'work', { ...page.params, ...page.search } as never), page }
+}
+
 // Moving around
 
 /** Scroll positions by history entry, so Back returns to the same place. */
@@ -238,6 +257,19 @@ interface Entry {
   cleared?: number
   /** What came of the form on this page, once it is saved. */
   done?: unknown
+  /** The document open over this page. */
+  reading?: Reading
+}
+/**
+ * A document that is open in the viewer. The browser's history keeps it with the
+ * page beneath, so that Back returns to a text at the place where a link was followed.
+ */
+export interface Reading {
+  id: string
+  /** Where it was left: how far it was scrolled, and which of its links or pictures was chosen. */
+  left?: { top: number; place: number }
+  /** The title of the document whose link led here. */
+  from?: string
 }
 /** A page to go back to. */
 export interface Crumb {
@@ -409,9 +441,10 @@ export function startRouter() {
 /**
  * Goes to an address from `link`. `replace` leaves no entry to go back to.
  * `listed` says the list is beside it. `by` says how it was reached, and `afresh`
- * that nothing led there, as when the menu starts the open screen again.
+ * that nothing led there, as when the menu starts the open screen again. `reading`
+ * opens a document over the page.
  */
-export function navigate(to: string, { replace = false, listed = false, by = 'link', afresh = false }: { replace?: boolean; listed?: boolean; by?: By; afresh?: boolean } = {}) {
+export function navigate(to: string, { replace = false, listed = false, by = 'link', afresh = false, reading }: { replace?: boolean; listed?: boolean; by?: By; afresh?: boolean; reading?: Reading } = {}) {
   const clears = afresh || (by === 'list' && !at.led)
   if (to === (window.location.hash || '#/')) {
     // Already there. Choosing it again still says that this is where to start from.
@@ -426,12 +459,23 @@ export function navigate(to: string, { replace = false, listed = false, by = 'li
   const previous = hash
   if (pageOf(to) !== pageOf(hash) && !mayLeave()) return
   if (clears) clear()
-  if (replace) history.replaceState({ ...live(at), done: undefined, ...(listed ? { listed } : {}) }, '', to)
+  if (replace) history.replaceState({ ...live(at), done: undefined, reading: undefined, ...(listed ? { listed } : {}) }, '', to)
   else history.pushState(null, '', to)
   at = enter(at.index + 1, by, afresh)
+  if (reading) history.replaceState((at = { ...at, reading }), '')
   hash = window.location.hash
   moved(previous, false)
 }
+/** Opens a document over this page, or closes it. */
+export function read(reading: Reading | undefined) {
+  at = { ...at, reading }
+  history.replaceState(at, '')
+  for (const listener of [...listeners]) listener()
+}
+/** Notes where the open document is left, so that Back returns there. */
+export const leaveAt = (left: Reading['left']) => at.reading && read({ ...at.reading, left })
+/** The document that is open over this page, if any. */
+export const useReading = () => useSyncExternalStore(subscribe, () => at.reading)
 /** A click that follows a link here, not in a new tab or window. */
 export const isPlain = (event: Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
 /**

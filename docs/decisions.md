@@ -23,7 +23,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D59–D67 | Work lists and completion |
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
-| D80–D92 | Settled during implementation |
+| D80–D93 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1039,6 +1039,20 @@ The link went too at first, and the account got a box in Settings. That box had 
 
 On a phone, which has no sidebar, More shows the account and the theme. The theme is remembered by the browser, not by the account.
 
+## D93 · Links and images in a document (accepted)
+
+Settled with the owner on December 22, 2026. D29 lets an owner upload Markdown, and until now the viewer fetched nothing that such a document refers to. A record of messages with a yard is hard to follow when it only names its photos.
+
+**Question.** How can a Markdown document show photos that were uploaded to ShipKeeper, and link to its records?
+
+- A. Find an image by its file name.
+- **B. Use the address that a document already has in the app, `#/documents/<id>`.** (chosen)
+- C. Fetch any address on the Signal K server.
+
+A file name reads better, but two photos can share one, and it can change. An ID is exact, the address names no server, and the setup toolkit keeps the ID when it copies records to the boat. **Copy link** makes sure that nobody has to type one. A stored file can't be replaced, so a photo that is removed and uploaded again has a new ID and the old link goes stale. The owner accepts that, as long as the viewer says so.
+
+C would let an uploaded file make the browser send requests with the reader's own access. So the rule that a document is untrusted still holds, with one exception: [a link can lead to a page of ShipKeeper that shows something, and an image can be one that was uploaded](webapp.md#links-and-images-in-a-document-d93). Within the app it can't lead to a form, and nothing else is fetched. A full address that names the server in another way than the browser does can't be told from any other web page, so it stays a web link in a new tab.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, and D92 moves the theme to Settings. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, and D93 lets a document link to records and show uploaded images. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

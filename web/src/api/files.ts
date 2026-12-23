@@ -48,8 +48,38 @@ function received(response: Response, onPart: (bytes: number) => void): Promise<
   return new Response(parts, { headers: { 'content-type': response.headers.get('content-type') ?? '' } }).blob()
 }
 
-/** An uploaded file, as the type given. What the file claims to be is not passed on. */
+/** A browser opens few connections to one server, and the rest of the app needs some too. */
+const MAX_AT_ONCE = 2
+let busy = 0
+const queue: (() => void)[] = []
+/** Waits for a turn to download. Returns what ends it. */
+async function turn(signal?: AbortSignal): Promise<() => void> {
+  while (busy >= MAX_AT_ONCE && !signal?.aborted) {
+    await new Promise<void>((resolve) => {
+      const go = () => {
+        signal?.removeEventListener('abort', leave)
+        resolve()
+      }
+      const leave = () => {
+        queue.splice(queue.indexOf(go), 1)
+        resolve()
+      }
+      queue.push(go)
+      signal?.addEventListener('abort', leave, { once: true })
+    })
+  }
+  if (signal?.aborted) queue.shift()?.()
+  signal?.throwIfAborted()
+  busy++
+  return () => {
+    busy--
+    queue.shift()?.()
+  }
+}
+
+/** An uploaded file, as the type given. What the file claims to be is not passed on. A document can show many photos, so they take turns. */
 export async function readFile(documentId: string, type: string, signal?: AbortSignal): Promise<Blob> {
+  const done = await turn(signal)
   const controller = new AbortController()
   const abort = () => controller.abort()
   let timer = setTimeout(abort, STALLED_MS)
@@ -67,6 +97,7 @@ export async function readFile(documentId: string, type: string, signal?: AbortS
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', abort)
+    done()
   }
 }
 

@@ -1,6 +1,7 @@
 // Shared by the tests of history, documents, people and settings.
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { crc32, deflateSync } from 'node:zlib'
 import { fromBuffer } from 'yauzl'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import type { App, Size } from './app.js'
@@ -19,6 +20,24 @@ export async function upload(app: App, title: string, filename: string, content:
   })
   if (!response.ok) throw new Error(await response.text())
   return id
+}
+
+/** A picture made of stripes, in grey with the given number of bits for each pixel. */
+export function png(width: number, height: number, bits: 1 | 8 = 8): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
+    length.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, sum])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header[8] = bits
+  const row = Buffer.alloc(1 + Math.ceil((width * bits) / 8))
+  if (bits === 8) for (let x = 0; x < width; x++) row[x + 1] = Math.floor((x * 8) / width) % 2 ? 60 : 200
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(Array(height).fill(row)))), chunk('IEND', Buffer.alloc(0))])
 }
 
 export const region = (page: Page, name: string | RegExp) => page.getByRole('region', { name })

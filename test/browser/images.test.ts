@@ -1,27 +1,9 @@
-import { crc32, deflateSync } from 'node:zlib'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
 import { settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
-import { ALL, downloaded, upload } from './records.js'
+import { ALL, downloaded, png, upload } from './records.js'
 
-/** A picture made of stripes, in grey with the given number of bits for each pixel. */
-function png(width: number, height: number, bits: 1 | 8 = 8): Buffer {
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type), data])
-    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
-    length.writeUInt32BE(data.length)
-    sum.writeUInt32BE(crc32(body))
-    return Buffer.concat([length, body, sum])
-  }
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(width, 0)
-  header.writeUInt32BE(height, 4)
-  header[8] = bits
-  const row = Buffer.alloc(1 + Math.ceil((width * bits) / 8))
-  if (bits === 8) for (let x = 0; x < width; x++) row[x + 1] = Math.floor((x * 8) / width) % 2 ? 60 : 200
-  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(Array(height).fill(row)))), chunk('IEND', Buffer.alloc(0))])
-}
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" onload="parent.hit=1;window.hit=1"><script>parent.hit=1;fetch('https://evil.example/script')</script>
 <image href="https://evil.example/picture.png" width="10" height="10"/><style>@import url(https://evil.example/style.css);</style>
 <foreignObject width="50" height="50"><iframe xmlns="http://www.w3.org/1999/xhtml" src="https://evil.example/frame"/></foreignObject><rect x="50" width="100" height="100" fill="teal"/></svg>`

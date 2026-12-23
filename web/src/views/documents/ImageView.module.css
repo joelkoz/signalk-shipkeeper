@@ -1,8 +1,8 @@
-/* What the dialog leaves after its title, the file's name and the tools below. */
+/* What the dialog leaves after its title, a way back, the file's name and the tools below. */
 .frame {
   position: relative;
   display: flex;
-  height: calc(90dvh - 15rem);
+  height: calc(90dvh - 15rem - var(--back-space, 0px));
   min-height: 12rem;
   overflow: auto;
   background: var(--page);
@@ -13,7 +13,7 @@
 }
 @media (max-width: 47.99em) {
   .frame {
-    height: calc(100dvh - 15rem);
+    height: calc(100dvh - 15rem - var(--back-space, 0px));
   }
 }
 /* Measures the frame, without the scroll bars that a large image adds. */
@@ -57,7 +57,7 @@
   }
   .frame {
     flex: 1;
-    height: calc(100dvh - 11rem);
+    height: calc(100dvh - 11rem - var(--back-space, 0px));
     min-height: 8rem;
   }
   .tools {

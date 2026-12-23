@@ -1,11 +1,16 @@
 // Turns Markdown into React elements. The file is untrusted: HTML in it stays
-// text, only safe addresses become links, and no image is ever fetched.
+// text, only safe addresses become links, and the only images it can show are
+// those uploaded to ShipKeeper (D93).
 import { Anchor } from '@mantine/core'
 import { RuleType, compiler } from 'markdown-to-jsx'
-import { Children, Fragment, type ReactNode, isValidElement, memo } from 'react'
-import { linkAddress } from '../../lib/files'
+import { Children, Fragment, type ReactNode, isValidElement, memo, useLayoutEffect, useMemo, useRef } from 'react'
+import type { Document } from '../../api/types'
+import { useReading } from '../../app/router'
+import { linkAddress, ownAddress } from '../../lib/files'
 import { headingName, withoutComments } from '../../lib/markdown'
+import { AppLink, InLink, Source, leadsTo, scrollerOf } from './AppLink'
 import classes from './DocumentViewer.module.css'
+import { Picture } from './Picture'
 
 /** Keeps the IDs of headings and footnotes apart from the app's own. */
 const PREFIX = 'document-text-'
@@ -26,11 +31,15 @@ function goTo(hash: string, from: Element) {
 }
 
 function Link({ href = '', children }: { href?: string; children?: ReactNode }) {
-  if (href.startsWith('#')) return <Anchor component="button" type="button" inherit onClick={(event) => goTo(href.slice(1), event.currentTarget)}>{children}</Anchor>
+  const inside = <InLink value={true}>{children}</InLink>
+  const page = leadsTo(href)
+  if (page) return <AppLink to={page.to} data-place>{inside}</AppLink>
+  // A form, or no page at all. It means no heading, and opens in no other tab either.
+  if (ownAddress(href, window.location.href) !== null) return <>{children}</>
+  if (href.startsWith('#')) return <Anchor component="button" type="button" inherit onClick={(event) => goTo(href.slice(1), event.currentTarget)}>{inside}</Anchor>
   const address = linkAddress(href)
-  return address ? <Anchor href={address} target="_blank" rel="noopener noreferrer" inherit>{children}</Anchor> : <>{children}</>
+  return address ? <Anchor href={address} target="_blank" rel="noopener noreferrer" inherit>{inside}</Anchor> : <>{children}</>
 }
-const Picture = ({ alt }: { alt?: string }) => <span className={classes.picture}>{alt ? `Image not shown: ${alt}` : 'Image not shown'}</span>
 const Check = ({ checked }: { checked?: boolean }) => <input type="checkbox" checked={!!checked} disabled aria-label={checked ? 'Done' : 'Not done'} />
 const Item = ({ children }: { children?: ReactNode }) => (
   <li className={Children.toArray(children).some((child) => isValidElement(child) && child.type === Check) ? classes.task : undefined}>{children}</li>
@@ -81,4 +90,27 @@ function format(text: string): ReactNode {
     return <pre>{text}</pre>
   }
 }
-export const MarkdownText = memo(({ text }: { text: string }) => <div className={classes.text} data-markdown>{format(text)}</div>)
+/** The text of a document. Coming back to it shows the place where one of its links was followed. */
+export const MarkdownText = memo(({ text, document }: { text: string; document: Pick<Document, 'id' | 'title'> }) => {
+  const root = useRef<HTMLDivElement>(null)
+  const left = useReading()?.left
+  const content = useMemo(() => format(text), [text])
+  const { id, title } = document
+  const source = useMemo(() => ({ id, title, toTop: (from: Element) => goTo('top', from) }), [id, title])
+  // Only on opening. Afterwards the reader scrolls.
+  useLayoutEffect(() => {
+    if (!left) return
+    const scroller = scrollerOf(root.current!)
+    scroller.scrollTop = left.top
+    const place = root.current!.querySelectorAll<HTMLElement>('[data-place]')[left.place]
+    const link = place && (place.closest('a') ?? place.querySelector('a'))
+    if (!link) return
+    // The text has another height once the window has another width.
+    const [box, view] = [place.getBoundingClientRect(), scroller.getBoundingClientRect()]
+    if (box.bottom < view.top || box.top > view.bottom) place.scrollIntoView({ block: 'center' })
+    // The page and the dialog move the focus as they open, and the dialog then picks this.
+    link.dataset.autofocus = ''
+    link.focus({ preventScroll: true })
+  }, [])
+  return <Source value={source}><div ref={root} className={classes.text} data-markdown>{content}</div></Source>
+})

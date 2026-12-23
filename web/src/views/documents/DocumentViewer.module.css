@@ -102,3 +102,121 @@
   color: var(--mantine-color-dimmed);
   font-style: italic;
 }
+.back {
+  max-width: 100%;
+  margin: calc(var(--mantine-spacing-xs) * -1) 0 var(--mantine-spacing-xs) calc(var(--mantine-spacing-sm) * -1);
+}
+/* An image below it has that much less room. */
+.back ~ * {
+  --back-space: 2.75rem;
+}
+/* An uploaded image in the text. Its size does not depend on the image, which is
+   not known until it has loaded. Most photos from a phone have this shape. */
+.framed {
+  position: relative;
+  display: grid;
+  width: min(100%, 32rem, 95svh);
+  aspect-ratio: 4 / 3;
+  margin-block: var(--mantine-spacing-xs);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+  break-inside: avoid;
+}
+.wide .framed {
+  min-width: 12rem;
+}
+/* Outside the flow, so that no image can stretch the frame. */
+.whole {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+}
+/* Never enlarged, except for a drawing. That may have no background of its own, and black lines. */
+.framed img {
+  max-width: 100%;
+  max-height: 100%;
+  background: #fff;
+}
+.framed img[data-vector] {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.waiting,
+.untold {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  max-height: 100%;
+  padding: var(--mantine-spacing-sm);
+  overflow: hidden;
+  color: var(--mantine-color-dimmed);
+  text-align: center;
+}
+/* A long one scrolls, because the frame never grows. */
+.untold {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.untold > * {
+  flex: none;
+  max-width: 100%;
+}
+/* In the middle, but never cut off at the top. */
+.untold > :first-child {
+  margin-top: auto;
+}
+.untold > :last-child {
+  margin-bottom: auto;
+}
+.untold strong {
+  color: var(--mantine-color-text);
+}
+.opens {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.damaged {
+  position: absolute;
+  inset: auto 0 0;
+  padding: var(--mantine-spacing-xs);
+  background: var(--mantine-color-body);
+  font-size: 0.875rem;
+}
+/* Prints the whole document instead of the part in view, and not the page beneath it. */
+@media print {
+  .sheet.sheet {
+    position: static;
+    display: block;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    box-shadow: none;
+    transform: none;
+  }
+  .unprinted {
+    display: none;
+  }
+  :global(body[data-viewing] #root) {
+    display: none;
+  }
+  .text :is(h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+  /* One that was never scrolled to has not loaded, so its description takes less room. */
+  .framed:not([data-shown]) {
+    aspect-ratio: auto;
+  }
+  .framed:not([data-shown]) > * {
+    position: static;
+  }
+}

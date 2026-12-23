@@ -415,13 +415,13 @@ Take a photo of a leak and add it to an open task on the port engine. Find it un
 
 An uploaded Markdown document or image has a **View Document** button wherever another file has **Open file**. It opens in a dialog with a link to download the original. The file's media type decides what it is, or else the end of its name, because browsers often upload Markdown and less common images as plain text or without a type. Web links keep **Open link**, whatever they lead to.
 
-The dialog fills the screen on a compact layout. Treat every file as untrusted, and never fetch anything it refers to.
+The dialog fills the screen on a compact layout. Treat every file as untrusted, and never fetch anything it refers to except images uploaded to ShipKeeper ([below](#links-and-images-in-a-document-d93)). Print the whole document, not only the part in view.
 
 Markdown:
 
 - Long documents scroll inside the dialog. Wide tables and code scroll by themselves.
-- HTML is shown as text, except that line breaks work. Comments are hidden, except in code or when they never end. Only web, email and telephone addresses become links, and they open in a new tab. Links to headings and footnotes move within the dialog.
-- Show the description of an image instead of the image.
+- HTML is shown as text, except that line breaks work. Comments are hidden, except in code or when they never end. Web, email and telephone addresses become links that open in a new tab. Links to headings and footnotes move within the dialog, and links to ShipKeeper's own pages open in the app.
+- Show the description of any image that is not in ShipKeeper instead of the image.
 - Offer only the original when the file is larger than 1 MB.
 
 The formatter is `markdown-to-jsx`. It makes React elements, never HTML strings, has no dependencies of its own, and is fast enough for long manuals on a phone. It loads when the first document is viewed, so it adds nothing to the start of the app.
@@ -435,6 +435,39 @@ Images:
 - An image only ever goes into an `<img>`, which runs no scripts and loads nothing else. It gets one of the types in `lib/files.ts`, never the one the file claims. An SVG gets a `data:` address, because from a `blob:` address it could run scripts as ShipKeeper when someone opens it in a tab of its own.
 - HEIC and TIFF open in the dialog only if the browser says it can show them, as Safari does. Elsewhere they keep **Open file**, and the document and the upload form say why. They are not converted, because a converter is large.
 - Offer only the original above 60 MB or 120 megapixels. A browser needs four bytes for each pixel, so a small file can still exhaust a tablet.
+
+### Links and images in a document (D93)
+
+A Markdown document can link to ShipKeeper's own pages, and show images that were uploaded to it:
+
+```markdown
+[Shaft leak](#/documents/<id>)
+![Shaft leak](#/documents/<id>)
+[Repack the gland](#/tasks/<id>)
+```
+
+**Copy link** on a document's page copies the first form for any document, or the second for an image, with the title as its text. Over plain HTTP, where browsers have no clipboard API, it copies the older way. If the browser refuses that too, a dialog shows the link to copy by hand.
+
+Addresses:
+
+- `#/` starts an address in the app, as the address bar shows it after `/signalk-shipkeeper/`. `#name` is still a heading in the document. The full address counts too if it opens ShipKeeper on the server the browser is using, in whichever way it is written. ShipKeeper can't recognize the same server under another name, such as its IP address, so there it is an ordinary web link that opens in a new tab, even to a form. A form still saves nothing until someone does.
+- Only pages that show something can be linked to. Forms cannot, such as those that add, edit, retire or replace something. An unknown address, or an ID in another form than ShipKeeper's, stays text. The address is built anew from the page, the ID and the filters that were understood (`shownPage` in `app/router.ts`).
+
+Following a link:
+
+- It goes to the page as any other link does, so the breadcrumb and Back work. Choosing an image does the same for its document. If the document can be viewed in the app, the viewer opens over its page at once, with **Back to** the text it came from. That is for screens without a browser's own buttons.
+- Going back opens the text again at the same place, with the focus on the link. The open document is kept with the page in the browser's history (`Reading` in `app/router.ts`), so a reload opens it again too. Closing the viewer forgets it.
+- A link to the page right beneath the dialog closes the dialog. A link to the document itself goes to its top.
+
+Images in the text:
+
+- Each has a frame of a fixed shape, four wide and three high, with the whole image inside. The size of an image is not known before it has loaded, so this keeps the text from moving. Nothing but a drawing is enlarged.
+- An image loads when it is less than half a screen away. Its download stops if it is passed before it arrives. Once loaded, it stays until the dialog closes. No more than two download at a time, here and in the viewer, because a browser opens few connections to one server.
+- The limits, the formats and the way an image is shown are those of an image opened by itself, as below.
+- Show the description and the reason if the document is gone, is kept elsewhere, is not an image, is too large or damaged, has lost its file or cannot be loaded, or if this browser cannot show its format. Link to the document if there is one, and offer to try again where that can help. The frame keeps its size, and a long text scrolls inside it. After **Try again**, the outcome is announced and the keyboard keeps its place.
+- The description is the image's name for a screen reader. Without one, use the document's title.
+- An image inside a link follows that link.
+- Print the images that have loaded, and the description of the others.
 
 ## Document selection (D76)
 

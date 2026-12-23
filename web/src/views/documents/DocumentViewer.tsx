@@ -1,33 +1,48 @@
 // Shows a Markdown document or an image inside the app.
 import { Button, Group, Modal, Text } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { IconDownload } from '@tabler/icons-react'
+import { IconChevronLeft, IconDownload } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import { fileUrl } from '../../api/files'
 import { useFileText } from '../../api/queries'
 import type { Document } from '../../api/types'
 import { useLayout } from '../../app/layout'
+import { back, link, useReading } from '../../app/router'
 import { EmptyState, PendingState } from '../../components/states'
-import { formatBytes } from '../../lib/files'
+import { MAX_IMAGE_BYTES, formatBytes } from '../../lib/files'
 import classes from './DocumentViewer.module.css'
 import { ImageView } from './ImageView'
 
 /** A page this long already takes a phone seconds to lay out. */
 const MAX_TEXT_BYTES = 1_000_000
-/** Well above any phone's photo. The browser holds all of it in memory. */
-const MAX_IMAGE_BYTES = 60_000_000
 
-/** `image` is the media type of an image. Without one, the document is Markdown. */
+/** `image` is the media type of an image. Without one, the document is Markdown. Whatever opened it takes the focus back. */
 export function DocumentViewer({ document: d, image, opened, onClose }: { document: Document; image: string | null; opened: boolean; onClose(): void }) {
   const compact = useLayout() === 'compact'
   /** A phone on its side. */
   const low = useMediaQuery('(max-height: 30em)')
   const bytes = d.byteLength ?? 0
+  const reading = useReading()
+  // Kept while the dialog closes.
+  const from = useRef<string>(undefined)
+  if (reading) from.current = reading.from
+  // For printing, which leaves out the page beneath.
+  useEffect(() => {
+    if (!opened) return
+    document.body.dataset.viewing = ''
+    return () => void delete document.body.dataset.viewing
+  }, [opened])
   return (
-    <Modal opened={opened} onClose={onClose} title={d.title} size={image ? '75rem' : 'xl'} fullScreen={compact || low}>
+    <Modal opened={opened} onClose={onClose} title={d.title} size={image ? '75rem' : 'xl'} fullScreen={compact || low} returnFocus={false} classNames={{ inner: classes.sheet, content: classes.sheet, overlay: classes.unprinted, close: classes.unprinted }}>
+      {from.current !== undefined && (
+        <Button variant="subtle" className={`${classes.back} ${classes.unprinted}`} onClick={() => back(link('documents'))} leftSection={<IconChevronLeft size={18} aria-hidden />}>
+          Back to {from.current}
+        </Button>
+      )}
       <Group justify="space-between" className={classes.about}>
         <Text c="dimmed" size="sm">{d.originalFilename} · {formatBytes(bytes)}</Text>
-        <Button variant="default" component="a" href={fileUrl(d.id)} download={d.originalFilename ?? true} leftSection={<IconDownload size={18} aria-hidden />}>
+        <Button variant="default" component="a" href={fileUrl(d.id)} download={d.originalFilename ?? true} className={classes.unprinted} leftSection={<IconDownload size={18} aria-hidden />}>
           Download original
         </Button>
       </Group>
@@ -36,18 +51,18 @@ export function DocumentViewer({ document: d, image, opened, onClose }: { docume
       ) : image ? (
         <ImageView document={d} type={image} />
       ) : (
-        <Content id={d.id} />
+        <Content document={d} />
       )}
     </Modal>
   )
 }
 
-function Content({ id }: { id: string }) {
-  const text = useFileText(id)
+function Content({ document: d }: { document: Document }) {
+  const text = useFileText(d.id)
   // Loaded on first use, and as a query so that a failure offers to try again.
   const formatter = useQuery({ queryKey: ['code', 'markdown'], queryFn: async () => (await import('./MarkdownText')).MarkdownText, staleTime: Infinity })
   if (text.data === undefined || !formatter.data) return <PendingState queries={[text, formatter]} what="this document" />
   if (!text.data.trim()) return <EmptyState title="This document is empty" />
   const Formatted = formatter.data
-  return <Formatted text={text.data} />
+  return <Formatted text={text.data} document={d} />
 }

@@ -222,6 +222,8 @@ Maintain one document index supporting both externally referenced documents and 
 
 Display the source kind and keep metadata and links available when external files are unreachable. Saving an external reference requires no network fetch and does not automatically cache the file. An external locator never grants the server permission to read arbitrary host files. Store uploaded files persistently outside the webapp's public assets and make them retrievable through the authorized provider while disconnected from the internet. Removing one link must preserve the document and all other links.
 
+Let an uploaded Markdown document [link to ShipKeeper's own pages and show uploaded images](docs/webapp.md#links-and-images-in-a-document-d93) by document ID (D93). Treat the document as untrusted: it must not lead to a form within the app, or make the app fetch anything but those images. Say why an image cannot be shown.
+
 ## Documents of tasks (D89)
 
 Let any task carry [documents](docs/webapp.md#documents-of-tasks-and-equipment-d89), such as a photo of the problem, from the moment it is added. Save those given with a new task or follow-up in the same write. Keep them linked through completion, corrections that leave them in the list, and undo. For a unit, system or location, list every document linked to the work on it, open or closed, with the manuals of the units in scope. List each document once with all of its uses. Derive the list from the links. Never copy a link to the equipment.
@@ -615,6 +617,7 @@ Resolve this predicate before counting, summing costs, paging and generating fil
 | D90 | On a phone and with a mouse, open the explanation of severity in the task form. Press Escape. | It names each level by where the boat could still go. Escape closes only the explanation, and the entries stay. The task page, the schedule and the filters explain both too. |
 | D91 | Scroll a long list on every tab to its end, change the sort, then make the window very low. | The heading, buttons and filters do not move, and the last entry can be read. The new order starts at its first entry. In the low window everything scrolls, and all of it can be reached. |
 | D92 | On a computer that lets guests look, open Settings while its server settings cannot be loaded. Choose Dark and reload. Then open **Account** at the foot of the sidebar and sign in. | The dark theme stays after the reload. **Account** says that a guest can view records and offers **Sign in**, which comes back to the same page. The sidebar then shows the name, and opening it offers **Switch user**, which asks for the other account and comes back too. |
+| D93 | Copy the link of an uploaded photo over plain HTTP and paste it into a Markdown document that also links to a task. Upload that, read it on a phone, choose the photo and go back. Then remove the photo. | The photo shows in the text, without anything moving as it loads, and opens its document in the app. Back returns to the same place. The task opens in the app too. After the removal its description says that the document is gone. An address that is not a page of ShipKeeper neither leads anywhere nor is fetched. |
 
 ## Boundary cases
 

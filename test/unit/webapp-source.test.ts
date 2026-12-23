@@ -5,7 +5,9 @@ import { expect, it } from 'vitest'
 
 /** Newer than those browsers, or missing without HTTPS. Type checks and the build let these through. */
 const TOO_NEW =
-  /AbortSignal\.any|light-dark\(|crypto\.randomUUID|Promise\.(withResolvers|try)|(Object|Map)\.groupBy|Array\.fromAsync|@starting-style|\.(union|intersection|difference|isSubsetOf)\(/
+  /AbortSignal\.any|light-dark\(|crypto\.randomUUID|Promise\.(withResolvers|try)|(Object|Map)\.groupBy|Array\.fromAsync|@starting-style|:has\(|\.(union|intersection|difference|isSubsetOf)\(/
+/** Only the space below a row of tools. */
+const HARMLESS = ['.tools:has(+ .active) {']
 const isComment = (line: string) => /^\s*(\/\/|\*|\/\*)/.test(line)
 
 it('uses nothing the oldest supported browsers lack', () => {
@@ -13,7 +15,7 @@ it('uses nothing the oldest supported browsers lack', () => {
   const files = readdirSync(root, { recursive: true }).map(String).filter((f) => /\.(tsx?|css)$/.test(f))
   expect(files.filter((f) => f.endsWith('.css')).length).toBeGreaterThan(5)
   const found = files.flatMap((f) =>
-    readFileSync(join(root, f), 'utf8').split('\n').filter((line) => TOO_NEW.test(line) && !isComment(line)).map((line) => `${f}: ${line.trim()}`)
+    readFileSync(join(root, f), 'utf8').split('\n').filter((line) => TOO_NEW.test(line) && !isComment(line) && !HARMLESS.includes(line)).map((line) => `${f}: ${line.trim()}`)
   )
   expect(found).toEqual([])
 })

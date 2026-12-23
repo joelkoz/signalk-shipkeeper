@@ -1,5 +1,7 @@
+import { compiler } from 'markdown-to-jsx'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { imageType, isMarkdown, linkAddress } from '../src/lib/files'
+import { imageType, isMarkdown, linkAddress, markdownLink, ownAddress } from '../src/lib/files'
 
 it.each([
   ['text/markdown', 'survey.md', true],
@@ -34,3 +36,52 @@ it.each([
   ['text/plain', 'x.constructor', null],
   [null, null, null]
 ])('takes %s named %s for the image type %s', (mediaType, originalFilename, expected) => expect(imageType({ mediaType, originalFilename })).toBe(expected))
+
+const APP = 'http://boat.local:3000/signalk-shipkeeper/#/documents/x?search=a'
+it.each([
+  ['#/tasks', '#/tasks'],
+  ['#/documents/3f2504e0-4f89-41d3-9a0c-0305e82c3301', '#/documents/3f2504e0-4f89-41d3-9a0c-0305e82c3301'],
+  ['http://boat.local:3000/signalk-shipkeeper/#/tasks?status=due', '#/tasks?status=due'],
+  ['HTTP://BOAT.local:3000/signalk-shipkeeper/#/tasks', '#/tasks'],
+  // The server opens the app for these too, so they must not pass for other web pages.
+  ['http://boat.local:3000/signalk-shipkeeper#/tasks/new', '#/tasks/new'],
+  ['http://boat.local:3000/signalk-shipkeeper/index.html#/tasks', '#/tasks'],
+  ['http://boat.local:3000/signalk-shipkeeper/?x=1#/tasks', '#/tasks'],
+  ['http://boat.local:3000//SignalK-%73hipkeeper//#/tasks', '#/tasks'],
+  ['http://boat.local:3000/admin/../signalk-shipkeeper/#/tasks', '#/tasks'],
+  ['http://someone@boat.local:3000/signalk-shipkeeper/#/tasks', '#/tasks']
+])('takes %s for an address in the app', (href, expected) => expect(ownAddress(href, APP)).toBe(expected))
+it.each([
+  '#winter', '#', '', '/signalk-shipkeeper/#/tasks', 'signalk-shipkeeper/#/tasks', '//boat.local:3000/signalk-shipkeeper/#/tasks',
+  'http://boat.local:3000/signalk-shipkeeper/', 'http://boat.local:3000/signalk-shipkeeper/#tasks', 'http://boat.local:3000/%/#/tasks',
+  'http://boat.local:3000/admin/#/tasks', 'http://boat.local:3000/signalk-shipkeeper/../admin/#/tasks', 'http://boat.local:3000/signalk/v1/api#/tasks',
+  'http://boat.local/signalk-shipkeeper/#/tasks', 'https://boat.local:3000/signalk-shipkeeper/#/tasks', 'http://evil.example/signalk-shipkeeper/#/tasks',
+  'javascript:alert(1)#/tasks', 'data:text/html,x#/tasks'
+])('does not take "%s" for one', (href) => expect(ownAddress(href, APP)).toBeNull())
+
+const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+const file = { id: ID, title: 'Shaft leak', mediaType: 'image/jpeg', originalFilename: 'leak.jpg' }
+it.each([
+  ['an image is shown', {}, `![Shaft leak](#/documents/${ID})`],
+  ['a photo by its name only is shown', { mediaType: 'application/octet-stream', originalFilename: 'IMG_1.HEIC' }, `![Shaft leak](#/documents/${ID})`],
+  ['anything else is linked', { mediaType: 'application/pdf', originalFilename: 'leak.pdf' }, `[Shaft leak](#/documents/${ID})`],
+  ['Markdown is linked', { mediaType: 'text/markdown', originalFilename: 'leak.md' }, `[Shaft leak](#/documents/${ID})`],
+  ['a document kept elsewhere is linked', { mediaType: null, originalFilename: null }, `[Shaft leak](#/documents/${ID})`],
+  ['a title stays on one line', { title: ' Shaft\n leak ' }, `![Shaft leak](#/documents/${ID})`]
+])('copies a link to a document: %s', (_, change, expected) => expect(markdownLink({ ...file, ...change })).toBe(expected))
+it.each(['Seal [port] *leak*', 'a](https://evil.example) b', 'back\\slash \\] `code`', '~~old~~ <b>x</b> &amp; AT&T', 'https://yard.example/a and www.yard.example', 'port | starboard', '_x_ __y__ #1 !', '![x](y)'])(
+  'copies the title "%s" so that it reads the same in the text',
+  (title) => {
+    for (const mediaType of ['image/png', 'application/pdf']) {
+      const shown: string[] = []
+      const html = renderToStaticMarkup(compiler(`| a |\n|---|\n| ${markdownLink({ ...file, originalFilename: null, title, mediaType })} |`, {
+        disableParsingRawHTML: true,
+        overrides: {
+          a: ({ href, children }: { href: string; children: unknown }) => (shown.push(href, String(children)), null),
+          img: ({ src, alt }: { src: string; alt: string }) => (shown.push(src, alt), null)
+        }
+      }) as never)
+      expect(shown.map((s) => s.replace(/,/g, '')), html).toEqual([`#/documents/${ID}`, title])
+    }
+  }
+)
