@@ -11,6 +11,8 @@ export function ViewControl({ view, onChange }: { view: ListView; onChange(view:
   return (
     <SegmentedControl
       aria-label="View"
+      // In large text on a phone, one goes below the other instead of out of reach.
+      style={{ flexWrap: 'wrap' }}
       value={view ?? 'hierarchy'}
       onChange={(next) => onChange(next === 'flat' ? 'flat' : undefined)}
       data={[

@@ -371,10 +371,15 @@ it('D99: calls off a Select all that is still loading when the ticks are cleared
   await page.context().close()
 })
 
-it.each([['phone', 390, 100], ['small phone', 320, 100], ['phone with large text', 390, 200]] as const)('D99: keeps what has the focus out from under the bar, and the bar small, on a %s', async (name, width, text) => {
+it.each([
+  ['phone', 390, 100, false], ['small phone', 320, 100, false], ['phone with large text', 390, 200, false],
+  ['small phone with wide letters', 320, 100, true], ['phone with large and wide letters', 390, 200, true]
+] as const)('D99: keeps what has the focus out from under the bar, and the bar small, on a %s', async (name, width, text, wide) => {
   const page = await open('phone')
   await page.setViewportSize({ width, height: 700 })
   await page.evaluate((text) => void (document.documentElement.style.fontSize = `${text}%`), text)
+  // The system font of each kind of device has its own width. These are about the widest.
+  if (wide) await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }' })
   await startPicking(page)
   await rows(page).nth(16).getByRole('link').focus()
   for (let i = 0; i < 24; i++) {
@@ -389,11 +394,21 @@ it.each([['phone', 390, 100], ['small phone', 320, 100], ['phone with large text
     expect(seen, `${await focus(page)}`).toBe(true)
   }
   const { y, height } = (await picks(page).boundingBox())!
-  // Two lines where the text has its usual size. Otherwise it scrolls away and leaves the room to the list.
-  if (text === 100) expect(height).toBeLessThan(125)
+  // Two lines where the text has its usual size, or three on the smallest screen with a wide font.
+  // Otherwise it scrolls away and leaves the room to the list.
+  if (text === 100) expect(height).toBeLessThan(wide ? 700 / 3 : 125)
   else expect(y + height).toBeLessThan(0)
   await expectNoSideScroll(page)
+  // Nor is anything cut off instead, or lower than the buttons beside the search.
+  const view = page.getByRole('radiogroup', { name: 'View' })
+  const [box, flat] = [(await view.boundingBox())!, (await view.locator('label', { hasText: 'Flat' }).boundingBox())!]
+  expect(flat.x + flat.width).toBeLessThanOrEqual(box.x + box.width + 1)
+  expect(flat.y + flat.height).toBeLessThanOrEqual(box.y + box.height + 1)
+  const high = async (name: RegExp) => (await page.getByRole('button', { name }).first().boundingBox())!.height
+  expect(await high(/^Export$/)).toBeGreaterThanOrEqual(await high(/^Filters/))
   await shot(page, `picking-focus-${name}`)
+  await view.locator('label', { hasText: 'Flat' }).click()
+  await settles(() => view.getByRole('radio', { name: 'Flat' }).isChecked()).toBe(true)
   await page.context().close()
 })
 

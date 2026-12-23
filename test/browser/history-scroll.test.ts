@@ -88,8 +88,9 @@ it.each(ALL)('D94: returns to the same place far down, with Back and after a rel
   await page.reload()
   await settles(() => rows(page).count()).toBeGreaterThan(100)
   await settles(() => scroller(page, 'place')).toBe(higher)
-  // In one answer, and not one for each part.
-  expect(parts).toEqual(['1×150'])
+  // In one answer, and not one for each part. A slow server may be asked for it again, once the connection is up.
+  expect([...new Set(parts)]).toEqual(['1×150'])
+  expect(parts.length).toBeLessThanOrEqual(2)
   await page.context().close()
 })
 

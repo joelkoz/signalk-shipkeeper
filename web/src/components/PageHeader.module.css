@@ -25,6 +25,15 @@
   flex-wrap: wrap;
   gap: var(--mantine-spacing-sm);
 }
+/* A button wider than a phone, as with large text, breaks its label instead of leaving the screen. */
+.actions > :is(a, button) {
+  max-width: 100%;
+  height: auto !important;
+  min-height: max(44px, 2.75rem);
+}
+.actions :global(.mantine-Button-label) {
+  white-space: normal;
+}
 .listTitle {
   font-size: var(--mantine-h1-font-size);
   line-height: var(--mantine-h1-line-height);
