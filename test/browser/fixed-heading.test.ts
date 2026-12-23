@@ -321,8 +321,11 @@ it('D91: stays below the notice that the boat cannot be reached', async () => {
   await page.setViewportSize({ width: 1280, height: 600 })
   await page.evaluate(() => window.scrollTo(0, 5000))
   await settles(() => page.evaluate(() => scrollY)).toBeGreaterThan(100)
-  const [n, h] = [(await page.getByRole('status').filter({ has: notice }).boundingBox())!, (await page.locator('[data-list-pane] header').boundingBox())!]
-  expect(h.y).toBeGreaterThanOrEqual(n.y + n.height)
+  // The list takes its new height a moment after the window has.
+  await settles(async () => {
+    const [n, h] = [(await page.getByRole('status').filter({ has: notice }).boundingBox())!, (await page.locator('[data-list-pane] header').boundingBox())!]
+    return h.y - (n.y + n.height)
+  }).toBeGreaterThanOrEqual(0)
 
   await upcoming.getByText('Not connected to the boat.').waitFor()
   await expectBelowHeading(upcoming)
