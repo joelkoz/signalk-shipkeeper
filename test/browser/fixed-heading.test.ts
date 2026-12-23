@@ -169,6 +169,137 @@ it('D91: starts at the top again when something else is listed, and keeps the op
   await again.context().close()
 })
 
+const inSight = (page: Page) => body(page).evaluate((e) => {
+  const [r, b] = [e.querySelector('[aria-current="true"]')!.getBoundingClientRect(), e.getBoundingClientRect()]
+  return r.top >= b.top - 1 && r.bottom <= b.bottom + 1
+})
+/** Holds one answer back until the returned function is called. */
+async function holdBack(page: Page, url: string) {
+  let arrive = () => {}
+  const arrived = new Promise<void>((done) => (arrive = done))
+  await page.route(url, async (route) => (await arrived, route.continue()))
+  return arrive
+}
+const height = (page: Page) => body(page).evaluate((e) => e.scrollHeight)
+
+const LATE = [
+  ['Schedules', '#/schedules?search=pump', '**/plugins/signalk-shipkeeper/upcoming'],
+  ['Canceled tasks', '#/tasks?state=canceled', '**/plugins/signalk-shipkeeper/generation']
+] as const
+const USED: Record<string, ((page: Page) => Promise<unknown>) | null> = {
+  'nobody uses the list': null,
+  // In sight still, but not all of it.
+  'someone scrolls a little': async (page) => {
+    await body(page).hover()
+    const before = await body(page).evaluate((e) => e.scrollTop)
+    await page.mouse.wheel(0, -30)
+    await settles(() => body(page).evaluate((e) => e.scrollTop)).toBeLessThan(before)
+  },
+  'it is scrolled away without the mouse or keyboard': (page) => body(page).evaluate((e) => void (e.scrollTop = 0)),
+  'someone is reading the record': async (page) => {
+    await page.locator('[data-detail-pane]').hover()
+    await page.mouse.wheel(0, 30)
+    await page.keyboard.press('Shift')
+  }
+}
+it.each(LATE.flatMap(([name, path, late]) => Object.keys(USED).map((used) => [name, used, path, late] as const)))('D91: keeps the entry a link opens in sight as the rows of %s fill in, where %s', async (_, used, path, late) => {
+  const list = await app.open(path)
+  await body(list).locator('[aria-current="true"]').waitFor()
+  const last = (await body(list).locator('a').last().getAttribute('href'))!
+  await list.context().close()
+
+  const page = await app.open('#/upcoming')
+  await page.goto('about:blank')
+  const arrive = await holdBack(page, late)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/${last}`)
+  await body(page).locator('[aria-current="true"]').waitFor()
+  await settles(() => inSight(page)).toBe(true)
+  const before = await height(page)
+  await USED[used]?.(page)
+  await page.waitForTimeout(200)
+  arrive()
+  // Every row got taller.
+  await settles(() => height(page)).toBeGreaterThan(before + 300)
+  await page.waitForTimeout(300)
+  expect(await inSight(page)).toBe(used === 'nobody uses the list' || used === 'someone is reading the record')
+  await page.context().close()
+})
+
+it('D91: keeps the entry a link opens in sight in a low window too, where all of the list scrolls', async () => {
+  const [name, path, late] = LATE[0]
+  const list = await app.open(path)
+  await body(list).locator('[aria-current="true"]').waitFor()
+  const last = (await body(list).locator('a').last().getAttribute('href'))!
+  await list.context().close()
+  const page = await app.open('#/upcoming')
+  await page.setViewportSize({ width: 1280, height: 340 })
+  await page.goto('about:blank')
+  const arrive = await holdBack(page, late)
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/${last}`)
+  const pane = page.locator('[data-list-pane][data-whole]')
+  const row = pane.locator('[data-list-body] [aria-current="true"]')
+  const seen = async () => {
+    const [r, p] = [(await row.boundingBox())!, (await pane.boundingBox())!]
+    return r.y >= p.y - 1 && r.y + r.height <= p.y + p.height + 1
+  }
+  await row.waitFor()
+  await settles(seen).toBe(true)
+  const before = await height(page)
+  arrive()
+  await settles(() => height(page)).toBeGreaterThan(before + 300)
+  await page.waitForTimeout(300)
+  expect(await seen(), name).toBe(true)
+  await page.context().close()
+})
+
+it('D91, D94: returns to the same place after a reload when the rows fill in late', async () => {
+  const page = await app.open('#/tasks?state=canceled')
+  await body(page).locator('[aria-current="true"]').waitFor()
+  await page.goto(`${page.url().split('#')[0]}${await body(page).locator('a').last().getAttribute('href')}`)
+  await settles(() => inSight(page)).toBe(true)
+  await page.waitForLoadState('networkidle')
+  const [place, tall] = [await body(page).evaluate((e) => e.scrollTop), await height(page)]
+  expect(place).toBeGreaterThan(300)
+  const arrive = await holdBack(page, '**/plugins/signalk-shipkeeper/generation')
+  await page.reload()
+  await settles(() => body(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(300)
+  expect(await height(page)).toBeLessThan(tall - 300)
+  arrive()
+  await settles(() => height(page)).toBe(tall)
+  await settles(() => body(page).evaluate((e) => e.scrollTop)).toBe(place)
+  expect(await inSight(page)).toBe(true)
+  await page.context().close()
+})
+
+it.each(['chosen in the list', 'opened by a link'])('D91, D94: shows a new first entry without following the open one, %s', async (how) => {
+  const page = await app.open('#/tasks')
+  await body(page).locator('[aria-current="true"]').waitFor()
+  await page.waitForLoadState('networkidle')
+  // The last one that is all in sight, which a new one pushes out.
+  const n = await body(page).evaluate((e) => {
+    const end = e.getBoundingClientRect().bottom
+    return [...e.querySelectorAll('[data-entry]')].findLastIndex((r) => r.getBoundingClientRect().bottom <= end)
+  })
+  const entry = body(page).locator('[data-entry]').nth(n).locator('a').first()
+  const href = (await entry.getAttribute('href'))!
+  if (how === 'chosen in the list') await entry.click()
+  else {
+    await page.goto('about:blank')
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/${href}`)
+  }
+  await settles(() => body(page).locator('[aria-current="true"]').getAttribute('href')).toBe(href)
+  await settles(() => inSight(page)).toBe(true)
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(300)
+  expect(await body(page).evaluate((e) => e.scrollTop)).toBe(0)
+  const title = `Pumping out, ${how}`
+  await app.api.create('shipkeeperTasks', { title, target: { kind: 'vessel' }, priority: 'urgent' })
+  await body(page).getByText(title).waitFor()
+  await page.waitForTimeout(300)
+  expect(await body(page).evaluate((e) => e.scrollTop)).toBe(0)
+  await page.context().close()
+})
+
 it('D91: gives the entries the whole height in a low window, and takes it back', async () => {
   const page = await app.open('#/tasks')
   const pane = page.locator('[data-list-pane]')

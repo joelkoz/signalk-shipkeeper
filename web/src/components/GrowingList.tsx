@@ -6,12 +6,11 @@ import { forgetPlace, keepListPlace, listPlace } from '../app/router'
 import { BLOCK, counted } from '../lib/blocks'
 import { useOffline } from '../session/live'
 import classes from './GrowingList.module.css'
-import { scrollerOf } from './ListBody'
+import { USES, letGo, scrollerOf } from './ListBody'
 import { isNew, toRecord, usePane } from './ListDetail'
 
 /** The next block is read once the end is this close to being seen, in pixels. */
 const NEAR = 800
-const USES = ['wheel', 'touchstart', 'pointerdown', 'keydown']
 /** Marks each entry, with its ID. */
 export const entry = (id: string) => ({ 'data-entry': id })
 
@@ -79,19 +78,31 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
     returning.current = old ? undefined : listPlace(listed)
     if (pane === 'list' && returning.current?.top !== undefined) shown.current = selected
   }, [listed, old])
+  // Another record opened meanwhile, not just the first one that opens by itself.
+  const opened = useRef(selected)
   useEffect(() => {
+    if (opened.current !== null && opened.current !== selected) returning.current = undefined
+    opened.current = selected
+  }, [selected])
+  const goBack = useRef(() => {})
+  goBack.current = () => {
     const place = returning.current
-    if (place && (count >= Math.min(place.count, total) || list.failed)) {
-      returning.current = undefined
-      const { scroller } = viewOf(box.current!)
+    if (place && (count >= Math.min(place.count, total) || list.failed) && box.current?.getClientRects().length) {
+      const { scroller } = viewOf(box.current)
       if (pane === 'list' && place.top !== undefined) scroller.scrollTop = place.top
+      // Its entries can still get taller, as when dates arrive, and only then is it long enough.
+      if (pane === 'list' && place.top !== undefined && place.boxes === boxes && scroller.scrollTop < place.top - 1) return
+      returning.current = undefined
       // With or without boxes, the entries above it have another height.
-      const first = place.first && place.boxes !== boxes ? entriesIn(box.current!).find((r) => r.dataset.entry === place.first!.id) : undefined
+      const first = place.first && place.boxes !== boxes ? entriesIn(box.current).find((r) => r.dataset.entry === place.first!.id) : undefined
       if (first) {
         forgetPlace()
         scroller.scrollTop += first.getBoundingClientRect().top - place.first!.at
       }
     }
+  }
+  useEffect(() => {
+    goBack.current()
     keep.current()
     near.current()
   })
@@ -100,7 +111,10 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
       keep.current()
       near.current()
     }
-    const observer = new ResizeObserver(() => near.current())
+    const observer = new ResizeObserver(() => {
+      goBack.current()
+      near.current()
+    })
     observer.observe(box.current!)
     window.addEventListener('scroll', moved, { capture: true, passive: true })
     window.addEventListener('resize', moved)
@@ -195,6 +209,8 @@ class InPlace extends Component<InPlaceProps, object, Before | null> {
     if (!before) return
     const box = this.#box.current!
     const rows = entriesIn(box)
+    // More at the end is the same list. So is what an entry says about itself.
+    if ([...before.ids].some((id, i) => rows[i]?.dataset.entry !== id)) letGo(box)
     const moves = rows
       .filter((r) => before.tops.has(r.dataset.entry!))
       .map((r) => r.getBoundingClientRect().top - before.tops.get(r.dataset.entry!)!)

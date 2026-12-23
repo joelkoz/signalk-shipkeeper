@@ -648,6 +648,31 @@ describe('D85: schedules by rule', () => {
     })).toBe(true)
     await page.context().close()
   })
+
+  it.each(['a link opens', 'opens by itself'])('D85, D91: does not take someone who scrolls the list to a schedule that %s and whose row comes later', async (how) => {
+    await Promise.all(Array.from({ length: 30 }, async (_, i) =>
+      app.api.create('shipkeeperDefinitions', { target: { kind: 'component', id: await unitFor(`Spare hose ${i}`) }, ownProcedure: every(null, 12, `Inspect hose ${i}`) })))
+    const { id } = Object.values<any>(await app.api.list('shipkeeperDefinitions')).find((d) => d.templateId && d.status === 'active')
+    const page = await openAt(app, '#/upcoming', 'desktop')
+    await page.goto('about:blank')
+    let arrive = () => {}
+    const arrived = new Promise<void>((done) => (arrive = done))
+    await page.route('**/resources/shipkeeperTemplates', async (route) => (await arrived, route.continue()))
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/schedules${how === 'a link opens' ? `/${id}` : ''}`)
+    const list = page.locator('[data-list-pane] [data-list-body]')
+    await list.getByText('Your own').waitFor()
+    await list.hover()
+    await page.mouse.wheel(0, 50_000)
+    await settles(() => list.evaluate((e) => Math.round(e.scrollHeight - e.clientHeight - e.scrollTop))).toBeLessThan(2)
+    expect(await list.locator('[aria-current="true"]').count()).toBe(0)
+    const top = await list.evaluate((e) => e.scrollTop)
+    expect(top).toBeGreaterThan(300)
+    arrive()
+    await list.locator('[aria-current="true"]').waitFor()
+    await page.waitForTimeout(300)
+    expect(await list.evaluate((e) => e.scrollTop)).toBeGreaterThanOrEqual(top)
+    await page.context().close()
+  })
 })
 
 describe('D17: meters on their equipment', () => {
