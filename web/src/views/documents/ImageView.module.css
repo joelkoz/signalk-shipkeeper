@@ -1,25 +1,30 @@
 /* What the dialog leaves after its title, a way back, the file's name and the tools below. */
-.frame {
+.space {
   position: relative;
-  display: flex;
   height: calc(90dvh - 15rem - var(--back-space, 0px));
   min-height: 12rem;
+}
+.frame {
+  display: flex;
+  height: 100%;
   overflow: auto;
   background: var(--page);
   border: 1px solid var(--line);
   border-radius: var(--mantine-radius-sm);
-  /* Panning and pinching stay. A double tap does not also zoom the page. */
-  touch-action: pan-x pan-y pinch-zoom;
+  /* Panning stays. pinch.ts zooms the image, and a double tap does not zoom the page. */
+  touch-action: pan-x pan-y;
 }
 @media (max-width: 47.99em) {
-  .frame {
-    height: calc(100dvh - 15rem - var(--back-space, 0px));
+  .space {
+    height: calc(100dvh - 15rem - 44px - var(--back-space, 0px));
   }
 }
-/* Measures the frame, without the scroll bars that a large image adds. */
-.space {
+/* Measures the room inside the frame's border. It is not in the frame, where scroll
+   bars would take some of that room. A drawing's size follows from it, so the bars
+   could then come and go without end. */
+.size {
   position: absolute;
-  inset: 0;
+  inset: 1px;
   visibility: hidden;
 }
 /* Centers a small image without cutting off the start of a large one. */
@@ -33,21 +38,71 @@
      new size would then not count yet when ImageView scrolls to the middle. */
   transition-property: none;
 }
-.enlarges {
+.frame > img[data-click='enlarge'] {
   cursor: zoom-in;
 }
-.frame[data-full] > .enlarges {
+.frame > img[data-click='fit'] {
+  cursor: zoom-out;
+}
+.frame > img[data-click='move'] {
   cursor: grab;
 }
-.frame[data-full]:active > .enlarges {
+.frame:active > img[data-click='move'] {
   cursor: grabbing;
 }
 .tools {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
+  gap: 0 var(--mantine-spacing-md);
   margin-top: var(--mantine-spacing-sm);
+}
+/* Beside the buttons on a phone it takes more than one line. */
+.pixels {
+  flex: 1;
+  line-height: 1.2;
+}
+.zoom {
+  display: flex;
+  flex: 2;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+/* Mantine's slider, tall enough for a finger. */
+.slider,
+.track {
+  height: 44px;
+}
+.slider {
+  flex: 1;
+}
+/* The knob takes a touch 10 px around it, which its border is part of. */
+.thumb::before {
+  content: '';
+  position: absolute;
+  inset: calc(-10px - 0.25rem);
+}
+/* Where full size is. Mantine's own mark hardly shows on the empty part of the line. */
+.mark:not([data-filled]) {
+  background: var(--branch);
+}
+.level {
+  min-width: 3em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.presses {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+}
+/* Upright, a phone has no room for the slider beside the rest. */
+@media (max-width: 47.99em) and (min-height: 30.01em) {
+  .tools {
+    flex-wrap: wrap;
+  }
+  .zoom {
+    order: -1;
+    flex-basis: 100%;
+  }
 }
 /* A phone on its side: the tools go beside the image. */
 @media (max-height: 30em) {
@@ -55,14 +110,24 @@
     display: flex;
     gap: var(--mantine-spacing-sm);
   }
-  .frame {
+  .space {
     flex: 1;
+    min-width: 0;
     height: calc(100dvh - 11rem - var(--back-space, 0px));
     min-height: 8rem;
   }
   .tools {
     flex-direction: column;
-    align-items: flex-end;
+    align-items: stretch;
+    width: 11rem;
     margin-top: 0;
+  }
+  .pixels,
+  .zoom {
+    flex: none;
+  }
+  .presses {
+    flex-direction: column;
+    gap: 0.25rem;
   }
 }

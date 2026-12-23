@@ -89,12 +89,13 @@ async function quit(browser: Browser | undefined, mark: string) {
   await closed
 }
 
-export async function startApp({ secure = true, env }: { secure?: boolean; env?: Record<string, string> } = {}): Promise<App> {
+/** `scrollBars` shows them as Windows and Linux do, taking room. Playwright hides them otherwise. */
+export async function startApp({ secure = true, env, scrollBars = false }: { secure?: boolean; env?: Record<string, string>; scrollBars?: boolean } = {}): Promise<App> {
   const server = await startServer({ secure, env })
   let browser: Browser | undefined
   const mark = `--shipkeeper-test=${randomUUID()}`
   try {
-    browser = await chromium.launch({ channel: 'chrome', args: [mark] })
+    browser = await chromium.launch({ channel: 'chrome', args: [mark], ignoreDefaultArgs: scrollBars ? ['--hide-scrollbars'] : [] })
     const { body } = await server.request(`${PLUGIN_BASE}/generation`, { as: 'admin' })
     const problems: string[] = []
     const app: App = {

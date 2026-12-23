@@ -34,7 +34,8 @@ export function DocumentViewer({ document: d, image, opened, onClose }: { docume
     return () => void delete document.body.dataset.viewing
   }, [opened])
   return (
-    <Modal opened={opened} onClose={onClose} title={d.title} size={image ? '75rem' : 'xl'} fullScreen={compact || low} returnFocus={false} classNames={{ inner: classes.sheet, content: classes.sheet, overlay: classes.unprinted, close: classes.unprinted }}>
+    // Mantine's dialogs stop the browser from zooming the page, which someone may need to read a document.
+    <Modal opened={opened} onClose={onClose} title={d.title} size={image ? '75rem' : 'xl'} fullScreen={compact || low} returnFocus={false} removeScrollProps={{ allowPinchZoom: true }} classNames={{ inner: classes.sheet, content: classes.sheet, overlay: classes.unprinted, close: classes.unprinted }}>
       {from.current !== undefined && (
         <Button variant="subtle" className={`${classes.back} ${classes.unprinted}`} onClick={() => back(link('documents'))} leftSection={<IconChevronLeft size={18} aria-hidden />}>
           Back to {from.current}

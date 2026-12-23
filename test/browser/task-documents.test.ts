@@ -49,7 +49,7 @@ it.each(ALL)('D89: a photo added to an open task stays with it, its history and 
   await documents(page).getByRole('button', { name: 'Add a document' }).click()
   await addPhoto(page, `Leak ${size}`)
   await documents(page).getByRole('button', { name: `View Document: Leak ${size}` }).click()
-  await page.getByRole('dialog', { name: `Leak ${size}` }).getByRole('img').waitFor()
+  await page.getByRole('dialog', { name: `Leak ${size}` }).getByRole('img', { name: `Leak ${size}` }).waitFor()
   await page.keyboard.press('Escape')
   await expectNoSideScroll(page)
   await shot(page, `task-documents-${size}`, true)
@@ -74,7 +74,7 @@ it.each(ALL)('D89: a photo added to an open task stays with it, its history and 
   await expectNoSideScroll(page)
   await shot(page, `equipment-documents-${size}`, true)
   await row(page, `Leak ${size}`).getByRole('button', { name: `View Document: Leak ${size}` }).click()
-  await page.getByRole('dialog', { name: `Leak ${size}` }).getByRole('img').waitFor()
+  await page.getByRole('dialog', { name: `Leak ${size}` }).getByRole('img', { name: `Leak ${size}` }).waitFor()
   await page.context().close()
 })
 

@@ -428,7 +428,11 @@ The formatter is `markdown-to-jsx`. It makes React elements, never HTML strings,
 
 Images:
 
-- Fit the image to the dialog, the right way up. **Full size** shows each pixel, and so does choosing a spot in the image, which then stays in the middle. Move around by dragging, scrolling or with the arrow keys. The same spot stays in the middle when a tablet is turned. A small image is not enlarged. An SVG drawing stays sharp, so it is, and has **Enlarge** instead.
+- Fit the image to the dialog, the right way up. The **Zoom** slider enlarges it from there, by the same factor at each step, and shows the level. 100% is full size, where each pixel shows, and has a mark on the slider that no step skips. It goes on to 400%, to read a serial number in a small photo. **Fit to window** and **Full size** each take one press.
+- Choosing a spot in the image shows it at full size with that spot in the middle. Choosing the image again fits it. Move around by dragging, scrolling or with the arrow keys. What is in the middle stays there while the zoom changes and when a tablet is turned.
+- An image that fits at full size is not enlarged until someone asks. It then has **Enlarge**, to 300%, instead of **Full size**.
+- An SVG drawing stays sharp, so it always fills the dialog. It has no pixels to count, so 100% is what fits. **Enlarge** makes it three times as large, or shows it at its own size if that is larger, also after a tablet is turned. The slider goes to three times that.
+- Pinching with two fingers or on a trackpad changes the same zoom, around the fingers or the pointer (`pinch.ts`). Over the image it replaces the browser's own zoom, also with Ctrl and a mouse wheel. Elsewhere in the dialog the browser's zoom still works, and once the page itself is zoomed it works everywhere, so that there is always a way back. Two fingers have to start together: once one is moving the image, a second does nothing until both are lifted. The browser does not allow more, unless the app gives up its smooth scrolling.
 - The title is the image's description for a screen reader. The image has a white background, because a drawing may be black lines on nothing.
 - Show what can be read of a damaged image, and say that part may be missing. Safari cannot tell, so there it only looks incomplete. An image of which nothing can be read gets a message instead.
 - A download that brings nothing for 30 seconds has failed. A slow one may take as long as it needs.
