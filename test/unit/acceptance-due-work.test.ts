@@ -191,7 +191,7 @@ it('keeps the tasks and services of a run whose summary has expired (D71)', asyn
   const { services } = boat
   const fixed = (title: string, firstDate: string) => boat.schedule({ title, calendar: { kind: 'fixedAnnual', firstDate } })
   const [first, second] = [fixed('Survey', '2027-01-15'), fixed('Registration', '2027-01-17')]
-  const old = boat.enable()!
+  const old = (await boat.enable())!
   expect(old).toMatchObject({ createdCount: 1 })
   const [done] = boat.pending(first)
   services.tasks.complete(ann, done!.id, done!.revision, { serviceDate: '2027-01-15', dateQuality: 'actual', notes: 'Passed' })

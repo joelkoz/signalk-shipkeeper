@@ -1,11 +1,11 @@
 import { Alert, Anchor, Button, Group, NumberInput, Stack, Switch, Text } from '@mantine/core'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { call, serverNow } from '../../api/client'
 import { explain } from '../../api/errors'
 import { useGrowing } from '../../api/growing'
 import { useOperation } from '../../api/queries'
 import type { GenerationRun, GenerationStatus, Result } from '../../api/types'
-import { link, listPlace } from '../../app/router'
+import { currentPath, link, listPlace } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { useConfirm } from '../../components/confirm'
 import { GrowingList, entry } from '../../components/GrowingList'
@@ -27,6 +27,7 @@ import { RunResult } from './RunResult'
 import classes from './Settings.module.css'
 import { PENDING, READING, countsText, outcomeText, triggerText } from './words'
 
+const ON = 'Automatic tasks are on.'
 type Preview = Result<'previewGeneration'>
 type Shown = { kind: 'preview'; result: Preview } | { kind: 'run'; result: GenerationRun }
 
@@ -61,55 +62,80 @@ function Control({ status }: { status: GenerationStatus }) {
   const save = useSave()
   const [shown, setShown] = useState<Shown | null>(null)
   const [looking, setLooking] = useState(false)
-  const [running, setRunning] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const busy = save.busy || looking
+  /** What waits for the meters. */
+  const [reading, setReading] = useState<'run' | 'switch' | null>(null)
+  const [failed, setFailed] = useState<{ title: string; error: unknown } | null>(null)
+  // It says that automatic tasks are off, which another device can change.
+  useEffect(() => setFailed(null), [settings.enabled])
+  /** Aborted when this page goes away, even if the person is back on a new one by then. */
+  const gone = useRef(new AbortController())
+  useEffect(() => {
+    const mine = (gone.current = new AbortController())
+    return () => mine.abort()
+  }, [])
+  const busy = save.busy || looking || reading !== null
 
+  /** For what nobody has to know the end of, so trying again is harmless. */
+  async function attempt<R>(title: string, work: () => Promise<R>): Promise<R | null> {
+    setFailed(null)
+    try {
+      return await work()
+    } catch (error) {
+      setFailed({ title, error })
+      return null
+    }
+  }
   async function preview(): Promise<Preview | null> {
     setLooking(true)
-    setError(null)
-    try {
-      return await call('previewGeneration', {})
-    } catch (problem) {
-      setError(problem)
-      return null
-    } finally {
-      setLooking(false)
-    }
+    const result = await attempt('Could not preview', () => call('previewGeneration', {}))
+    setLooking(false)
+    return result
   }
   async function showPreview() {
     const result = await preview()
     if (result) setShown({ kind: 'preview', result })
   }
   async function runNow() {
-    setRunning(true)
+    setReading('run')
     const result = await save.run(runIntent(), { late: reportRun })
-    setRunning(false)
+    setReading(null)
     if (result) setShown({ kind: 'run', result })
   }
+  /** Reads the meters before it counts, so that the numbers are those of the run that follows (D36, D70). */
+  async function confirmed(): Promise<boolean> {
+    const started = currentPath()
+    const { signal } = gone.current
+    const left = () => signal.aborted || currentPath() !== started
+    setReading('switch')
+    const read = await attempt('Could not read the meters. Automatic tasks are still off.', () => call('readMeters', {}))
+    const expected = read && (await preview())
+    setReading(null)
+    // A question on another page would be about something they are no longer looking at.
+    if (left()) toast.attention('Automatic tasks are still off', 'You left before you confirmed that they should be turned on.')
+    if (!read || !expected || left()) return false
+    const now = expected.createdCount + expected.reactivatedCount
+    return confirm({
+      title: 'Turn on automatic tasks?',
+      body: (
+        <Stack gap="sm">
+          <div>Do this once you have entered the past service you know about. Every schedule is checked right away, then each night.</div>
+          <div>
+            <strong>{now === 0 ? 'No tasks are due now' : `${now} ${now === 1 ? 'task is' : 'tasks are'} created now`}</strong>
+            {expected.skippedCount > 0 && `, and ${expected.skippedCount} ${expected.skippedCount === 1 ? 'schedule is' : 'schedules are'} skipped`}.{expected.skippedCount > 0 && ' Preview says why.'}
+          </div>
+          {read.metersPending && <div>Some meters have not been read yet, so more work may be due. Its schedules are checked if a new reading arrives.</div>}
+        </Stack>
+      ),
+      action: 'Turn on'
+    }, signal)
+  }
   async function change(enabled: boolean) {
-    if (enabled) {
-      const expected = await preview()
-      if (!expected) return
-      const now = expected.createdCount + expected.reactivatedCount
-      const agreed = await confirm({
-        title: 'Turn on automatic tasks?',
-        body: (
-          <Stack gap="sm">
-            <div>Do this once you have entered the past service you know about. Every schedule is checked right away, then each night.</div>
-            <div>
-              <strong>{now === 0 ? 'No tasks are due now' : `${now} ${now === 1 ? 'task is' : 'tasks are'} created now`}</strong>
-              {expected.skippedCount > 0 && `, and ${expected.skippedCount} ${expected.skippedCount === 1 ? 'schedule is' : 'schedules are'} skipped`}.{expected.skippedCount > 0 && ' Preview says why.'}
-            </div>
-          </Stack>
-        ),
-        action: 'Turn on'
-      })
-      if (!agreed) return
-    }
-    const saved = await save.run(settingsIntent(settings.revision, { enabled }))
+    if (enabled && !(await confirmed())) return
+    if (enabled) setReading('switch')
+    const saved = await save.run(settingsIntent(settings.revision, { enabled }), enabled ? { late: ({ run }) => (run ? reportRun(run, ON) : toast.success(ON)) } : {})
+    setReading(null)
     if (!saved) return
-    toast.success(enabled ? 'Automatic tasks are on.' : 'Automatic tasks are off. Existing tasks stay.')
+    toast.success(enabled ? ON : 'Automatic tasks are off. Existing tasks stay.')
     setShown(saved.run ? { kind: 'run', result: saved.run } : null)
   }
 
@@ -124,7 +150,7 @@ function Control({ status }: { status: GenerationStatus }) {
               <Text c="dimmed">
                 {settings.enabled
                   ? `Schedules are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}), after reading the meters connected to Signal K. They are also checked when a reading or record is entered.`
-                  : `Upcoming maintenance still shows, but nothing is added to the task list. When on, schedules are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}).`}
+                  : `Upcoming maintenance still shows, but nothing is added to the task list. Turning it on reads the meters connected to Signal K and checks every schedule. After that, they are checked every night at ${clock(settings.nightlyTime)} (${settings.serverTimeZone}).`}
               </Text>
             </div>
             <Switch size="lg" label={settings.enabled ? 'On' : 'Off'} aria-label="Create tasks automatically" checked={settings.enabled} disabled={!canWrite || offline || busy} onChange={(e) => void change(e.currentTarget.checked)} />
@@ -133,16 +159,16 @@ function Control({ status }: { status: GenerationStatus }) {
           <div>
             <Group>
               <Button variant="default" onClick={() => void showPreview()} loading={looking} disabled={offline || busy}>Preview</Button>
-              {canWrite && <Button onClick={() => void runNow()} loading={save.busy} disabled={offline || busy || !settings.enabled} aria-describedby="run-note">Run now</Button>}
+              {canWrite && <Button onClick={() => void runNow()} loading={reading === 'run'} disabled={offline || busy || !settings.enabled} aria-describedby="run-note">Run now</Button>}
             </Group>
             <Text c="dimmed" mt="xs" id="run-note" role="status">
-              {running
+              {reading
                 ? READING
                 : `Preview shows what would happen and changes nothing.${!canWrite ? '' : settings.enabled ? ' Run now reads the meters connected to Signal K first.' : ' Run now works once automatic tasks are on.'}`}
             </Text>
           </div>
           <SaveNotice save={save} />
-          {error !== null && <Alert color="red" title="Could not preview" role="alert">{explain(error)}</Alert>}
+          {failed && <Alert color="red" title={failed.title} role="alert">{explain(failed.error)}</Alert>}
         </Stack>
       </Panel>
       {shown && vessel && (

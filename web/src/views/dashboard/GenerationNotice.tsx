@@ -21,10 +21,10 @@ export function retryText(retry: GenerationStatus['retry'], at: (instant: string
   return `Retry ${retry.nextAttempt} of ${RETRIES} at ${at(retry.nextRetryAt)}.`
 }
 
-/** Briefly says how a run ended, where its result is not shown. */
-export function reportRun({ outcome, metersPending }: GenerationRun) {
-  if (outcome === 'succeeded') toast.success(`Every schedule was checked.${metersPending ? ` ${PENDING}` : ''}`)
-  else toast.attention('Some schedules could not be checked', 'Open Settings, then Automatic tasks, for details.')
+/** Briefly says how a run ended, where its result is not shown. `before` is what else the same change did. */
+export function reportRun({ outcome, metersPending }: GenerationRun, before = '') {
+  if (outcome === 'succeeded') toast.success([before, 'Every schedule was checked.', metersPending && PENDING].filter(Boolean).join(' '))
+  else toast.attention('Some schedules could not be checked', [before, 'Open Settings, then Automatic tasks, for details.'].filter(Boolean).join(' '))
 }
 
 /** Warns when automatic tasks failed (D72, D73), and says when they are off. */

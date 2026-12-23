@@ -5,7 +5,7 @@ import type { Database } from '../storage/database.js'
 import { Catalog, type CatalogType } from './catalog.js'
 import { type Clock, Core, RESOURCES, type ResourceType, type ResourceVersion, systemClock } from './core.js'
 import { ServiceError, notFound } from './errors.js'
-import { Generation, type GenerationWarning, type Timers } from './generation.js'
+import { Generation, type GenerationWarning, type ReadOutcome, type Timers } from './generation.js'
 import { Lifecycle } from './lifecycle.js'
 import { Meters } from './meters.js'
 import { Queries } from './queries.js'
@@ -19,8 +19,8 @@ export interface ServiceOptions {
   onWarning?(warning: GenerationWarning | null): void
   onGenerationChange?(): void
   unitsOf?(path: string): string | undefined
-  /** Reads every meter connected to Signal K. Each night and Run Now start with it (D22, D70). */
-  readMeters?(): Promise<void>
+  /** Reads every meter connected to Signal K. Each night, a retry, Run Now and turning generation on start with it (D22, D70). */
+  readMeters?(): Promise<ReadOutcome>
   /** What Signal K shows for a connected meter now, or null. Answers within a few seconds (D88). */
   latestSample?(meterId: string): Promise<SignalKSample | null>
   /** Where uploads are kept. Without it, only external documents work. */

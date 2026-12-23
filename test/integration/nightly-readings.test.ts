@@ -101,4 +101,26 @@ it('Run Now reads the meters from the history first, and creates the work that h
   await s.request(`${PLUGIN_BASE}/generation/settings`, { as: 'writer', method: 'POST', body: { expectedRevision: settings.revision, enabled: false } })
   expect((await s.request(`${PLUGIN_BASE}/generation/run`, { as: 'writer', method: 'POST', body: {} })).status).toBe(409)
   expect((await meter()).physicalReading).toBe(1001 * HOUR)
+
+  // The engine ran while generation was off. A preview counts with current readings once they were asked for.
+  record({ [PATH]: [['2027-03-01T16:45:00.000Z', 1003 * HOUR]] })
+  const as = (user: 'reader' | 'writer') => s.request(`${PLUGIN_BASE}/meters/read`, { as: user, method: 'POST', body: {} })
+  expect((await as('reader')).status).toBe(401)
+  expect(await as('writer')).toMatchObject({ status: 200, body: { metersPending: false } })
+  expect((await meter()).physicalReading).toBe(1003 * HOUR)
+})
+
+it('turning generation on reads the meters first, and creates the work that has come due (D19, D36, D70)', async () => {
+  const { s, record, get, meter, work } = await engineAt999Hours({ TZ: 'UTC', TEST_CLOCK: '2027-03-01T17:00:00Z' })
+  const turn = async (enabled: boolean) => {
+    const { settings } = await get(`${PLUGIN_BASE}/generation`)
+    return s.request(`${PLUGIN_BASE}/generation/settings`, { as: 'writer', method: 'POST', body: { expectedRevision: settings.revision, enabled } })
+  }
+  await turn(false)
+  record({ [PATH]: [['2027-02-20T10:00:07.000Z', 999 * HOUR], ['2027-03-01T16:30:12.000Z', 1001 * HOUR]] })
+  expect(await turn(true)).toMatchObject({
+    status: 200, body: { settings: { enabled: true }, run: { trigger: 'enable', outcome: 'succeeded', createdCount: 1, metersPending: false } }
+  })
+  expect((await meter()).physicalReading).toBe(1001 * HOUR)
+  expect(await work()).toHaveLength(1)
 })

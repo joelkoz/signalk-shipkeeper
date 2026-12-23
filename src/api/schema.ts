@@ -361,7 +361,7 @@ export const SCHEMAS: Record<string, Schema> = {
         ['manual', 'signalk', 'signalkWithFallback'],
         'Where readings come from. signalk is read only. The other two take readings entered by hand.'
       ),
-      path: nStr('Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received.'),
+      path: nStr('Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, before a check that someone asks for, and when readMeters asks for it: the last value that a Signal K history provider has, or else the last one received.'),
       maxAgeSeconds: nullable(int('Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting.', { minimum: 1 })),
       currentObservationId: nUuid('Derived. The latest accepted reading.'),
       currentOffset: num('Derived. The offset in effect now. Zero until changed. Change it with the offset operations.'),
@@ -898,7 +898,7 @@ export const SCHEMAS: Record<string, Schema> = {
     {
       revision: int('Increases on each edit. Send the value you read when editing.'),
       installationId: uuid('Stable identity of this installation. A sandbox has its own.'),
-      enabled: bool('Automatic task generation. Off until the owner turns it on. Turning it on evaluates every schedule at once.'),
+      enabled: bool('Automatic task generation. Off until the owner turns it on. Turning it on reads the connected meters and evaluates every schedule.'),
       retentionDays: int('Days to keep run summaries. Starts at 30.', { minimum: 1 }),
       serverTimeZone: str("The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server."),
       vesselDate: date('Today in that time zone.'),
@@ -922,7 +922,7 @@ export const SCHEMAS: Record<string, Schema> = {
       id: uuid('Stable ID.'),
       trigger: oneOf(
         ['enable', 'startup', 'nightly', 'meter', 'manual', 'retry', 'change'],
-        "What started it. meter follows a new reading, including those that each night starts with. manual reads the meters first and covers those readings itself. change follows an edit to a schedule, to its service history or to its meter's offset."
+        "What started it. meter follows a new reading, including those that a night or a retry starts with. enable and manual read the meters first and cover those readings themselves. startup uses the stored readings. change follows an edit to a schedule, to its service history or to its meter's offset."
       ),
       startedAt: instant('When it started.'),
       finishedAt: nInstant('When it finished. Null while running.'),
@@ -932,7 +932,7 @@ export const SCHEMAS: Record<string, Schema> = {
       error: nStr('What went wrong, for a partial or failed run. Shown to every reader, so it never holds credentials or private content.'),
       ...outcomeCounts,
       details: opt(list(ref('RunDetail'), 'One entry for each schedule evaluated.')),
-      metersPending: opt(bool('Only in the answer to runGeneration. True if it went on before every meter connected to Signal K was read. The schedules of the others were evaluated with their stored readings, and are evaluated again if a new one arrives.'))
+      metersPending: opt(bool('Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings, and are evaluated again if a new one arrives.'))
     },
     'One evaluation of the schedules. Summaries are kept for the configured number of days.'
   ),

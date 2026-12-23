@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Core } from '../../src/service/core.js'
-import { Generation, type GenerationWarning, type Timers } from '../../src/service/generation.js'
+import { Generation, type GenerationWarning, type ReadOutcome, type Timers } from '../../src/service/generation.js'
 import { Meters } from '../../src/service/meters.js'
 import { type EvaluationResult, type Outcome, Schedules } from '../../src/service/schedules.js'
 import { Database } from '../../src/storage/database.js'
@@ -63,8 +63,8 @@ const evaluate = (id: string): EvaluationResult => {
 }
 const stub = { evaluate: vi.fn(evaluate) }
 
-const create = (schedules: Pick<Schedules, 'evaluate'> = stub, readMeters?: () => Promise<void>) =>
-  new Generation(core, schedules, { timers, onWarning: (w) => warnings.push(w), readMeters })
+const create = (schedules: Pick<Schedules, 'evaluate'> = stub, read?: () => Promise<ReadOutcome | void>) =>
+  new Generation(core, schedules, { timers, onWarning: (w) => warnings.push(w), readMeters: read && (async () => (await read()) ?? 'complete') })
 
 const define = (id: string, meterId: string | null = null) =>
   core.write(() =>
@@ -131,42 +131,42 @@ describe('settings', () => {
     })
   })
 
-  it('evaluates every definition once when turned on (D22, D36)', () => {
+  it('evaluates every definition once when turned on (D22, D36)', async () => {
     define('a')
     define('b')
     outcomes.set('a', 'created')
-    const { settings, run } = enable()
+    const { settings, run } = await enable()
     expect(settings).toMatchObject({ enabled: true, revision: 2 })
     expect(run).toMatchObject({ trigger: 'enable', outcome: 'succeeded', createdCount: 1, forecastCount: 1 })
-    expect(generation.updateSettings({ expectedRevision: 2, enabled: true }).run).toBeNull()
+    expect((await generation.updateSettings({ expectedRevision: 2, enabled: true })).run).toBeNull()
     expect(evaluated).toEqual(['a', 'b'])
   })
 
-  it('stays on when the first run fails, and records the failure (D36, D72)', () => {
+  it('stays on when the first run fails, and records the failure (D36, D72)', async () => {
     define('a')
     fail('a')
-    const { settings, run } = enable()
+    const { settings, run } = await enable()
     expect(settings.enabled).toBe(true)
     expect(run).toMatchObject({ outcome: 'failed', failedCount: 1 })
     expect(generation.status()).toMatchObject({ failure: { runId: run!.id }, retry: null })
   })
 
-  it('refuses a stale revision and changes nothing (D44)', () => {
-    expect(() => generation.updateSettings({ expectedRevision: 9, enabled: true })).toThrow(refusal('staleRevision'))
+  it('refuses a stale revision and changes nothing (D44)', async () => {
+    await expect(generation.updateSettings({ expectedRevision: 9, enabled: true })).rejects.toThrow(refusal('staleRevision'))
     expect(generation.settings()).toMatchObject({ enabled: false, revision: 1 })
   })
 
-  it('changes the MCP switch without running anything (D47)', () => {
+  it('changes the MCP switch without running anything (D47)', async () => {
     define('a')
-    const { settings, run } = generation.updateSettings({ expectedRevision: 1, mcpEnabled: false })
+    const { settings, run } = await generation.updateSettings({ expectedRevision: 1, mcpEnabled: false })
     expect(settings).toMatchObject({ mcpEnabled: false, enabled: false })
     expect(run).toBeNull()
     expect(evaluated).toEqual([])
   })
 
-  it('refuses a retention that is not a positive whole number of days (D71)', () => {
+  it('refuses a retention that is not a positive whole number of days (D71)', async () => {
     for (const retentionDays of [0, -1, 1.5]) {
-      expect(() => generation.updateSettings({ expectedRevision: 1, retentionDays })).toThrow(refusal('invalidInput'))
+      await expect(generation.updateSettings({ expectedRevision: 1, retentionDays })).rejects.toThrow(refusal('invalidInput'))
     }
   })
 })
@@ -996,7 +996,7 @@ describe('Run Now reads the meters first (D19, D70)', () => {
   it('checks the schedules even if the readings failed', async () => {
     const run = generation.runNow()
     await finishReading(new Error('No luck'))
-    expect(await run).toMatchObject({ outcome: 'succeeded', metersPending: false })
+    expect(await run).toMatchObject({ outcome: 'succeeded', metersPending: true })
     expect(errors.splice(0)).toHaveLength(1)
   })
 
@@ -1088,6 +1088,289 @@ describe('Run Now reads the meters first (D19, D70)', () => {
   })
 })
 
+describe('turning generation on reads the meters first (D36, D69, D70)', () => {
+  let reads: string[]
+  let finish: Array<(error?: Error) => void>
+  const tick = () => new Promise((done) => setImmediate(done))
+  const finishReading = async (error?: Error) => {
+    finish.shift()!(error)
+    await tick()
+  }
+  const isOn = () => generation.settings().enabled
+  beforeEach(() => {
+    reads = []
+    finish = []
+    core.write(() => {
+      db.run("INSERT INTO meters (id, display_name, component_id, quantity_kind, unit, source_mode) VALUES ('m', 'Hours', ?, 'runtime', 's', 'manual')", unitFor(db))
+    })
+    define('a', 'm')
+    define('b')
+    core.write(() => db.run('UPDATE scheduler SET last_reading_date = ?', core.vesselDate()))
+    generation = create(stub, () => {
+      reads.push(new Date(now).toISOString().slice(11, 19))
+      return new Promise<void>((done, fail) => finish.push((error) => (error ? fail(error) : done())))
+    })
+    generation.start()
+  })
+
+  it('goes on only once the meters are read, and then checks every schedule in one run', async () => {
+    const saved = enable()
+    await tick()
+    expect([reads, isOn(), evaluated]).toEqual([['12:00:00'], false, []])
+    outcomes.set('a', 'created')
+    // What a new reading does. The run would otherwise find this task made already.
+    expect(generation.meterChanged('m', 'feed')).toBeNull()
+    now += 3000
+    await finishReading()
+    expect(await saved).toMatchObject({
+      settings: { enabled: true, revision: 2 },
+      run: { trigger: 'enable', startedAt: '2027-01-01T12:00:03.000Z', createdCount: 1, forecastCount: 1, metersPending: false }
+    })
+    expect(history()).toEqual(['12:00 enable succeeded'])
+  })
+
+  it('waits 20 seconds at most, and checks the schedules of slower meters when they are read', async () => {
+    const saved = enable()
+    timers.advanceTo('2027-01-01T12:00:19Z')
+    await tick()
+    expect(isOn()).toBe(false)
+    timers.advanceTo('2027-01-01T12:00:20Z')
+    expect(await saved).toMatchObject({ settings: { enabled: true }, run: { outcome: 'succeeded', metersPending: true } })
+    outcomes.set('a', 'created')
+    expect(generation.meterChanged('m', 'feed')).toMatchObject({ trigger: 'meter', createdCount: 1 })
+  })
+
+  it('goes on even if the readings failed', async () => {
+    const saved = enable()
+    await finishReading(new Error('No luck'))
+    expect(await saved).toMatchObject({ settings: { enabled: true }, run: { outcome: 'succeeded' } })
+    expect(errors.splice(0)).toHaveLength(1)
+  })
+
+  it('stays off when ShipKeeper stops meanwhile', async () => {
+    const refused = expect(enable()).rejects.toMatchObject({ status: 503, code: 'stopped' })
+    generation.stop()
+    await refused
+    await finishReading()
+    expect([isOn(), evaluated, timers.pending.size]).toEqual([false, [], 0])
+  })
+
+  it('refuses a request that cannot succeed before it reads anything', async () => {
+    await expect(generation.updateSettings({ expectedRevision: 9, enabled: true })).rejects.toThrow(refusal('staleRevision'))
+    await expect(generation.updateSettings({ expectedRevision: 1, enabled: true, retentionDays: 0 })).rejects.toThrow(refusal('invalidInput'))
+    expect(reads).toEqual([])
+  })
+
+  it('changes nothing if someone else changed the settings meanwhile', async () => {
+    const refused = expect(enable()).rejects.toThrow(refusal('staleRevision'))
+    await generation.updateSettings({ expectedRevision: 1, retentionDays: 7 })
+    await finishReading()
+    await refused
+    expect(generation.settings()).toMatchObject({ enabled: false, retentionDays: 7, revision: 2 })
+    expect(evaluated).toEqual([])
+  })
+
+  it('turns on once for two requests at the same time, which share a reading', async () => {
+    const first = enable()
+    const refused = expect(enable()).rejects.toThrow(refusal('staleRevision'))
+    await finishReading()
+    expect((await first).run).toMatchObject({ trigger: 'enable' })
+    await refused
+    expect(reads).toHaveLength(1)
+    expect(history()).toEqual(['12:00 enable succeeded'])
+  })
+
+  it('ends every request that waits when ShipKeeper stops', async () => {
+    const refused = [enable(), generation.readMetersNow()].map((r) => expect(r).rejects.toMatchObject({ code: 'stopped' }))
+    generation.stop()
+    await Promise.all(refused)
+    await finishReading()
+  })
+
+  it('reads nothing for any other change of the settings', async () => {
+    await generation.updateSettings({ expectedRevision: 1, retentionDays: 7 })
+    await disable()
+    expect(reads).toEqual([])
+    const saved = enable()
+    await finishReading()
+    await saved
+    await enable()
+    await disable()
+    expect(reads).toHaveLength(1)
+  })
+
+  it('leaves a nightly reading that falls due meanwhile to itself, and does not count as it', async () => {
+    timers.advanceTo('2027-01-02T00:04:50Z')
+    const saved = enable()
+    timers.advanceTo('2027-01-02T00:05:00Z')
+    await finishReading()
+    await saved
+    expect(reads).toEqual(['00:04:50', '00:05:00'])
+    expect(db.get('SELECT last_reading_date AS d FROM scheduler')!.d).toBe('2027-01-01')
+    await finishReading()
+    expect(history()).toEqual(['00:05 enable succeeded', '00:05 nightly succeeded'])
+  })
+
+  it('reads them on request while off, and checks no schedule', async () => {
+    const answer = generation.readMetersNow()
+    await tick()
+    await finishReading()
+    expect(await answer).toEqual({ metersPending: false })
+    const slow = generation.readMetersNow()
+    timers.advanceTo('2027-01-01T12:00:20Z')
+    expect(await slow).toEqual({ metersPending: true })
+    // Turning on waits for that same reading.
+    const saved = enable()
+    await finishReading()
+    expect((await saved).run).toMatchObject({ metersPending: false })
+    expect(reads).toHaveLength(2)
+  })
+
+  it('checks a new reading at once if the reading was asked for while on, with no run to follow (D22)', async () => {
+    alreadyEnabled()
+    const answer = generation.readMetersNow()
+    outcomes.set('a', 'created')
+    expect(generation.meterChanged('m', 'feed')).toMatchObject({ trigger: 'meter', createdCount: 1 })
+    await finishReading()
+    await answer
+  })
+
+  it('says that a meter is missing if it is connected and has never had a reading', async () => {
+    core.write(() => db.run("UPDATE meters SET source_mode = 'signalk', path = 'propulsion.port.runTime'"))
+    const saved = enable()
+    await finishReading()
+    expect((await saved).run).toMatchObject({ outcome: 'succeeded', metersPending: true })
+  })
+})
+
+describe('a reading that did not get everything (D69, D70)', () => {
+  let reads: string[]
+  let answers: Array<ReadOutcome | Promise<ReadOutcome>>
+  const tick = () => new Promise((done) => setImmediate(done))
+  beforeEach(() => {
+    reads = []
+    core.write(() => db.run('UPDATE scheduler SET last_reading_date = ?', core.vesselDate()))
+    generation = create(stub, async () => {
+      reads.push(new Date(now).toISOString().slice(11, 19))
+      return answers.shift() ?? 'complete'
+    })
+    generation.start()
+  })
+
+  it.each([
+    ['a history failed', 'incomplete', true],
+    ['no history has started yet', 'noHistory', true],
+    ['everything answered', 'complete', false]
+  ] as const)('says so and is repeated two minutes after a startup, if %s', async (_why, outcome, missing) => {
+    answers = [outcome]
+    timers.advanceTo('2027-01-01T12:00:30Z')
+    expect(await generation.readMetersNow()).toEqual({ metersPending: missing })
+    timers.advanceTo('2027-01-01T18:00:00Z')
+    await tick()
+    expect(reads).toEqual(missing ? ['12:00:30', '12:02:00'] : ['12:00:30'])
+  })
+
+  it.each([
+    ['was done', '2027-01-01'],
+    ['is still due', '2026-12-31']
+  ])('is repeated even if it ended after those two minutes, but only once, when the reading of the day %s', async (_which, date) => {
+    generation.stop()
+    core.write(() => db.run('UPDATE scheduler SET last_reading_date = ?', date))
+    generation.start()
+    let answer = (_: ReadOutcome) => {}
+    answers = [new Promise((done) => (answer = done)), 'incomplete']
+    timers.advanceTo('2027-01-01T12:01:50Z')
+    const reading = generation.readMetersNow()
+    timers.advanceTo('2027-01-01T12:02:30Z')
+    await reading
+    answer('incomplete')
+    await tick()
+    timers.advanceTo('2027-01-01T18:00:00Z')
+    await tick()
+    expect(reads).toEqual(['12:01:50', '12:02:30'])
+  })
+
+  it('later on is not repeated, and counts a server without any history as read', async () => {
+    answers = ['noHistory', 'incomplete']
+    timers.advanceTo('2027-01-01T12:10:00Z')
+    expect(await generation.readMetersNow()).toEqual({ metersPending: false })
+    expect(await generation.readMetersNow()).toEqual({ metersPending: true })
+    timers.advanceTo('2027-01-01T18:00:00Z')
+    await tick()
+    expect(reads).toHaveLength(2)
+  })
+})
+
+describe('a retry reads the meters first (D73, D69)', () => {
+  let reads: string[]
+  let finish: () => void
+  const tick = () => new Promise((done) => setImmediate(done))
+  const finishReading = async () => {
+    finish()
+    await tick()
+  }
+  const readingDate = () => db.get('SELECT last_reading_date AS d FROM scheduler')!.d
+  beforeEach(async () => {
+    now = Date.parse('2027-01-01T23:00:00Z')
+    reads = []
+    define('a')
+    alreadyEnabled()
+    core.write(() => db.run('UPDATE scheduler SET last_reading_date = ?', core.vesselDate()))
+    generation = create(stub, () => {
+      reads.push(new Date(now).toISOString().slice(11, 16))
+      return new Promise<void>((done) => (finish = done))
+    })
+    generation.start()
+    fail('a')
+    timers.advanceTo('2027-01-02T00:05:00Z')
+    await finishReading()
+  })
+
+  it('and then checks every schedule', async () => {
+    timers.advanceTo('2027-01-02T00:20:00Z')
+    await tick()
+    expect([reads, history().at(-1)]).toEqual([['00:05', '00:20'], '00:05 nightly failed'])
+    recover()
+    now += 5000
+    await finishReading()
+    expect(history().at(-1)).toBe('00:20 retry succeeded')
+    timers.advanceTo('2027-01-02T12:00:00Z')
+    expect(reads).toHaveLength(2)
+  })
+
+  it('but does nothing more if a run succeeded meanwhile', async () => {
+    timers.advanceTo('2027-01-02T00:20:00Z')
+    recover()
+    const run = generation.runNow()
+    timers.advanceTo('2027-01-02T00:20:20Z')
+    expect(await run).toMatchObject({ outcome: 'succeeded', metersPending: true })
+    await finishReading()
+    timers.advanceTo('2027-01-02T12:00:00Z')
+    expect(history().filter((r) => r.startsWith('00:2'))).toEqual(['00:20 manual succeeded'])
+    expect(reads).toHaveLength(2)
+  })
+
+  it('but does nothing more if generation was turned off meanwhile', async () => {
+    timers.advanceTo('2027-01-02T00:20:00Z')
+    void disable()
+    await finishReading()
+    expect(history().at(-1)).toBe('00:05 nightly failed')
+  })
+
+  it('and leaves the late reading after a startup to come, because the history may not have started', async () => {
+    timers.advanceTo('2027-01-02T00:19:00Z')
+    generation.stop()
+    core.write(() => db.run("UPDATE scheduler SET last_reading_date = '2027-01-01'"))
+    generation.start()
+    timers.advanceTo('2027-01-02T00:20:00Z')
+    await finishReading()
+    expect([reads.at(-1), readingDate()]).toEqual(['00:20', '2027-01-01'])
+    timers.advanceTo('2027-01-02T00:21:00Z')
+    await finishReading()
+    expect([reads.at(-1), readingDate()]).toEqual(['00:21', '2027-01-02'])
+  })
+})
+
 describe('storage trouble', () => {
   it('tries a night again when the run could not even be recorded (D69, D72)', () => {
     alreadyEnabled()
@@ -1138,7 +1421,7 @@ describe('with real schedules', () => {
     expect(tasks()).toEqual([])
     expect(changes).not.toHaveBeenCalled()
 
-    expect(enable().run).toMatchObject({ createdCount: 1, forecastCount: 1, skippedCount: 1 })
+    expect((await enable()).run).toMatchObject({ createdCount: 1, forecastCount: 1, skippedCount: 1 })
     const [id] = tasks()
     expect((await generation.runNow()).details[0]).toMatchObject({ outcome: 'reused', taskId: id })
     expect(tasks()).toEqual([id])
@@ -1161,7 +1444,7 @@ describe('with real schedules', () => {
     expect(tasks()).toEqual([id])
   })
 
-  it('enables once for every definition, whatever is missing (D36)', () => {
+  it('enables once for every definition, whatever is missing (D36)', async () => {
     const yearly = (id: string) =>
       schedules.put(id, {
         target: { kind: 'vessel' },
@@ -1171,7 +1454,7 @@ describe('with real schedules', () => {
     ids.forEach(yearly)
     const baseline = (id: string) => schedules.setBaseline(id, 1, { choice: 'baseline', date: '2025-06-01' })
     ids.slice(0, 12).forEach(baseline)
-    const { run } = enable()
+    const { run } = await enable()
     expect(run).toMatchObject({ outcome: 'succeeded', createdCount: 12, skippedCount: 18 })
     expect(run!.details.filter((d) => d.outcome === 'skipped' && d.reasons.length)).toHaveLength(18)
     baseline(ids[12]!)

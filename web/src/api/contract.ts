@@ -841,6 +841,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/signalk-shipkeeper/meters/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read every meter connected to Signal K now, and store the readings. Safe to repeat.
+         * @description Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.
+         */
+        post: operations["readMeters"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/signalk-shipkeeper/meters/{meterId}/offset": {
         parameters: {
             query?: never;
@@ -1255,8 +1275,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Change generation settings. Turning generation on evaluates every schedule at once.
-         * @description Turn generation on only when the owner asks. It confirms that past services have been entered.
+         * Change generation settings. Turning generation on reads the meters connected to Signal K, then evaluates every schedule.
+         * @description Turn generation on only when the owner asks. It confirms that past services have been entered. It waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. Generation stays off until the meters are read, so if the settings change meanwhile or ShipKeeper stops, nothing is changed.
          */
         post: operations["updateGenerationSettings"];
         delete?: never;
@@ -1272,7 +1292,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Show what generation would do now, even while it is off. Saves nothing. */
+        /**
+         * Show what generation would do now, even while it is off. Saves nothing.
+         * @description It counts with the stored readings of the meters, which can be a day old. Call readMeters first to count with current ones.
+         */
         get: operations["previewGeneration"];
         put?: never;
         post?: never;
@@ -1812,7 +1835,7 @@ export interface components {
              * @enum {string}
              */
             sourceMode: "manual" | "signalk" | "signalkWithFallback";
-            /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received. */
+            /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, before a check that someone asks for, and when readMeters asks for it: the last value that a Signal K history provider has, or else the last one received. */
             path: string | null;
             /** @description Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. */
             maxAgeSeconds: number | null;
@@ -3100,7 +3123,7 @@ export interface components {
              * @description Stable identity of this installation. A sandbox has its own.
              */
             installationId: string;
-            /** @description Automatic task generation. Off until the owner turns it on. Turning it on evaluates every schedule at once. */
+            /** @description Automatic task generation. Off until the owner turns it on. Turning it on reads the connected meters and evaluates every schedule. */
             enabled: boolean;
             /** @description Days to keep run summaries. Starts at 30. */
             retentionDays: number;
@@ -3146,7 +3169,7 @@ export interface components {
              */
             id: string;
             /**
-             * @description What started it. meter follows a new reading, including those that each night starts with. manual reads the meters first and covers those readings itself. change follows an edit to a schedule, to its service history or to its meter's offset.
+             * @description What started it. meter follows a new reading, including those that a night or a retry starts with. enable and manual read the meters first and cover those readings themselves. startup uses the stored readings. change follows an edit to a schedule, to its service history or to its meter's offset.
              * @enum {string}
              */
             trigger: "enable" | "startup" | "nightly" | "meter" | "manual" | "retry" | "change";
@@ -3188,7 +3211,7 @@ export interface components {
             failedCount: number;
             /** @description One entry for each schedule evaluated. */
             details?: components["schemas"]["RunDetail"][];
-            /** @description Only in the answer to runGeneration. True if it went on before every meter connected to Signal K was read. The schedules of the others were evaluated with their stored readings, and are evaluated again if a new one arrives. */
+            /** @description Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings, and are evaluated again if a new one arrives. */
             metersPending?: boolean;
         };
         /** @description What a run would do now. Nothing is saved. */
@@ -4335,7 +4358,7 @@ export interface operations {
                      * @enum {string}
                      */
                     sourceMode?: "manual" | "signalk" | "signalkWithFallback";
-                    /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received. */
+                    /** @description Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, before a check that someone asks for, and when readMeters asks for it: the last value that a Signal K history provider has, or else the last one received. */
                     path?: string | null;
                     /** @description Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. */
                     maxAgeSeconds?: number | null;
@@ -6931,6 +6954,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeterOffset"][];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not have permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A record does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request conflicts with the current state. Refresh and review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readMeters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description True if some of them could not be read, or not in time, or have never had a reading. A reading that arrives later is stored too. */
+                        metersPending: boolean;
+                    };
                 };
             };
             /** @description The request is not valid. */

@@ -1,5 +1,5 @@
 // The plugin's own wiring of the scheduler and the meters, with a history
-// provider and a clock the test moves (D19, D69, D70).
+// provider and a clock the test moves (D19, D36, D69, D70).
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Telemetry } from '../../src/api/telemetry.js'
 import type { Timers } from '../../src/service/generation.js'
@@ -120,9 +120,72 @@ it('reads the meters of a copied database whose server found nothing that day, t
   expect(history.queries).toHaveLength(asked)
 })
 
+it('creates the work that a meter has come due for the moment generation is turned on, before the late reading', async () => {
+  const [port, starboard] = [await add(PORT), await add(STARBOARD)]
+  const definitions = [oil(port), oil(starboard)]
+  stop()
+  history = new FakeHistory()
+  history.add(PORT, START - 60_000, 1001 * H)
+  history.add(STARBOARD, START - 60_000, 950 * H)
+  start()
+  await advance(30)
+  const { generation } = running.services
+  expect(generation.preview()).toMatchObject({ createdCount: 0, forecastCount: 2 })
+  // What the webapp does before it asks.
+  expect(await generation.readMetersNow()).toEqual({ metersPending: false })
+  expect(generation.preview()).toMatchObject({ createdCount: 1, forecastCount: 1 })
+  const { run } = await enable()
+  expect(run).toMatchObject({ trigger: 'enable', createdCount: 1, forecastCount: 1, metersPending: false })
+  expect(run!.details.find((d) => d.outcome === 'created')!.definitionId).toBe(definitions[0])
+  expect(generation.runs().items.map((r) => r.trigger)).toEqual(['enable'])
+})
+
+it.each([
+  ['never had a reading', null],
+  ['was read last night', 950]
+])('turns on without the history that has not started, says so, and adds the work with the late reading, for a meter that %s', async (_which, before) => {
+  if (before) {
+    history = new FakeHistory()
+    history.add(PORT, START - 3_600_000, before * H)
+  }
+  const port = await add(PORT)
+  oil(port)
+  // The reading of the day is done, so nothing but this gap asks for another.
+  await advance(120)
+  expect(db.get('SELECT last_reading_date AS d FROM scheduler')!.d).toBe('2027-01-15')
+  expect(hours(port)).toBe(before)
+  stop()
+  history = null
+  start()
+  await advance(30)
+  expect((await enable()).run).toMatchObject({ outcome: 'succeeded', createdCount: 0, metersPending: true })
+  history = new FakeHistory()
+  history.add(PORT, START - 60_000, 1001 * H)
+  await advance(90)
+  expect(hours(port)).toBe(1001)
+  expect(running.services.generation.runs().items.map((r) => [r.trigger, r.createdCount])).toContainEqual(['meter', 1])
+})
+
+it('says that a meter is missing when its history fails at once, although it has an older reading', async () => {
+  history = new FakeHistory()
+  history.add(PORT, START - 3_600_000, 950 * H)
+  oil(await add(PORT))
+  await advance(600)
+  history.fail = () => {
+    throw new Error('Connection refused')
+  }
+  expect((await enable()).run).toMatchObject({ outcome: 'succeeded', metersPending: true })
+  expect(problems.splice(0)).toHaveLength(1)
+  history.fail = undefined
+  expect(await running.services.generation.runNow()).toMatchObject({ metersPending: false })
+  // A server that has no history at all is not reported for ever.
+  history = null
+  expect(await running.services.generation.runNow()).toMatchObject({ metersPending: false })
+})
+
 it('creates the work that a meter has come due for when someone runs the check', async () => {
   const definition = oil(await add(PORT))
-  enable()
+  await enable()
   history = new FakeHistory()
   history.add(PORT, START - 60_000, 1001 * H)
   const run = await running.services.generation.runNow()
@@ -136,7 +199,7 @@ it.each([
 ])('goes on without a meter whose history never answers, wherever it is in the list (%s), and adds it later', async (_place, index) => {
   const ids = [await add(PORT), await add(STARBOARD), await add('electrical.genset.runTime')]
   for (const id of ids) oil(id)
-  enable()
+  await enable()
   history = new FakeHistory()
   const paths = running.services.meters.list().map((m) => m.path!)
   for (const path of paths) history.add(path, START - 60_000, 1001 * H)
@@ -156,7 +219,7 @@ it.each([
 it('uses what Signal K shows when no history answers', async () => {
   const id = await add(PORT)
   oil(id)
-  enable()
+  await enable()
   deliver(PORT, 1000.5)
   deliver(PORT, 1001)
   history = new FakeHistory()
@@ -171,7 +234,7 @@ it('uses what Signal K shows when no history answers', async () => {
 
 it('leaves the late reading after a startup to find a history that had not started for Run Now', async () => {
   const ids = [await add(PORT), await add(STARBOARD)]
-  enable()
+  await enable()
   stop()
   history = new FakeHistory()
   for (const path of [PORT, STARBOARD]) history.add(path, START - 60_000, 1001 * H)
@@ -197,7 +260,7 @@ it('leaves the late reading after a startup to find a history that had not start
 
 it('ends at once when the plugin stops in the middle, and keeps what it had read', async () => {
   const [port, starboard] = [await add(PORT), await add(STARBOARD)]
-  enable()
+  await enable()
   history = new FakeHistory()
   for (const path of [PORT, STARBOARD]) history.add(path, START - 60_000, 500 * H)
   const slow = running.services.meters.list().at(-1)!.path!

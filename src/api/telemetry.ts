@@ -1,8 +1,9 @@
 // Reads connected meters: from Signal K's history if there is one, or else the
-// last value received. Every night, before Run Now checks the schedules, and when
-// someone is about to use a reading.
+// last value received. Every night, before a retry or a check of the schedules that
+// someone asked for, on request, and when someone is about to use a reading.
 import type { ServerAPI } from '@signalk/server-api'
 import type { SignalKSample } from '../domain/types.js'
+import type { ReadOutcome } from '../service/generation.js'
 import type { Services } from '../service/services.js'
 import { type Sample, lastRecorded, unlessAborted } from './history.js'
 
@@ -50,7 +51,7 @@ export class Telemetry {
       const before = this.#paths
       this.#paths = this.#connected()
       this.#subscribe()
-      for (const [id, path] of this.#paths) if (before.get(id) !== path) void this.#enqueue(async () => void (await this.#read(id)))
+      for (const [id, path] of this.#paths) if (before.get(id) !== path) void this.#enqueue(async () => void (await this.#read(id, this.limits.meter, true)))
     })
   }
 
@@ -72,19 +73,25 @@ export class Telemetry {
    * never rejects. A history that is slow for one meter must not hold up the
    * rest, so those without any new value by then get more time at the end.
    */
-  readAll(): Promise<void> {
-    return this.#enqueue(async () => {
+  async readAll(): Promise<ReadOutcome> {
+    // What stands if it is stopped or breaks off.
+    let outcome: ReadOutcome = 'incomplete'
+    await this.#enqueue(async () => {
       const end = performance.now() + this.limits.pass
       const slow: string[] = []
+      const outcomes = new Set<ReadOutcome>()
       for (const id of [...this.#paths.keys()]) {
         if (this.#stopped) return
-        if (!(await this.#read(id, Math.min(this.limits.short, end - performance.now()), false))) slow.push(id)
+        const read = await this.#read(id, Math.min(this.limits.short, end - performance.now()))
+        read === 'incomplete' ? slow.push(id) : outcomes.add(read)
       }
       for (const id of slow) {
         if (this.#stopped) return
-        await this.#read(id, Math.min(this.limits.meter, end - performance.now()))
+        outcomes.add(await this.#read(id, Math.min(this.limits.meter, end - performance.now()), true))
       }
+      outcome = outcomes.has('incomplete') ? 'incomplete' : outcomes.has('noHistory') ? 'noHistory' : 'complete'
     })
+    return outcome
   }
 
   /**
@@ -99,7 +106,7 @@ export class Telemetry {
     const recorded = await this.#fromHistory(path, newest === null ? null : Date.parse(newest) - LOOK_BACK_MS, this.limits.short, () => {})
     // Stopped, or connected to another path meanwhile.
     if (this.#stopped || this.#paths.get(id) !== path || !this.#unitFits(id, path)) return null
-    return this.#choose(id, path, recorded)
+    return this.#choose(id, path, recorded ?? null)
   }
 
   #enqueue(work: () => Promise<void>): Promise<void> {
@@ -146,22 +153,24 @@ export class Telemetry {
     }
   }
 
-  /** Returns false if it is worth another try, unless this is the last one: the history failed, and Signal K has no new value either. */
-  async #read(id: string, limit = this.limits.meter, isLast = true): Promise<boolean> {
+  /** incomplete is worth another try. Only the last one reports why, and waits for the next value received. */
+  async #read(id: string, limit: number, isLast = false): Promise<ReadOutcome> {
     const path = this.#paths.get(id)
-    if (path === undefined) return true
+    if (path === undefined) return 'complete'
     const newest = this.services.meters.newestSample(id)
     const problems: string[] = []
     const recorded = limit > 0 ? await this.#fromHistory(path, newest === null ? null : Date.parse(newest), limit, (problem) => problems.push(problem)) : null
     // The meter may have been removed or connected to another path meanwhile.
-    if (this.#stopped || this.#paths.get(id) !== path) return true
-    const sample = this.#choose(id, path, recorded)
+    if (this.#stopped || this.#paths.get(id) !== path) return 'complete'
+    const sample = this.#choose(id, path, recorded ?? null)
     const isNew = sample !== null && this.services.meters.isNewSample(id, sample.at)
-    if (!isLast && !isNew && (problems.length > 0 || limit <= 0)) return false
+    const isIncomplete = !isNew && (problems.length > 0 || limit <= 0)
+    if (isIncomplete && !isLast) return 'incomplete'
     for (const problem of problems) this.app.error(problem)
     if (isNew) this.#record(id, path, sample)
     else this.#waiting.add(id)
-    return true
+    if (isIncomplete) return 'incomplete'
+    return recorded === undefined && sample === null ? 'noHistory' : 'complete'
   }
 
   /** The history goes first, unless only the live value is new or the history is far behind it. */
@@ -178,9 +187,9 @@ export class Telemetry {
     return units === undefined || units === this.services.meters.quantity(id).unit
   }
 
-  /** Null if there is no provider, or it has nothing new or doesn't answer in time. */
-  async #fromHistory(path: string, since: number | null, limit: number, report: (problem: string) => void): Promise<Sample | null> {
-    if (!this.app.getHistoryApi) return null
+  /** Undefined if there is no provider. Null if it has nothing new, fails or doesn't answer in time. */
+  async #fromHistory(path: string, since: number | null, limit: number, report: (problem: string) => void): Promise<Sample | null | undefined> {
+    if (!this.app.getHistoryApi) return undefined
     const reading = new AbortController()
     this.#reading.add(reading)
     const timer = setTimeout(() => reading.abort(new Error('It did not answer in time')), limit)
@@ -190,7 +199,7 @@ export class Telemetry {
         reading.signal.throwIfAborted()
         return null
       })
-      if (!history) return null
+      if (!history) return undefined
       return await lastRecorded(history, path, { since, now: this.services.core.clock.now().getTime(), signal: reading.signal })
     } catch (error) {
       if (this.#stopped) return null

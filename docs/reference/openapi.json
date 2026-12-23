@@ -1423,7 +1423,7 @@
                   },
                   "path": {
                     "type": "string",
-                    "description": "Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received.",
+                    "description": "Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, before a check that someone asks for, and when readMeters asks for it: the last value that a Signal K history provider has, or else the last one received.",
                     "maxLength": 20000,
                     "nullable": true
                   },
@@ -5364,6 +5364,86 @@
         }
       }
     },
+    "/plugins/signalk-shipkeeper/meters/read": {
+      "post": {
+        "operationId": "readMeters",
+        "tags": [
+          "Meters"
+        ],
+        "summary": "Read every meter connected to Signal K now, and store the readings. Safe to repeat.",
+        "description": "Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.",
+        "x-mcp": {
+          "name": "read_meters",
+          "access": "write"
+        },
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "metersPending": {
+                      "type": "boolean",
+                      "description": "True if some of them could not be read, or not in time, or have never had a reading. A reading that arrives later is stored too."
+                    }
+                  },
+                  "required": [
+                    "metersPending"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state. Refresh and review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/plugins/signalk-shipkeeper/meters/{meterId}/offset": {
       "post": {
         "operationId": "adjustMeterOffset",
@@ -8861,8 +8941,8 @@
         "tags": [
           "Generation"
         ],
-        "summary": "Change generation settings. Turning generation on evaluates every schedule at once.",
-        "description": "Turn generation on only when the owner asks. It confirms that past services have been entered.",
+        "summary": "Change generation settings. Turning generation on reads the meters connected to Signal K, then evaluates every schedule.",
+        "description": "Turn generation on only when the owner asks. It confirms that past services have been entered. It waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. Generation stays off until the meters are read, so if the settings change meanwhile or ShipKeeper stops, nothing is changed.",
         "x-mcp": {
           "name": "update_generation_settings",
           "access": "write"
@@ -8991,6 +9071,7 @@
           "Generation"
         ],
         "summary": "Show what generation would do now, even while it is off. Saves nothing.",
+        "description": "It counts with the stored readings of the meters, which can be a day old. Call readMeters first to count with current ones.",
         "x-mcp": {
           "name": "preview_generation",
           "access": "read"
@@ -10469,7 +10550,7 @@
           },
           "path": {
             "type": "string",
-            "description": "Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received.",
+            "description": "Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, before a check that someone asks for, and when readMeters asks for it: the last value that a Signal K history provider has, or else the last one received.",
             "maxLength": 20000,
             "nullable": true
           },
@@ -13545,7 +13626,7 @@
           },
           "enabled": {
             "type": "boolean",
-            "description": "Automatic task generation. Off until the owner turns it on. Turning it on evaluates every schedule at once."
+            "description": "Automatic task generation. Off until the owner turns it on. Turning it on reads the connected meters and evaluates every schedule."
           },
           "retentionDays": {
             "type": "integer",
@@ -13650,7 +13731,7 @@
           },
           "trigger": {
             "type": "string",
-            "description": "What started it. meter follows a new reading, including those that each night starts with. manual reads the meters first and covers those readings itself. change follows an edit to a schedule, to its service history or to its meter's offset.",
+            "description": "What started it. meter follows a new reading, including those that a night or a retry starts with. enable and manual read the meters first and cover those readings themselves. startup uses the stored readings. change follows an edit to a schedule, to its service history or to its meter's offset.",
             "enum": [
               "enable",
               "startup",
@@ -13731,7 +13812,7 @@
           },
           "metersPending": {
             "type": "boolean",
-            "description": "Only in the answer to runGeneration. True if it went on before every meter connected to Signal K was read. The schedules of the others were evaluated with their stored readings, and are evaluated again if a new one arrives."
+            "description": "Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings, and are evaluated again if a new one arrives."
           }
         },
         "required": [

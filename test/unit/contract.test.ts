@@ -41,6 +41,7 @@ it('documents exactly the routes the plugin registers, at the same access level'
 
 it('makes every write repeatable by request ID, except those guarded another way', () => {
   expect(OPERATIONS.filter((o) => o.access === 'write' && !o.once).map((o) => o.id)).toEqual([
+    'readMeters',
     'uploadDocument',
     'updateGenerationSettings',
     'runGeneration'

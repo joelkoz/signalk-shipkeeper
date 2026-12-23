@@ -59,8 +59,18 @@ export interface RunSummary extends OutcomeCounts {
 export interface GenerationRun extends RunSummary {
   details: RunDetail[]
 }
-/** What Run Now answers. `metersPending` means that it went on before every meter was read. */
-export type ManualRun = GenerationRun & { metersPending: boolean }
+/**
+ * What reading every meter came to. incomplete: a history failed or was too slow,
+ * and Signal K had nothing new either. noHistory: the server has no history
+ * provider, and Signal K has no value for some meter.
+ */
+export type ReadOutcome = 'complete' | 'incomplete' | 'noHistory'
+/** Whether some connected meters could not be read, not in time, or have never had a reading. */
+export interface MetersRead {
+  metersPending: boolean
+}
+/** A run that someone asked for, by Run Now or by turning generation on. It reads the meters first. */
+export type RequestedRun = GenerationRun & MetersRead
 export interface RunPage {
   items: RunSummary[]
   total: number
@@ -105,6 +115,12 @@ interface Evaluated {
   error?: string
 }
 
+/** Whether the reading ran at all, and whether some meter could not be read. */
+interface ReadResult {
+  worked: boolean
+  missing: boolean
+}
+
 const MINUTE = 60_000
 const DAY = 86_400_000
 const NIGHTLY_TIME = '00:05'
@@ -112,8 +128,8 @@ const MAX_RETRIES = 3
 const RETRY_DELAY = 15 * MINUTE
 /** Leaves history plugins time to start before a missed reading is made up for. */
 const CATCH_UP_DELAY = 2 * MINUTE
-/** How long Run Now waits for the meters. The webapp and many other clients give up on an answer after 30 seconds. */
-const RUN_NOW_WAIT = 20_000
+/** How long someone waits for the meters. The webapp and many other clients give up on an answer after 30 seconds. */
+const READING_WAIT = 20_000
 // Waking hourly also notices a corrected clock, a changed time zone, or sleep.
 const MAX_WAIT = 60 * MINUTE
 const DEFAULT_PAGE_SIZE = 50
@@ -175,17 +191,21 @@ export class Generation {
   readonly #onWarning: (warning: GenerationWarning | null) => void
   /** Settings changed or a run finished, so clients should read the status again. */
   readonly #onChange: () => void
-  readonly #readMeters: (() => Promise<void>) | undefined
+  readonly #readMeters: (() => Promise<ReadOutcome>) | undefined
   #timer: unknown
   #nextNightly = 0
   /** When to read the meters, if that was missed last night or one never had a reading. */
   #catchUpAt = Infinity
-  /** The reading of the meters that is under way. Resolves to whether it worked. */
-  #reading: Promise<boolean> | null = null
+  /** Until then, history plugins may still be starting. */
+  #historyReadyAt = 0
+  /** The reading of the meters that is under way. */
+  #reading: Promise<ReadResult> | null = null
   /** The Run Now that is under way. */
-  #manual: Promise<ManualRun> | null = null
+  #manual: Promise<RequestedRun> | null = null
   /** Set while Run Now waits for the meters. It checks every schedule after that. */
-  #stopWaiting: (() => void) | null = null
+  #runFollows = false
+  /** Ends the wait of everyone who waits for the meters. */
+  readonly #waiting = new Set<() => void>()
   /** Set while started. */
   #unsubscribe: (() => void) | null = null
 
@@ -196,8 +216,8 @@ export class Generation {
       timers?: Timers
       onWarning(warning: GenerationWarning | null): void
       onChange?(): void
-      /** Reads the meters connected to Signal K. Each night starts with it, whether or not generation is on, and so does Run Now. */
-      readMeters?(): Promise<void>
+      /** Reads the meters connected to Signal K. Each night starts with it, whether or not generation is on. So do a retry, Run Now and turning generation on. */
+      readMeters?(): Promise<ReadOutcome>
     }
   ) {
     this.#core = core
@@ -224,17 +244,26 @@ export class Generation {
     }
   }
 
-  /** `run` is the immediate evaluation when this turned generation on, otherwise null. */
-  updateSettings(input: SettingsInput): { settings: GenerationSettings; run: GenerationRun | null } {
+  /**
+   * `run` is the immediate evaluation when this turned generation on, otherwise
+   * null. The meters are read before that, while generation is still off, so a
+   * stop or another change meanwhile leaves it off.
+   */
+  async updateSettings(input: SettingsInput): Promise<{ settings: GenerationSettings; run: RequestedRun | null }> {
     this.#refuseTransaction()
-    const turnedOn = this.#core.write(() => {
+    const check = () => {
       this.#core.expectAll([{ type: 'settings', revision: input.expectedRevision }])
       const current = this.settings()
-      const enabled = input.enabled ?? current.enabled
       const retentionDays =
         input.retentionDays === undefined
           ? current.retentionDays
           : requireAmount(input.retentionDays, 'retentionDays', { whole: true, positive: true })
+      return { current, retentionDays, enabled: input.enabled ?? current.enabled }
+    }
+    const { current, enabled } = check()
+    const read = enabled && !current.enabled && this.#readMeters ? await this.readMetersNow() : { metersPending: false }
+    const turnedOn = this.#core.write(() => {
+      const { current, retentionDays, enabled } = check()
       this.#core.db.run(
         'UPDATE settings SET enabled = ?, retention_days = ?, mcp_enabled = ?, revision = revision + 1',
         Number(enabled),
@@ -247,7 +276,7 @@ export class Generation {
       return enabled && !current.enabled
     })
     const run = turnedOn ? this.#runVessel('enable') : null
-    return { settings: this.settings(), run }
+    return { settings: this.settings(), run: run && { ...run, ...read } }
   }
 
   #settingsRow(): Row {
@@ -281,7 +310,8 @@ export class Generation {
       this.#core.db.onCallbackError(error)
     }
     const due = this.#readMeters && (this.#scheduler().lastReadingDate !== this.#core.vesselDate() || this.#hasUnreadMeter())
-    this.#catchUpAt = due ? this.#core.clock.now().getTime() + CATCH_UP_DELAY : Infinity
+    this.#historyReadyAt = this.#core.clock.now().getTime() + CATCH_UP_DELAY
+    this.#catchUpAt = due ? this.#historyReadyAt : Infinity
     this.#arm()
   }
 
@@ -290,7 +320,7 @@ export class Generation {
     this.#unsubscribe = null
     this.#disarm()
     this.#reading = null
-    this.#stopWaiting?.()
+    for (const stop of this.#waiting) stop()
   }
 
   #disarm() {
@@ -311,15 +341,20 @@ export class Generation {
   #wake() {
     this.#timer = undefined
     const now = this.#core.clock.now().getTime()
-    if (!this.#readMeters || now < Math.min(this.#nextNightly, this.#catchUpAt)) return this.#work()
+    const isReadingOfDay = now >= Math.min(this.#nextNightly, this.#catchUpAt)
+    if (!this.#readMeters || !(isReadingOfDay || this.#isRetryDue(now))) return this.#work()
     const session = this.#unsubscribe
     const isRunning = () => session !== null && this.#unsubscribe === session
-    this.#catchUpAt = Infinity
-    // Never the one that Run Now began, which may have given up on a history that had not started yet.
-    const reading = this.#reading?.then(() => (isRunning() ? this.#read() : false)) ?? this.#read()
+    const read = () => {
+      // A retry can come right after a startup, before the history plugins have started. The late reading is then still to come.
+      if (isReadingOfDay) this.#catchUpAt = Infinity
+      return this.#read()
+    }
+    // Never one that somebody asked for, which may have given up on a history that had not started yet.
+    const reading = this.#reading?.then(() => (isRunning() ? read() : { worked: false })) ?? read()
     void reading
-      .then((worked) => {
-        if (!worked || !isRunning()) return
+      .then(({ worked }) => {
+        if (!worked || !isReadingOfDay || !isRunning()) return
         this.#core.write(() =>
           this.#core.db.run('UPDATE scheduler SET last_reading_date = ?, revision = revision + 1', this.#core.vesselDate())
         )
@@ -334,17 +369,27 @@ export class Generation {
   }
 
   /** Reads the meters, or joins the reading that is under way. */
-  #read(): Promise<boolean> {
+  #read(): Promise<ReadResult> {
     if (this.#reading) return this.#reading
     const session = this.#unsubscribe
+    const isEarly = this.#core.clock.now().getTime() < this.#historyReadyAt
     const reading = this.#readMeters!()
       .then(
-        () => true,
+        (outcome) => ({ worked: true, missing: outcome === 'incomplete' || (outcome === 'noHistory' && isEarly) }),
         (error: unknown) => {
           if (this.#unsubscribe === session) this.#core.db.onCallbackError(error)
-          return false
+          return { worked: false, missing: true }
         }
       )
+      .then((result) => {
+        // Once the history plugins have started, there may be more to find.
+        if (isEarly && result.missing && session !== null && this.#unsubscribe === session) {
+          this.#catchUpAt = Math.min(this.#catchUpAt, this.#historyReadyAt)
+          // Without a timer, the scheduler is at work and sets the next one itself.
+          if (this.#timer !== undefined) this.#arm()
+        }
+        return result
+      })
       .finally(() => {
         if (this.#reading === reading) this.#reading = null
       })
@@ -352,18 +397,27 @@ export class Generation {
     return reading
   }
 
-  /** Waits for the meters to be read, but not for long. Returns whether they were. Rejects if ShipKeeper stops. */
-  async #readInTime(): Promise<boolean> {
+  /**
+   * Reads the meters for someone who is about to see or start a run (D70), but
+   * keeps them waiting for 20 seconds at most. Slower meters are read afterwards.
+   * It is not the reading of the day (D69): shortly after a startup, the history
+   * plugins may not have started yet. Rejects if ShipKeeper stops.
+   */
+  async readMetersNow(): Promise<MetersRead> {
+    if (!this.#readMeters) return { metersPending: false }
     let timer: unknown
-    const late = new Promise<false>((done) => (timer = this.#timers.set(() => done(false), RUN_NOW_WAIT)))
+    let stop = () => {}
+    const late = new Promise<false>((done) => (timer = this.#timers.set(() => done(false), READING_WAIT)))
     const stopped = new Promise<never>((_, refuse) => {
-      this.#stopWaiting = () => refuse(new ServiceError(503, 'stopped', 'ShipKeeper stopped before it checked the schedules'))
+      stop = () => refuse(new ServiceError(503, 'stopped', 'ShipKeeper stopped before it had read the meters'))
     })
+    this.#waiting.add(stop)
     try {
-      return await Promise.race([this.#read().then(() => true), late, stopped])
+      const result = await Promise.race([this.#read(), late, stopped])
+      return { metersPending: !result || result.missing || this.#hasUnreadMeter() }
     } finally {
       this.#timers.clear(timer)
-      this.#stopWaiting = null
+      this.#waiting.delete(stop)
     }
   }
 
@@ -381,7 +435,7 @@ export class Generation {
     try {
       const now = this.#core.clock.now().getTime()
       if (now >= this.#nextNightly) this.#nightly(now)
-      else if (Date.parse(this.#scheduler().retry?.nextRetryAt ?? '') <= now) this.#runVessel('retry')
+      else if (this.#isRetryDue(now)) this.#runVessel('retry')
       this.#planNightly()
     } catch (error) {
       // Nothing could be saved, so the work is still due. Leave storage time to recover.
@@ -389,6 +443,10 @@ export class Generation {
       this.#core.db.onCallbackError(error)
     }
     this.#arm(failed ? RETRY_DELAY : 0)
+  }
+
+  #isRetryDue(now: number): boolean {
+    return Date.parse(this.#scheduler().retry?.nextRetryAt ?? '') <= now
   }
 
   #planNightly() {
@@ -436,27 +494,27 @@ export class Generation {
 
   /**
    * Reads the meters, then checks every schedule (D70). Asking again meanwhile
-   * gives the same run. It is not the reading of the day (D69): shortly after a
-   * startup, the history plugins may not have started yet.
+   * gives the same run.
    */
-  async runNow(): Promise<ManualRun> {
+  async runNow(): Promise<RequestedRun> {
     this.#refuseTransaction()
     if (!this.#enabled()) throw generationDisabled()
     this.#manual ??= this.#runManually().finally(() => (this.#manual = null))
     return this.#manual
   }
 
-  async #runManually(): Promise<ManualRun> {
-    const metersPending = this.#readMeters !== undefined && !(await this.#readInTime())
+  async #runManually(): Promise<RequestedRun> {
+    this.#runFollows = true
+    const read = await this.readMetersNow().finally(() => (this.#runFollows = false))
     const run = this.#runVessel('manual')
     if (!run) throw generationDisabled()
-    return { ...run, metersPending }
+    return { ...run, ...read }
   }
 
   /** Evaluates the work a reading or an offset change could affect. `feed` is a reading that came from Signal K by itself. */
   meterChanged(meterId: string, cause: 'reading' | 'feed' | 'offset' = 'reading'): GenerationRun | null {
     // Run Now is about to check every schedule, and then its result names the work it creates.
-    if (cause === 'feed' && this.#stopWaiting) return null
+    if (cause === 'feed' && this.#runFollows) return null
     const bound = this.#core.db.all<{ id: string }>(
       "SELECT id FROM definitions WHERE meter_id = ? AND status = 'active' ORDER BY id",
       meterId

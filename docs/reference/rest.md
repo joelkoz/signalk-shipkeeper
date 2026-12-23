@@ -431,7 +431,7 @@ Body, `application/json`
 | `componentId` | string (uuid) |  | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it. |
 | `quantity` | [QuantityInput](#quantityinput) |  | What it counts, and the unit its readings are stored in. |
 | `sourceMode` | `manual`, `signalk`, `signalkWithFallback` |  | Where readings come from. signalk is read only. The other two take readings entered by hand. |
-| `path` | string or null |  | Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received. |
+| `path` | string or null |  | Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, before a check that someone asks for, and when readMeters asks for it: the last value that a Signal K history provider has, or else the last one received. |
 | `maxAgeSeconds` | integer or null |  | Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. |
 | `currentObservationId` | string (uuid) or null |  | Derived. The latest accepted reading. |
 | `currentOffset` | number |  | Derived. The offset in effect now. Zero until changed. Change it with the offset operations. |
@@ -1159,6 +1159,16 @@ Parameters
 
 Returns `application/json`: list of [MeterOffset](#meteroffset)
 
+### readMeters
+
+`POST /plugins/signalk-shipkeeper/meters/read`
+
+Read every meter connected to Signal K now, and store the readings. Safe to repeat. Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.
+
+Access: write. MCP tool: `read_meters`.
+
+Returns `application/json`: { metersPending: boolean }
+
 ### adjustMeterOffset
 
 `POST /plugins/signalk-shipkeeper/meters/{meterId}/offset`
@@ -1751,7 +1761,7 @@ Returns `application/json`: [GenerationStatus](#generationstatus)
 
 `POST /plugins/signalk-shipkeeper/generation/settings`
 
-Change generation settings. Turning generation on evaluates every schedule at once. Turn generation on only when the owner asks. It confirms that past services have been entered.
+Change generation settings. Turning generation on reads the meters connected to Signal K, then evaluates every schedule. Turn generation on only when the owner asks. It confirms that past services have been entered. It waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. Generation stays off until the meters are read, so if the settings change meanwhile or ShipKeeper stops, nothing is changed.
 
 Access: write. MCP tool: `update_generation_settings`.
 
@@ -1770,7 +1780,7 @@ Returns `application/json`: { settings: [GenerationSettings](#generationsettings
 
 `GET /plugins/signalk-shipkeeper/generation/preview`
 
-Show what generation would do now, even while it is off. Saves nothing.
+Show what generation would do now, even while it is off. Saves nothing. It counts with the stored readings of the meters, which can be a day old. Call readMeters first to count with current ones.
 
 Access: read. MCP tool: `preview_generation`.
 
@@ -2098,7 +2108,7 @@ A counter on one piece of equipment, such as engine hours. Cumulative usage is t
 | `componentId` | string (uuid) | Yes | The equipment it measures. A component has at most one meter of each quantity, and its schedules and those of its parts use it. Fixed once added. Only replacing the component moves it. |
 | `quantity` | [QuantityInput](#quantityinput) | Yes | What it counts, and the unit its readings are stored in. |
 | `sourceMode` | `manual`, `signalk`, `signalkWithFallback` | Yes | Where readings come from. signalk is read only. The other two take readings entered by hand. |
-| `path` | string or null | Yes | Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, and when someone runs that check: the last value that a Signal K history provider has, or else the last one received. |
+| `path` | string or null | Yes | Signal K path on this vessel, for connected modes. Required for them. It is read when it is set, once a day before the nightly check of the schedules, before a check that someone asks for, and when readMeters asks for it: the last value that a Signal K history provider has, or else the last one received. |
 | `maxAgeSeconds` | integer or null | Yes | Readings older than this are stale. Null means no limit. A connected meter is read once a day, so allow for more than a day, and for the time that the equipment may sit idle without reporting. |
 | `currentObservationId` | string (uuid) or null | Yes | Derived. The latest accepted reading. |
 | `currentOffset` | number | Yes | Derived. The offset in effect now. Zero until changed. Change it with the offset operations. |
@@ -2665,7 +2675,7 @@ Settings for the whole vessel.
 |---|---|---|---|
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
 | `installationId` | string (uuid) | Yes | Stable identity of this installation. A sandbox has its own. |
-| `enabled` | boolean | Yes | Automatic task generation. Off until the owner turns it on. Turning it on evaluates every schedule at once. |
+| `enabled` | boolean | Yes | Automatic task generation. Off until the owner turns it on. Turning it on reads the connected meters and evaluates every schedule. |
 | `retentionDays` | integer | Yes | Days to keep run summaries. Starts at 30. |
 | `serverTimeZone` | string | Yes | The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server. |
 | `vesselDate` | string (date) | Yes | Today in that time zone. |
@@ -2691,7 +2701,7 @@ One evaluation of the schedules. Summaries are kept for the configured number of
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | Stable ID. |
-| `trigger` | `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change` | Yes | What started it. meter follows a new reading, including those that each night starts with. manual reads the meters first and covers those readings itself. change follows an edit to a schedule, to its service history or to its meter's offset. |
+| `trigger` | `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change` | Yes | What started it. meter follows a new reading, including those that a night or a retry starts with. enable and manual read the meters first and cover those readings themselves. startup uses the stored readings. change follows an edit to a schedule, to its service history or to its meter's offset. |
 | `startedAt` | string (date-time) | Yes | When it started. |
 | `finishedAt` | string (date-time) or null | Yes | When it finished. Null while running. |
 | `outcome` | `running`, `succeeded`, `partial`, `failed` | Yes | Schedules skipped for ordinary reasons still succeed. |
@@ -2705,7 +2715,7 @@ One evaluation of the schedules. Summaries are kept for the configured number of
 | `skippedCount` | integer | Yes | Schedules that could not be evaluated. The details give the reasons. |
 | `failedCount` | integer | Yes | Schedules whose evaluation failed. A run that failed as a whole may count none. |
 | `details` | list of [RunDetail](#rundetail) |  | One entry for each schedule evaluated. |
-| `metersPending` | boolean |  | Only in the answer to runGeneration. True if it went on before every meter connected to Signal K was read. The schedules of the others were evaluated with their stored readings, and are evaluated again if a new one arrives. |
+| `metersPending` | boolean |  | Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings, and are evaluated again if a new one arrives. |
 
 ### GenerationPreview
 

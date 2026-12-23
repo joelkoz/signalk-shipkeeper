@@ -152,6 +152,7 @@ describe('on a secured server', () => {
     }
     expect((await agent.call('get_forecast', { definitionId: ids.portSchedule })).due.usage).toBe(1020 * HOUR)
     expect((await agent.call('get_forecast', { definitionId: ids.starboardSchedule })).due.usage).toBe(1060 * HOUR)
+    expect(await agent.call('read_meters')).toEqual({ metersPending: expect.any(Boolean) })
     expect(await agent.call('preview_generation')).toMatchObject({ createdCount: 1, forecastCount: 1 })
     expect((await agent.call('list_outstanding_tasks')).total).toBe(0)
     expect((await agent.refusal('run_generation')).code).toBe('generationDisabled')

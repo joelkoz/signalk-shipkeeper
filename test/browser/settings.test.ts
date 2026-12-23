@@ -129,11 +129,128 @@ it('D70, D19: says that the meters are read first, and which run did not wait fo
 it('D70: says so when ShipKeeper stops during a run', async () => {
   await configure({ enabled: true })
   const page = await app.open('#/settings/generation')
-  await page.route(`**${PLUGIN_BASE}/generation/run`, (route) => route.fulfill({ status: 503, json: { code: 'stopped', message: 'ShipKeeper stopped before it checked the schedules' } }))
+  await page.route(`**${PLUGIN_BASE}/generation/run`, (route) => route.fulfill({ status: 503, json: { code: 'stopped', message: 'ShipKeeper stopped before it had read the meters' } }))
   await page.getByRole('button', { name: 'Run now' }).click()
-  await page.getByRole('alert').getByText('ShipKeeper stopped before it checked the schedules').waitFor()
+  await page.getByRole('alert').getByText('ShipKeeper stopped before it had read the meters').waitFor()
   expect(await page.getByRole('button', { name: 'Run now' }).isEnabled()).toBe(true)
   await page.getByText('Run now reads the meters connected to Signal K first.').waitFor()
+  await page.context().close()
+})
+
+it('D36, D70, D19: turning on reads the meters before it counts, and says which are missing', async () => {
+  const page = await app.open('#/settings/generation')
+  const steps: string[] = []
+  let answer = () => {}
+  /** Lets the request through once the test says so, as after a slow history. */
+  const hold = (path: string, change: (body: any) => object) =>
+    page.route(`**${PLUGIN_BASE}${path}`, async (route) => {
+      steps.push(path)
+      await new Promise<void>((done) => (answer = done))
+      const response = await route.fetch()
+      await route.fulfill({ response, json: change(await response.json()) })
+    })
+  await hold('/meters/read', () => ({ metersPending: true }))
+  await hold('/generation/settings', (body) => ({ ...body, run: { ...body.run, metersPending: true } }))
+  await page.route(`**${PLUGIN_BASE}/generation/preview`, (route) => (steps.push('preview'), route.continue()))
+  const toggle = page.getByRole('switch', { name: 'Create tasks automatically' })
+  const reading = page.getByRole('status').getByText(/^Reading the meters connected to Signal K/)
+  await page.getByText(/Turning it on reads the meters connected to Signal K/).waitFor()
+  await toggle.click({ force: true })
+  await reading.waitFor()
+  expect(await toggle.isDisabled()).toBe(true)
+  expect([steps, await question(page).count()]).toEqual([['/meters/read'], 0])
+  answer()
+  const asked = question(page)
+  await asked.getByText(/^Some meters have not been read yet, so more work may be due/).waitFor()
+  await shot(page, 'turn-on-pending')
+  await asked.getByRole('button', { name: 'Turn on' }).click()
+  await reading.waitFor()
+  await settles(() => steps).toEqual(['/meters/read', 'preview', '/generation/settings'])
+  await shot(page, 'turn-on-reading')
+  answer()
+  await region(page, 'Result').getByText(/^Some meters have not been read yet/).waitFor()
+  expect(await toggle.isChecked()).toBe(true)
+  await page.context().close()
+})
+
+it('D36, D70: never asks about turning on, or turns on, behind the back of someone who left', async () => {
+  const page = await app.open('#/settings/generation')
+  let answer = () => {}
+  for (const path of ['/meters/read', '/generation/settings']) {
+    await page.route(`**${PLUGIN_BASE}${path}`, async (route) => {
+      await new Promise<void>((done) => (answer = done))
+      await route.continue()
+    })
+  }
+  const start = async () => {
+    await page.getByRole('switch', { name: 'Create tasks automatically' }).click({ force: true })
+    await page.getByRole('status').getByText(/^Reading the meters/).waitFor()
+  }
+  const leave = async () => {
+    await page.getByRole('link', { name: 'Settings' }).first().click()
+    await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
+    answer()
+  }
+  await start()
+  await leave()
+  await page.getByText('Automatic tasks are still off').waitFor()
+  expect(await question(page).count()).toBe(0)
+  // Also between the reading and the question, while the schedules are counted.
+  let counting = false
+  await page.route(`**${PLUGIN_BASE}/generation/preview`, async (route) => {
+    counting = true
+    await new Promise<void>((done) => (answer = done))
+    await route.continue()
+  })
+  await page.reload()
+  await page.getByRole('link', { name: 'Change' }).click()
+  await start()
+  answer()
+  await settles(() => counting).toBe(true)
+  await leave()
+  await page.getByText('Automatic tasks are still off').waitFor()
+  expect(await question(page).count()).toBe(0)
+  // Also for someone who left and is back by then, on a page that knows nothing of it.
+  await page.unroute(`**${PLUGIN_BASE}/generation/preview`)
+  await page.reload()
+  await page.getByRole('link', { name: 'Change' }).click()
+  await start()
+  await page.getByRole('link', { name: 'Settings' }).first().click()
+  await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
+  await page.getByRole('link', { name: 'Change' }).click()
+  await page.getByText(/^Preview shows what would happen/).waitFor()
+  answer()
+  await page.getByText('Automatic tasks are still off').waitFor()
+  expect(await question(page).count()).toBe(0)
+  expect((await status()).settings.enabled).toBe(false)
+  // Once confirmed, it goes on, and says so.
+  await start()
+  answer()
+  await question(page).getByRole('button', { name: 'Turn on' }).click()
+  await page.getByRole('status').getByText(/^Reading the meters/).waitFor()
+  await leave()
+  await page.getByText(/^Automatic tasks are on\. Every schedule was checked\./).waitFor()
+  expect((await status()).settings.enabled).toBe(true)
+  await page.context().close()
+})
+
+it('D36, D70: stays off, and says so, when the meters cannot be read', async () => {
+  const page = await app.open('#/settings/generation')
+  await page.route(`**${PLUGIN_BASE}/meters/read`, (route) => route.abort())
+  await page.getByRole('switch', { name: 'Create tasks automatically' }).click({ force: true })
+  const alert = page.getByRole('alert').filter({ hasText: 'Automatic tasks are still off' })
+  await alert.waitFor()
+  await shot(page, 'turn-on-failed')
+  expect([await question(page).count(), await page.getByText(/not known whether this was saved/).count()]).toEqual([0, 0])
+  // No longer true once another device turns them on.
+  await configure({ enabled: true })
+  await settles(() => alert.count()).toBe(0)
+  await configure({ enabled: false })
+  await page.unroute(`**${PLUGIN_BASE}/meters/read`)
+  await settles(() => page.getByRole('switch', { name: 'Create tasks automatically' }).isChecked()).toBe(false)
+  await page.getByRole('switch', { name: 'Create tasks automatically' }).click({ force: true })
+  await question(page).getByRole('button', { name: 'Cancel' }).click()
+  await settles(() => alert.count()).toBe(0)
   await page.context().close()
 })
 

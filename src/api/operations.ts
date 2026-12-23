@@ -400,6 +400,16 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.meters.offsets(a.meterId)
   },
   {
+    id: 'readMeters', method: 'post', path: '/meters/read', access: 'write', tag: 'Meters',
+    summary: 'Read every meter connected to Signal K now, and store the readings. Safe to repeat.',
+    description:
+      'Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.',
+    response: obj({
+      metersPending: bool('True if some of them could not be read, or not in time, or have never had a reading. A reading that arrives later is stored too.')
+    }),
+    run: ({ services }) => services.generation.readMetersNow()
+  },
+  {
     id: 'adjustMeterOffset', method: 'post', path: '/meters/{meterId}/offset', access: 'write', tag: 'Meters', once: true,
     summary: 'Correct cumulative usage without changing the reading or any service record.',
     body: {
@@ -724,8 +734,8 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'updateGenerationSettings', method: 'post', path: '/generation/settings', access: 'write', tag: 'Generation',
-    summary: 'Change generation settings. Turning generation on evaluates every schedule at once.',
-    description: "Turn generation on only when the owner asks. It confirms that past services have been entered.",
+    summary: 'Change generation settings. Turning generation on reads the meters connected to Signal K, then evaluates every schedule.',
+    description: 'Turn generation on only when the owner asks. It confirms that past services have been entered. It waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. Generation stays off until the meters are read, so if the settings change meanwhile or ShipKeeper stops, nothing is changed.',
     body: {
       expectedRevision,
       enabled: opt(bool('Automatic task generation.')),
@@ -741,6 +751,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'previewGeneration', method: 'get', path: '/generation/preview', access: 'read', tag: 'Generation',
     summary: 'Show what generation would do now, even while it is off. Saves nothing.',
+    description: 'It counts with the stored readings of the meters, which can be a day old. Call readMeters first to count with current ones.',
     response: ref('GenerationPreview'),
     run: ({ services }) => services.generation.preview()
   },

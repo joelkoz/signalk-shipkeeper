@@ -55,7 +55,7 @@ The agent can perform these steps across multiple sessions. Each step must suppo
 | Scheduling | Define each meter on the component it measures, create model recommendations, inspect auto-inherited definitions, which find their meter themselves (D84), bind by hand only schedules for a system, a location or the vessel, and add independent work. Read back newly created IDs before dependent writes. |
 | Evidence and history | Upload or link each document once. Discover existing services and attach evidence, or backfill one task at a time under D43. One invoice may support several tasks. Preserve service date and reading quality independently. |
 | Review | Use Preview (D70) to report proposed work without enabling generation. Report incomplete records, unresolved baselines, duplicate candidates, conflicting work and forecasts. Do not fabricate data to complete setup. Preserve the generation switch unless the owner explicitly requests a change. |
-| Activation | On explicit instruction, enable generation once under D36. Retrieve the run summary, inspect skipped definitions and verify outstanding tasks. |
+| Activation | On explicit instruction, read the meters, tell the owner what Preview shows, and enable generation once under D36. That reads the connected meters again before it evaluates (D70). Retrieve the run summary, inspect skipped definitions and verify outstanding tasks. |
 
 ### Direct entry and repeatable population (D48)
 

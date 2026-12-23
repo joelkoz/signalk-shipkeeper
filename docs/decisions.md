@@ -250,7 +250,7 @@ ShipKeeper never writes a correction back to the engine. Keep the reading's sour
 
 Amended by the owner on December 22, 2026: a connected meter is read once a day, as the first step of the nightly run (D69), instead of continuously. Take the latest value from the Signal K History API if the server has a history provider. Otherwise use the last value received on the path. Add a reading only when the number differs from the most recent one. Engine values time out and disappear from Signal K when the engine stops or the server restarts, while the history keeps the last one. The history of a meter then holds about one reading a day, which is worth keeping. Values that only Signal K's current data has are also recorded before they would be lost: when the server stops, and when equipment reports again after a night without anything new. See [how meters are read](signal-k-integration.md#reading-meters-d19-d21).
 
-Amended by the owner on December 23, 2026: Run Now reads the connected meters too (D70), and so does a startup that finds a connected meter without any reading (D69).
+Amended by the owner on December 23, 2026: Run Now reads the connected meters too (D70), and so does a startup that finds a connected meter without any reading (D69). Later that day the owner added turning generation on (D70). Schedules depend on the readings, so whoever starts a check gets current ones.
 
 ## D20 · Meter continuity (accepted)
 
@@ -834,6 +834,8 @@ Amended by the owner on December 22, 2026: the nightly run first reads every met
 
 Amended by the owner on December 23, 2026: that also happens when the meters were read that day already, but one of them has never had a reading from Signal K or by hand. A copy of the records on another server says that the day's reading was done, although only the new server may have the history to read from. Once every connected meter has a reading, startup adds nothing.
 
+Also amended on December 23, 2026: a retry of a failed nightly run (D73) reads the meters first too, as that night did. It does not count as the reading of the day, for the same reason as Run Now (D70). After a restart, a retry can fall due before the history plugins have started, and must not cancel the late reading.
+
 ## D70 · Manual reconciliation and preview (accepted, amended)
 
 **Question.** Can the owner run generation on demand or see what it would do while generation is disabled?
@@ -854,7 +856,25 @@ Amended by the owner on December 23, 2026: Run Now first reads every meter conne
 - Readings that arrive from Signal K do not evaluate their schedules one by one while Run Now waits, because it is about to evaluate all of them. Otherwise it would report the work that it just caused as already there. A reading that a person enters is still evaluated immediately (D22).
 - If ShipKeeper stops in the middle, the request ends with an error. The readings made so far stay, and the next startup evaluates every schedule.
 - It does not count as the reading of the day. It could come in the first two minutes after a startup, before the history plugins have started, and would then cancel the reading that makes up for a missed night. For the same reason, a nightly or late reading that falls due while Run Now reads the meters waits and then makes its own. Reading twice costs nothing, because an unchanged number adds no reading.
-- Preview reads nothing and stores nothing, so Run Now can create work that a preview just before it did not show. Turning generation on and the automatic retries use the stored readings, as before.
+- Preview reads nothing and stores nothing, so Run Now can create work that a preview just before it did not show.
+
+Amended again by the owner on December 23, 2026: turning generation on also reads the meters first, because schedules depend on them. The owner had turned it on before the reading after a startup was due, and the first run went without the engine hours. During implementation:
+
+- It works as Run Now does: 20 seconds at most, never failing because of a meter, and saying when some are missing. For both, a meter is missing if its history was too slow or failed and Signal K had nothing new, or if it has never had a reading. In the first two minutes after a startup it is also missing if the server has no history provider yet and Signal K has no value. Later on that is not reported, or a server without any history would warn every time.
+- If a reading in those two minutes missed something, whoever asked for it, the meters are read once more when they are over (D69), even if the reading of the day was done. The new readings then evaluate their schedules. Otherwise the work would wait for the next night.
+- The meters are read while generation is still off, and the switch and its run follow. If ShipKeeper stops or someone else changes the settings meanwhile, generation stays off and nothing is half done.
+- The webapp shows what will be created before it asks for confirmation (D36). It therefore has the meters read before it counts. A separate operation, `readMeters`, does this for every client. Readings are facts, kept while generation is off and also if the owner then declines. Preview itself still reads and stores nothing, so an account that can only view may use it.
+- Turning on reads the meters again after the confirmation, which may have been open for a long time. So its run never uses older readings than the numbers shown. It can still differ from them if Signal K has something newer by then, or someone changed the records meanwhile. The result shows what it did.
+
+How fresh the readings are for each trigger (D22):
+
+| Trigger | Readings |
+| --- | --- |
+| Nightly, retry | Read right before |
+| Turning on, Run Now | Read right before, for 20 seconds at most. Schedules of slower meters are evaluated when their readings arrive. |
+| Startup | The stored ones, because the history plugins have not started yet. If the day's reading was missed, a meter has none, or a reading asked for meanwhile missed something, the meters are read two minutes after the start, and new readings evaluate their schedules. |
+| A new reading | That reading |
+| A change to a schedule, its history or an offset | The stored ones, at most a day old while the server runs every night. A form that asks for a reading of today starts with the current value (D88), and a meter that is added or given another path is read at once. Whatever else has come due is found the next night. |
 
 ## D71 · Configurable reconciliation history (accepted)
 

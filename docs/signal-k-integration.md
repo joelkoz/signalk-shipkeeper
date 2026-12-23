@@ -65,9 +65,11 @@ A meter is also read when it is added or given another path.
 
 If a meter had nothing new when it was read, the next value received is recorded when it arrives. Without this, a server that is off at night and has no history provider would never record the hours run during the day. The next value is usually the number already known, so it adds no reading. For the same reason, the last values received are recorded when the plugin stops.
 
-If the server was off at 00:05, or stopped before the readings were finished, the startup evaluation uses the stored readings. The meters are read two minutes later, so that history plugins have started, and new readings evaluate their schedules. Several missed nights are made up for once. Readings already made that day are not repeated, unless a connected meter has no reading at all. All of them are then read, as after a missed night. This happens after a copy of the records moves to a server that has the history.
+A retry of a failed nightly run (D73) reads them first too.
 
-Run Now reads the meters in the same way before it evaluates the schedules (D70). It waits up to 20 seconds and leaves the rest of the reading to finish by itself. Only one reading of all meters is ever under way. Run Now shares that of a nightly run. A nightly run that falls due while Run Now reads them waits and then reads them again.
+If the server was off at 00:05, or stopped before the readings were finished, the startup evaluation uses the stored readings. The meters are read two minutes later, so that history plugins have started, and new readings evaluate their schedules. Several missed nights are made up for once. Readings already made that day are not repeated, unless a connected meter has no reading at all. All of them are then read, as after a missed night. This happens after a copy of the records moves to a server that has the history. They are also read then if someone asked for a reading in those two minutes and a history failed, was too slow or had not started.
+
+Run Now and turning generation on read the meters in the same way before they evaluate the schedules (D70). They wait up to 20 seconds and leave the rest of the reading to finish by itself. `readMeters` only reads them, and works while generation is off. While it is on, each new reading evaluates its schedules as usual. The webapp calls it before the preview whose numbers it shows when it asks whether to turn generation on. Only one reading of all meters is ever under way. These three share it with each other and with a nightly run. A nightly run that falls due while they read the meters waits and then reads them again.
 
 ### The current value (D88)
 
@@ -106,7 +108,7 @@ Use plugin actions for removals requiring revision checks. A generic delete call
 
 ### Manual reconciliation (D70)
 
-Expose separate plugin operations for read-only Preview and mutating Run Now. Apply the corresponding read and write permissions to REST and MCP. Enforce the generation switch in the provider for Run Now. Distinguish projected and committed results in the shared response contract. A preview emits no resource changes and reads no meters. Run Now answers after at most 20 seconds of reading meters, plus the time to evaluate the schedules. `metersPending` in its answer says that it did not wait for all of them. If the plugin stops first, it answers 503 with the code `stopped`.
+Expose separate plugin operations for read-only Preview and mutating Run Now. Apply the corresponding read and write permissions to REST and MCP. Enforce the generation switch in the provider for Run Now. Distinguish projected and committed results in the shared response contract. A preview emits no resource changes and reads no meters. Run Now, `readMeters` and turning generation on answer after at most 20 seconds of reading meters, plus the time to evaluate the schedules. `metersPending` in the answer says that some meters are missing: their history was too slow or failed and Signal K had nothing new, or they have never had a reading. In the first two minutes after a startup, a missing history provider counts too. If the plugin stops first, they answer 503 with the code `stopped`, and generation stays off if it was.
 
 Announce a change of generation settings or a finished run with a v2 delta at `resources.shipkeeperGeneration.status`. It carries only the time. Clients read the status again through getGenerationStatus.
 

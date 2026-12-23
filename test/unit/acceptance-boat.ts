@@ -93,9 +93,10 @@ export class Boat {
     if (result.outcome !== 'recorded') throw new Error('Expected no review')
     return result.task.id!
   }
-  enable(enabled = true) {
+  /** No meter is connected here, so it is done before it returns. */
+  async enable(enabled = true) {
     const { generation } = this.services
-    return generation.updateSettings({ expectedRevision: generation.settings().revision, enabled }).run
+    return (await generation.updateSettings({ expectedRevision: generation.settings().revision, enabled })).run
   }
 
   // Queries
