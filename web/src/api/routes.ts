@@ -51,6 +51,8 @@ export const ROUTES = {
   linkDocument: { method: 'post', path: '/links/{ownerKind}/{ownerId}', access: 'write', once: true },
   listRelatedDocuments: { method: 'get', path: '/documents/related', access: 'read', once: false },
   unlinkDocument: { method: 'post', path: '/links/{ownerKind}/{ownerId}/remove', access: 'write', once: true },
+  findInDocument: { method: 'get', path: '/documents/{documentId}/text/search', access: 'read', once: false },
+  readDocument: { method: 'get', path: '/documents/{documentId}/text', access: 'read', once: false },
   previewHistoryExport: { method: 'post', path: '/history/export/preview', access: 'read', once: false },
   getGenerationStatus: { method: 'get', path: '/generation', access: 'read', once: false },
   updateGenerationSettings: { method: 'post', path: '/generation/settings', access: 'write', once: false },

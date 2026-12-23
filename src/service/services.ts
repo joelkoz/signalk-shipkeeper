@@ -1,5 +1,6 @@
 // Wires the services together. Both the plugin and the tests build them here.
 import type { CurrentReading, Document, SignalKSample } from '../domain/types.js'
+import { PdfReader } from '../files/pdf.js'
 import { type FileStore, fileMissing } from '../files/store.js'
 import type { Database } from '../storage/database.js'
 import { Catalog, type CatalogType } from './catalog.js'
@@ -10,6 +11,7 @@ import { Generation, type GenerationWarning, type ReadOutcome, type Timers } fro
 import { Lifecycle } from './lifecycle.js'
 import { Meters } from './meters.js'
 import { Queries } from './queries.js'
+import { DocumentTexts } from './reading.js'
 import { Schedules } from './schedules.js'
 import { Tasks } from './tasks.js'
 
@@ -26,6 +28,8 @@ export interface ServiceOptions {
   latestSample?(meterId: string): Promise<SignalKSample | null>
   /** Where uploads are kept. Without it, only external documents work. */
   files?: FileStore
+  /** Reads the text of PDFs. Tests give one with other limits. */
+  pdf?: PdfReader
   vesselName?(): string | null
 }
 interface Store {
@@ -45,6 +49,7 @@ export class Services {
   readonly generation: Generation
   readonly #stores: Record<ResourceType, Store>
   readonly files: FileStore | null
+  readonly texts: DocumentTexts
   readonly vesselName: () => string | null
   readonly #latestSample: NonNullable<ServiceOptions['latestSample']>
 
@@ -74,6 +79,7 @@ export class Services {
       readMeters: options.readMeters
     })
     this.files = options.files ?? null
+    this.texts = new DocumentTexts(this, options.pdf ?? new PdfReader())
     this.vesselName = options.vesselName ?? (() => null)
     this.#latestSample = options.latestSample ?? (async () => null)
     const { catalog, meters, schedules, tasks, lifecycle } = this

@@ -13,5 +13,6 @@ First version.
 - Service history with jobs and their steps, documents, costs and exports to CSV, PDF and ZIP, of everything, what the filters find or the services you pick. Documents can be found by text, type and who they are from. Markdown documents, images and PDFs can be viewed in the app, and a Markdown document can link to records and show uploaded images
 - People and organizations with the services they did and the documents that are from them
 - One search for everything on record, by words in any order, also in descriptions and notes, and an overview of one unit with its history, work, meters and documents
+- The text of stored PDFs and text files over REST and MCP, by page, with a search inside one document
 - REST API, Signal K resources and an MCP endpoint with short, paged results, a skill for setup and one for looking into a problem
 - A command-line toolkit to prepare the records in a private copy and transfer them after review

@@ -1,6 +1,6 @@
 # ShipKeeper MCP requirements
 
-D45 makes a working Model Context Protocol adapter a v1 release requirement. The intended client is an external agent that interviews the owner and examines operator manuals and invoices. ShipKeeper provides structured operations and stores the resulting records. It requires no embedded language model, OCR service or cloud account.
+D45 makes a working Model Context Protocol adapter a v1 release requirement. The intended client is an external agent that interviews the owner and examines operator manuals and invoices. ShipKeeper provides structured operations and stores the resulting records. It requires no embedded language model, OCR service or cloud account. It hands out the text that a document holds, and leaves what it means to the agent.
 
 ## Embedded deployment (D46)
 
@@ -42,6 +42,7 @@ An agent reads the whole tool list at the start of every session, and every resu
 - **Lists come in pages of short rows (D102).** An operation says so in `agent` in `src/api/operations.ts`, and every record collection does by itself. The tool then takes `page` and `pageSize`, 50 rows by default and at most 200, and `shown` says in words which rows these are and whether there is more. A list that is part of a larger result, such as the details of a run, says how long it is in `listed`. `tools/call` never returns a page without saying that it is one.
 - **A short row has what it takes to choose the next call:** the ID, names in place of the IDs of people and equipment, the state, what is due and what was done. Fields without a value are left out. `full` gives whole records, at most 50 on a page. Short rows leave out the revision, so a record cannot be edited, or a field cleared, by someone who saw only its row. The shapes are the ones ending in `Brief` in the [MCP reference](reference/mcp.md#shapes), and `src/service/briefs.ts` makes them.
 - **Two operations answer the common questions at once (D103).** `search_everything` finds records of any kind from a symptom or the name of a part. `get_equipment_overview` gathers what there is about one unit, also a retired one. Both cap every section and give its total.
+- **Documents can be read (D104).** `find_in_document` gives the pages of one stored PDF or text file on which words occur, and `read_document` the text of those pages. Both name the pages without text, which are mostly scans. `download_document` sends a text file as text, up to 200 KB, and other files as base64, up to 7 MB. A larger file is refused with the REST path to get it.
 - **A review comes whole.** Whoever retires a unit or changes the terms of a schedule has to decide on everything that the review names, so it is never cut into pages.
 - REST and the Signal K resources API send complete lists of whole records, as before. The webapp and the setup toolkit rely on that. The filters are the same everywhere. `x-mcp` in the OpenAPI document says which results a tool pages and shortens.
 - **Text that names an operation names its tool instead**, in descriptions of tools and of their fields.

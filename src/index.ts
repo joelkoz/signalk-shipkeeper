@@ -83,6 +83,7 @@ export = (app: ServerAPI): Plugin => {
       if (!stopping) return
       stopping.telemetry.stop()
       stopping.services.generation.stop()
+      stopping.services.texts.stop()
       stopping.db.close()
     },
 

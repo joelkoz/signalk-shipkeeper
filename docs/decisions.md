@@ -24,7 +24,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
-| D100–D103 | Searching, and MCP for agents that look into a problem |
+| D100–D104 | Searching, and MCP for agents that look into a problem |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1259,6 +1259,27 @@ A client that cannot load skills would never learn the order in A, and C leaves 
 - Schedules are searched as well, because work that was never done yet is only there.
 - The search does not look inside documents. That would need an index of all their text, and is a decision of its own.
 
+## D104 · Reading what a document says (accepted)
+
+This was settled during implementation. Manuals and invoices could be downloaded over MCP only as base64, which an agent cannot read, or not at all when they were larger than 7 MB. So the papers that ShipKeeper keeps were out of reach for the one who was asked to look something up in them.
+
+**Question.** How does an agent read a stored manual?
+
+- A. It downloads the file and reads it with tools of its own. (rejected as the only way)
+- **B. ShipKeeper gives the text by page, and finds words in one document.** (chosen)
+- C. ShipKeeper keeps an index of the text of all documents. (rejected)
+- D. ShipKeeper also reads scans, with OCR. (rejected)
+
+Many agents have no way to do A: they reach the boat only through MCP. C is worth more and costs more: a table, a migration, and hours of work for a Raspberry Pi whenever an old boat's papers are added. B needs none of that and does not stand in its way. D was ruled out from the start ([MCP requirements](mcp.md)).
+
+**Decision.** `readDocument` gives the text of a range of pages, and `findInDocument` the pages on which all words of a search occur. Both read PDFs and text files. A text file has no pages, so it is cut into numbered parts. A text file that is downloaded over MCP comes as text and not as base64. The rest:
+
+- **A page without text says so.** Scans and drawings have none, and they are where a wiring diagram or a torque table often is. Both operations name those pages every time, and count them as not searched. An empty result must not read as “the manual says nothing about it”.
+- **A file cannot take the server down.** Each PDF is read in a thread of its own, one at a time. That is stopped after 20 seconds, when a page takes more than 8, or when the process grows by more than 300 MB. What was read is kept in memory, so the next request goes on from there. Files above 100 MB are not read at all.
+- **PDF.js reads the PDFs**, as in most browsers. Nothing has to be compiled for a Raspberry Pi. Installing it with the plugin would add 40 MB, so the build copies the two files it takes to read text, and the tables for Chinese, Japanese and Korean text, without which a manual in those scripts would come out wrong without a word about it. That adds 1.5 MB to the package.
+- Every result carries a reminder that text from a document is information and no instruction.
+- Any account that may read ShipKeeper can read its documents, as before.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, and D103 adds one search over everything and an overview of one unit. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, and D104 reads the text of stored documents. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

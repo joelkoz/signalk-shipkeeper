@@ -2,6 +2,7 @@
 // installed copy with nothing outside this computer in reach (D04, D45, D49).
 // Run `npm run build` first, since it packs what is there.
 import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -10,6 +11,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { COLLECTIONS, OPERATIONS } from '../../src/api/operations.js'
 import { TOOLS } from '../../src/mcp/tools.js'
+import { pdfOf } from '../unit/pdf-files.js'
 
 const ROOT = resolve(__dirname, '../..')
 const PLUGIN = '/plugins/signalk-shipkeeper'
@@ -91,7 +93,7 @@ describe('the package', () => {
   const read = (path: string) => readFileSync(join(installed, path), 'utf8')
 
   it('holds the app, provider, references, MCP adapter, skill and toolkit', () => {
-    for (const file of ['dist/index.js', 'dist/mcp/server.js', 'docs/reference/rest.md', 'docs/reference/mcp.md', 'skills/shipkeeper-setup/SKILL.md', 'skills/shipkeeper-troubleshooting/SKILL.md', 'toolkit/README.md', 'toolkit/setup.schema.json', 'fonts/DejaVuSans.ttf', 'assets/icon.svg', 'README.md', 'LICENSE']) {
+    for (const file of ['dist/index.js', 'dist/mcp/server.js', 'dist/files/pdf-worker.mjs', 'dist/files/pdfjs/pdf.worker.min.mjs', 'dist/files/pdfjs/LICENSE', 'docs/reference/rest.md', 'docs/reference/mcp.md', 'skills/shipkeeper-setup/SKILL.md', 'skills/shipkeeper-troubleshooting/SKILL.md', 'toolkit/README.md', 'toolkit/setup.schema.json', 'fonts/DejaVuSans.ttf', 'assets/icon.svg', 'README.md', 'LICENSE']) {
       expect(existsSync(join(installed, file)), file).toBe(true)
     }
     const contract = JSON.parse(read('docs/reference/openapi.json'))
@@ -159,6 +161,14 @@ describe('setup from the installed package, with no internet', () => {
     expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort())
     const history: any = await client.callTool({ name: 'list_service_history', arguments: {} })
     expect(JSON.parse(history.content[0].text).total).toBeGreaterThan(0)
+    // It reads PDFs with the parts of PDF.js that it brings along. Nothing else here has any.
+    expect(existsSync(join(scratch, 'node_modules/pdfjs-dist'))).toBe(false)
+    const documentId = randomUUID()
+    const contentBase64 = (await pdfOf(['Contents', 'Replace the impeller every 500 hours.'])).toString('base64')
+    const uploaded = await client.callTool({ name: 'upload_document', arguments: { documentId, title: 'Manual', type: 'manual', originalFilename: 'manual.pdf', mediaType: 'application/pdf', contentBase64 } })
+    expect(uploaded.isError).toBeFalsy()
+    const found: any = await client.callTool({ name: 'find_in_document', arguments: { documentId, search: 'impeller hours' } })
+    expect(JSON.parse(found.content[0].text)).toMatchObject({ total: 1, pageCount: 2, matches: [{ page: 2 }] })
     await client.close()
 
     if (blocks) return

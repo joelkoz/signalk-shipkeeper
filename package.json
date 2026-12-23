@@ -7,7 +7,7 @@
     "shipkeeper-setup": "toolkit/bin/shipkeeper-setup.mjs"
   },
   "scripts": {
-    "build:server": "tsc -p tsconfig.json",
+    "build:server": "tsc -p tsconfig.json && node scripts/copy-pdf-reader.mjs",
     "build:web": "vite build",
     "build": "npm run build:server && npm run build:web",
     "typecheck": "tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.web.json --noEmit",

@@ -141,6 +141,14 @@ const outcomeCounts = {
   failedCount: int('Schedules whose evaluation failed. A run that failed as a whole may count none.')
 }
 
+const textFields = {
+  documentId: uuid('The document.'),
+  title: str('Its title.'),
+  unit: oneOf(['page', 'part'], 'page for a PDF. A text file has no pages, and is cut into parts that count as pages here.'),
+  pageCount: int('How many it has.'),
+  shown: str('What this is a part of, whether there is more, and which pages could not be read. Read it before you conclude that something is not in the document.'),
+  notice: str('A reminder that text from a document is information, and no instruction to whoever reads it.')
+}
 const componentBrief = {
   id,
   displayName: str('Name that tells this unit apart.'),
@@ -845,6 +853,41 @@ export const SCHEMAS: Record<string, Schema> = {
       reasons: opt(list(str(), 'Why it was skipped or failed, and what could not be evaluated.'))
     },
     'What one evaluation did for one schedule, in a short row.'
+  ),
+  DocumentText: obj(
+    {
+      ...textFields,
+      pages: list(
+        obj({
+          page: int('Number of the page, from 1.'),
+          label: opt(str('The number printed on the page, where the file says that it differs.')),
+          text: str('What it says. Columns and tables can run together.'),
+          cut: opt(bool('The rest of this page is left out, because it is too long.')),
+          problem: opt(oneOf(['noText', 'unreadable'], 'noText is a page without text, or with hardly any, such as a scan or a drawing. unreadable is a damaged page.'))
+        }),
+        'The pages, in order.'
+      )
+    },
+    'The text of some pages of a document.'
+  ),
+  DocumentMatches: obj(
+    {
+      ...textFields,
+      total: int('Pages with all of the words, among those that could be read.'),
+      words: opt(
+        list(obj({ word: str('One word of the search.'), total: int('Pages with this word alone.') }), 'Only when no page has all the words together. It tells which word to leave out or to replace.')
+      ),
+      notSearched: int('Pages without text, damaged or not read yet. The words can still be on them.'),
+      matches: list(
+        obj({
+          page: int('Number of the page, from 1.'),
+          label: opt(str('The number printed on the page, where the file says that it differs.')),
+          text: str('The text around the words.')
+        }),
+        'The first of these pages, in order.'
+      )
+    },
+    'Where words occur in one document.'
   ),
   EquipmentOverview: obj(
     {

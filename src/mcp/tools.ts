@@ -4,10 +4,11 @@ import { Readable } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
 import type { Download } from '../export/export.js'
 import { type AgentView, COLLECTIONS, OPERATIONS, type Operation, collectionView } from '../api/operations.js'
-import { recordInput, toolName } from '../api/openapi.js'
+import { PLUGIN_BASE, recordInput, toolName } from '../api/openapi.js'
 import { perform } from '../api/http.js'
 import { BRIEF_SCHEMAS, MAX_TEXT, SCHEMAS, type Schema, bool, int, list, obj, opt, ref, str, uuid } from '../api/schema.js'
 import { argumentSchema, checkArguments, checkRecord, checkValue, toJsonSchema } from '../api/validate.js'
+import { decodeText, isText } from '../files/text.js'
 import { Briefs } from '../service/briefs.js'
 import type { Caller, ResourceType } from '../service/core.js'
 import { ServiceError, invalid } from '../service/errors.js'
@@ -22,6 +23,8 @@ export interface Tool {
   description?: string
   input: Schema
   output: Schema | null
+  /** Where REST has the same thing, for a file that is too large for MCP. */
+  rest?: { method: string; path: string }
   /** The field whose rows come in pages, if any. */
   pages?: string
   /** Deletes or overwrites something that can't simply be entered again. */
@@ -31,6 +34,8 @@ export interface Tool {
 
 /** Larger files go through REST. JSON would hold several copies in memory. */
 const MAX_INLINE_BYTES = 7 * 1024 * 1024
+/** A text goes straight into what an agent has in mind, so less of it is too much. */
+const MAX_INLINE_TEXT = 200 * 1024
 const DESTRUCTIVE = new Set([
   'removeRecord',
   'removeRecommendation',
@@ -163,6 +168,7 @@ function operationTool(op: Operation): Tool {
     summary: op.summary,
     description: op.description,
     input,
+    ...(op.download ? { rest: { method: op.method.toUpperCase(), path: PLUGIN_BASE + op.path } } : {}),
     output: op.download ? null : wraps(op.response) ? obj({ items: op.response }) : op.response,
     destructive: DESTRUCTIVE.has(op.id),
     async run(services, caller, args) {
@@ -296,16 +302,28 @@ export function standalone(schema: Schema): Json {
 
 export const isDownload = (value: object): value is Download => 'mediaType' in value && 'filename' in value && 'content' in value
 
-export async function inlineFile({ filename, mediaType, content }: Download) {
+/** A file as MCP sends it: text as text, and anything else as base64. */
+export async function inlineFile({ filename, mediaType, content }: Download, rest: Tool['rest'], args: Json) {
+  const text = isText(mediaType, filename)
+  const limit = text ? MAX_INLINE_TEXT : MAX_INLINE_BYTES
   const limited = async function* (source: AsyncIterable<Uint8Array>) {
     let size = 0
     for await (const chunk of source) {
-      if ((size += chunk.length) > MAX_INLINE_BYTES) {
-        throw new ServiceError(409, 'fileTooLarge', 'This file is too large for MCP. Use the same operation over REST.')
+      if ((size += chunk.length) > limit) {
+        const path = rest?.path.replace(/\{(\w+)\}/g, (_, name) => String(args[name]))
+        throw new ServiceError(
+          409,
+          'fileTooLarge',
+          `This file is too large for MCP. Get it over REST with ${rest?.method} ${path} on the Signal K server, with the same access token.${'documentId' in args ? ' For what a PDF or a text says, use read_document or find_in_document.' : ' The body is the arguments of this call.'}`,
+          undefined,
+          { ...rest, path }
+        )
       }
       yield chunk
     }
   }
   const source = Buffer.isBuffer(content) ? Readable.from([content]) : content
-  return { filename, mediaType, bytes: await buffer(limited(source)) }
+  const bytes = await buffer(limited(source))
+  const uri = `shipkeeper://download/${encodeURIComponent(filename)}`
+  return text ? { uri, mimeType: mediaType, text: decodeText(bytes) } : { uri, mimeType: mediaType, blob: bytes.toString('base64') }
 }

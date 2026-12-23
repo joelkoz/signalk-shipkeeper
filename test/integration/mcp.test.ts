@@ -197,9 +197,10 @@ describe('on a secured server', () => {
     const component = await server.request(`${RESOURCE_BASE}/shipkeeperComponents/${ids.port}`, { as: 'reader' })
     expect(await agent.call('get_component', { id: ids.port })).toEqual(component.body)
     const file: any = await agent.raw('download_document', { documentId: ids.manual })
-    expect(Buffer.from(file.content[0].resource.blob, 'base64').toString()).toBe('Change oil every 100 hours.')
+    expect(file.content[0].resource.text).toBe('Change oil every 100 hours.')
+    expect((await agent.call('find_in_document', { documentId: ids.manual, search: 'oil hours' })).total).toBe(1)
     const csv: any = await agent.raw('export_history', { export: { format: 'csv', scope: 'all' } })
-    expect(Buffer.from(csv.content[0].resource.blob, 'base64').toString()).toContain('Yard invoice')
+    expect(csv.content[0].resource.text).toContain('Yard invoice')
     expect(await agent.refusal('put_component', { id: randomUUID(), record: { displayName: 5 } })).toMatchObject({
       code: 'invalidInput', fields: { displayName: expect.any(String) }
     })
