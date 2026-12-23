@@ -60,7 +60,8 @@ describe('due points', () => {
     await api.ok('resolveScheduleConflict', { definitionId: schedule, expectedRevision: revision, taskRevision: (await api.read('shipkeeperTasks', open)).revision, resolution: 'reschedule' })
     expect(state.conflict.serviceTaskId).toBe(task.id)
     await settles(() => words(page.getByRole('main'))).toMatch(/Due at 1,025 h · 5 h remaining/)
-    expect(await words(page.getByRole('main'))).not.toContain('Estimated')
+    // The list beside it follows in its own time.
+    await settles(() => words(page.getByRole('main'))).not.toContain('Estimated')
     await page.context().close()
   })
 
