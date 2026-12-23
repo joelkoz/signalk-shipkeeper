@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { PASSWORD } from '../integration/server.js'
 import { type App, SIZES, expectNoSideScroll, startApp } from './app.js'
-import { settles, shot } from './helpers.js'
+import { contrast, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, region, question } from './records.js'
 import { at, listed, row, rows, scroller, toEnd } from './scrolling.js'
@@ -238,31 +238,125 @@ it('D71, D94: keeps only the runs that are left when they are kept for less time
   await page.context().close()
 })
 
-it.each(ALL)('D92: chooses the theme, which stays after a reload, on a %s', async (size) => {
+const scheme = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
+const theme = (page: Page, name: string) => region(page, 'Appearance').getByRole('radio', { name })
+
+it.each(ALL)('D92: starts in Dark on a device that prefers light, and keeps another choice after a reload, on a %s', async (size) => {
   const page = await app.open('#/settings', { size })
-  const theme = region(page, 'Appearance')
-  const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
+  const choose = (name: string) => region(page, 'Appearance').getByText(name, { exact: true }).click()
   await region(page, 'About').waitFor()
   await expectNoSideScroll(page)
-  await shot(page, `settings-${size}-light`, true)
+  await shot(page, `settings-${size}-dark`, true)
   // Large enough for a finger.
-  for (const control of await theme.locator('label').all()) {
+  for (const control of await region(page, 'Appearance').locator('label').all()) {
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
   }
-  expect([await theme.getByRole('radio', { name: 'Auto' }).isChecked(), await scheme()]).toEqual([true, 'light'])
-  await theme.getByText('Dark', { exact: true }).click()
-  await settles(scheme).toBe('dark')
+  expect([await theme(page, 'Dark').isChecked(), await scheme(page)]).toEqual([true, 'dark'])
+  await choose('Light')
+  await settles(() => scheme(page)).toBe('light')
   await page.reload()
-  await settles(() => theme.getByRole('radio', { name: 'Dark' }).isChecked()).toBe(true)
-  expect(await scheme()).toBe('dark')
+  await settles(() => theme(page, 'Light').isChecked()).toBe(true)
+  expect(await scheme(page)).toBe('light')
   await region(page, 'About').waitFor()
-  await shot(page, `settings-${size}-dark`, true)
-  // Auto follows the device again.
-  await theme.getByText('Auto', { exact: true }).click()
-  await settles(scheme).toBe('light')
+  await shot(page, `settings-${size}-light`, true)
+  // Auto follows the device.
   await page.emulateMedia({ colorScheme: 'dark' })
-  await settles(scheme).toBe('dark')
+  expect(await scheme(page)).toBe('light')
+  await choose('Auto')
+  await settles(() => scheme(page)).toBe('dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await settles(() => scheme(page)).toBe('light')
+  await page.reload()
+  await settles(() => theme(page, 'Auto').isChecked()).toBe(true)
+  expect(await scheme(page)).toBe('light')
   await page.context().close()
+})
+
+it.each([
+  [null, 'light', 'dark'],
+  [null, 'dark', 'dark'],
+  ['auto', 'light', 'light'],
+  ['auto', 'dark', 'dark'],
+  ['light', 'dark', 'light'],
+  ['dark', 'light', 'dark']
+] as const)('D92: with the choice %s, a device that prefers %s shows %s, also before the app has loaded', async (choice, device, expected) => {
+  const page = await app.open('#/settings')
+  await page.emulateMedia({ colorScheme: device })
+  if (choice) await page.evaluate((c) => localStorage.setItem('mantine-color-scheme-value', c), choice)
+  const drawn = () => page.evaluate(() => {
+    const root = document.documentElement
+    return [getComputedStyle(root).colorScheme, getComputedStyle(root).backgroundColor, getComputedStyle(document.body).backgroundColor]
+  })
+  const background = expected === 'dark' ? 'rgb(15, 24, 30)' : 'rgb(243, 246, 247)'
+  let load = () => {}
+  const held = new Promise<void>((done) => (load = done))
+  await page.route('**/assets/*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.reload({ waitUntil: 'commit' })
+  await page.locator('#root').waitFor({ state: 'attached' })
+  await settles(drawn).toEqual([expected, background, background])
+  expect(await page.locator('#root > *').count()).toBe(0)
+  load()
+  await settles(() => theme(page, { auto: 'Auto', light: 'Light', dark: 'Dark' }[choice ?? 'dark']).isChecked()).toBe(true)
+  expect(await drawn()).toEqual([expected, background, background])
+  await page.context().close()
+})
+
+it('D92: prints in Light, and is as it was on the screen afterwards', async () => {
+  const print = async (page: Page) => (await page.pdf({ format: 'A4', printBackground: true })).toString('latin1').replace(/\/(Creation|Mod)Date \(.*?\)/g, '')
+  const pages = [await app.open('#/tasks/new', { dark: false }), await app.open('#/tasks/new')]
+  for (const page of pages) {
+    // Colors that fade would reach the paper halfway.
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.getByLabel('Notes').waitFor()
+  }
+  const [light, dark] = [await print(pages[0]!), await print(pages[1]!)]
+  expect(dark === light).toBe(true)
+  expect([await scheme(pages[0]!), await scheme(pages[1]!)]).toEqual(['light', 'dark'])
+  expect((await print(pages[1]!)) === light).toBe(true)
+  expect(await scheme(pages[1]!)).toBe('dark')
+  for (const page of pages) await page.context().close()
+})
+
+it('D92: follows what changes while a page is being printed', async () => {
+  const page = await app.open('#/settings')
+  const tell = (event: string) => page.evaluate((e) => void dispatchEvent(new Event(e)), event)
+  await region(page, 'About').waitFor()
+  // Another tab chooses Auto.
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  await tell('beforeprint')
+  expect(await scheme(page)).toBe('light')
+  await region(other, 'Appearance').getByText('Auto', { exact: true }).click()
+  await settles(() => theme(page, 'Auto').isChecked()).toBe(true)
+  await tell('afterprint')
+  expect(await scheme(page)).toBe('light')
+  // The device turns dark at sunset.
+  await tell('beforeprint')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await tell('afterprint')
+  expect(await scheme(page)).toBe('dark')
+  await page.context().close()
+})
+
+it('D92: can be read in Dark on its buttons and beside a field with an error', async () => {
+  const page = await app.open('#/tasks/new')
+  const add = page.getByRole('main').getByRole('button', { name: 'Add task' })
+  expect(await contrast(add.locator('span').last())).toBeGreaterThan(4.5)
+  await add.click()
+  const error = page.locator('.mantine-InputWrapper-error').first()
+  await error.waitFor()
+  expect(await contrast(error)).toBeGreaterThan(4.5)
+  await page.context().close()
+
+  const schedule = await app.open(`#/schedules/${ids.missing}`)
+  await schedule.getByRole('button', { name: 'Delete this schedule' }).click()
+  const remove = question(schedule).getByRole('button', { name: 'Delete schedule' })
+  await remove.waitFor()
+  expect(await contrast(remove.locator('span').last())).toBeGreaterThan(4.5)
+  await schedule.context().close()
 })
 
 it('D92: names who is signed in at the foot of the sidebar, and offers to switch', async () => {
@@ -422,12 +516,12 @@ it('D92: lets a guest sign in, and choose the theme even when the other settings
   await expectSignIn()
   await shot(page, 'settings-desktop-guest', true)
   // The theme needs neither an account nor the server's settings.
-  const dark = region(page, 'Appearance').getByRole('radio', { name: 'Dark' })
-  await region(page, 'Appearance').getByText('Dark', { exact: true }).click()
-  await settles(() => dark.isChecked()).toBe(true)
+  const light = theme(page, 'Light')
+  await region(page, 'Appearance').getByText('Light', { exact: true }).click()
+  await settles(() => light.isChecked()).toBe(true)
   await page.reload()
   await page.getByText('Could not load the settings').waitFor()
-  expect(await dark.isChecked()).toBe(true)
+  expect(await light.isChecked()).toBe(true)
   await expectSignIn()
   // Once signed in, it says so and offers another account.
   await app.signIn(page.context(), 'reader')

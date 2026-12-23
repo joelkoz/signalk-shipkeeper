@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { User } from '../integration/server.js'
 import type { App } from './app.js'
-import { type Page, expect } from './playwright.js'
+import { type Locator, type Page, expect } from './playwright.js'
 
 /** Keeps a picture when SHOTS_DIR is set. */
 export async function shot(page: Page, name: string, fullPage = false) {
@@ -36,3 +36,20 @@ export async function pick(page: Page, label: string, search: string, option = s
 }
 export const choose = (page: Page, group: string, option: string) =>
   page.getByRole('radiogroup', { name: group }).getByText(option, { exact: true }).click()
+
+/** How well a text stands out from what is behind it. 4.5 or more is easy to read. */
+export const contrast = (text: Locator) => text.evaluate((el) => {
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+  // From the page up to the text, so that what is see-through mixes with what is behind it.
+  const over = (css: string) => {
+    context.fillStyle = css
+    context.fillRect(0, 0, 1, 1)
+    const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const behind: Element[] = []
+  for (let e: Element | null = el; e; e = e.parentElement) behind.unshift(e)
+  const a = behind.map((e) => over(getComputedStyle(e).backgroundColor)).at(-1)!
+  const b = over(getComputedStyle(el).color)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+})

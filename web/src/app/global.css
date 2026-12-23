@@ -5,14 +5,6 @@
   --notice-space: 0px;
   /* Height of a page's heading that stays in view. */
   --page-top: 0px;
-  color-scheme: light dark;
-}
-/* Scroll bars and date pickers follow ShipKeeper's own setting, not the computer's. */
-:root[data-mantine-color-scheme='light'] {
-  color-scheme: light;
-}
-:root[data-mantine-color-scheme='dark'] {
-  color-scheme: dark;
 }
 body {
   background: var(--page);

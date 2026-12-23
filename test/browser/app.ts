@@ -25,7 +25,7 @@ export interface App {
   /** Not called `server`: Signal K's plugin check takes `app.server` for a server internal. */
   signalk: TestServer
   api: Api
-  /** A fresh browser profile. Pages fail the test on script errors and on requests to anywhere else. */
+  /** A fresh browser profile on a device that prefers light. With `dark`, true or false, that theme was chosen in it before. Pages fail the test on script errors and on requests to anywhere else. */
   open(path?: string, options?: { as?: User | null; size?: Size; dark?: boolean; plainHttp?: boolean; timezone?: string; locale?: string }): Promise<Page>
   signIn(context: BrowserContext, as: User | null): Promise<void>
   /** Anything that went wrong on the pages so far. `close` fails the file if there is anything, so no test has to look. */
@@ -98,6 +98,7 @@ export async function startApp({ secure = true, env, scrollBars = false }: { sec
     browser = await chromium.launch({ channel: 'chrome', args: [mark], ignoreDefaultArgs: scrollBars ? ['--hide-scrollbars'] : [] })
     const { body } = await server.request(`${PLUGIN_BASE}/generation`, { as: 'admin' })
     const problems: string[] = []
+    const remembers = (theme: string) => ({ cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'mantine-color-scheme-value', value: theme }] }] })
     const app: App = {
       signalk: server,
       api: apiFor(server, body.settings.vesselDate),
@@ -110,8 +111,8 @@ export async function startApp({ secure = true, env, scrollBars = false }: { sec
           { name: 'skLoginInfo', value: encodeURIComponent(JSON.stringify({ status: 'loggedIn', user: as })), url: server.origin, sameSite: 'Strict' }
         ])
       },
-      async open(path = '#/', { as = 'writer', size = 'desktop', dark = false, plainHttp = false, timezone, locale = 'en-US' } = {}) {
-        const context = await browser!.newContext({ viewport: SIZES[size], colorScheme: dark ? 'dark' : 'light', locale, reducedMotion: 'reduce', timezoneId: timezone, hasTouch: size === 'phone' })
+      async open(path = '#/', { as = 'writer', size = 'desktop', dark, plainHttp = false, timezone, locale = 'en-US' } = {}) {
+        const context = await browser!.newContext({ viewport: SIZES[size], colorScheme: 'light', storageState: dark === undefined ? undefined : remembers(dark ? 'dark' : 'light'), locale, reducedMotion: 'reduce', timezoneId: timezone, hasTouch: size === 'phone' })
         context.setDefaultTimeout(10_000)
         if (secure) await app.signIn(context, as)
         // The oldest supported browsers have no AbortSignal.any.

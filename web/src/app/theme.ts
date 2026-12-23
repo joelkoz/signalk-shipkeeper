@@ -1,4 +1,7 @@
-import { type CSSVariablesResolver, type MantineColorsTuple, createTheme } from '@mantine/core'
+import { type CSSVariablesResolver, type MantineColorsTuple, createTheme, localStorageColorSchemeManager } from '@mantine/core'
+
+/** Until someone chooses (D92). index.html starts with the same one. */
+export const DEFAULT_SCHEME = 'dark'
 
 const sea: MantineColorsTuple = [
   '#eaf4f8', '#d5e6ed', '#a7ccdb', '#76b0c8', '#4f99b8', '#348aaf', '#1f7396', '#0b5f7f', '#0b4f6c', '#073c53'
@@ -47,7 +50,8 @@ export const theme = createTheme({
   },
   components: {
     // Every control is at least 44 px tall, for wet hands and a moving deck.
-    Button: { defaultProps: { h: 44 } },
+    // With its color named, a button is drawn in `sea-filled`, and not in the primary color of bars and outlines.
+    Button: { defaultProps: { h: 44, color: 'sea' } },
     ActionIcon: { defaultProps: { size: 44, variant: 'subtle' } },
     Input: { defaultProps: { size: 'md' }, vars: () => ({ wrapper: { '--input-height': '44px' } }) },
     InputWrapper: { defaultProps: { size: 'md' } },
@@ -67,7 +71,7 @@ export const theme = createTheme({
   }
 })
 
-/** Status colors are for text and marks on the page background, at 4.5:1 or better in both schemes. */
+/** Status colors are for text and marks on the page background, at 4.5:1 or better in both schemes. That background is `--page` in index.html, because the page shows it before this has loaded. */
 export const variables: CSSVariablesResolver = () => ({
   variables: { '--mantine-line-height': '1.45' },
   light: {
@@ -75,7 +79,6 @@ export const variables: CSSVariablesResolver = () => ({
     '--mantine-color-text': '#15242c',
     '--mantine-color-dimmed': '#52646e',
     '--mantine-color-placeholder': '#5d6f79',
-    '--page': '#f3f6f7',
     '--line': '#d5dde1',
     '--branch': '#7f929d',
     '--warning': '#fff1d6',
@@ -96,7 +99,13 @@ export const variables: CSSVariablesResolver = () => ({
     '--mantine-color-default': '#1e2c35',
     '--mantine-color-default-hover': '#263741',
     '--mantine-color-default-border': '#3b4d58',
-    '--page': '#0f181e',
+    // Behind white text, which needs 4.5:1, while the button still stands out from a panel at 3:1.
+    '--mantine-color-sea-filled': '#2d7ea1',
+    '--mantine-color-red-filled': '#dc2f2f',
+    '--mantine-color-red-filled-hover': '#c92a2a',
+    // Bars and outlines have no text on them, and mark what is selected better in the lighter shade.
+    '--mantine-primary-color-filled': 'var(--mantine-color-sea-5)',
+    '--mantine-color-error': '#ff9b90',
     '--line': '#2d3d47',
     '--branch': '#5f7683',
     '--warning': '#3a2c0f',
@@ -110,3 +119,14 @@ export const variables: CSSVariablesResolver = () => ({
     '--status-undated': '#9db0ba'
   }
 })
+
+/** Paper is white, so a page prints in the light theme whichever is on the screen. */
+export function printInLight() {
+  const root = document.documentElement
+  addEventListener('beforeprint', () => void (root.dataset.mantineColorScheme = 'light'))
+  // The choice or the device may have changed meanwhile, so this looks again, as index.html does at the start.
+  addEventListener('afterprint', () => {
+    const chosen = localStorageColorSchemeManager().get(DEFAULT_SCHEME)
+    root.dataset.mantineColorScheme = chosen !== 'auto' ? chosen : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  })
+}

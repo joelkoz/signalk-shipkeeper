@@ -1,10 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-mantine-color-scheme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" href="./assets/icon.svg" />
     <title>ShipKeeper</title>
+    <!-- Dark, unless this browser remembers another choice (D92). Decided here, so that the page is never drawn in the wrong theme while the app loads. -->
+    <script>
+      try {
+        const chosen = localStorage.getItem('mantine-color-scheme-value')
+        if (chosen === 'light' || (chosen === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.dataset.mantineColorScheme = 'light'
+        }
+      } catch {
+        // Without storage nothing can be remembered.
+      }
+    </script>
+    <style>
+      /* Scroll bars and date pickers follow ShipKeeper's own setting, not the computer's. */
+      :root[data-mantine-color-scheme='dark'] {
+        --page: #0f181e;
+        color-scheme: dark;
+      }
+      :root[data-mantine-color-scheme='light'] {
+        --page: #f3f6f7;
+        color-scheme: light;
+      }
+      html {
+        background: var(--page);
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

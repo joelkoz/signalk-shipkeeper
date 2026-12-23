@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type App, HOUR, expectNoSideScroll, startApp } from './app.js'
 import { ago, bind, equip, every, inherited, meter, openAt, select, serviced } from './boat.js'
-import { block, choose, pick, settles } from './helpers.js'
+import { block, choose, contrast, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 
 let app: App
@@ -729,20 +729,7 @@ it('gives notices titles that can be read in either scheme', async () => {
       await app.api.edit('shipkeeperComponents', id, { serialNumber: `C-${dark}-${n++}` })
       return title.waitFor({ timeout: 1000 }).then(() => true, () => false)
     }).toBe(true)
-    const ratio = await title.evaluate((el) => {
-      const rgb = (css: string) => {
-        const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-        context.fillStyle = css
-        context.fillRect(0, 0, 1, 1)
-        return [...context.getImageData(0, 0, 1, 1).data]
-      }
-      const light = (c: number[]) => {
-        const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number]
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-      }
-      const [a, b] = [light(rgb(getComputedStyle(el).color)), light(rgb(getComputedStyle(el.closest('[role=alert]')!).backgroundColor))]
-      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-    })
+    const ratio = await contrast(title)
     expect(ratio, dark ? 'dark' : 'light').toBeGreaterThan(4.5)
     await page.context().close()
   }

@@ -316,12 +316,14 @@ it('D91: gives the entries the whole height in a low window, and takes it back',
 it('draws scroll bars in the theme chosen in ShipKeeper, whatever the computer uses', async () => {
   const page = await app.open('#/tasks')
   const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
-  expect(await scheme()).toBe('light')
-  await page.evaluate(() => localStorage.setItem('mantine-color-scheme-value', 'dark'))
+  expect(await scheme()).toBe('dark')
+  await page.evaluate(() => localStorage.setItem('mantine-color-scheme-value', 'light'))
   await page.reload()
   await page.getByRole('heading', { name: 'Tasks' }).waitFor()
-  await settles(scheme).toBe('dark')
-  await shot(page, 'dark')
+  await settles(scheme).toBe('light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  expect(await scheme()).toBe('light')
+  await shot(page, 'light')
   await page.context().close()
 })
 

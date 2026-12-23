@@ -3,7 +3,7 @@ import type { Page } from './playwright.js'
 import { type Api, type App, HOUR, type Size } from './app.js'
 
 /** The page at a size, or at 320 px, the narrowest supported width. */
-export async function openAt(app: App, path: string, size: Size | 'narrow', dark = false): Promise<Page> {
+export async function openAt(app: App, path: string, size: Size | 'narrow', dark?: boolean): Promise<Page> {
   const page = await app.open(path, { size: size === 'narrow' ? 'phone' : size, dark })
   if (size === 'narrow') await page.setViewportSize({ width: 320, height: 640 })
   await page.getByRole('heading', { level: 1 }).waitFor()
