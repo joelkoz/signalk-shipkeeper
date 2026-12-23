@@ -429,7 +429,7 @@ it.each([
 it('D99: does not start picking when entries keep the page', async () => {
   const page = await app.open('#/history')
   await page.getByRole('link', { name: 'Record past service' }).click()
-  await page.getByLabel('Notes').fill('Half entered')
+  await page.getByLabel('Service notes').fill('Half entered')
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   await dialog(page).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })

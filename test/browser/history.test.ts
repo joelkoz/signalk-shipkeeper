@@ -108,8 +108,8 @@ it.each(ALL)('D100: finds a service by its notes and shows them, on a %s', async
   await expectNoSideScroll(page)
   // What is in sight needs no explanation.
   await page.getByRole('searchbox').fill('thermostat')
-  await settles(() => page.locator(LIST).getByText('Service notes:').count()).toBe(0)
-  expect(await shown(page)).toEqual([ids.february])
+  // Together, because the list is empty while the next one loads.
+  await settles(async () => [await shown(page), await page.locator(LIST).getByText('Service notes:').count()]).toEqual([[ids.february], 0])
   await page.context().close()
 })
 

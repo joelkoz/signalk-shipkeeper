@@ -62,12 +62,27 @@ it.each(['tasks', 'history', 'schedules', ''])('reads everything once when the s
   await page.routeWebSocket(/\/signalk\/v1\/stream/, (socket) => {
     socket.connectToServer().onMessage((message) => void (line = line.then(() => socket.send(message))))
   })
+  // The page waits a second for the stream, and then reads everything twice on purpose. On a busy computer
+  // that second can be over before the stream is let through here. So the page's clock only moves on with
+  // each look at the page: half a second in all, for the pause React makes before it shows a view, and then
+  // a millisecond at a time. That stays below the second until a look has failed for good.
+  await page.clock.install()
+  // Well ahead, because a time that is over by then is refused.
+  await page.clock.pauseAt(Date.now() + 10_000)
+  let passed = 0
+  const comes = (look: () => unknown) => settles(async () => {
+    const step = passed < 500 ? 10 : 1
+    passed += step
+    await page.clock.runFor(step)
+    return look()
+  })
   const seen = reads(page)
   await page.reload()
-  await page.getByRole('heading', { level: 1 }).waitFor()
+  await comes(() => page.getByRole('heading', { level: 1 }).count()).toBe(1)
   await page.waitForTimeout(50)
   open()
-  await settles(() => Object.keys(seen).length).toBeGreaterThan(1)
+  await comes(() => Object.keys(seen).length).toBeGreaterThan(1)
+  await page.clock.resume()
   await page.waitForTimeout(1500)
   expect(Object.entries(seen).filter(([, times]) => times > 1)).toEqual([])
   // It still hears of what changes now.
