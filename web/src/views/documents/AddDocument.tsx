@@ -12,6 +12,7 @@ import { uuid } from '../../lib/uuid'
 import { FormDialog, useDialogClose } from '../../components/FormDialog'
 import { DescriptionFields, type Description, checkDescription } from './DescriptionFields'
 import classes from './Documents.module.css'
+import type { Described } from './filters'
 import { NotShownHere } from './OpenDocument'
 import { typeToStore } from './types'
 
@@ -23,7 +24,7 @@ const EMPTY: Values = { kind: 'upload', title: '', type: '', documentRevision: '
 const touch = window.matchMedia('(pointer: coarse)').matches
 
 /** Adds an upload or a reference to a document kept elsewhere, and reports its ID (D29). */
-export function AddDocument({ onClose, onAdded, note }: { onClose(): void; onAdded(id: string): void; note?: string }) {
+export function AddDocument({ onClose, onAdded, note }: { onClose(): void; onAdded(id: string, added: Described): void; note?: string }) {
   // Closing by accident during a long upload would lose it.
   const [sending, setSending] = useState(false)
   return (
@@ -33,7 +34,7 @@ export function AddDocument({ onClose, onAdded, note }: { onClose(): void; onAdd
   )
 }
 
-function Form({ onAdded, note, onSending }: { onAdded(id: string): void; note?: string; onSending(sending: boolean): void }) {
+function Form({ onAdded, note, onSending }: { onAdded(id: string, added: Described): void; note?: string; onSending(sending: boolean): void }) {
   const { data: documents } = useRecords('shipkeeperDocuments')
   const save = useSave()
   // Each file gets its own ID, so sending it again after a lost answer adds nothing twice.
@@ -93,7 +94,7 @@ function Form({ onAdded, note, onSending }: { onAdded(id: string): void; note?: 
     if (!id) return
     draft.done()
     late()
-    onAdded(id)
+    onAdded(id, { ...about, originalFilename: external ? null : picked!.file.name, locator: external ? v.locator.trim() : null })
   }
 
   const total = picked?.file.size ?? 1

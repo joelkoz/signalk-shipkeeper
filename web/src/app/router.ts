@@ -6,9 +6,12 @@ import { uuid } from '../lib/uuid'
 // Filters in the address
 
 interface Param<T> {
-  parse(text: string): T | undefined
+  /** `all` has every value, for a filter that the address can name more than once. */
+  parse(text: string, all: string[]): T | undefined
 }
 export const text: Param<string> = { parse: (t) => t || undefined }
+/** Any number of values, each of which can hold any character. */
+export const texts: Param<string[]> = { parse: (_, all) => (all.some(Boolean) ? all.filter(Boolean) : undefined) }
 export const flag: Param<boolean> = { parse: (t) => (t === 'true' ? true : t === 'false' ? false : undefined) }
 export const oneOf = <const V extends readonly string[]>(values: V): Param<V[number]> => ({
   parse: (t) => (values.includes(t) ? t : undefined)
@@ -60,6 +63,7 @@ export const equipmentSearch = {
 }
 const modelSearch = { search: text }
 const peopleSearch = { search: text }
+const documentSearch = { search: text, type: texts }
 const scheduleSearch = { status: oneOf(['suspended', 'retired']), search: text, component: text }
 export const historySearch = {
   sort: oneOf(['recorded']), component: text, exact: flag, category: workSearch.category, assignee: text, performer: text,
@@ -121,8 +125,8 @@ export const ROUTES = {
   history: route('/history', historySearch),
   newService: route('/history/new', { schedule: text, target: text, ...historySearch }),
   service: route('/history/:id', historySearch),
-  documents: route('/documents', { search: text }),
-  document: route('/documents/:id', { search: text }),
+  documents: route('/documents', documentSearch),
+  document: route('/documents/:id', documentSearch),
   people: route('/people', peopleSearch),
   person: route('/people/:id', peopleSearch),
   settings: route('/settings'),
@@ -165,7 +169,7 @@ export function link<N extends RouteName>(name: N, ...[target]: LinkArgs<N>): st
     return encodeURIComponent(String(value))
   })
   const params = new URLSearchParams()
-  for (const key of Object.keys(ROUTES[name].search)) if (rest[key] !== undefined && rest[key] !== null) params.set(key, String(rest[key]))
+  for (const key of Object.keys(ROUTES[name].search)) for (const value of [rest[key]].flat()) if (value !== undefined && value !== null) params.append(key, String(value))
   const query = params.toString()
   return `#${path}${query ? `?${query}` : ''}`
 }
@@ -193,7 +197,7 @@ export function match(hash: string): Match | null {
     const given = new URLSearchParams(query)
     for (const [key, param] of Object.entries(ROUTES[name].search as Shape)) {
       const value = given.get(key)
-      const parsed = value === null ? undefined : param.parse(value)
+      const parsed = value === null ? undefined : param.parse(value, given.getAll(key))
       if (parsed !== undefined) search[key] = parsed
     }
     return { name, params, search } as unknown as Match

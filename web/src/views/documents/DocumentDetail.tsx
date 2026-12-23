@@ -26,24 +26,25 @@ import { useDiscard } from '../records/useDiscard'
 import { CopyLink } from './CopyLink'
 import { DescriptionFields, type Description, checkDescription } from './DescriptionFields'
 import classes from './Documents.module.css'
+import { type Filters, isListed } from './filters'
 import { NotShownHere, OpenDocument } from './OpenDocument'
 import { typeToStore } from './types'
 
 const USERS = [...NAMES, 'shipkeeperTasks', 'shipkeeperModels', 'shipkeeperTemplates', 'shipkeeperDefinitions'] as const
 
-export function DocumentDetail({ id, search }: { id: string; search?: string }) {
+export function DocumentDetail({ id, filters }: { id: string; filters: Filters }) {
   const query = useRecord('shipkeeperDocuments', id)
-  const back = { label: 'Documents', href: link('documents', { search }) }
+  const back = { label: 'Documents', href: link('documents', filters) }
   const [removed, setRemoved] = useState(false)
   if (removed) return null
   return (
     <>
-      <QueryState query={query} what="this document" header={<PageHeader title="Document" back={back} />}>{(document) => <Found document={document} back={back} onRemoved={() => setRemoved(true)} />}</QueryState>
+      <QueryState query={query} what="this document" header={<PageHeader title="Document" back={back} />}>{(document) => <Found document={document} filters={filters} back={back} onRemoved={() => setRemoved(true)} />}</QueryState>
     </>
   )
 }
 
-function Found({ document: d, back, onRemoved }: { document: Document; back: { label: string; href: string }; onRemoved(): void }) {
+function Found({ document: d, filters, back, onRemoved }: { document: Document; filters: Filters; back: { label: string; href: string }; onRemoved(): void }) {
   const { canWrite } = useSession()
   const [editing, setEditing] = useState(false)
   const links = useLinks(d.id)
@@ -65,7 +66,7 @@ function Found({ document: d, back, onRemoved }: { document: Document; back: { l
           actions={canWrite && !editing && <Button variant="subtle" onClick={() => setEditing(true)} leftSection={<IconEdit size={18} aria-hidden />}>Edit</Button>}
         >
           {editing ? (
-            <Edit document={d} onDone={() => setEditing(false)} />
+            <Edit document={d} filters={filters} onDone={() => setEditing(false)} />
           ) : (
             <Stack>
               <Facts
@@ -84,13 +85,13 @@ function Found({ document: d, back, onRemoved }: { document: Document; back: { l
         <Panel title="Used by" count={links?.length} flush>
           {problem ? <ErrorState {...problem} what="where this is used" /> : !links ? <LoadingState rows={2} /> : links.length ? <Links document={d} links={links} /> : <Text c="dimmed" p="md" pt={0}>Nothing links to this document.</Text>}
         </Panel>
-        {canWrite && !problem && links && <Remove document={d} links={links} onRemoved={onRemoved} />}
+        {canWrite && !problem && links && <Remove document={d} filters={filters} links={links} onRemoved={onRemoved} />}
       </Stack>
     </>
   )
 }
 
-function Edit({ document: d, onDone }: { document: Document; onDone(): void }) {
+function Edit({ document: d, filters, onDone }: { document: Document; filters: Filters; onDone(): void }) {
   const { data: documents } = useRecords('shipkeeperDocuments')
   const external = d.sourceKind === 'external'
   const save = useSave()
@@ -100,16 +101,17 @@ function Edit({ document: d, onDone }: { document: Document; onDone(): void }) {
     validate: (v) => checkDescription(v, external)
   })
   async function submit(v: Description) {
-    const saved = await save.record('shipkeeperDocuments', d.id, {
-      revision: draft.revision,
+    const about = {
       title: v.title.trim(),
       type: typeToStore(v.type, documents),
       documentRevision: v.documentRevision.trim() || null,
       ...(external ? { locator: v.locator.trim() } : {})
-    })
+    }
+    const saved = await save.record('shipkeeperDocuments', d.id, { revision: draft.revision, ...about })
     if (!saved) return
     draft.done()
-    toast.success('Description saved.')
+    const leaves = isListed(d, filters) && !isListed({ ...d, ...about }, filters)
+    toast.success(`Description saved.${leaves ? ' The filters now leave this document out of the list.' : ''}`)
     onDone()
   }
   const cancel = useDiscard(draft, onDone)
@@ -193,10 +195,11 @@ function Links({ document: d, links }: { document: Document; links: Link[] }) {
   )
 }
 
-function Remove({ document: d, links, onRemoved }: { document: Document; links: Link[]; onRemoved(): void }) {
+function Remove({ document: d, filters, links, onRemoved }: { document: Document; filters: Filters; links: Link[]; onRemoved(): void }) {
   const offline = useOffline()
   const confirm = useConfirm()
   const save = useSave()
+  const { data: documents = [] } = useRecords('shipkeeperDocuments')
   const upload = d.sourceKind === 'upload'
   async function remove() {
     const agreed = await confirm({
@@ -211,7 +214,8 @@ function Remove({ document: d, links, onRemoved }: { document: Document; links: 
     if (!(await save.operation('removeRecord', { type: 'documents', id: d.id, expectedRevision: d.revision }, { late: () => toast.success(`${d.title} removed.`) }))) return
     toast.success(`${d.title} removed.`)
     onRemoved()
-    navigate(link('documents'), { replace: true })
+    // The filters stay as long as they find something else.
+    navigate(link('documents', documents.some((o) => o.id !== d.id && isListed(o, filters)) ? filters : {}), { replace: true })
   }
   return (
     <Panel title="Remove this document">

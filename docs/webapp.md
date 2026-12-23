@@ -427,6 +427,18 @@ Each document is one row. It names the work it is linked to, with the date and, 
 
 Take a photo of a leak and add it to an open task on the port engine. Find it under **Documents** of the engine. Complete the task with an invoice. Expect both documents in the history and on the engine. Undo the completion and expect only the photo on both.
 
+## Finding a document (D96)
+
+The search box of Documents looks in the title, type, file name, location and edition. **Types** adds a choice of one or more types. A document is listed if it matches the text and has any of the chosen types.
+
+- Offer only types that a document has, each once however it is capitalized, with the number of documents that the search text finds. A chosen type that finds nothing stays in the choice, so that it can be taken back.
+- Show each chosen type above the list, removable by itself. **Clear filters** clears the search text too. The focus goes to **Types** when a filter is removed or the choice is closed.
+- The address names each type in a `type` of its own, so a type can hold any character. If no document has it, say **not in use** beside its name.
+- When nothing matches, say so and offer **Show all**.
+- A document that the filters leave out still opens from a link. Beside it, the list says that the open one has another type or does not match the search.
+- When the form that adds a document finishes, the new one is in the list. If the search text or the types would hide it, clear that one. When a change to a document takes it out of the list, say so when it is saved.
+- Removing a document keeps the filters as long as they find another one.
+
 ## Reading documents (D29)
 
 An uploaded Markdown document, image or PDF has a **View Document** button wherever another file has **Open file**. It opens in a dialog with a link to download the original. The file's media type decides what it is, or else the end of its name, because browsers often upload Markdown and less common images as plain text or without a type. Web links keep **Open link**, whatever they lead to.

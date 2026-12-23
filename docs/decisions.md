@@ -23,7 +23,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D59–D67 | Work lists and completion |
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
-| D80–D94 | Settled during implementation |
+| D80–D96 | Settled during implementation |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1081,6 +1081,14 @@ Settled with the owner on December 23, 2026. Invoices, manuals and surveys are m
 
 A library is large, and the viewer that a browser already has is faster and can search and print. The price is that [some browsers can't do it](webapp.md#reading-documents-d29). iPhones and iPads show only the first page inside a page, and Chrome on Android shows nothing. They keep the new tab, which shows all of it.
 
+## D96 · Documents by type (accepted)
+
+The owner asked for this on December 23, 2026. With many documents, a text search alone is a slow way to find one. [Documents can now be filtered by type](webapp.md#finding-a-document-d96) as well.
+
+Several types together find a document that has any of them, because each document has only one. The text still has to match too. Types are free text, so the choice comes from the documents instead of a fixed list, and says how many there are of each.
+
+A filter must not make a document look lost. Adding one that the filter would hide therefore clears the filter, but changing the type of one does not: whoever sorts out a list of wrongly typed documents wants each to leave it. A message says so instead.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, and D95 shows PDFs in the app. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, and D96 filters the documents by type. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

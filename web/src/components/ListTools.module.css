@@ -18,7 +18,9 @@
 .chip {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   padding-inline-start: 0.75rem;
+  overflow-wrap: anywhere;
   background: var(--selected);
   border-radius: var(--mantine-radius-sm);
 }
