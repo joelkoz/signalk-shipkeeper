@@ -21,7 +21,7 @@ async function connect(server: TestServer, as?: User) {
     async call(name: string, args: Record<string, unknown> = {}): Promise<any> {
       const result: any = await raw(name, args)
       expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy()
-      return result.structuredContent
+      return JSON.parse(result.content[0].text)
     },
     async refusal(name: string, args: Record<string, unknown> = {}): Promise<any> {
       const result: any = await raw(name, args)

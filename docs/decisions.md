@@ -24,7 +24,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
-| D100 | Searching |
+| D100–D101 | Searching, and MCP for agents that look into a problem |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1204,6 +1204,20 @@ A keeps missing what is written in another order. C always finds something, but 
 - People are not searched. Who did the work and who it is assigned to are filters of their own.
 - Finding equipment still leaves out retired units unless asked, because most questions are about what is on board. The result now says how many matches it left out, by status, so that a unit that was replaced is not taken for one that never existed.
 
+## D101 · What the MCP tool list holds (accepted)
+
+This was settled during implementation. `tools/list` had 449 KB for an account that may write and 308 KB for one that may only read. An agent reads it before its first question, and some clients cut it off. Two thirds were descriptions of what the tools return. Every result was also sent twice, as text and as structured content.
+
+**Question.** How does the list get small enough?
+
+- A. Offer fewer tools, or one tool that takes the name of an operation. (rejected)
+- **B. Send what an agent needs to call a tool, and not what the tool returns.** (chosen)
+- C. Send short output schemas without descriptions. (rejected)
+
+A would hide what ShipKeeper can do and break the rule that REST and MCP offer the same (D45). The names in a result say what it holds, so C costs room and tells little.
+
+**Decision.** The tool list has no output schemas, and a result comes once, as text. MCP requires neither an output schema nor structured content, and ties them together only in one direction: a tool that has a schema must send structured content. The schemas stay in the OpenAPI document and in the generated reference. Tools that write a record no longer list the fields that only ShipKeeper sets, which were three quarters of `put_schedule`. The list now has about 120 KB for a writer and 40 KB for a reader, and a test keeps it from growing unnoticed.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, and D100 makes every search work by word. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, and D101 shortens what the MCP endpoint sends. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

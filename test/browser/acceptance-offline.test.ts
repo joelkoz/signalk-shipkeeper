@@ -180,7 +180,7 @@ it('shows a boat set up through MCP with the same records, links and forecasts a
   const call = async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
     const result: any = await client.callTool({ name, arguments: args })
     expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy()
-    return result.structuredContent
+    return JSON.parse(result.content[0].text)
   }
   const put = async (kind: string, record: object) => {
     const id = randomUUID()

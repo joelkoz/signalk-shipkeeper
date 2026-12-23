@@ -935,7 +935,7 @@ Access: write. REST operation: putSystem.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; name: string; parentSystemId: string (uuid) or null } | Yes | A functional group, such as Electrical. Systems form a tree of their own, apart from where things are and what they are part of. |
+| `record` | { revision: integer; name: string; parentSystemId: string (uuid) or null } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -970,7 +970,7 @@ Access: write. REST operation: putLocation.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; name: string; parentLocationId: string (uuid) or null } | Yes | A place aboard. Moving a unit changes its location and keeps its ID. |
+| `record` | { revision: integer; name: string; parentLocationId: string (uuid) or null } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1005,7 +1005,7 @@ Access: write. REST operation: putParty.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; kind: `person`, `organization`; displayName: string } | Yes | Someone who is responsible for work, does it or sends documents. Naming a party gives it no access. |
+| `record` | { revision: integer; kind: `person`, `organization`; displayName: string } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1040,7 +1040,7 @@ Access: write. REST operation: putModel.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; manufacturer: string; modelNumber: string; variant: string or null; manualIds: list of string (uuid); templateIds: list of string (uuid) } | Yes | A make and model of equipment, with its manuals and maintenance recommendations. Units count hours. A model never does. |
+| `record` | { revision: integer; manufacturer: string; modelNumber: string; variant: string or null } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1075,7 +1075,7 @@ Access: write. REST operation: putComponent.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; displayName: string; modelId: string (uuid) or null; parentComponentId: string (uuid) or null; locationId: string (uuid) or null; systemIds: list of string (uuid); serialNumber: string or null; installedOn: string (date) or null; removedOn: string (date) or null; status: `installed`, `retired`; replacesId: string (uuid) or null; manufacturer: string or null; modelNumber: string or null; variant: string or null } | Yes | One physical unit of equipment. It keeps its ID when it moves. A replacement is a new unit with a new ID. |
+| `record` | { revision: integer; displayName: string; modelId: string (uuid) or null; parentComponentId: string (uuid) or null; locationId: string (uuid) or null; systemIds: list of string (uuid); serialNumber: string or null; installedOn: string (date) or null; removedOn: string (date) or null } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1112,7 +1112,7 @@ Access: write. REST operation: putRecommendation.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; modelId: string (uuid); procedure: [Procedure](#procedure); sourceDocumentIds: list of string (uuid) } | Yes | A maintenance recommendation of one model. Every installed unit of it gets a schedule. |
+| `record` | { revision: integer; modelId: string (uuid); procedure: [Procedure](#procedure) } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1147,7 +1147,7 @@ Access: write. REST operation: putDocument.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; title: string; type: string; documentRevision: string or null; partyId: string (uuid) or null; sourceKind: `upload`, `external`; locator: string or null; originalFilename: string or null; mediaType: string or null; byteLength: integer or null; contentDigest: string or null; available: boolean or null } | Yes | An index entry for one document: a file uploaded to ShipKeeper, or a reference to one kept elsewhere. |
+| `record` | { revision: integer; title: string; type: string; documentRevision: string or null; partyId: string (uuid) or null; sourceKind: `upload`, `external`; locator: string or null } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1182,7 +1182,7 @@ Access: write. REST operation: putMeter.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; displayName: string; componentId: string (uuid); quantity: [QuantityInput](#quantityinput); sourceMode: `manual`, `signalk`, `signalkWithFallback`; path: string or null; maxAgeSeconds: integer or null; currentObservationId: string (uuid) or null; currentOffset: number; physicalReading: number or null; cumulativeReading: number or null; observedAt: string (date-time) or null; source: `manual`, `signalk` or null; freshness: `missing`, `stale`, `current`; reviewPending: boolean } | Yes | A counter on one piece of equipment, such as engine hours. Cumulative usage is the reading plus the offset, which changes when the counter is reset or replaced. |
+| `record` | { revision: integer; displayName: string; componentId: string (uuid); quantity: [QuantityInput](#quantityinput); sourceMode: `manual`, `signalk`, `signalkWithFallback`; path: string or null; maxAgeSeconds: integer or null } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1220,7 +1220,7 @@ Access: write. REST operation: putSchedule.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; target: [TaskTarget](#tasktarget); templateId: string (uuid) or null; ownProcedure: [Procedure](#procedure) or null; procedure: [Procedure](#procedure); meterId: string (uuid) or null; readingMeterId: string (uuid) or null; completedByReading: boolean; calendarLeadDays: integer; usageLead: number; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; status: `active`, `suspended`, `retired`; schedule: [ScheduleState](#schedulestate) } | Yes | A schedule: a recurring task for one target. Schedules from a model keep its procedure, one for each unit and recommendation. |
+| `record` | { revision: integer; target: [TaskTarget](#tasktarget); ownProcedure: [Procedure](#procedure) or null; meterId: string (uuid) or null; readingMeterId: string (uuid) or null; completedByReading: boolean; calendarLeadDays: integer; usageLead: number; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent` } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1259,7 +1259,7 @@ Access: write. REST operation: putTask.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { id: string (uuid); revision: integer; title: string; description: string or null; target: [TaskTarget](#tasktarget); definitionId: string (uuid) or null; occurrenceId: string (uuid) or null; parentTaskId: string (uuid) or null; followUpOfTaskId: string (uuid) or null; state: `pending`, `returned`, `completed`, `canceled`; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; assigneeId: string (uuid) or null; notes: string or null; readingMeterId: string (uuid) or null; due: [TaskDeadline](#taskdeadline) or null; backfilled: boolean; completion: [CompletionDetails](#completiondetails) or null; cancellation: [CancellationDetails](#cancellationdetails) or null; documentIds: list of string (uuid); evidenceIds: list of string (uuid); childCount: integer; completedChildCount: integer; canceledChildCount: integer } | Yes | A piece of work. It keeps one ID from pending to done. Past work can be entered as a completed task directly. |
+| `record` | { revision: integer; title: string; description: string or null; target: [TaskTarget](#tasktarget); parentTaskId: string (uuid) or null; category: `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null; severity: `cosmetic`, `minor`, `major`, `critical` or null; priority: `low`, `normal`, `high`, `urgent`; assigneeId: string (uuid) or null; notes: string or null; readingMeterId: string (uuid) or null; due: [TaskDeadline](#taskdeadline) or null; documentIds: list of string (uuid) } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 

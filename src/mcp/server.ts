@@ -28,20 +28,14 @@ interface Access {
 }
 
 // The tools check their own arguments, with errors that name each field.
+// What a tool returns is described in docs/reference/mcp.md and not sent. Those
+// schemas were two thirds of the tool list, which every session has to read (D101).
 const acceptAll: jsonSchemaValidator = {
   getValidator() {
     return (input: unknown) => ({ valid: true, data: input as never, errorMessage: undefined })
   }
 }
-const schemas = new Map(
-  TOOLS.map((tool) => [
-    tool.name,
-    {
-      inputSchema: fromJsonSchema(standalone(tool.input) as JsonSchemaType, acceptAll),
-      ...(tool.output ? { outputSchema: fromJsonSchema(standalone(tool.output) as JsonSchemaType, acceptAll) } : {})
-    }
-  ])
-)
+const inputs = new Map(TOOLS.map((tool) => [tool.name, fromJsonSchema(standalone(tool.input) as JsonSchemaType, acceptAll)]))
 
 export class McpEndpoint {
   #skills: SkillCatalog | null = null
@@ -78,14 +72,13 @@ export class McpEndpoint {
           title: tool.summary.split('. ')[0]!.replace(/\.$/, ''),
           description: [tool.summary, tool.description].filter(Boolean).join('\n'),
           annotations: { readOnlyHint: tool.access === 'read', destructiveHint: tool.destructive, openWorldHint: false },
-          ...schemas.get(tool.name)!
+          inputSchema: inputs.get(tool.name)!
         },
         async (args: unknown): Promise<CallToolResult> => {
           try {
             const result = await tool.run(services, caller, (args ?? {}) as Record<string, unknown>)
-            if (!isDownload(result)) {
-              return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
-            }
+            // Once, as text. Every client can show that, and structured content would be the same again.
+            if (!isDownload(result)) return { content: [{ type: 'text', text: JSON.stringify(result) }] }
             const { filename, mediaType, bytes } = await inlineFile(result)
             const uri = `shipkeeper://download/${encodeURIComponent(filename)}`
             return { content: [{ type: 'resource', resource: { uri, mimeType: mediaType, blob: bytes.toString('base64') } }] }

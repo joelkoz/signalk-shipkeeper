@@ -29,9 +29,19 @@ Keep the D22 generation switch independent. Starting the adapter, loading a skil
 ## Contract and delivery order
 
 1. Design the tools with the HTTP contract. Assign each supported ShipKeeper operation a unique OpenAPI operation ID and an `x-mcp` mapping. Cover both Signal K resource routes and plugin routes. Include reads, creation, updates, deletion, administrative operations, scheduling controls, evidence transfer and exports. Coverage extends only to ShipKeeper.
-2. Implement and test the model, storage, REST API, WebSocket notifications and webapp first. Generate REST and MCP references with the contract. Describe input units, output schemas, side effects, retry behavior, error recovery and examples. Document any transformation between an HTTP payload and tool arguments.
+2. Implement and test the model, storage, REST API, WebSocket notifications and webapp first. Generate REST and MCP references with the contract. Describe input units, output schemas, side effects, retry behavior, error recovery and examples. Document any transformation between an HTTP payload and tool arguments under [What an agent is sent](#what-an-agent-is-sent).
 3. Implement the adapter last. Reuse the published operations and access checks. Do not require an open browser, private database access or a second copy of scheduling logic. The adapter must preserve the authenticated caller’s permissions and attribution under D44. A destructive operation remains subject to the same validations as its HTTP counterpart.
 4. Compare the running adapter's `tools/list` and input schemas against the generated reference under equivalent permissions. Fail the release check for unmapped operations, missing tools, invalid references or schema drift. Test both an authorized writer and a read-only client.
+
+## What an agent is sent
+
+An agent reads the whole tool list at the start of every session, and every result fills part of what it can keep in mind. The adapter therefore sends less than REST does. All of it follows from the operation declarations, so no tool is a special case.
+
+- **Output schemas are described and not sent (D101).** They are in the OpenAPI document and in the generated [MCP reference](reference/mcp.md), which prints what every tool returns. `tools/list` leaves `outputSchema` out, and results come once, as JSON text, without `structuredContent`. MCP makes both optional.
+- **Tools that write a record offer the fields an agent can set.** The fields that only ShipKeeper sets are listed in `managed` in `src/api/operations.ts` and left out of the tool's input schema. A record sent back as it was read, with all of them, is still accepted. One that was changed is refused with `managedField`, as over REST.
+- **Text that names an operation names its tool instead**, in descriptions of tools and of their fields.
+
+`test/unit/mcp-agent.test.ts` fails when the tool list grows past its limit, for an account that may write and for one that may only read. A new tool that needs the room is a reason to raise the limit. The same text in two places is not.
 
 ## SDK and skill delivery
 

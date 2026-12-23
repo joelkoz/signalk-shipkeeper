@@ -76,12 +76,28 @@ function operationTool(op: Operation): Tool {
   }
 }
 
+/**
+ * The fields of a record that an agent can set (D101). Those that only ShipKeeper
+ * sets would be most of it. A record sent back as it was read, with all of them,
+ * is still accepted, so the schema must not make a client refuse it.
+ */
+function offeredRecord(type: ResourceType): Schema {
+  const { schema, managed = [] } = COLLECTIONS[type]
+  const { properties, additionalProperties: _closed, ...input } = recordInput(schema)
+  const offered = Object.entries(properties!).filter(([name]) => name !== 'id' && !managed.includes(name))
+  return {
+    ...input,
+    description: 'The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted.',
+    properties: Object.fromEntries(offered)
+  }
+}
+
 function collectionTools(type: ResourceType): Tool[] {
   const c = COLLECTIONS[type]
   const record = ref(c.schema)
   const query = obj(c.query ?? {})
   const get = obj({ id: uuid() })
-  const put = obj({ id: uuid('A new UUID to create, or the ID of the record to edit.'), record: recordInput(c.schema) })
+  const put = obj({ id: uuid('A new UUID to create, or the ID of the record to edit.'), record: offeredRecord(type) })
   return [
     {
       name: toolName(`list${c.many}`),
@@ -141,7 +157,7 @@ export const TOOLS: Tool[] = ALL.map((t) => ({
   ...(t.description ? { description: forAgents(t.description) } : {})
 }))
 
-/** A standalone JSON Schema that carries only the definitions it uses. */
+/** A standalone JSON Schema that carries only the definitions it uses, and names tools instead of REST operations. */
 export function standalone(schema: Schema): Json {
   const $defs: Record<string, Json> = {}
   const visit = (value: unknown) => {
@@ -159,7 +175,8 @@ export function standalone(schema: Schema): Json {
   // Clients expect a plain object at the top.
   if (root.$ref) root = toJsonSchema(SCHEMAS[(root.$ref as string).split('/').at(-1)!]!)
   visit(root)
-  return Object.keys($defs).length ? { ...root, $defs } : root
+  const complete = Object.keys($defs).length ? { ...root, $defs } : root
+  return JSON.parse(JSON.stringify(complete, (key, value) => (key === 'description' && typeof value === 'string' ? forAgents(value) : value)))
 }
 
 export const isDownload = (value: object): value is Download => 'mediaType' in value && 'filename' in value && 'content' in value

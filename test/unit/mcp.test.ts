@@ -4,6 +4,8 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
 import { buildOpenApi } from '../../src/api/openapi.js'
 import { mcpReference, restReference } from '../../src/api/reference.js'
+import { COLLECTIONS } from '../../src/api/operations.js'
+import { SCHEMAS } from '../../src/api/schema.js'
 import { TOOLS, standalone } from '../../src/mcp/tools.js'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -33,6 +35,20 @@ it('speaks to agents in tool names, not REST operation names', () => {
   for (const t of TOOLS) {
     const words = `${t.summary} ${t.description ?? ''}`.match(/\b[a-z]+[A-Z]\w*\b/g) ?? []
     expect(words.filter((w) => ids.includes(w)), t.name).toEqual([])
+    const fields = JSON.stringify(standalone(t.input)).match(/\b[a-z]+[A-Z]\w*\b/g) ?? []
+    expect(fields.filter((w) => ids.includes(w)), t.name).toEqual([])
+  }
+})
+
+it('offers only the fields of a record that an agent can set, and still takes back a whole one (D101)', () => {
+  for (const { schema, one, managed = [] } of Object.values(COLLECTIONS)) {
+    const all = SCHEMAS[schema]!.properties!
+    const { properties, additionalProperties } = TOOLS.find((t) => t.operationId === `put${one}`)!.input.properties!.record!
+    expect(additionalProperties, one).toBeUndefined()
+    expect([...Object.keys(properties!), 'id', ...managed].sort(), one).toEqual(Object.keys(all).sort())
+    // The contract says which those are, field by field.
+    const said = Object.entries(all).filter(([, field]) => /^(Managed|Derived)\b/.test(field.description ?? '')).map(([name]) => name)
+    expect(managed, one).toEqual(expect.arrayContaining(said))
   }
 })
 

@@ -813,6 +813,8 @@ export interface Collection {
   tag: string
   /** What an ordinary write may change. */
   writes: string
+  /** Fields that only ShipKeeper sets, besides the ID. A write accepts them as they were read, and an agent is not offered them (D101). */
+  managed?: string[]
   query?: Record<string, Property>
 }
 export const COLLECTIONS: Record<ResourceType, Collection> = {
@@ -821,33 +823,43 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
   shipkeeperParties: { schema: 'Party', one: 'Party', many: 'Parties', tag: 'People', writes: 'People and organizations.' },
   shipkeeperModels: {
     schema: 'ComponentModel', one: 'Model', many: 'Models', tag: 'Equipment',
-    writes: 'Manufacturer, model number and variant.'
+    writes: 'Manufacturer, model number and variant.',
+    managed: ['manualIds', 'templateIds']
   },
   shipkeeperComponents: {
     schema: 'ComponentInstance', one: 'Component', many: 'Components', tag: 'Equipment',
-    writes: 'Registering needs a name, a location and at least one system.'
+    writes: 'Registering needs a name, a location and at least one system.',
+    managed: ['status', 'replacesId', 'manufacturer', 'modelNumber', 'variant']
   },
   shipkeeperTemplates: {
     schema: 'ScheduleTemplate', one: 'Recommendation', many: 'Recommendations', tag: 'Schedules',
     writes: 'New terms that affect outstanding tasks need changeRecommendation.',
+    managed: ['sourceDocumentIds'],
     query: { modelId: opt(uuid('Only those of this model.')) }
   },
   shipkeeperDocuments: {
     schema: 'Document', one: 'Document', many: 'Documents', tag: 'Documents',
-    writes: 'Creates external references and edits descriptions, including who a document is from.'
+    writes: 'Creates external references and edits descriptions, including who a document is from.',
+    managed: ['originalFilename', 'mediaType', 'byteLength', 'contentDigest', 'available']
   },
   shipkeeperMeters: {
     schema: 'Meter', one: 'Meter', many: 'Meters', tag: 'Meters',
-    writes: 'Configuration only. Readings and offsets have their own operations.'
+    writes: 'Configuration only. Readings and offsets have their own operations.',
+    managed: ['currentObservationId', 'currentOffset', 'physicalReading', 'cumulativeReading', 'observedAt', 'source', 'freshness', 'reviewPending']
   },
   shipkeeperDefinitions: {
     schema: 'TaskDefinition', one: 'Schedule', many: 'Schedules', tag: 'Schedules',
     writes: 'Your own schedules, plus the meter, lead times and defaults of any schedule.',
+    managed: ['templateId', 'procedure', 'status', 'schedule'],
     query: { componentId: opt(uuid('Only those of this unit.')), status: opt(oneOf(['active', 'suspended', 'retired'], 'Only those with this status.')) }
   },
   shipkeeperTasks: {
     schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Tasks',
     writes: 'Creates one-off tasks and edits ordinary fields. It cannot complete or cancel.',
+    managed: [
+      'definitionId', 'occurrenceId', 'followUpOfTaskId', 'state', 'backfilled', 'completion', 'cancellation', 'evidenceIds', 'childCount',
+      'completedChildCount', 'canceledChildCount'
+    ],
     query: {
       state: opt(oneOf(['pending', 'returned', 'completed', 'canceled'], 'Only those in this state.')),
       definitionId: opt(uuid('Only those of this schedule.')),

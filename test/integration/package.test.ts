@@ -158,7 +158,7 @@ describe('setup from the installed package, with no internet', () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}${PLUGIN}/mcp`)))
     expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort())
     const history: any = await client.callTool({ name: 'list_service_history', arguments: {} })
-    expect(history.structuredContent.total).toBeGreaterThan(0)
+    expect(JSON.parse(history.content[0].text).total).toBeGreaterThan(0)
     await client.close()
 
     if (blocks) return
