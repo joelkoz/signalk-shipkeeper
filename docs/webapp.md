@@ -78,7 +78,7 @@ Use one application with shared routes, form state and provider operations. Choo
 
 More and its larger-layout equivalents must expose all remaining views, including forecasts, definitions, parties, documents and settings. Meters are reached through their equipment. Use the same record URLs and filter parameters at all widths. Preserve selected IDs, scroll position, form edits and filters when rotating or resizing. A layout change never submits a form or discards work.
 
-Settings starts with who is signed in, what that allows, the sign-in button and the theme: Auto, Light or Dark (D92). They need nothing from the server's settings, so show them while those load and when they cannot be loaded. The browser remembers the theme. On a phone, More shows the same. The sidebar holds only the tabs, and on the medium layout the button that expands or collapses it.
+Settings starts with the theme: Auto, Light or Dark (D92). It needs nothing from the server's settings, so show it while those load and when they cannot be loaded. The browser remembers it. At the foot of the sidebar is the name of who is signed in, or **Account** when nobody is or Signal K security is off. It opens what that allows, with **Sign in** or **Switch user** when security is on. **Switch user** signs out, then opens the login page of Signal K, in another tab while a form has entries. On the medium layout the button that expands or collapses the sidebar is below it. On a phone, More shows the account and the theme.
 
 ### List and details (D82)
 

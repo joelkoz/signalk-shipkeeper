@@ -93,6 +93,12 @@ export function watchSession(): () => void {
   }
 }
 
-/** The server's own login page, which comes back here afterwards. */
-export const loginUrl = (hash: string) =>
-  `/admin/#/login?redirect=${encodeURIComponent(`${window.location.pathname}${hash}`)}`
+/** Ends the session of this browser, for every Signal K app in it. */
+export async function signOut(): Promise<void> {
+  const { status } = await request('/signalk/v1/auth/logout', { method: 'PUT' })
+  if (status !== 200) throw new ConnectionError(`HTTP ${status}`)
+}
+
+/** The server's own login page, which comes back here afterwards. `ask` keeps single sign-on from choosing the same person again. */
+export const loginUrl = (hash: string, ask = false) =>
+  `/admin/#/login?${ask ? 'noAutoLogin=true&' : ''}redirect=${encodeURIComponent(`${window.location.pathname}${hash}`)}`

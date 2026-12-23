@@ -2,6 +2,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { prepareConfig, serverBin } from '../../scripts/sandbox-lib.mjs'
@@ -14,6 +15,8 @@ const TYPES: Record<User, string> = {
   second: 'readwrite',
   reader: 'readonly'
 }
+/** Everyone's, for the login page. */
+export const PASSWORD = 'only for this test'
 
 export interface TestServer {
   origin: string
@@ -55,6 +58,7 @@ export async function startServer({
 } = {}): Promise<TestServer> {
   const port = await freePort()
   const secret = randomBytes(32).toString('hex')
+  const password = secure ? createRequire(serverBin())('bcryptjs').hashSync(PASSWORD, 4) : undefined
   const { configDir, env } = prepareConfig({
     port,
     secure,
@@ -62,7 +66,7 @@ export async function startServer({
     security: {
       allow_readonly: false,
       expiration: 'NEVER',
-      users: USERS.map((username) => ({ username, type: TYPES[username] })),
+      users: USERS.map((username) => ({ username, type: TYPES[username], password })),
       devices: []
     }
   })

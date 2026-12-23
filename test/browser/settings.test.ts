@@ -4,8 +4,10 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
+import { PASSWORD } from '../integration/server.js'
 import { type App, SIZES, expectNoSideScroll, startApp } from './app.js'
 import { settles, shot } from './helpers.js'
+import type { Page } from './playwright.js'
 import { ALL, region, question } from './records.js'
 
 let app: App
@@ -194,7 +196,7 @@ it.each(ALL)('D92: chooses the theme, which stays after a reload, on a %s', asyn
   await expectNoSideScroll(page)
   await shot(page, `settings-${size}-light`, true)
   // Large enough for a finger.
-  for (const control of [region(page, 'Account').getByRole('link', { name: 'Switch account' }), ...(await theme.locator('label').all())]) {
+  for (const control of await theme.locator('label').all()) {
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
   }
   expect([await theme.getByRole('radio', { name: 'Auto' }).isChecked(), await scheme()]).toEqual([true, 'light'])
@@ -213,24 +215,128 @@ it.each(ALL)('D92: chooses the theme, which stays after a reload, on a %s', asyn
   await page.context().close()
 })
 
-it('D92: has only the tabs in the sidebar, and on a tablet the button that widens it', async () => {
+it('D92: names who is signed in at the foot of the sidebar, and offers to switch', async () => {
   const page = await app.open('#/settings')
   const sidebar = page.getByRole('navigation', { name: 'Main' })
-  await region(page, 'Account').getByText('writer', { exact: true }).waitFor()
+  const link = sidebar.getByRole('button', { name: 'Account: writer' })
+  const account = page.getByRole('dialog', { name: 'Account' })
+  await link.waitFor()
   const inside = async () => [await sidebar.getByRole('link').count(), await sidebar.getByRole('button').allInnerTexts()]
-  expect(await inside()).toEqual([9, []])
+  expect(await inside()).toEqual([9, ['writer']])
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+  // Settings has the theme, not the account.
+  await region(page, 'Appearance').waitFor()
+  expect(await region(page, 'Account').count()).toBe(0)
+
+  await link.click()
+  await account.getByText('You can make changes.').waitFor()
+  const change = account.getByRole('button', { name: 'Switch user' })
+  await settles(async () => (await change.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+  // Beside the sidebar, over none of its tabs.
+  const beside = async () => (await account.boundingBox())!.x >= (await sidebar.boundingBox())!.width
+  await settles(beside).toBe(true)
+  await settles(() => change.evaluate((e) => e === document.activeElement)).toBe(true)
+  await shot(page, 'account-desktop')
+  await page.keyboard.press('Escape')
+  await account.waitFor({ state: 'hidden' })
+  await settles(() => link.evaluate((e) => e === document.activeElement)).toBe(true)
+  // From the keyboard, it goes straight to the button.
+  await page.keyboard.press('Enter')
+  await settles(() => change.evaluate((e) => e === document.activeElement)).toBe(true)
+  await page.mouse.click(900, 600)
+  await account.waitFor({ state: 'hidden' })
+  // Escape works wherever the focus went, and another page closes it.
+  await link.click()
+  await settles(() => change.evaluate((e) => e === document.activeElement)).toBe(true)
+  await change.evaluate((e) => e.blur())
+  await page.keyboard.press('Escape')
+  await account.waitFor({ state: 'hidden' })
+  await link.click()
+  await account.waitFor()
+  await page.evaluate(() => void (location.hash = '#/more'))
+  await page.getByRole('heading', { name: 'More', level: 1 }).waitFor()
+  await account.waitFor({ state: 'hidden' })
+  await page.goBack()
+
   await page.setViewportSize(SIZES.tablet)
-  await settles(inside).toEqual([9, ['Expand']])
+  await settles(inside).toEqual([9, ['writer', 'Expand']])
+  await link.click()
+  await settles(beside).toBe(true)
+  await settles(async () => { const box = (await account.boundingBox())!; return box.y + box.height <= SIZES.tablet.height }).toBe(true)
+  await settles(() => change.evaluate((e) => e === document.activeElement)).toBe(true)
+  await expectNoSideScroll(page)
+  await shot(page, 'account-tablet')
+  await page.keyboard.press('Escape')
   await sidebar.getByRole('button', { name: 'Expand' }).click()
-  await settles(inside).toEqual([9, ['Collapse']])
+  await settles(inside).toEqual([9, ['writer', 'Collapse']])
   // The page makes room for it.
   await settles(async () => (await page.getByRole('heading', { name: 'Settings', level: 1 }).boundingBox())!.x >= (await sidebar.boundingBox())!.width).toBe(true)
-  await shot(page, 'settings-tablet-expanded-light', true)
+  await page.context().close()
+})
+
+/** On the login page of Signal K. */
+async function signInAs(page: Page, user: string) {
+  // It looks for new versions on the internet before it goes back.
+  await page.route('**/skServer/appstore/available*', (route) => route.fulfill({ status: 503, body: '' }))
+  await page.getByPlaceholder('Username').fill(user)
+  await page.getByPlaceholder('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Login' }).click()
+}
+
+it.each(['desktop', 'phone'] as const)('D92: switches user on the login page of Signal K, and comes back, on a %s', async (size) => {
+  const page = await app.open(size === 'phone' ? '#/more' : '#/people', { size })
+  const account = size === 'phone' ? region(page, 'writer') : page.getByRole('dialog', { name: 'Account' })
+  if (size === 'desktop') await page.getByRole('button', { name: 'Account: writer' }).click()
+  await account.getByText('You can make changes.').waitFor()
+  const change = account.getByRole('button', { name: 'Switch user' })
+  await settles(async () => (await change.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+  await change.click()
+  await signInAs(page, 'reader')
+  await page.waitForURL(`**/signalk-shipkeeper/#/${size === 'phone' ? 'more' : 'people'}`)
+  if (size === 'desktop') await page.getByRole('button', { name: 'Account: reader' }).waitFor()
+  else await region(page, 'reader').getByText('This account can view but not change records.').waitFor()
+  await page.context().close()
+})
+
+it('D92: switches user in another tab while a form has entries, and says so when it cannot', async () => {
+  const page = await app.open('#/tasks/new')
+  const name = page.getByLabel('Notes')
+  await name.fill('Typed before')
+  const link = page.getByRole('button', { name: 'Account: writer' })
+  const change = page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Switch user' })
+  await page.route('**/auth/logout', (route) => route.fulfill({ status: 500, body: '{}' }))
+  await link.click()
+  await change.click()
+  await page.getByText('Could not switch user').waitFor()
+  // The keyboard is still where it was.
+  expect(await change.evaluate((e) => e === document.activeElement)).toBe(true)
+  await settles(() => page.context().pages().length).toBe(1)
+  await page.unroute('**/auth/logout')
+  const [login] = await Promise.all([page.context().waitForEvent('page'), change.click()])
+  await signInAs(login, 'admin')
+  await page.getByRole('button', { name: 'Account: admin' }).waitFor()
+  expect(await name.inputValue()).toBe('Typed before')
+  await page.context().close()
+})
+
+it('D92: keeps the icon beside a long name', async () => {
+  const page = await app.open('#/people')
+  await page.route('**/skServer/loginStatus', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), username: 'first-mate-and-chief-engineer@a-boat-with-a-long-name.example' } })
+  })
+  await page.reload()
+  const link = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Account: first-mate/ })
+  for (const size of [{ width: 1440, height: 900 }, SIZES.tablet]) {
+    await page.setViewportSize(size)
+    await settles(() => link.locator('svg').evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(22)
+    expect(await link.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+  }
   await page.context().close()
 })
 
 // Last, since it lets people read without signing in.
-it('D92: lets a guest sign in from Settings, even when the other settings cannot be loaded', async () => {
+it('D92: lets a guest sign in, and choose the theme even when the other settings cannot be loaded', async () => {
   const file = join(app.signalk.configDir, 'security.json')
   await app.signalk.stop()
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), allow_readonly: true }))
@@ -245,10 +351,18 @@ it('D92: lets a guest sign in from Settings, even when the other settings cannot
   // Every page asks for these, so the first answer may be in already.
   await page.reload()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' }).click()
-  const account = region(page, 'Account')
+  const link = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Account/ })
+  const account = page.getByRole('dialog', { name: 'Account' })
   const expectSignIn = async () => {
+    expect(await link.innerText()).toBe('Account')
+    await link.click()
     await account.getByText('You can view records. Sign in to make changes.').waitFor()
-    expect(await account.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(`/admin/#/login?redirect=${encodeURIComponent('/signalk-shipkeeper/#/settings')}`)
+    const signIn = account.getByRole('link', { name: 'Sign in' })
+    expect(await signIn.getAttribute('href')).toBe(`/admin/#/login?redirect=${encodeURIComponent('/signalk-shipkeeper/#/settings')}`)
+    // Opening it takes the keyboard there.
+    await settles(() => signIn.evaluate((e) => e === document.activeElement)).toBe(true)
+    await page.keyboard.press('Escape')
+    await account.waitFor({ state: 'hidden' })
     expect(await region(page, 'Appearance').getByRole('radio').count()).toBe(3)
   }
   await page.getByRole('status', { name: 'Loading the settings' }).waitFor()
@@ -267,7 +381,9 @@ it('D92: lets a guest sign in from Settings, even when the other settings cannot
   await expectSignIn()
   // Once signed in, it says so and offers another account.
   await app.signIn(page.context(), 'reader')
+  await settles(() => link.innerText()).toBe('reader')
+  await link.click()
   await account.getByText('This account can view but not change records.').waitFor()
-  await account.getByRole('link', { name: 'Switch account' }).waitFor()
+  await account.getByRole('button', { name: 'Switch user' }).waitFor()
   await page.context().close()
 })

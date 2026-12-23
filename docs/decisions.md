@@ -1029,12 +1029,16 @@ Settled with the owner on December 22, 2026. In a long list the heading, the **A
 
 A phone, and a window too low for both, still scroll everything. A fixed heading would take most of the screen there.
 
-## D92 · The account and the theme in Settings (accepted)
+## D92 · The theme in Settings (accepted)
 
-Settled with the owner on December 22, 2026. The account link at the foot of the sidebar was used only to choose the theme, so the theme moved to [Settings](webapp.md#adaptive-layouts-d53) and the link is gone. The link also said who is signed in and what that allows, and had the sign-in button. Those moved along, because a guest on a computer would otherwise have no way to sign in from the menu.
+Settled with the owner on December 22, 2026. The theme was in what opened from the account link at the foot of the sidebar, where nobody would look for it. It moved to [Settings](webapp.md#adaptive-layouts-d53).
 
-On a phone, More still shows all of it too. The theme is remembered by the browser, not by the account.
+The link went too at first, and the account got a box in Settings. That box had nothing to do on a boat without Signal K security, so the link came back for the account alone. It shows the name of who is signed in, or **Account**. It opens what that person may do and a button to sign in or switch user. Without security it says that anyone aboard can make changes.
+
+**Switch user** signs out first, for every Signal K app in that browser. Signal K shows its login page only to someone who is not signed in, so a plain link led to its dashboard instead. Someone who then leaves the login page stays signed out.
+
+On a phone, which has no sidebar, More shows the account and the theme. The theme is remembered by the browser, not by the account.
 
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, and D92 moves the account and the theme to Settings. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, and D92 moves the theme to Settings. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
