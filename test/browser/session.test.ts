@@ -272,8 +272,9 @@ describe('with security on', () => {
   it('D68: says when it last heard from the boat, by the time aboard', async () => {
     const page = await app.open('#/more')
     await page.getByRole('heading', { name: 'More' }).waitFor()
-    const at = () => new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone: 'Pacific/Kiritimati' }).format(new Date()).replace(/\s/g, ' ')
-    const before = at()
+    const at = (ago = 0) => new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone: 'Pacific/Kiritimati' }).format(Date.now() - ago).replace(/\s/g, ' ')
+    // It was last heard some seconds ago, which may have been in the minute before.
+    const before = `${at(60_000)}|${at()}`
     await app.signalk.stop()
     const notice = page.getByText('Not connected to the boat.').locator('..')
     await notice.waitFor()

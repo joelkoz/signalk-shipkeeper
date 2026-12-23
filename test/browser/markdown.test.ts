@@ -696,8 +696,11 @@ it('prints an image without the page beneath it', async () => {
 
 it('prints the whole document, not only the part in view', async () => {
   const photo = await upload(app, 'Printed', 'printed.png', png(400, 300), 'photo', 'image/png')
-  const id = await upload(app, 'Long log', 'long.md', `![first](${doc(photo)})\n\n${FILLER.repeat(120)}![last](${doc(photo)})`)
+  const slow = await upload(app, 'Printed later', 'later.png', png(400, 300), 'photo', 'image/png')
+  const id = await upload(app, 'Long log', 'long.md', `![first](${doc(photo)})\n\n${FILLER.repeat(120)}![last](${doc(slow)})`)
   const page = await app.open(doc(id))
+  // Without its scroll bar the whole text is in view, so this one is asked for too. It never arrives.
+  await page.route(isContent(slow), () => {})
   await view(page, 'Long log').click()
   await picture(page, 'first').waitFor()
   const pages = ((await page.pdf({ format: 'A4' })).toString('latin1').match(/\/Type \/Page\b/g) ?? []).length
