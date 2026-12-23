@@ -1,4 +1,5 @@
 // The list beside its record (D82) and the equipment tree (D83).
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from './playwright.js'
 import { type App, expectNoSideScroll, seedBoat, startApp } from './app.js'
@@ -334,5 +335,20 @@ it.each([false, true])('shows which of Equipment and Models is open, with nothin
   // A bar along its foot, and a background unlike the page's, in either theme.
   expect(shown.bar).toContain('inset')
   expect(shown.background).not.toBe(shown.page)
+  await page.context().close()
+})
+
+it.each(['tablet', 'desktop'] as const)('shows the icon of the App Store in the menu on a %s', async (size) => {
+  const page = await app.open('#/', { size })
+  const logo = page.getByRole('navigation', { name: 'Main' }).locator('img').first()
+  await logo.waitFor()
+  // Built in, so that it also shows while the server is out of reach.
+  expect(await logo.getAttribute('src')).toMatch(/^data:/)
+  const [shown, width] = await logo.evaluate(async (e: HTMLImageElement) => [await (await fetch(e.src)).text(), (await e.decode(), e.naturalWidth)] as const)
+  // The build may write quotes and line breaks in another way.
+  const plain = (svg: string) => svg.replace(/["'\s]/g, '')
+  expect(plain(shown)).toBe(plain(readFileSync('assets/icon.svg', 'utf8')))
+  expect(width).toBeGreaterThan(0)
+  await shot(page, `logo-${size}`)
   await page.context().close()
 })
