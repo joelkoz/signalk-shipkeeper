@@ -31,7 +31,7 @@ You write ordinary records directly. There is no draft state, so the owner revie
 
 ## Tools to look up first
 
-Your tool list has only the everyday tools. The others, named below, are reached through `describe_tools`: at the start of a stage, give it all the names of that stage at once. It returns what each one takes and which tool runs it: `run_read_tool`, `run_write_tool` or `run_destructive_tool`, with the name as `tool` and its input as `arguments`. A tool that isn't there although it is named here needs an account that may write.
+Your tool list has only the everyday tools. The others, named below, are reached through `describe_tools`: at the start of a stage, give it all the names of that stage at once. It returns what each one takes and which tool runs it: `run_read_tool`, `run_write_tool` or `run_destructive_tool`, with the name as `tool` and its input as `arguments`. A name that comes back under `needsAccountThatMayWrite` needs a Signal K token with write access.
 
 | Stage | Names for `describe_tools` |
 |---|---|

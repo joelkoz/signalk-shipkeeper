@@ -39,6 +39,8 @@ export interface Operation {
   upload?: boolean
   /** `run` returns a Download instead of JSON, in one of these media types. */
   download?: string[]
+  /** Deletes or overwrites something that can't simply be entered again. A client can always ask its user before one of these (D105). */
+  destructive?: boolean
   /** In the list of MCP tools that every session of an agent reads. The rest are looked up when they are needed (D105). */
   everyday?: boolean
   /** How MCP sends a result that can grow long. REST sends all of it (D102). */
@@ -218,7 +220,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'getEquipmentOverview', method: 'get', path: '/components/{componentId}/overview', access: 'read', tag: 'Equipment', everyday: true,
     summary: 'Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.',
-    description: 'It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. listOutstandingTasks has the rest of them, by targetKind and targetId.',
+    description: 'It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own.',
     query: {
       includeSubcomponents: opt(bool('Count the work and documents of its parts too.', { default: true })),
       limit: opt(int('Rows of each kind.', { minimum: 1, maximum: 50, default: 10 }))
@@ -265,7 +267,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.lifecycle.reviewModelChange(a.componentId, a.modelId)
   },
   {
-    id: 'changeComponentModel', method: 'post', path: '/components/{componentId}/model', access: 'write', tag: 'Equipment', once: true,
+    id: 'changeComponentModel', method: 'post', path: '/components/{componentId}/model', access: 'write', tag: 'Equipment', once: true, destructive: true,
     summary: "Change or clear a unit's model. Its old schedules retire with their history.",
     description:
       'Match an old schedule to a recommendation of the new model to carry its last service over as the starting point. Outstanding tasks on retiring schedules are canceled, and each must be listed.',
@@ -292,7 +294,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.lifecycle.previewRetirement(a.componentId, a as never)
   },
   {
-    id: 'retireComponent', method: 'post', path: '/components/{componentId}/retire', access: 'write', tag: 'Equipment', once: true,
+    id: 'retireComponent', method: 'post', path: '/components/{componentId}/retire', access: 'write', tag: 'Equipment', once: true, destructive: true,
     summary: 'Retire a unit, optionally registering its replacement in the same step.',
     description:
       'The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit.',
@@ -301,7 +303,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.lifecycle.retire(a.componentId, a as never)
   },
   {
-    id: 'removeRecord', method: 'post', path: '/records/{type}/{id}/remove', access: 'write', tag: 'Equipment', once: true,
+    id: 'removeRecord', method: 'post', path: '/records/{type}/{id}/remove', access: 'write', tag: 'Equipment', once: true, destructive: true,
     summary: 'Delete a record that nothing refers to. Retire equipment that was really aboard.',
     body: { expectedRevision },
     response: removed,
@@ -319,7 +321,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.lifecycle.reviewProcedure({ templateId: a.templateId }, a.procedure)
   },
   {
-    id: 'changeRecommendation', method: 'post', path: '/templates/{templateId}/procedure', access: 'write', tag: 'Schedules', once: true,
+    id: 'changeRecommendation', method: 'post', path: '/templates/{templateId}/procedure', access: 'write', tag: 'Schedules', once: true, destructive: true,
     summary: 'Save new terms for a recommendation, deciding for each outstanding task whether they apply to it.',
     body: {
       expectedRevision,
@@ -336,7 +338,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.lifecycle.reviewRemoval(a.templateId)
   },
   {
-    id: 'removeRecommendation', method: 'post', path: '/templates/{templateId}/remove', access: 'write', tag: 'Schedules', once: true,
+    id: 'removeRecommendation', method: 'post', path: '/templates/{templateId}/remove', access: 'write', tag: 'Schedules', once: true, destructive: true,
     summary: 'Remove a recommendation and retire its schedules, keeping their history.',
     body: { expectedRevision, tasks: decisions(['cancel'], CANCEL, 'Every outstanding task shown in the review.') },
     response: removed,
@@ -353,7 +355,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.lifecycle.reviewProcedure({ definitionId: a.definitionId }, a.procedure)
   },
   {
-    id: 'changeSchedule', method: 'post', path: '/schedules/{definitionId}/procedure', access: 'write', tag: 'Schedules', once: true,
+    id: 'changeSchedule', method: 'post', path: '/schedules/{definitionId}/procedure', access: 'write', tag: 'Schedules', once: true, destructive: true,
     summary: 'Save new terms for your own schedule, deciding whether they apply to its outstanding task.',
     body: {
       expectedRevision,
@@ -517,7 +519,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'previewMeterReview', method: 'post', path: '/meters/{meterId}/review/preview', access: 'read', tag: 'Meters',
     summary: 'Show what confirming a reset, or discarding readings, would do to each reading waiting for review. Saves nothing.',
-    description: 'Give either reset or discard, with the values you would send to confirmMeterReset or dismissHeldReadings.',
+    description: 'Give either reset or discard, with the values that the change itself would take.',
     body: {
       expectedRevision,
       reset: opt(refTo('MeterResetInput', 'The reset or replacement to try.')),
@@ -529,7 +531,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services, caller }, a) => previewMeterReview(services.core, services.meters, caller, a.meterId, a as never)
   },
   {
-    id: 'dismissHeldReadings', method: 'post', path: '/meters/{meterId}/dismiss', access: 'write', tag: 'Meters', once: true,
+    id: 'dismissHeldReadings', method: 'post', path: '/meters/{meterId}/dismiss', access: 'write', tag: 'Meters', once: true, destructive: true,
     summary: 'Discard readings that were wrong: the held ones, or the last accepted one if that was the mistake.',
     description: 'Held readings that fit the remaining ones are accepted. A service completed with a discarded reading loses its usage credit until it is corrected.',
     body: {
@@ -686,7 +688,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services, caller }, a) => services.tasks.backfill(caller, a as never)
   },
   {
-    id: 'correctService', method: 'post', path: '/tasks/{taskId}/correct', access: 'write', tag: 'History', once: true,
+    id: 'correctService', method: 'post', path: '/tasks/{taskId}/correct', access: 'write', tag: 'History', once: true, destructive: true,
     summary: 'Correct details of a completed service in place. Fields left out stay as they are.',
     body: {
       expectedRevision,
@@ -705,7 +707,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services, caller }, a) => services.tasks.correct(caller, a.taskId, a.expectedRevision, a)
   },
   {
-    id: 'undoCompletion', method: 'post', path: '/tasks/{taskId}/undo', access: 'write', tag: 'History', once: true,
+    id: 'undoCompletion', method: 'post', path: '/tasks/{taskId}/undo', access: 'write', tag: 'History', once: true, destructive: true,
     summary: 'Return a task completed by mistake to pending. If the task was done but failed, create a follow-up instead.',
     body: {
       expectedRevision,
@@ -715,7 +717,7 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => services.tasks.undo(a.taskId, a.expectedRevision, a)
   },
   {
-    id: 'deleteServiceEntry', method: 'post', path: '/tasks/{taskId}/delete-entry', access: 'write', tag: 'History', once: true,
+    id: 'deleteServiceEntry', method: 'post', path: '/tasks/{taskId}/delete-entry', access: 'write', tag: 'History', once: true, destructive: true,
     summary: 'Delete a past service that was entered by mistake. Linked documents stay.',
     body: { expectedRevision },
     response: removed,
@@ -866,7 +868,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'previewGeneration', method: 'get', path: '/generation/preview', access: 'read', tag: 'Generation',
     summary: 'Show what generation would do now, even while it is off. Saves nothing.',
-    description: 'It counts with the stored readings of the meters, which can be a day old. Call readMeters first to count with current ones.',
+    description: 'It counts with the stored readings of the meters, which can be a day old. If the meters are read first, it counts with current ones.',
     response: ref('GenerationPreview'),
     agent: { page: 'details', brief: { details: 'runDetail' } },
     run: ({ services }) => services.generation.preview()

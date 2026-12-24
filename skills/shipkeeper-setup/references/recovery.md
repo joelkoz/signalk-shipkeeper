@@ -10,6 +10,9 @@
 
 | Code | Meaning |
 |---|---|
+| `wrongTool` | The tool is run by another one. `runWith` in the details names it. |
+| `unknownTool` | There is no tool of that name. Call `describe_tools` without names to see them all. |
+| `forbidden` | The account may only read. The owner has to give it Read/Write access. |
 | `staleRevision` | Someone changed the record. Read it again. |
 | `reviewOutdated` | The affected tasks or parts changed. Run the review again and decide on each one. |
 | `conflictUnresolved` | Service evidence is waiting for a decision on this schedule. Settle it first. |

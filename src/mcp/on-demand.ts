@@ -23,9 +23,9 @@ export const onDemand = (write: boolean): Tool[] => TOOLS.filter((tool) => !tool
 export const runners = (write: boolean): readonly Runner[] => (write ? RUNNERS : ['run_read_tool'])
 
 const byName = new Map(TOOLS.map((tool) => [tool.name, tool]))
-function find(name: string, write: boolean, field: string): Tool {
+function find(name: string, write: boolean): Tool {
   const tool = byName.get(name)
-  if (!tool) throw invalid(field, `There is no tool named ${name}. Call ${DESCRIBE} without names to see them all.`, 'unknownTool')
+  if (!tool) throw invalid('tool', `There is no tool named ${name}. Call ${DESCRIBE} without names to see them all.`, 'unknownTool')
   if (!permitted(tool, write)) throw forbidden()
   return tool
 }
@@ -56,9 +56,15 @@ export function describe(args: Record<string, unknown>, write: boolean) {
     )
   }
   if (names.length > MAX_DESCRIBED) throw invalid('names', `At most ${MAX_DESCRIBED} at a time`)
+  const wanted = [...new Set(names)]
+  const unknown = wanted.filter((name) => !byName.has(name))
+  const refused = wanted.filter((name) => byName.has(name) && !permitted(byName.get(name)!, write))
   return {
-    tools: [...new Set(names)].map((name) => {
-      const tool = find(name, write, 'names')
+    // One name that does not work must not cost an agent all the others.
+    ...(unknown.length ? { unknown } : {}),
+    ...(refused.length ? { needsAccountThatMayWrite: refused } : {}),
+    tools: wanted.filter((name) => !unknown.includes(name) && !refused.includes(name)).map((name) => {
+      const tool = byName.get(name)!
       return { name, ...(tool.everyday ? { inYourList: true } : { runWith: runnerOf(tool) }), description: descriptionOf(tool), inputSchema: standalone(tool.input) }
     })
   }
@@ -82,11 +88,13 @@ const wrongTool = (tool: Tool, message: string) => new ServiceError(400, 'wrongT
 
 /** The tool to run, with its arguments. It is refused where a client was told something else about what would happen. */
 export function chosen(runner: Runner, args: Record<string, unknown>, write: boolean): { tool: Tool; args: Record<string, unknown> } {
-  checkValue('run', runInput, args)
-  const tool = find(args.tool as string, write, 'tool')
+  // What the arguments hold is for the tool to check, which names its fields as it always does.
+  const given = args.arguments
+  checkValue('run', runInput, given && typeof given === 'object' && !Array.isArray(given) ? { ...args, arguments: {} } : args)
+  const tool = find(args.tool as string, write)
   const right = runnerOf(tool)
   if (right !== runner) throw wrongTool(tool, `${tool.name} ${DOES[right]}. Run it with ${right}.`)
-  return { tool, args: (args.arguments ?? {}) as Record<string, unknown> }
+  return { tool, args: (given ?? {}) as Record<string, unknown> }
 }
 /** For an agent that calls a tool by a name it read somewhere. The client could not know what the tool does. */
 export const notListed = (tool: Tool) => wrongTool(tool, `${tool.name} is not in the tool list. Run it with ${runnerOf(tool)}.`)

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { checkValue } from '../../src/api/validate.js'
 import { describeText, onDemand, runnerOf } from '../../src/mcp/on-demand.js'
-import { INSTRUCTIONS } from '../../src/mcp/server.js'
+import { instructionsFor } from '../../src/mcp/server.js'
 import { TOOLS, standalone } from '../../src/mcp/tools.js'
 import { Boat, HOUR, ann, runtime, vessel } from './acceptance-boat.js'
 import { type Agent, startAgent } from './mcp-agent.js'
@@ -43,6 +43,10 @@ describe('tools on demand (D105)', () => {
       expect(description).toBe(describeText(write))
       const named = new Map(description!.split('\n').slice(1).flatMap((line) => line.split(': ')[1]!.split(' ').map((name) => [name, line.split(': ')[0]!] as const)))
       const listed = new Set(tools.map((t) => t.name))
+      for (const { name, inputSchema } of tools) {
+        const tool = TOOLS.find((t) => t.name === name)
+        if (tool) expect(inputSchema, name).toEqual(standalone(tool.input))
+      }
       for (const tool of TOOLS) {
         const allowed = write || tool.access === 'read'
         // Each is either in the list or named, and what an account may not do is in neither.
@@ -51,7 +55,7 @@ describe('tools on demand (D105)', () => {
       // Some clients cut a description, and the instructions, at 2 KB.
       for (const t of tools) expect(Buffer.byteLength(t.description!), t.name).toBeLessThan(2048)
     }
-    expect(Buffer.byteLength(INSTRUCTIONS)).toBeLessThan(2048)
+    for (const write of [true, false]) expect(Buffer.byteLength(instructionsFor(write))).toBeLessThan(2048)
     await reader.close()
   })
 
@@ -78,7 +82,7 @@ describe('tools on demand (D105)', () => {
     const lines = await agent.call('describe_tools')
     expect(Object.values(lines).flat()).toHaveLength(onDemand(true).length)
     expect(lines.run_destructive_tool).toContainEqual({ name: 'remove_record', summary: expect.stringContaining('Delete a record') })
-    expect((await agent.refusal('describe_tools', { names: ['put_sistem'] })).message).toContain('put_sistem')
+    expect(await agent.call('describe_tools', { names: ['put_sistem', 'list_models'] })).toMatchObject({ unknown: ['put_sistem'], tools: [{ name: 'list_models' }] })
     expect((await agent.refusal('describe_tools', { names: Array(21).fill('put_system') })).fields).toHaveProperty('names')
   })
 
@@ -110,11 +114,24 @@ describe('tools on demand (D105)', () => {
     expect((await direct('run_read_tool', { tool: 'list_systems' })).total).toBe(1)
   })
 
+  it('tells an account that may only read of no tool that writes', async () => {
+    const reader = await startAgent(() => boat.services, { write: false })
+    const { tools } = await reader.client.listTools()
+    const names = onDemand(false).map((t) => t.name)
+    const described = []
+    for (let i = 0; i < names.length; i += 20) described.push(await reader.call('describe_tools', { names: names.slice(i, i + 20) }))
+    const text = JSON.stringify([reader.client.getInstructions(), tools, await reader.call('describe_tools'), described])
+    expect(text).toContain('run_read_tool')
+    for (const name of [...TOOLS.filter((t) => t.access === 'write').map((t) => t.name), 'run_write_tool', 'run_destructive_tool']) expect(text, name).not.toMatch(new RegExp(`\\b${name}\\b`))
+    expect(agent.client.getInstructions()).toContain('run_write_tool')
+    await reader.close()
+  })
+
   it('goes by the access of the tool that is run, whichever way a reader calls it', async () => {
     const reader = await startAgent(() => boat.services, { write: false })
     const args = { id: randomUUID(), record: { name: 'Propulsion' } }
     expect((await reader.refusal('run_read_tool', { tool: 'put_system', arguments: args })).code).toBe('forbidden')
-    expect((await reader.refusal('describe_tools', { names: ['put_system'] })).code).toBe('forbidden')
+    expect(await reader.call('describe_tools', { names: ['put_system', 'list_models'] })).toMatchObject({ needsAccountThatMayWrite: ['put_system'], tools: [{ name: 'list_models' }] })
     for (const name of ['put_system', 'put_task', 'run_write_tool', 'run_destructive_tool']) {
       const call = { name, arguments: name.startsWith('run_') ? { tool: 'put_system', arguments: args } : args }
       expect(await reader.client.callTool(call).then((r) => Boolean(r.isError), () => true), name).toBe(true)
@@ -140,6 +157,27 @@ it('takes back a record with the fields an agent is not offered, unless they wer
   const { revision } = await agent.call('get_task', { id })
   expect((await agent.refusal('put_task', { id, record: { revision, state: 'completed' } })).code).toBe('managedField')
   expect((await agent.refusal('put_task', { id, record: { revision, colour: 'red' } })).fields).toEqual({ colour: 'Unknown field' })
+})
+
+it('D106: passes the system and the location on, in every list and in an export', async () => {
+  const unit = (name: string) => {
+    const [system, location] = [boat.create('shipkeeperSystems', { name: `${name} system` }), boat.create('shipkeeperLocations', { name: `${name} place` })]
+    const target = { kind: 'component' as const, id: boat.create('shipkeeperComponents', { displayName: name, locationId: location, systemIds: [system] }) }
+    boat.past({ dateQuality: 'unknown' }, { title: 'Serviced', target })
+    boat.create('shipkeeperTasks', { title: 'Open', target })
+    boat.services.tasks.cancel(boat.create('shipkeeperTasks', { title: 'Canceled', target }), 1, {})
+    boat.create('shipkeeperDefinitions', { target, ownProcedure: { title: 'Yearly', calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+    return { systemId: system, locationId: location }
+  }
+  const [pump] = [unit('Pump'), unit('Lamp')]
+  for (const [name, id] of Object.entries(pump)) {
+    for (const tool of ['list_service_history', 'list_outstanding_tasks', 'list_canceled_tasks', 'list_upcoming']) {
+      expect((await agent.call(tool)).total, tool).toBe(2)
+      expect((await agent.call(tool, { [name]: id })).items.map((i: any) => i.targetName), `${tool} by ${name}`).toEqual(['Pump'])
+    }
+    const preview = (filters: object) => agent.call('preview_history_export', { export: { format: 'csv', scope: 'filtered', filters } })
+    expect([(await preview({})).total, (await preview({ [name]: id })).total], name).toEqual([2, 1])
+  }
 })
 
 describe('lists (D102)', () => {

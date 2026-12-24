@@ -6,7 +6,7 @@ import { buildOpenApi } from '../../src/api/openapi.js'
 import { mcpReference, restReference } from '../../src/api/reference.js'
 import { COLLECTIONS } from '../../src/api/operations.js'
 import { BRIEF_SCHEMAS, SCHEMAS } from '../../src/api/schema.js'
-import { INSTRUCTIONS } from '../../src/mcp/server.js'
+import { instructionsFor } from '../../src/mcp/server.js'
 import { DESCRIBE, RUNNERS, onDemand } from '../../src/mcp/on-demand.js'
 import { TOOLS, standalone } from '../../src/mcp/tools.js'
 
@@ -18,6 +18,15 @@ it('offers exactly the tools the contract maps, at the same access level (D45)',
     .flatMap((methods) => Object.values<any>(methods))
     .map((o) => `${o['x-mcp'].name} ${o['x-mcp'].access} ${o.operationId}`)
   expect(TOOLS.map((t) => `${t.name} ${t.access} ${t.operationId}`).sort()).toEqual(mapped.sort())
+})
+
+it('keeps apart what deletes or overwrites, so that a client can ask before it (D105)', () => {
+  // A deliberate list. An operation that joins it, or leaves it, changes what an owner is asked about.
+  expect(TOOLS.filter((t) => t.destructive).map((t) => t.name).sort()).toEqual([
+    'change_component_model', 'change_recommendation', 'change_schedule', 'correct_service', 'delete_service_entry', 'dismiss_held_readings',
+    'remove_recommendation', 'remove_record', 'retire_component', 'undo_completion'
+  ])
+  expect(TOOLS.filter((t) => t.destructive && t.access !== 'write')).toEqual([])
 })
 
 it('gives every tool self-contained schemas that compile as JSON Schema 2020-12', () => {
@@ -86,7 +95,7 @@ it('keeps the revision out of short rows, so that nobody writes a record they ha
 
 it('tells an agent that cannot load skills how to look into a problem, with tools that exist', () => {
   const names = new Set([...TOOLS.filter((t) => t.access === 'read').map((t) => t.name), DESCRIBE, ...RUNNERS])
-  const named = INSTRUCTIONS.match(/\b[a-z]+_[a-z_]+\b/g)!.filter((word) => word !== 'get_')
+  const named = instructionsFor(true).match(/\b[a-z]+_[a-z_]+\b/g)!.filter((word) => word !== 'get_')
   expect(named.filter((word) => !names.has(word))).toEqual([])
   expect(named).toEqual(expect.arrayContaining(['search_everything', 'get_equipment_overview', 'get_task']))
 })
@@ -108,7 +117,7 @@ describe.each(readdirSync('skills'))('the skill %s', (name) => {
 
   it('is named after its folder, and the server points to it', () => {
     expect(text[0]![1]).toMatch(new RegExp(`^---\nname: ${name}\ndescription: .{40,}\n---\n`))
-    expect(INSTRUCTIONS).toContain(`${name} skill`)
+    expect(instructionsFor(true)).toContain(`${name} skill`)
   })
   it('names only tools that exist', () => {
     const names = new Set([...TOOLS.map((t) => t.name), DESCRIBE, ...RUNNERS])

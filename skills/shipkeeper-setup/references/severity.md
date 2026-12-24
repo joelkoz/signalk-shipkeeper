@@ -18,7 +18,9 @@ Severity says what could happen if a piece of work is left undone. ShipKeeper le
 3. **Sort them into groups** that share a consequence, not one question for each. "Oil and filters on both engines and the generator" is one group. So are "fire extinguishers, life raft and flares", and "washing and waxing". Most boats come down to about ten groups. Keep an item apart if this boat makes it different, such as the only bilge pump or an engine without a spare.
 4. **Suggest a level for each group, with your reason,** and say what is in it. Think of the work left undone well past its time, not of a day late. For example: "Impellers of both engines: I'd say major. A worn one can overheat the engine under way, and near home a tow is close. Do you agree?"
 5. **Ask about one group at a time,** what could stop the boat or hurt someone first. The owner can also answer for several at once, take something out of a group or skip it.
-6. **Write only what the owner answered.** For a schedule, read it with `get_schedule` and send its revision and the `severity` with `put_schedule`. For a task, use `get_task` and `put_task`. In a sandbox, set `severity` on the entry in `setup.json`, then run `populate`.
+6. **Write only what the owner answered.** For a schedule, read it with `get_schedule` and send its revision and the `severity` with `put_schedule`. For a task, use `get_task` and `put_task`.
+
+With the toolkit, `gaps --json` names the schedules and tasks that have none. Set `severity` on their entries in `setup.json`, then run `populate`. A schedule that came from a model may have no entry yet: add one under `schedules` with its `component`, its `recommendation` and the `severity`.
 
 Never set a severity without the owner's answer, not even an obvious one. "I don't know" and "skip" leave it empty, which is a fair answer. Note it and don't ask again.
 

@@ -54,10 +54,13 @@ export async function findGaps(workspace) {
   }
 
   // Null is an answer nobody has given yet (D90), and only the owner can give it. One line, because a boat has dozens.
-  const unassessed = (type, open) => all(type).filter((r) => open(r) && r.values.severity === null).length
+  const unassessed = (type, open) => all(type).filter((r) => open(r) && r.values.severity === null).map((r) => ({ type, id: r.id, name: nameOf(dataset, type, r.id) }))
   const schedules = unassessed('shipkeeperDefinitions', (d) => !d.info.retired && !d.values.paused)
   const tasks = unassessed('shipkeeperTasks', (t) => t.values.lifecycle.state === 'pending')
-  if (schedules + tasks) add('severity', null, null, `${plural(schedules, 'active schedule')} and ${plural(tasks, 'open task')} have no severity yet. Nothing is wrong with that. Ask the owner how bad it would be to leave each kind of work undone, schedules first.`)
+  if (schedules.length + tasks.length) {
+    add('severity', null, null, `${plural(schedules.length, 'active schedule')} and ${plural(tasks.length, 'open task')} have no severity yet. Nothing is wrong with that. Ask the owner how bad it would be to leave each kind of work undone, schedules first. With --json, gaps names them.`)
+    gaps.at(-1).records = [...schedules, ...tasks]
+  }
 
   // Records that look alike. A shared name alone is enough to ask.
   const seen = new Map()

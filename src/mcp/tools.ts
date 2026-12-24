@@ -38,18 +38,6 @@ export interface Tool {
 const MAX_INLINE_BYTES = 7 * 1024 * 1024
 /** A text goes straight into what an agent has in mind, so less of it is too much. */
 const MAX_INLINE_TEXT = 200 * 1024
-const DESTRUCTIVE = new Set([
-  'removeRecord',
-  'removeRecommendation',
-  'changeRecommendation',
-  'changeSchedule',
-  'changeComponentModel',
-  'retireComponent',
-  'deleteServiceEntry',
-  'correctService',
-  'undoCompletion',
-  'dismissHeldReadings'
-])
 
 /** Rows on one page, and whole records on one page, which are several times as long. */
 const MAX_ROWS = 200
@@ -172,7 +160,7 @@ function operationTool(op: Operation): Tool {
     input,
     ...(op.download ? { rest: { method: op.method.toUpperCase(), path: PLUGIN_BASE + op.path } } : {}),
     output: op.download ? null : wraps(op.response) ? obj({ items: op.response }) : op.response,
-    destructive: DESTRUCTIVE.has(op.id),
+    destructive: op.destructive ?? false,
     everyday: op.everyday ?? false,
     async run(services, caller, args) {
       let content: AsyncIterable<Uint8Array> | undefined
@@ -321,7 +309,7 @@ export async function inlineFile({ filename, mediaType, content }: Download, res
         throw new ServiceError(
           409,
           'fileTooLarge',
-          `This file is too large for MCP. Get it over REST with ${rest?.method} ${path} on the Signal K server, with the same access token.${'documentId' in args ? ' For what a PDF or a text says, use read_document or find_in_document.' : ' The body is the arguments of this call.'}`,
+          `This file is too large for MCP. Get it over REST with ${rest?.method} ${path} on the Signal K server, with the same access token.${'documentId' in args ? ' For what a PDF or a text says, use read_document or find_in_document.' : ' The body is the arguments of the export itself.'}`,
           undefined,
           { ...rest, path }
         )

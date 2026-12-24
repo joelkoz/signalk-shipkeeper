@@ -85,7 +85,8 @@ describe('everything about one unit (D103)', () => {
     } as never)
     const gone = ask('getEquipmentOverview', { componentId: pump })
     expect(gone).toMatchObject({ unit: { status: 'retired' }, openTasks: { total: 0 } })
-    expect(titles(gone.relatedOpenTasks)).toContain('Fit the new pump')
+    expect(gone.relatedOpenTasks.total).toBe(3)
+    expect(titles(gone.relatedOpenTasks)).toEqual(['Fit the new pump', 'Paint the block', 'Align the shaft'])
   })
 
   it('caps every section and says how many there are', () => {

@@ -85,7 +85,7 @@ Returns [SearchResult](#searchresult)
 
 ### get_equipment_overview
 
-Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. list_outstanding_tasks has the rest of them, by targetKind and targetId.
+Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask list_outstanding_tasks by targetKind and targetId. list_systems gives the IDs of the systems above its own.
 
 Access: read. In the tool list. REST operation: getEquipmentOverview.
 
@@ -523,7 +523,7 @@ Returns [ResourceVersion](#resourceversion)
 
 ### preview_meter_review
 
-Show what confirming a reset, or discarding readings, would do to each reading waiting for review. Saves nothing. Give either reset or discard, with the values you would send to confirm_meter_reset or dismiss_held_readings.
+Show what confirming a reset, or discarding readings, would do to each reading waiting for review. Saves nothing. Give either reset or discard, with the values that the change itself would take.
 
 Access: read. On demand, with `run_read_tool`. REST operation: previewMeterReview.
 
@@ -973,7 +973,7 @@ Returns { shown: string; listed: { total: integer; page: integer; pageSize: inte
 
 ### preview_generation
 
-Show what generation would do now, even while it is off. Saves nothing. It counts with the stored readings of the meters, which can be a day old. Call read_meters first to count with current ones.
+Show what generation would do now, even while it is off. Saves nothing. It counts with the stored readings of the meters, which can be a day old. If the meters are read first, it counts with current ones.
 
 Access: read. On demand, with `run_read_tool`. REST operation: previewGeneration.
 

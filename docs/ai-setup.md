@@ -57,7 +57,7 @@ Write the choice in the notes file.
    - Claude Code: `claude mcp add --transport http shipkeeper <address>/plugins/signalk-shipkeeper/mcp --header "Authorization: Bearer $(cat ~/.config/shipkeeper-token)"`
    - Codex: add `export SHIPKEEPER_TOKEN="$(cat ~/.config/shipkeeper-token)"` to the owner's shell profile, then `codex mcp add shipkeeper --url <address>/plugins/signalk-shipkeeper/mcp --bearer-token-env-var SHIPKEEPER_TOKEN`
 2. The new tools appear only in a new session. Update the notes file, then ask the owner to restart you and paste the same prompt again.
-3. Once the ShipKeeper tools are there, follow the shipkeeper-setup skill. Only the everyday tools are in the list. `describe_tools` names the others and says how to run them. The server offers it, and it is also in this repository under `skills/shipkeeper-setup/`.
+3. Once the ShipKeeper tools are there, follow the shipkeeper-setup skill. The server offers it, and it is also in this repository under `skills/shipkeeper-setup/`. Only the everyday tools are in your list. `describe_tools` names the others and says how to run them.
 
 Tell the owner not to make this address reachable from the internet.
 

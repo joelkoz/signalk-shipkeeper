@@ -455,7 +455,7 @@ export interface paths {
         };
         /**
          * Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.
-         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. listOutstandingTasks has the rest of them, by targetKind and targetId.
+         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own.
          */
         get: operations["getEquipmentOverview"];
         put?: never;
@@ -961,7 +961,7 @@ export interface paths {
         put?: never;
         /**
          * Show what confirming a reset, or discarding readings, would do to each reading waiting for review. Saves nothing.
-         * @description Give either reset or discard, with the values you would send to confirmMeterReset or dismissHeldReadings.
+         * @description Give either reset or discard, with the values that the change itself would take.
          */
         post: operations["previewMeterReview"];
         delete?: never;
@@ -1389,7 +1389,7 @@ export interface paths {
         };
         /**
          * Show what generation would do now, even while it is off. Saves nothing.
-         * @description It counts with the stored readings of the meters, which can be a day old. Call readMeters first to count with current ones.
+         * @description It counts with the stored readings of the meters, which can be a day old. If the meters are read first, it counts with current ones.
          */
         get: operations["previewGeneration"];
         put?: never;

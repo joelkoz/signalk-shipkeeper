@@ -1300,8 +1300,8 @@ D101 rejected B because it hides what ShipKeeper can do, and because a client ca
 
 **Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 46 KB for a writer and 19 KB for a reader.
 
-- An operation says itself that it is an everyday one, where it is declared. The generated reference documents every tool, and how each is reached.
-- `describe_tools` gives the description and the arguments of up to 20 tools in one call. Without names it gives one line about each.
+- An operation says itself that it is an everyday one, or a destructive one, where it is declared. The generated reference documents every tool, and how each is reached.
+- `describe_tools` gives the description and the arguments of up to 20 tools in one call. A name that is wrong, or that the account may not use, is listed apart and does not cost the others. Without names it gives one line about each.
 - `run_read_tool`, `run_write_tool` and `run_destructive_tool` run a tool by its name. A client that lets its user approve every write or deletion goes by the annotations of these three. So one that does not fit the tool is refused, with the name of the right one.
 - Access depends on the tool that is run, and never on the tool that runs it. An account that may only read is offered `run_read_tool` alone, and no name of a tool that writes.
 - A tool on demand does everything as if it were in the list: the same checks, field errors, pages and short rows.
