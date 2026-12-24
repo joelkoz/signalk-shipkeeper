@@ -14,7 +14,8 @@
 | OBSERVATION | [MeterObservation](reference/rest.md#meterobservation) | A physical reading at an instant |
 | TASK | [TaskInstance](reference/rest.md#taskinstance) · [CompletionDetails](reference/rest.md#completiondetails) · [CancellationDetails](reference/rest.md#cancellationdetails) | One attempt at a job |
 | PARTY | [Party](reference/rest.md#party) | A person or organization |
-| DOCUMENT | [Document](reference/rest.md#document) · [DocumentLink](reference/rest.md#documentlink) | A file or reference and its uses |
+| DOCUMENT | [Document](reference/rest.md#document) · [DocumentLink](reference/rest.md#documentlink) | A file, a text or a reference, and its uses |
+| MEMO | [Memo](reference/rest.md#memo) · [MemoRevision](reference/rest.md#memorevision) | A Markdown text that can be edited, with every version |
 
 These diagrams describe the logical records in [REQUIREMENTS.md](../REQUIREMENTS.md). All relationships are scoped to one installation. See the [storage model](storage.md#logical-schema) for keys and transactional boundaries. Each diagram shows a different view of the same records.
 
@@ -57,6 +58,7 @@ erDiagram
     DOCUMENT }o--o{ TASK : documents
     DOCUMENT }o--o{ MODEL : describes
     DOCUMENT }o--o{ TEMPLATE : supports
+    DOCUMENT |o--o| MEMO : "has its text in"
 ```
 
 The two task relationships have distinct meanings. A child step can prevent its parent from closing. A follow-up links to a completed attempt without reopening it. Neither relationship changes which component receives service credit.

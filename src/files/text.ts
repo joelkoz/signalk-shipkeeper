@@ -14,6 +14,21 @@ export function isPdf(mediaType: string | null, filename: string | null): boolea
   return /^application\/(x-)?pdf\b/i.test(type) || (VAGUE.test(type) && /\.pdf$/i.test(filename ?? ''))
 }
 
+/** A Markdown text up to this size is kept in the database, where it can be edited (D112). */
+export const MAX_MEMO_BYTES = 1024 * 1024
+/** By its type, or else its name, because browsers often upload Markdown as plain text. web/src/lib/files.ts does the same. */
+export const isMarkdown = (mediaType: string | null, filename: string | null) =>
+  /^text\/(x-)?markdown$/i.test((mediaType ?? '').trim()) || /\.(md|markdown)$/i.test(filename ?? '')
+/** The text of these bytes, or null if writing it out again would not give exactly the same bytes. */
+export function exactText(bytes: Uint8Array): string | null {
+  if (bytes.length > MAX_MEMO_BYTES || bytes.includes(0)) return null
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
+
 /** Text in UTF-8, or in UTF-16 if it says so, or else in the encoding that old Windows programs used. */
 export function decodeText(bytes: Uint8Array): string {
   const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe && 'utf-16le') || (bytes[0] === 0xfe && bytes[1] === 0xff && 'utf-16be')

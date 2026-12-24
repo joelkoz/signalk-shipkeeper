@@ -23,7 +23,7 @@ const VERBS = {
   create: 'Add', upload: 'Upload', edit: 'Edit', move: 'Move', terms: 'Change terms of', model: 'Change model of', configure: 'Set up',
   baseline: 'Set starting point of', pause: 'Pause', resume: 'Resume', retire: 'Retire', offset: 'Record counter change on', reading: 'Record reading on',
   connect: 'Connect', service: 'Record', followUp: 'Add follow-up', next: 'Create scheduled task', complete: 'Complete', cancel: 'Cancel', undo: 'Reopen',
-  correct: 'Correct', link: 'Link document to', unlink: 'Unlink document from'
+  correct: 'Correct', rewrite: 'Change the text of', link: 'Link document to', unlink: 'Unlink document from'
 }
 const LINK_OWNERS = { shipkeeperModels: ['model', 'manuals'], shipkeeperTemplates: ['template', 'sources'], shipkeeperTasks: ['task', 'evidence'] }
 
@@ -91,12 +91,18 @@ export function buildSteps(changes, { source, dest, copying = false }) {
     delete values.manuals
     delete values.sources
     if (change.add) {
-      const op = type === 'shipkeeperDocuments' && record.info.sourceKind === 'upload' ? 'upload' : 'create'
+      const op = type === 'shipkeeperDocuments' && record.info.sourceKind !== 'external' ? 'upload' : 'create'
       const intent = { values, ...(type === 'shipkeeperTemplates' ? { modelId: record.info.modelId } : {}), ...(op === 'upload' ? { file: pick(record.info, ['digest', 'length', 'filename', 'mediaType']) } : {}) }
       provides.set(change.key, add(op, change, intent))
       return
     }
-    planEdit(change, ['parent'])
+    const edited = planEdit(change, ['parent', 'text'])
+    if (type !== 'shipkeeperDocuments' || !change.values.text) return
+    const { digest, length, filename, mediaType } = record.info
+    const rewritten = add('rewrite', change, { values: { text: change.values.text.to }, from: from(change, ['text']), file: { digest, length, filename, mediaType } })
+    // It has to be open for changes while its text is written.
+    if (edited && current(type, change.id)?.values.readOnly) need(rewritten, edited)
+    else if (edited) need(edited, rewritten)
   }
 
   /** Ordinary fields, with the groups other steps handle left out. */

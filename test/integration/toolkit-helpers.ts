@@ -234,7 +234,7 @@ export const FIELDS: Record<string, Record<string, string[]>> = {
   Systems: { name: ['name'], parent: ['parentSystemId'] },
   Locations: { name: ['name'], parent: ['parentLocationId'] },
   Parties: { kind: ['kind'], name: ['displayName'] },
-  Documents: { title: ['title'], documentType: ['type'], edition: ['documentRevision'], party: ['partyId'], locator: ['locator'] },
+  Documents: { title: ['title'], documentType: ['type'], edition: ['documentRevision'], party: ['partyId'], locator: ['locator'], readOnly: ['readOnly'], text: ['byteLength', 'contentDigest'] },
   Models: { manufacturer: ['manufacturer'], modelNumber: ['modelNumber'], variant: ['variant'], manuals: ['manualIds'] },
   Templates: { title: ['procedure.title'], description: ['procedure.description'], recurrence: ['procedure.calendar', 'procedure.usage'], sources: ['sourceDocumentIds'] },
   Meters: { name: ['displayName'], component: ['componentId'], quantity: ['quantity'], source: ['sourceMode', 'path'], maxAge: ['maxAgeSeconds'], offsets: ['currentOffset', 'cumulativeReading', 'physicalReading'], reading: ['physicalReading', 'cumulativeReading', 'observedAt', 'currentObservationId', 'source'] },

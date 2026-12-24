@@ -35,6 +35,7 @@ export const adviceOnPrivate = (id, twin) =>
  * @param {{isAboard: (type: string, id: string, reading?: object) => boolean, isCopy: boolean}} where
  */
 export function adviceOn(c, { isAboard, isCopy }) {
+  if (c.kind === 'kept' && c.group === 'text') return 'The text was edited in the webapp, and was kept. To go on from it, download it there and put it in place of the file that setup.json names.'
   if (c.kind === 'kept' && c.group) return `Changed in the webapp. The sandbox value was kept. ${agree(c)}`
   if (c.kind === 'kept' || c.group === 'removed') return 'It was removed in the sandbox. Take its entry out of setup.json, or give it a new key to enter it again.'
   if (c.kind === 'link') {
@@ -71,6 +72,7 @@ export function adviceOn(c, { isAboard, isCopy }) {
   if (c.group === 'mediaType') {
     return `The type of a stored file can't be changed. Leave mediaType out to keep it.${isAboard(c.type, c.recordId) ? '' : ` Or ${rebuild(isCopy)}`}`
   }
+  if (c.kind === 'protected') return 'This text is read only in ShipKeeper. If it is meant to be edited, set readOnly to false in its entry. Otherwise give the entry a new key and another title or edition, which adds the new text as another document.'
   if (c.group === 'file') return "A stored file can't be replaced. Give the entry a new key and another title or edition, which adds the new file as another document."
   if (c.group.startsWith('needs-')) return 'It refers to a record that was removed in the sandbox. Take that reference out of setup.json, or give the removed record a new key there.'
   if (c.group === 'retired') {

@@ -1,5 +1,5 @@
-import { Button } from '@mantine/core'
-import { IconFilter, IconPlus, IconUser } from '@tabler/icons-react'
+import { ActionIcon, Button, Tooltip } from '@mantine/core'
+import { IconFilter, IconPencil, IconPlus, IconUser } from '@tabler/icons-react'
 import { type RefObject, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRecords } from '../../api/queries'
@@ -21,16 +21,17 @@ import { type Described, type Filters, chosenTypes, isListed, showing, whyLeftOu
 import { PersonFilter, personText } from './PersonFilter'
 import { TypeFilter, documentsText } from './TypeFilter'
 import { kept } from './types'
+import { WriteDocument } from './WriteDocument'
 
 /** The document index beside one document. */
 export default function DocumentsView() {
   const route = useRoute('documents', 'document')
   const selected = route.name === 'document' ? route.params.id : null
   // Held here, so that a change of width, which can take the list away, neither closes it nor stops an upload.
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<'file' | 'text' | null>(null)
   const filters: Filters = route.search
   function added(id: string, document: Described) {
-    setAdding(false)
+    setAdding(null)
     const now = showing(document, filters)
     // The list too, which can be the page to go back to.
     navigate(here(now), { replace: true })
@@ -38,15 +39,16 @@ export default function DocumentsView() {
   }
   return (
     <>
-      <ListDetail label="Documents" tab="documents" routes={['documents', 'document']} selected={selected} list={<List filters={filters} selected={selected} onAdd={() => setAdding(true)} />}>
+      <ListDetail label="Documents" tab="documents" routes={['documents', 'document']} selected={selected} list={<List filters={filters} selected={selected} onAdd={setAdding} />}>
         {selected !== null && <DocumentDetail id={selected} filters={filters} />}
       </ListDetail>
-      {adding && <AddDocument onClose={() => setAdding(false)} onAdded={added} />}
+      {adding === 'file' && <AddDocument onClose={() => setAdding(null)} onAdded={added} />}
+      {adding === 'text' && <WriteDocument onClose={() => setAdding(null)} onAdded={added} />}
     </>
   )
 }
 
-function List({ filters, selected, onAdd }: { filters: Filters; selected: string | null; onAdd(): void }) {
+function List({ filters, selected, onAdd }: { filters: Filters; selected: string | null; onAdd(what: 'file' | 'text'): void }) {
   const documents = useRecords('shipkeeperDocuments')
   const { data: parties } = useRecords('shipkeeperParties')
   const { canWrite } = useSession()
@@ -64,7 +66,12 @@ function List({ filters, selected, onAdd }: { filters: Filters; selected: string
   const shown = (documents.data ?? []).filter((d) => isListed(d, filters)).sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1))
   useFirstOpen(documents.data && shown.map((d) => d.id), (id) => link('document', { ...filters, id }))
   const add = canWrite && (
-    <Button onClick={onAdd} leftSection={<IconPlus size={18} aria-hidden />}>Add document</Button>
+    <>
+      <Tooltip label="Write a document">
+        <ActionIcon variant="default" size={44} onClick={() => onAdd('text')} aria-label="Write a document"><IconPencil size={20} aria-hidden /></ActionIcon>
+      </Tooltip>
+      <Button onClick={() => onAdd('file')} leftSection={<IconPlus size={18} aria-hidden />}>Add document</Button>
+    </>
   )
   return (
     <>

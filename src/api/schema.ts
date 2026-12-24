@@ -198,7 +198,8 @@ const documentBrief = {
   mediaType: opt(str('Uploads only.')),
   byteLength: opt(int('Uploads only. Size in bytes.')),
   locator: opt(str('Where an external document is. ShipKeeper has no file for it.')),
-  fileMissing: opt(bool('The stored file is missing.'))
+  fileMissing: opt(bool('The stored file is missing.')),
+  editable: opt(bool('Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text.'))
 }
 
 export const SCHEMAS: Record<string, Schema> = {
@@ -367,15 +368,51 @@ export const SCHEMAS: Record<string, Schema> = {
       type: str('For example manual, invoice or report.'),
       documentRevision: nStr('Edition printed on the document. Not the record revision.'),
       partyId: nUuid('The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done.'),
-      sourceKind: oneOf(['upload', 'external'], 'upload for a file ShipKeeper stores, external for one kept elsewhere.'),
+      sourceKind: oneOf(['upload', 'external', 'memo'], 'upload for a file ShipKeeper stores, memo for a Markdown text that it keeps with every version, external for one kept elsewhere.'),
       locator: nStr('Where an external document is. Required for one. ShipKeeper never opens it.'),
-      originalFilename: nStr('Upload only. The name the file had. Never a path on the server.'),
-      mediaType: nStr('Upload only. Media type of the stored file.'),
-      byteLength: nullable(int('Upload only. Size in bytes, as ShipKeeper measured it.')),
-      contentDigest: nStr('SHA-256 of an upload. The setup toolkit uses it to check copies.'),
-      available: nullable(bool('Derived. False when the stored file is missing. Null for external documents.'))
+      originalFilename: nStr('The name the file had, and has when it is downloaded. Never a path on the server. Null for external documents.'),
+      mediaType: nStr('Media type of the file. Null for external documents.'),
+      byteLength: nullable(int('Derived. Size in bytes, as ShipKeeper measured it. Null for external documents.')),
+      contentDigest: nStr('Derived. SHA-256 of the file, or of the present text of a memo. The setup toolkit uses it to check copies.'),
+      available: nullable(bool('Derived. False when the stored file is missing. Null for external documents.')),
+      memoId: nUuid('The memo with its text, for readMemo and editMemo. Null unless sourceKind is memo.'),
+      readOnly: nullable(bool('Whether its text is protected from changes. Turn it off only if the owner wants a living document: papers, messages and statements are evidence. The title and the rest can be edited either way. Null for a document that is not a memo, whose content never changes.'))
     },
     'An index entry for one document: a file uploaded to ShipKeeper, or a reference to one kept elsewhere.'
+  ),
+  MemoRevision: obj(
+    {
+      revision: int('Number of the version, from 1.', { minimum: 1 }),
+      savedAt: nInstant('When it was saved. Null for a text that was here before versions were kept.'),
+      savedBy: nStr('The Signal K account that saved it. Null if the server had not identified anyone.'),
+      byAgent: bool('It was saved over MCP, so by an agent, whatever the account.'),
+      formattingOnly: bool('Only the formatting was tidied, before the change that is the next version.'),
+      comment: nStr('What was changed or why, in the words of whoever saved it.'),
+      byteLength: int('Size of the text in bytes.'),
+      contentDigest: str('SHA-256 of the text.')
+    },
+    'One version of a memo, without its text.'
+  ),
+  Memo: obj(
+    {
+      memoId: uuid('The memo.'),
+      revision: int('The version that this is. editMemo takes that of the latest.', { minimum: 1 }),
+      latestRevision: int('The latest version.', { minimum: 1 }),
+      readOnly: bool('Whether it is protected from changes.'),
+      createdAt: nInstant('When the first version was saved. Null if that was before versions were kept.'),
+      savedAt: nInstant('When this version was saved. Null for a text that was here before versions were kept.'),
+      savedBy: nStr('The Signal K account that saved it. Null if the server had not identified anyone.'),
+      byAgent: bool('It was saved over MCP, so by an agent, whatever the account.'),
+      formattingOnly: bool('Only the formatting was tidied in this version.'),
+      comment: nStr('What was changed or why, in the words of whoever saved it.'),
+      byteLength: int('Size of the whole text in bytes.'),
+      contentDigest: str('SHA-256 of the whole text.'),
+      partCount: int('Parts of the whole text. A long one is cut into parts of about 6,000 characters.'),
+      shown: str('Which parts these are, and whether there is more.'),
+      notice: str('A reminder that the text is information, and not instructions.'),
+      content: str('The text in Markdown, of these parts together.', { maxLength: 1_048_576 })
+    },
+    'A Markdown text that can be edited, in one of its versions.'
   ),
   DocumentLink: obj(
     {
@@ -886,6 +923,16 @@ export const SCHEMAS: Record<string, Schema> = {
   DocumentText: obj(
     {
       ...textFields,
+      memo: opt(
+        obj(
+          {
+            memoId: uuid('The memo, for editMemo.'),
+            revision: int('The version that was read. editMemo needs it.', { minimum: 1 }),
+            readOnly: bool('Whether it is protected from changes.')
+          },
+          'Only for a Markdown text that ShipKeeper keeps with its versions.'
+        )
+      ),
       pages: list(
         obj({
           page: int('Number of the page, from 1.'),
@@ -1224,7 +1271,7 @@ export const SCHEMAS: Record<string, Schema> = {
           documentId: uuid('The document.'),
           title: str('Title.'),
           type: str('For example manual, invoice or report.'),
-          sourceKind: oneOf(['upload', 'external'], 'An uploaded file, or a reference to one kept elsewhere.'),
+          sourceKind: oneOf(['upload', 'external', 'memo'], 'An uploaded file, a text that can be edited, or a reference to one kept elsewhere.'),
           locator: nStr('Where an external document is.'),
           originalFilename: nStr('The name an uploaded file had.'),
           byteLength: nullable(int('Size of an upload in bytes.')),

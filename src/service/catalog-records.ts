@@ -16,6 +16,7 @@ import {
   idList,
   oneOf,
   optionalDate,
+  optionalFlag,
   optionalText,
   requireReference,
   requiredText
@@ -134,7 +135,7 @@ export const models = (core: Core) =>
       variant: { column: 'variant', parse: optionalText }
     },
     managed: { manualIds: [], templateIds: [] },
-    derived: ['manualIds', 'templateIds'],
+    derived: () => ['manualIds', 'templateIds'],
     saved(next, before) {
       if (
         !before ||
@@ -236,7 +237,7 @@ export const components = (core: Core, hooks: CatalogHooks) =>
       notes: { column: 'notes', parse: optionalText },
       links: { column: 'links', parse: linkList, store: (links) => JSON.stringify(links) }
     },
-    derived: ['manufacturer', 'modelNumber', 'variant'],
+    derived: () => ['manufacturer', 'modelNumber', 'variant'],
     managed: {
       status: 'installed',
       replacesId: null,
@@ -282,6 +283,7 @@ export const components = (core: Core, hooks: CatalogHooks) =>
     }
   })
 
+export const NOT_EDITABLE = 'Only a Markdown document in UTF-8 with at most 1 MB can be edited'
 export const DESCRIPTION_FIELDS = {
   title: { column: 'title', parse: requiredText },
   type: { column: 'type', parse: requiredText },
@@ -292,7 +294,8 @@ export const DESCRIPTION_FIELDS = {
 export const documents = (core: Core, hooks: CatalogHooks) =>
   new Collection<Document>(core, {
     type: 'shipkeeperDocuments',
-    select: 'SELECT * FROM documents r',
+    select: `SELECT r.*, m.byte_length AS memo_bytes, m.digest AS memo_digest FROM documents r
+      LEFT JOIN memo_revisions m ON m.memo_id = r.memo_id AND m.number = (SELECT max(number) FROM memo_revisions WHERE memo_id = r.memo_id)`,
     order: 'r.title COLLATE NOCASE, r.id',
     toRecord: (row) => ({
       id: String(row.id),
@@ -305,27 +308,37 @@ export const documents = (core: Core, hooks: CatalogHooks) =>
       locator: text(row.locator),
       originalFilename: text(row.original_filename),
       mediaType: text(row.media_type),
-      byteLength: row.byte_length as number | null,
-      contentDigest: text(row.content_digest),
-      available: row.file_key === null ? null : (hooks.isStored?.(String(row.file_key)) ?? true)
+      byteLength: (row.byte_length ?? row.memo_bytes) as number | null,
+      contentDigest: text(row.content_digest ?? row.memo_digest),
+      available: row.source_kind === 'external' ? null : row.file_key === null || (hooks.isStored?.(String(row.file_key)) ?? true),
+      memoId: text(row.memo_id),
+      readOnly: row.memo_id === null ? null : row.read_only === 1
     }),
-    fields: { ...DESCRIPTION_FIELDS, locator: { column: 'locator', parse: optionalText } },
+    fields: {
+      ...DESCRIPTION_FIELDS,
+      locator: { column: 'locator', parse: optionalText },
+      readOnly: { column: 'read_only', parse: optionalFlag, store: (value) => (value === false ? 0 : 1) }
+    },
     managed: {
       sourceKind: 'external',
       originalFilename: null,
       mediaType: null,
       byteLength: null,
-      contentDigest: null
+      contentDigest: null,
+      memoId: null
     },
-    derived: ['available'],
+    // The text of a memo changes without an edit of its document, so what was read of it can be out of date.
+    derived: (before) => (before?.memoId ? ['available', 'byteLength', 'contentDigest'] : ['available']),
     fixed: { source_kind: 'external' },
     check(next) {
       if (next.sourceKind === 'external' && next.locator === null) {
         throw invalid('locator', 'An external document needs a locator')
       }
-      if (next.sourceKind === 'upload' && next.locator !== null) {
+      if (next.sourceKind !== 'external' && next.locator !== null) {
         throw invalid('locator', 'An uploaded document cannot have a locator', 'managedField')
       }
+      if (next.memoId === null && next.readOnly === false) throw invalid('readOnly', NOT_EDITABLE, 'notEditable')
+      if (next.memoId !== null && next.readOnly === null) throw invalid('readOnly', 'readOnly must be true or false for a document that can be edited')
       requireReference(core, 'shipkeeperParties', next.partyId, 'partyId')
     }
   })

@@ -247,7 +247,7 @@ describe('one search over everything (D103)', () => {
     expect((await askAll('searchEverything', { search: 'pump' })).documents).toMatchObject({ total: 0, about: 'It did not look inside 1 PDF: use findInDocument (find_in_document over MCP) for each one that can matter. It cannot look inside 1 other file, such as photos.' })
     const small = await store('Log', 'The pump ran dry')
     await store('Long log', `pump ${'x'.repeat(100)}`)
-    const gone = await store('Lost log', 'pump')
+    const gone = await store('Lost log', 'pump', 'text/plain', 'log.txt')
     rmSync(boat.services.storedFile(gone).path)
     const texts = new DocumentTexts(boat.services, new PdfReader(), { fileBytes: 50, totalBytes: 1000 })
     Object.assign(boat.services, { texts })
@@ -269,7 +269,7 @@ describe('one search over everything (D103)', () => {
   })
 
   it('D108: reads a file once, and forgets it when its document is gone', async () => {
-    const id = await store('Log', 'The pump ran dry')
+    const id = await store('Log', 'The pump ran dry', 'text/plain', 'log.txt')
     const { path } = boat.services.storedFile(id)
     const first = (await boat.services.texts.contents()).parts.get(id)
     writeFileSync(path, 'changed behind its back')

@@ -67,5 +67,5 @@ A transcript can show its photos where they were sent. Put each in a paragraph o
 ```
 
 - Upload the photos first, because the text needs the ID of each one. With the toolkit, run `populate` with the photos, then read their IDs in `.shipkeeper/keys.json`. They stay the same on the boat.
-- Settle the photos and the wording before you upload the transcript. A stored file can't be replaced, and a photo that is uploaded again gets a new ID.
+- Settle the photos and the wording before you upload the transcript. A transcript is evidence and stays read only, and a photo that is uploaded again gets a new ID.
 - Link a photo that shows work or damage to that service or task too, so that it is found from there.

@@ -157,7 +157,8 @@ export interface Document {
   documentRevision: string | null
   /** Who it is from, or who a conversation is with. Never derived from the work it is linked to. */
   partyId: string | null
-  sourceKind: 'upload' | 'external'
+  /** `memo` for a Markdown text that is kept in the database (D112). */
+  sourceKind: 'upload' | 'external' | 'memo'
   locator: string | null
   originalFilename: string | null
   mediaType: string | null
@@ -166,6 +167,21 @@ export interface Document {
   contentDigest: string | null
   /** False when an upload's file is gone from the server. Null for external documents. */
   available: boolean | null
+  /** Its text, if that can be read and changed as a memo (D112). */
+  memoId: string | null
+  /** Whether its text is protected from changes. Null if it has no memo, since it can't be edited then (D113). */
+  readOnly: boolean | null
+}
+/** One version of a memo, without its text (D112). Those of texts from before memos have no time. */
+export interface MemoRevision {
+  revision: number
+  savedAt: Instant | null
+  savedBy: string | null
+  byAgent: boolean
+  formattingOnly: boolean
+  comment: string | null
+  byteLength: number
+  contentDigest: string
 }
 export type LinkOwnerKind = 'model' | 'template' | 'task'
 /** One link from a document to a model, recommendation or task (D29, D33, D43, D75, D76, D89). */

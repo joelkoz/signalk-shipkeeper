@@ -29,7 +29,7 @@ it('sends a tool list that leaves room for the work', async () => {
   const reader = await startAgent(() => boat.services, { write: false })
   // Every session of an agent reads this list before it can do anything. If a new tool goes past
   // the limit, first look for text that is there twice. Raise it rather than cut what an agent needs.
-  expect(await size(agent)).toBeLessThan(50_000)
+  expect(await size(agent)).toBeLessThan(52_000)
   expect(await size(reader)).toBeLessThan(22_000)
   await reader.close()
 })
@@ -201,7 +201,12 @@ describe('lists (D102)', () => {
     boat.services.tasks.cancel(canceled, boat.task(canceled).revision, { reason: 'Not worth it' })
     const job = boat.create('shipkeeperTasks', { title: 'Spring work', target: vessel, severity: 'major' })
     boat.create('shipkeeperTasks', { title: 'Wax the hull', target: vessel, parentTaskId: job, due: { date: '2027-01-10' }, assigneeId: yard })
-    return { yard, model, manual, engine, meter, invoice, service, job }
+    const memo = boat.services.core.write(() => {
+      const memoId = boat.services.memos.create(ann, 'Never above 1,800 rpm')
+      boat.services.catalog.createUpload(randomUUID(), { title: 'Log', type: 'notes', originalFilename: 'log.md', mediaType: 'text/markdown' }, { memoId, readOnly: false })
+      return memoId
+    })
+    return { yard, model, manual, engine, meter, invoice, service, job, memo }
   }
 
   it('sends short rows that fit their description, and whole ones on request, for every list', async () => {
@@ -212,7 +217,7 @@ describe('lists (D102)', () => {
     const needs: Record<string, object> = {
       list_readings: { meterId: ids.meter }, list_meter_offsets: { meterId: ids.meter }, list_document_links: { ownerKind: 'task', ownerId: ids.service },
       list_related_documents: { targetKind: 'component', targetId: ids.engine }, get_generation_run: { runId: run.id },
-      preview_history_export: { export: { format: 'csv', scope: 'all' } }
+      preview_history_export: { export: { format: 'csv', scope: 'all' } }, list_memo_revisions: { memoId: ids.memo }
     }
     for (const tool of TOOLS.filter((t) => t.access === 'read' && (t.pages || t.name === 'get_dashboard'))) {
       const short = await agent.call(tool.name, needs[tool.name] as never)

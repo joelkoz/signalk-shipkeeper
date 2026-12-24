@@ -353,7 +353,7 @@ describe('who a document is from (D98)', () => {
   })
   it('says what to do about a server from before there was such a value', async () => {
     const { parseRecord } = await load('model')
-    const stored = { id: 'd', revision: 1, title: 'Bill', type: 'invoice', documentRevision: null, partyId: null, locator: 'Desk', sourceKind: 'external', contentDigest: null, byteLength: null, originalFilename: null, mediaType: null, available: true }
+    const stored = { id: 'd', revision: 1, title: 'Bill', type: 'invoice', documentRevision: null, partyId: null, locator: 'Desk', sourceKind: 'external', contentDigest: null, byteLength: null, originalFilename: null, mediaType: null, available: true, memoId: null, readOnly: null }
     const { partyId: _, ...older } = stored
     expect(parseRecord('shipkeeperDocuments', stored).values.party).toBeNull()
     expect(() => parseRecord('shipkeeperDocuments', older)).toThrow(/left partyId out[^]*older ShipKeeper, update it/)
@@ -364,6 +364,36 @@ describe('who a document is from (D98)', () => {
     const [bill] = steps.filter((s: any) => s.type === 'shipkeeperDocuments')
     expect(bill.needs).toEqual([steps.find((s: any) => s.id === 'yard').key])
     expect(keys.indexOf(bill.key)).toBeGreaterThan(keys.indexOf(bill.needs[0]))
+  })
+})
+
+describe('texts that can be edited (D113)', () => {
+  const log = (text?: string, readOnly?: boolean, digest = text): [string, string, Values, Values] => ['Documents', 'd', { title: 'Log', documentType: 'notes', edition: null, party: null, locator: null, ...(text === undefined ? {} : { text, readOnly }) }, { digest, sourceKind: text === undefined ? 'upload' : 'memo', length: 1, filename: 'log.md', mediaType: 'text/markdown' }]
+  const side = (...args: Parameters<typeof log>) => data(log(...args))
+  const steps = (original: any, vessel: any, sandbox: any) => {
+    const result = three(original, vessel, sandbox)
+    expect(result.conflicts).toEqual([])
+    return buildSteps(result.changes, { source: sandbox, dest: vessel }).steps.map((s: any) => [s.op, s.intent.values])
+  }
+  it('is carried when one side changed it, and asked about when both did', () => {
+    expect(steps(side('a', false), side('a', false), side('b', false))).toEqual([['rewrite', { text: 'b' }]])
+    expect(steps(side('a', false), side('b', false), side('a', false))).toEqual([])
+    expect(three(side('a', false), side('b', false), side('c', false)).conflicts).toMatchObject([{ id: 'shipkeeperDocuments/d/text', vessel: 'b', sandbox: 'c', choices: ['vessel', 'sandbox'] }])
+  })
+  it('is written while the document is open for changes', () => {
+    expect(steps(side('a', true), side('a', true), side('b', false)).map(([op]: any) => op)).toEqual(['edit', 'rewrite'])
+    expect(steps(side('a', false), side('a', false), side('b', true)).map(([op]: any) => op)).toEqual(['rewrite', 'edit'])
+  })
+  it('is never replaced in a document that is read only', () => {
+    const { changes, conflicts } = three(side('a', true), side('a', true), side('b', true))
+    expect(changes).toEqual([])
+    expect(conflicts).toMatchObject([{ kind: 'protected', choices: ['vessel'], reason: expect.stringContaining('readOnly') }])
+  })
+  it('is known from a copy made while it was still a file', () => {
+    const old = side(undefined, undefined, 'a')
+    expect(three(old, side('a', true), side('a', true))).toMatchObject({ changes: [], conflicts: [] })
+    expect(steps(old, side('a', true), side('b', false)).map(([op]: any) => op)).toEqual(['edit', 'rewrite'])
+    expect(steps(old, side('b', false), side('a', true))).toEqual([])
   })
 })
 

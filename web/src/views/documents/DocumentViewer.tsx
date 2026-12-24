@@ -10,13 +10,11 @@ import type { Document } from '../../api/types'
 import { useLayout } from '../../app/layout'
 import { back, link, useReading } from '../../app/router'
 import { EmptyState, PendingState } from '../../components/states'
-import { MAX_IMAGE_BYTES, formatBytes } from '../../lib/files'
+import { MAX_IMAGE_BYTES, MAX_MEMO_BYTES, formatBytes } from '../../lib/files'
 import classes from './DocumentViewer.module.css'
 import { ImageView } from './ImageView'
 import { PdfView } from './PdfView'
 
-/** A page this long already takes a phone seconds to lay out. */
-const MAX_TEXT_BYTES = 1_000_000
 
 /** `image` is the media type of an image. Without one, and unless it is a PDF, the document is Markdown. Whatever opened it takes the focus back. */
 export function DocumentViewer({ document: d, image, pdf, opened, onClose }: { document: Document; image: string | null; pdf: boolean; opened: boolean; onClose(): void }) {
@@ -52,7 +50,7 @@ export function DocumentViewer({ document: d, image, pdf, opened, onClose }: { d
             </Button>
           )}
           <Button variant="default" px={narrow} component="a" href={fileUrl(d.id)} download={d.originalFilename ?? true} leftSection={<IconDownload size={18} aria-hidden />}>
-            Download original
+            {d.sourceKind === 'memo' ? 'Download' : 'Download original'}
           </Button>
         </Group>
       </Group>
@@ -64,7 +62,7 @@ export function DocumentViewer({ document: d, image, pdf, opened, onClose }: { d
       {pdf ? <div className={classes.bar}>{top}</div> : top}
       {pdf ? (
         <PdfView document={d} />
-      ) : bytes > (image ? MAX_IMAGE_BYTES : MAX_TEXT_BYTES) ? (
+      ) : bytes > (image ? MAX_IMAGE_BYTES : MAX_MEMO_BYTES) ? (
         <EmptyState title="Too large to show here">Download the original to open it.</EmptyState>
       ) : image ? (
         <ImageView document={d} type={image} />
@@ -76,7 +74,7 @@ export function DocumentViewer({ document: d, image, pdf, opened, onClose }: { d
 }
 
 function Content({ document: d }: { document: Document }) {
-  const text = useFileText(d.id)
+  const text = useFileText(d.id, d.contentDigest)
   // Loaded on first use, and as a query so that a failure offers to try again.
   const formatter = useQuery({ queryKey: ['code', 'markdown'], queryFn: async () => (await import('./MarkdownText')).MarkdownText, staleTime: Infinity })
   if (text.data === undefined || !formatter.data) return <PendingState queries={[text, formatter]} what="this document" />

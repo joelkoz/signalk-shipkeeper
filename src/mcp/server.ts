@@ -145,7 +145,7 @@ export class McpEndpoint {
       const { origin, host } = req.headers
       if (origin && URL.parse(origin)?.host !== host) return refuse(403, 'forbiddenOrigin', 'Requests from other sites are not allowed')
 
-      const access: Access = { services, caller: callerOf(req), write: mayWrite(this.host, req) }
+      const access: Access = { services, caller: { ...callerOf(req), agent: true }, write: mayWrite(this.host, req) }
       const gone = new AbortController()
       res.on('close', () => gone.abort())
       const headers = new Headers()

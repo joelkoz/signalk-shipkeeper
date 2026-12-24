@@ -75,10 +75,11 @@ export function useRecord<C extends Collection>(type: C, id: string | null | und
   })
 }
 /** The text of an uploaded file. */
-export function useFileText(documentId: string): UseQueryResult<string, Error> {
+export function useFileText(documentId: string, digest: string | null): UseQueryResult<string, Error> {
   const canRead = useCanRead()
   return useQuery<string, Error>({
-    queryKey: ['file', documentId],
+    // The text of a memo changes, and its digest with it.
+    queryKey: ['file', documentId, digest],
     queryFn: ({ signal }) => readText(documentId, signal),
     staleTime: Infinity,
     ...settings({}, canRead)

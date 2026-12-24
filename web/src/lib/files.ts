@@ -50,6 +50,8 @@ export const markdownLink = (d: { id: string; title: string; mediaType: string |
   `${imageType(d) && !isMarkdown(d) ? '!' : ''}[${d.title.replace(/\s+/g, ' ').trim().replace(MARKS, '\\$&')}](#/documents/${d.id})`
 /** Well above any phone's photo. The browser holds all of it in memory. */
 export const MAX_IMAGE_BYTES = 60_000_000
+/** Larger Markdown stays a file, which cannot be edited (D113). It is not shown here either, because it already takes a phone seconds to lay out. */
+export const MAX_MEMO_BYTES = 1024 * 1024
 /** By name as well as type, because browsers often upload Markdown as plain text or without a type. */
 export const isMarkdown = (file: { mediaType: string | null; originalFilename: string | null }) =>
   /^text\/(x-)?markdown$/i.test(file.mediaType ?? '') || /\.(md|markdown)$/i.test(file.originalFilename ?? '')

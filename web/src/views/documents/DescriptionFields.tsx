@@ -1,4 +1,4 @@
-import { Autocomplete, TextInput } from '@mantine/core'
+import { Autocomplete, Switch, TextInput } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
 import { useRecords } from '../../api/queries'
 import { PartyPicker } from '../../components/pickers'
@@ -11,6 +11,8 @@ export interface Description extends Record<string, unknown> {
   locator: string
   /** Who it is from, or who a conversation is with. */
   partyId: string | null
+  /** Only for a Markdown text (D113). */
+  readOnly?: boolean
 }
 export const checkDescription = (v: Description, external: boolean) => ({
   ...(v.title.trim() ? {} : { title: 'Give it a title' }),
@@ -19,9 +21,11 @@ export const checkDescription = (v: Description, external: boolean) => ({
 })
 
 /** What describes a document, the same for uploads and for documents kept elsewhere. */
-export function DescriptionFields({ form, external, filledIn = false, onParty }: {
+export function DescriptionFields({ form, external, text = false, filledIn = false, onParty }: {
   form: UseFormReturnType<Description>
   external: boolean
+  /** Its text could be edited, so that can be turned on and off. */
+  text?: boolean
   /** The person shown was not chosen here, but is who did the work. */
   filledIn?: boolean
   onParty?(): void
@@ -43,6 +47,12 @@ export function DescriptionFields({ form, external, filledIn = false, onParty }:
         <TextInput label="Where it is" description="A web address, a folder or a shelf aboard. ShipKeeper keeps this as text and never opens it for you." {...form.getInputProps('locator')} />
       )}
       <TextInput label="Edition" description="Optional. The revision printed on the document." {...form.getInputProps('documentRevision')} />
+      {text && (
+        <Switch
+          label="Read only" description="Protects the text. Turn it off for notes that you want to keep up to date, and leave it on for messages and papers from others."
+          {...form.getInputProps('readOnly', { type: 'checkbox' })}
+        />
+      )}
     </>
   )
 }

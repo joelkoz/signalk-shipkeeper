@@ -1,7 +1,7 @@
 // A ZIP with the report, the chosen uploads and an index of what supports what
 // (D75, D76). Nothing is fetched from outside the server.
 import { type ReadStream, createReadStream } from 'node:fs'
-import type { Readable } from 'node:stream'
+import { Readable } from 'node:stream'
 import { ZipFile } from 'yazl'
 import { toCsv } from './csv.js'
 import { type Report, type ReportDocument, namesParties } from './report.js'
@@ -27,7 +27,7 @@ const STATUS = { included: 'Included', external: 'Reference only', missing: 'Fil
 export function archive(
   report: Report,
   reportFile: { name: string; content: Buffer },
-  pathOf: (documentId: string) => string
+  contentOf: (documentId: string) => { path: string } | { text: string }
 ): Readable {
   const zip = new ZipFile()
   const output = zip.outputStream as unknown as Readable
@@ -66,7 +66,14 @@ export function archive(
     if (path) {
       zip.addReadStreamLazy(path, { compress: false }, (callback) => {
         if (output.destroyed) return
-        open = createReadStream(pathOf(d.documentId))
+        let content: ReturnType<typeof contentOf>
+        try {
+          content = contentOf(d.documentId)
+        } catch (error) {
+          return void output.destroy(error as Error)
+        }
+        if ('text' in content) return callback(null, Readable.from([Buffer.from(content.text)]))
+        open = createReadStream(content.path)
         open.on('error', (error) => output.destroy(error))
         callback(null, open)
       })

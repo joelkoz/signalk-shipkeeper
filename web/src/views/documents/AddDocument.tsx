@@ -7,7 +7,7 @@ import { SaveForm } from '../../components/SaveForm'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
-import { capitalized, formatBytes, imageType } from '../../lib/files'
+import { MAX_MEMO_BYTES, capitalized, formatBytes, imageType, isMarkdown } from '../../lib/files'
 import { uuid } from '../../lib/uuid'
 import { FormDialog, useDialogClose } from '../../components/FormDialog'
 import { DescriptionFields, type Description, checkDescription } from './DescriptionFields'
@@ -19,7 +19,7 @@ import { typeToStore } from './types'
 interface Values extends Description {
   kind: 'upload' | 'external'
 }
-const EMPTY: Values = { kind: 'upload', title: '', type: '', documentRevision: '', locator: '', partyId: null }
+const EMPTY: Values = { kind: 'upload', title: '', type: '', documentRevision: '', locator: '', partyId: null, readOnly: true }
 /** Phones and tablets offer the camera. A computer's file chooser has no use for it. */
 const touch = window.matchMedia('(pointer: coarse)').matches
 
@@ -61,6 +61,7 @@ function Form({ onAdded, note, performerId = null, onSending }: Adding & { onSen
   const draft = useDraft<Values>({ values: initial, revision: 0, validate: (v) => checkDescription(v, v.kind === 'external') })
   const { form } = draft
   const external = form.values.kind === 'external'
+  const text = !external && picked !== null && picked.file.size <= MAX_MEMO_BYTES && isMarkdown({ mediaType: picked.file.type, originalFilename: picked.file.name })
   // It can be corrected elsewhere while this is open.
   useEffect(() => {
     if (!personChosen && form.values.partyId !== performerId) form.setFieldValue('partyId', performerId)
@@ -94,7 +95,7 @@ function Form({ onAdded, note, performerId = null, onSending }: Adding & { onSen
       if (!picked) return setFileError('Choose a file')
       const controller = (transfer.current = new AbortController())
       setSent(0)
-      const stored = await save.run(uploadIntent({ ...picked, ...about }, attempt.current, { signal: controller.signal, onProgress: setSent }), { late })
+      const stored = await save.run(uploadIntent({ ...picked, ...about, readOnly: !text || v.readOnly !== false }, attempt.current, { signal: controller.signal, onProgress: setSent }), { late })
       setSent(null)
       setStopping(false)
       if (controller.signal.aborted) attempt.current++
@@ -142,7 +143,7 @@ function Form({ onAdded, note, performerId = null, onSending }: Adding & { onSen
           {fileError && <Alert color="red" role="alert">{fileError}</Alert>}
         </Stack>
       )}
-      <DescriptionFields form={form as never} external={external} filledIn={!personChosen && form.values.partyId !== null} onParty={() => setPersonChosen(true)} />
+      <DescriptionFields form={form as never} external={external} text={text} filledIn={!personChosen && form.values.partyId !== null} onParty={() => setPersonChosen(true)} />
       {sent !== null && (
         <Stack gap="xs">
           <Progress value={percent} aria-label="Upload progress" size="lg" />

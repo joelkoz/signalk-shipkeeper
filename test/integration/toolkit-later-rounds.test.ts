@@ -1,6 +1,6 @@
 // Rare combinations in later rounds: reviews raised by the crew, decisions cut
 // short, restored backups, and edits made aboard while the toolkit writes.
-import { cpSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { type Boat, cleanUpBoats, correct, done, killOn, newBoat, open, outcome, sandboxOf, toolsFor } from './toolkit-boat.js'
@@ -647,6 +647,75 @@ describe('who a document is from (D98)', () => {
     expect(job).toMatchObject({ title: 'Clean the hull', documentIds: [id('bill')] })
     // The answer still holds, so there is nothing left to send or to ask.
     expect((await tools.plan()).out).toMatchObject({ steps: 0, unresolved: 0 })
+  })
+})
+
+describe('texts that can be edited (D113)', () => {
+  it('go to a new boat, and follow what is written on either side', async () => {
+    const b = await newBoat()
+    const w = new Workspace(b.server.token('writer'))
+    const input: any = {
+      format: 1,
+      documents: [
+        { key: 'log', title: 'Log', type: 'notes', file: 'log.md', readOnly: false },
+        { key: 'emails', title: 'Emails', type: 'emails', file: 'emails.md', mediaType: 'text/plain' },
+        { key: 'list', title: 'List', type: 'notes', file: 'list.txt' }
+      ]
+    }
+    writeFileSync(join(w.dir, 'log.md'), '# Log\r\n\r\nGröße 5\r\n')
+    writeFileSync(join(w.dir, 'emails.md'), 'As sent')
+    writeFileSync(join(w.dir, 'list.txt'), 'Plain')
+    w.write('setup.json', input)
+    const sandbox = await sandboxOf(w)
+    expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [] })
+    expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [], done: 0 })
+    const id = (key: string) => w.read('.shipkeeper/keys.json').keys[key].id as string
+    const of = async (api: Api, key: string) => {
+      const { memoId, readOnly } = await api.get('Documents', id(key))
+      return [readOnly, memoId && (await api.call('readMemo', { memoId })).content]
+    }
+    const write = async (api: Api, key: string, content: string) => {
+      const { memoId } = await api.get('Documents', id(key))
+      const [{ revision }] = await api.call('listMemoRevisions', { memoId })
+      await api.call('editMemo', { memoId, expectedRevision: revision, content })
+    }
+    const tools = toolsFor(w, b)
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    for (const api of [sandbox, b.vessel]) {
+      expect(await of(api, 'log')).toEqual([false, '# Log\r\n\r\nGröße 5\r\n'])
+      expect(await of(api, 'emails')).toEqual([true, 'As sent'])
+      expect(await of(api, 'list')).toEqual([null, null])
+    }
+    expect((await tools.verify()).out).toMatchObject({ ok: true })
+
+    // Written in the sandbox: populate leaves it alone, and it goes to the boat as a new version.
+    await write(sandbox, 'log', 'Sandbox')
+    expect((await w.run('populate')).out).toMatchObject({ failed: [], done: 0 })
+    expect(await of(sandbox, 'log')).toEqual([false, 'Sandbox'])
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    expect(await of(b.vessel, 'log')).toEqual([false, 'Sandbox'])
+    const { memoId } = await b.vessel.get('Documents', id('log'))
+    expect((await b.vessel.call('listMemoRevisions', { memoId })).map((r: any) => r.revision)).toEqual([2, 1])
+
+    // Written aboard: nothing is sent over it. Written on both sides: the owner decides.
+    await write(b.vessel, 'log', 'Vessel')
+    expect((await tools.plan()).out).toMatchObject({ steps: 0, conflicts: [] })
+    await write(sandbox, 'log', 'Sandbox again')
+    expect(open(await tools.plan()).map((c: any) => c.id)).toEqual([`shipkeeperDocuments/${id('log')}/text`])
+    w.decide({ [`shipkeeperDocuments/${id('log')}/text`]: { choose: 'sandbox' } })
+    expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+    expect(await of(b.vessel, 'log')).toEqual([false, 'Sandbox again'])
+
+    // A new file for a text that is read only is a question, until it may be edited.
+    writeFileSync(join(w.dir, 'emails.md'), 'Another text')
+    const refused = await w.run('populate')
+    // The log, which the sandbox has in a newer version, is only mentioned.
+    expect(refused.out.conflicts.map((c: any) => [c.key, c.kind])).toEqual(expect.arrayContaining([['emails', 'protected'], ['log', 'kept']]))
+    expect(await of(sandbox, 'emails')).toEqual([true, 'As sent'])
+    input.documents[1].readOnly = false
+    w.write('setup.json', input)
+    expect((await w.run('populate')).out.conflicts.map((c: any) => [c.key, c.kind])).toEqual([['log', 'kept']])
+    expect(await of(sandbox, 'emails')).toEqual([false, 'Another text'])
   })
 })
 

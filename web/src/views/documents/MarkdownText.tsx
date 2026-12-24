@@ -90,6 +90,38 @@ function format(text: string): ReactNode {
     return <pre>{text}</pre>
   }
 }
+/** The components in the order they were first seen, so that each has one name in a comparison. */
+const names = new Map<unknown, string>()
+const nameOf = (type: unknown) => {
+  if (typeof type === 'string') return type
+  if (!names.has(type)) names.set(type, `c${names.size}`)
+  return names.get(type)!
+}
+/** What does not begin a line of its own, so that a space beside it counts. */
+const INLINE: ReadonlySet<unknown> = new Set(['strong', 'em', 'del', 'code', 'a', 'sup', 'span', Link, Picture])
+function outline(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(outline).join('')
+  if (!isValidElement<Record<string, unknown>>(node)) return ''
+  const { children, ...props } = node.props
+  const inside = outline(children as ReactNode)
+  if (node.type === Fragment) return inside
+  const about = Object.entries(props).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => `${k}=${String(v)}`).sort()
+  // Around a block, a space means nothing. These two characters are taken out of the texts first.
+  const mark = INLINE.has(node.type) ? '\u0002' : '\u0001'
+  return `${mark}${nameOf(node.type)} ${about}${mark}${inside}${mark}/${mark}`
+}
+/** Whether two texts look the same to a reader, so that one can take the place of the other (D114). */
+export function looksAlike(a: string, b: string): boolean {
+  const [one, other] = [a, b].map((text) =>
+    outline(format(text.replace(/\r\n/g, '\n').replace(/[\u0001\u0002]/g, '?')))
+      .replace(/\s+/g, ' ')
+      .replace(/ ?(\u0001[^\u0001]*\u0001) ?/g, '$1')
+      .trim()
+  )
+  return one === other
+}
+
 /** The text of a document. Coming back to it shows the place where one of its links was followed. */
 export const MarkdownText = memo(({ text, document }: { text: string; document: Pick<Document, 'id' | 'title'> }) => {
   const root = useRef<HTMLDivElement>(null)

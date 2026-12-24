@@ -47,6 +47,6 @@ export async function exportHistory(services: Services, request: ExportRequest):
   return {
     filename: `${name}.zip`,
     mediaType: 'application/zip',
-    content: archive(report, { name: filename, content }, (id) => services.files!.path(services.fileKey(id)!))
+    content: archive(report, { name: filename, content }, (id) => services.contentOf(id))
   }
 }

@@ -483,9 +483,7 @@ describe('documents', () => {
     catalog.createUpload(
       randomUUID(),
       { title: 'Manual', type: 'manual', originalFilename: 'm.pdf', mediaType: 'application/pdf' },
-      'private-key',
-      3,
-      'abc'
+      { fileKey: 'private-key', byteLength: 3, digest: 'abc' }
     )
 
   it('D29: keeps an external reference without any file details', () => {
@@ -518,7 +516,7 @@ describe('documents', () => {
   })
 
   it('refuses unknown or missing upload metadata', () => {
-    const create = (metadata: object) => catalog.createUpload(randomUUID(), metadata, 'k', 1, 'd')
+    const create = (metadata: object) => catalog.createUpload(randomUUID(), metadata, { fileKey: 'k', byteLength: 1, digest: 'd' })
     expect(() => create({ title: 'A', type: 'manual', mediaType: 'x/y' })).toThrow(
       refused('invalidInput', 'originalFilename')
     )
@@ -539,7 +537,7 @@ describe('documents', () => {
   it('D98: names who a document is from, which an edit that leaves it out keeps and null clears', () => {
     const yard = catalog.parties.put(randomUUID(), { kind: 'organization', displayName: 'Example Yard' }).id
     const fields = { type: 'invoice', originalFilename: 'i.pdf', mediaType: 'application/pdf' }
-    const stored = catalog.createUpload(randomUUID(), { ...fields, title: 'Invoice', partyId: yard }, 'k1', 1, 'd1')
+    const stored = catalog.createUpload(randomUUID(), { ...fields, title: 'Invoice', partyId: yard }, { fileKey: 'k1', byteLength: 1, digest: 'd1' })
     const reference = catalog.documents.put(randomUUID(), { title: 'Quote', type: 'quote', locator: 'Binder', partyId: yard })
     for (const { id, partyId } of [stored, reference]) {
       expect(partyId).toBe(yard)
@@ -549,14 +547,14 @@ describe('documents', () => {
     expect(catalog.documents.get(external('Manual')).partyId).toBeNull()
     // Nobody who is not listed, and no document is left behind by a refusal.
     const documents = count('documents')
-    expect(() => catalog.createUpload(randomUUID(), { ...fields, title: 'Bill', partyId: randomUUID() }, 'k2', 1, 'd2')).toThrow(refused('missingReference', 'partyId'))
+    expect(() => catalog.createUpload(randomUUID(), { ...fields, title: 'Bill', partyId: randomUUID() }, { fileKey: 'k2', byteLength: 1, digest: 'd2' })).toThrow(refused('missingReference', 'partyId'))
     expect(() => catalog.documents.put(reference.id, { revision: 3, partyId: randomUUID() })).toThrow(refused('missingReference', 'partyId'))
     expect(count('documents')).toBe(documents)
   })
 
   it('returns the file key when an upload is removed, and none for an external reference', () => {
-    expect(catalog.remove('shipkeeperDocuments', upload().id, 1)).toEqual({ fileKey: 'private-key' })
-    expect(catalog.remove('shipkeeperDocuments', external('Invoice'), 1)).toEqual({ fileKey: null })
+    expect(catalog.remove('shipkeeperDocuments', upload().id, 1)).toEqual({ fileKey: 'private-key', memoId: null })
+    expect(catalog.remove('shipkeeperDocuments', external('Invoice'), 1)).toEqual({ fileKey: null, memoId: null })
     expect(count('documents')).toBe(0)
   })
 })

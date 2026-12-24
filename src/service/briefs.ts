@@ -164,7 +164,8 @@ export class Briefs {
       mediaType: d.mediaType,
       byteLength: d.byteLength,
       locator: d.locator,
-      fileMissing: d.available === false
+      fileMissing: d.available === false,
+      editable: d.readOnly === false
     })
   relatedDocument = ({ document, manualFor, tasks }: RelatedDocument): Row =>
     compact({

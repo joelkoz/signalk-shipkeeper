@@ -95,7 +95,7 @@ Every record has a `key` that you choose once and never change. Names can change
 | List | Contents |
 |---|---|
 | `systems`, `locations`, `parties` | Groups, places aboard, people and companies |
-| `documents` | A `file` in the workspace to upload, or a `locator` saying where it is kept. `party` is who it is from, or who emails are with |
+| `documents` | A `file` in the workspace to upload, or a `locator` saying where it is kept. `party` is who it is from, or who emails are with. `"readOnly": false` lets the text of a Markdown file be edited in ShipKeeper |
 | `models`, `recommendations` | Equipment models and what their manuals recommend |
 | `meters` | Hour meters and other counters, the `component` each measures (required), their current reading and any counter `changes`. A component has one meter of each kind at most. A schedule of that component or of its parts that names no meter uses it. A meter of a unit that `replaces` others is created on the first of them and moves with each replacement. Once added, a meter's `component` can't change: to move it, delete it in the webapp and enter it again with a new key. |
 | `components` | Each physical unit, including those `retired` since. `notes` are for settings, normal values and quirks. `links` lead to Signal K paths and resources, such as its live values |
@@ -109,6 +109,7 @@ Every record has a `key` that you choose once and never change. Names can change
 - **Amounts carry their unit**, such as `{ "value": 100, "unit": "h" }`.
 - **A survey shows what was aboard that day.** Put its hour readings under `observations`. They are neither a service nor a current reading.
 - **`"private": true`** keeps a document in the workspace. You can still cite it under `source`, which is private too. If the sandbox has a copy from before, delete that in the webapp. `plan` and `apply` refuse to go on while it is there, and also while `setup.json` can't be read. Once marked, a document stays private, even if you take its entry out or change its key, until `setup.json` lists it without the mark.
+- **The text of a Markdown file with `"readOnly": false`** can be edited in the webapp or by an agent. `populate` then keeps the newer text and says so. To go on from it, download it and put it in place of your file. A changed file is saved as a new version. If the document is read only, its text is never replaced. Older versions are not copied to the boat.
 - **A `currentReading` counts as real**, also after you leave it out later. One that you enter only in the sandbox's webapp is a trial. `plan` lists it and sends it only if you confirm it in `decisions.json`.
 - **A job keeps its `key`** when you move it from `tasks` to `services`. To move one back, undo its completion in the webapp, or delete it there and use a new key. `populate` says which.
 - **A replaced unit** stays as a component with `retired`. The new unit points to it with `replaces`. Enter both in the same run of `populate`, because retiring the old unit is what records the link. A meter that served them all names the newest unit, and `populate` moves it along the chain.

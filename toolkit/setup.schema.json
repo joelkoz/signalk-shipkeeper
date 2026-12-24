@@ -452,6 +452,10 @@
         "private": {
           "type": "boolean",
           "description": "Use it as a source here, but never send it to a server."
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Only for a Markdown file. false lets its text be edited in ShipKeeper, for notes that are kept up to date. Left out, a new document is read only, and an existing one stays as it is."
         }
       },
       "required": [

@@ -19,6 +19,8 @@ export const systemClock: Clock = {
 /** Who is asking. `principal` is null when the server has not identified anyone. */
 export interface Caller {
   principal: string | null
+  /** The request came over MCP. The account does not say that, because an agent may use the owner's. */
+  agent?: boolean
 }
 /** The plugin itself, for scheduled work. Never recorded as a person. */
 export const INTERNAL: Caller = { principal: null }

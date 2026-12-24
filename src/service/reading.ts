@@ -6,6 +6,7 @@ import type { Document } from '../domain/types.js'
 import { type PdfReader } from '../files/pdf.js'
 import { stopped } from '../files/turns.js'
 import { decodeText, isPdf, isText, splitText } from '../files/text.js'
+import type { Caller } from './core.js'
 import { ServiceError, invalid } from './errors.js'
 import { type Part, excerptOf, fold, wordsOf } from './search.js'
 import type { Services } from './services.js'
@@ -92,6 +93,19 @@ const readings = (text: string) => [
   text.replace(/(\p{L})\n(?=\p{Ll})/gu, '$1')
 ]
 
+/** One version of a memo. An agent gets as many parts as fit in one answer, and the webapp everything (D112). */
+export function readMemo({ memos }: Services, caller: Caller, memoId: string, { revision, from = 1, through }: { revision?: number; from?: number; through?: number } = {}) {
+  if (through !== undefined && through < from) throw invalid('through', 'Must not be before the first part')
+  const { content, ...memo } = memos.read(memoId, revision)
+  const parts = memoParts(content)
+  if (from > parts.length) throw invalid('from', `This text has ${counted('part', parts.length)}`)
+  let last = Math.min(through ?? parts.length, parts.length)
+  if (caller.agent) last = Math.min(last, from - 1 + Math.floor(MAX_CHARACTERS / PART))
+  const old = memo.revision !== memo.latestRevision ? `This is version ${memo.revision}. The latest is ${memo.latestRevision}, and only that can be edited.` : ''
+  const shown = [from === 1 && last === parts.length ? `All of it, ${counted('part', last)}.` : `${named('part', range(from, last))} of ${parts.length}.`, last < parts.length ? `There is more: ask from part ${last + 1}.` : '', old]
+  return { memoId, ...memo, partCount: parts.length, shown: shown.filter(Boolean).join(' '), notice: NOTICE, content: parts.slice(from - 1, last).join('') }
+}
+
 export class DocumentTexts {
   /** The text files of the last search, by digest. A stored file never changes. */
   #searched = new Map<string, Part[]>()
@@ -127,7 +141,7 @@ export class DocumentTexts {
       const key = contentDigest ?? id
       const known = kept.get(key) ?? this.#searched.get(key)
       try {
-        const found = known ?? textParts(await readFile(this.services.storedFile(id).path)).map((text) => ({ text, folded: fold(text) }))
+        const found = known ?? (await this.#partsOf(this.services.contentOf(id))).map((text) => ({ text, folded: fold(text) }))
         if (!kept.has(key)) total += byteLength!
         kept.set(key, found)
         parts.set(id, found)
@@ -142,24 +156,32 @@ export class DocumentTexts {
     return { parts, pdfs, others: files.length - pdfs - parts.size - skipped.length, skipped }
   }
 
+  #partsOf = async (stored: ReturnType<Services['contentOf']>) => ('text' in stored ? memoParts(stored.text) : textParts(await readFile(stored.path)))
+
   async #text(documentId: string, wanted: (pageCount: number) => number[]): Promise<Text> {
-    const { document, path } = this.services.storedFile(documentId)
+    const stored = this.services.contentOf(documentId)
+    const { document } = stored
     const { mediaType, originalFilename, byteLength } = document
-    if (isPdf(mediaType, originalFilename)) {
+    if ('path' in stored && isPdf(mediaType, originalFilename)) {
+      const { path } = stored
       const { pageCount, labels, pages } = await this.pdf.read(document.contentDigest ?? documentId, path, byteLength ?? 0, wanted)
       return { document, unit: 'page', pageCount, labels, pages }
     }
-    if (!isText(mediaType, originalFilename)) {
+    if ('path' in stored && !isText(mediaType, originalFilename)) {
       const how = /^image\//i.test(mediaType ?? '') ? 'viewDocument (view_document over MCP) shows a picture.' : 'Download the document to look at it.'
       throw new ServiceError(409, 'documentHasNoText', `Only PDFs and text files can be read. ${how}`, undefined, { mediaType })
     }
     if ((byteLength ?? 0) > MAX_TEXT_BYTES) throw new ServiceError(409, 'documentUnreadable', 'This text file is too large to read here. It can still be downloaded.')
-    const parts = textParts(await readFile(path))
+    const parts = await this.#partsOf(stored)
     return { document, unit: 'part', pageCount: parts.length, labels: null, pages: new Map(parts.map((text, i) => [i + 1, text])) }
   }
 
   #about({ document, unit, pageCount }: Text) {
     return { documentId: document.id, title: document.title, unit, pageCount }
+  }
+  /** What it takes to change this text (D112). */
+  #memo({ memoId, readOnly }: Document) {
+    return memoId === null ? {} : { memo: { memoId, revision: this.services.memos.revisions(memoId)[0]!.revision, readOnly: readOnly! } }
   }
   #label = ({ labels }: Text, page: number) => {
     const label = labels?.[page - 1]
@@ -202,7 +224,7 @@ export class DocumentTexts {
       next <= pageCount ? `There is more: ask from ${unit} ${next}.` : from > 1 ? `This is the last ${unit}.` : '',
       ...said(pages.flatMap((p) => (p.problem ? [[p.page, p.problem] as const] : [])))
     ]
-    return { ...this.#about(text), shown: shown.filter(Boolean).join(' '), notice: NOTICE, pages }
+    return { ...this.#about(text), ...this.#memo(text.document), shown: shown.filter(Boolean).join(' '), notice: NOTICE, pages }
   }
 
   /** The pages on which every word occurs, with the text around the words. */
@@ -266,6 +288,8 @@ export class DocumentTexts {
   }
 }
 
+/** The parts of a memo put together again are exactly its text, so an edit can name any passage in them. */
+const memoParts = (text: string) => splitText(text, PART)
 /** A text file has no pages. These are what a caller asks for by number. */
 const textParts = (bytes: Uint8Array) => splitText(decodeText(bytes), PART)
 

@@ -385,5 +385,70 @@ ALTER TABLE components ADD COLUMN notes TEXT;
 ALTER TABLE components ADD COLUMN links TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(links));
 `
 
+/**
+ * Markdown documents that can be edited, with every version of their text
+ * (D112, D113). A stored Markdown file moves into the database if that keeps
+ * every byte of it. `memo_text` gives its text then, and otherwise null.
+ */
+const MEMOS = `
+CREATE TABLE memos (
+  id TEXT PRIMARY KEY,
+  created_at TEXT
+) STRICT;
+-- The text is last, so that reading the rest of a row never has to pass it.
+CREATE TABLE memo_revisions (
+  memo_id TEXT NOT NULL REFERENCES memos(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL CHECK (number > 0),
+  saved_at TEXT,
+  saved_by TEXT,
+  by_agent INTEGER NOT NULL DEFAULT 0 CHECK (by_agent IN (0, 1)),
+  formatting_only INTEGER NOT NULL DEFAULT 0 CHECK (formatting_only IN (0, 1)),
+  comment TEXT,
+  byte_length INTEGER NOT NULL,
+  digest TEXT NOT NULL,
+  content TEXT NOT NULL,
+  PRIMARY KEY (memo_id, number)
+) STRICT;
+
+CREATE TABLE documents_new (
+  id TEXT PRIMARY KEY, ${REVISION},
+  title TEXT NOT NULL CHECK (trim(title) <> ''),
+  type TEXT NOT NULL CHECK (trim(type) <> ''),
+  document_revision TEXT,
+  source_kind TEXT NOT NULL CHECK (source_kind IN ('upload','external','memo')),
+  locator TEXT,
+  file_key TEXT UNIQUE,
+  original_filename TEXT,
+  media_type TEXT,
+  byte_length INTEGER CHECK (byte_length >= 0),
+  content_digest TEXT,
+  party_id TEXT REFERENCES parties(id),
+  memo_id TEXT UNIQUE REFERENCES memos(id),
+  read_only INTEGER NOT NULL DEFAULT 1 CHECK (read_only IN (0, 1)),
+  CHECK ((source_kind = 'external') = (locator IS NOT NULL)),
+  CHECK ((source_kind = 'upload') = (file_key IS NOT NULL)),
+  CHECK ((source_kind = 'memo') = (memo_id IS NOT NULL)),
+  CHECK ((file_key IS NULL) = (byte_length IS NULL)),
+  CHECK ((file_key IS NULL) = (content_digest IS NULL))
+) STRICT;
+INSERT INTO documents_new (id, revision, title, type, document_revision, source_kind, locator, file_key, original_filename, media_type, byte_length, content_digest, party_id)
+  SELECT id, revision, title, type, document_revision, source_kind, locator, file_key, original_filename, media_type, byte_length, content_digest, party_id FROM documents;
+DROP TABLE documents;
+ALTER TABLE documents_new RENAME TO documents;
+CREATE INDEX documents_party ON documents(party_id) WHERE party_id IS NOT NULL;
+
+CREATE TEMP TABLE moved AS
+  SELECT id AS document_id, new_uuid() AS memo_id, byte_length, content_digest,
+    memo_text(file_key, media_type, original_filename, content_digest) AS content
+  FROM documents WHERE file_key IS NOT NULL;
+DELETE FROM moved WHERE content IS NULL;
+INSERT INTO memos (id) SELECT memo_id FROM moved;
+INSERT INTO memo_revisions (memo_id, number, byte_length, digest, content)
+  SELECT memo_id, 1, byte_length, content_digest, content FROM moved;
+UPDATE documents SET source_kind = 'memo', memo_id = moved.memo_id, file_key = NULL, byte_length = NULL, content_digest = NULL
+  FROM moved WHERE moved.document_id = documents.id;
+DROP TABLE moved;
+`
+
 /** Index n holds the migration to schema version n + 1. */
-export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES]
+export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS]

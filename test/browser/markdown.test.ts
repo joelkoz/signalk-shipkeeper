@@ -144,7 +144,7 @@ it.each(ALL)('formats a document in a dialog that scrolls inside, on a %s', asyn
   await settles(() => view(page).evaluate((e) => e === document.activeElement)).toBe(true)
 
   await page.keyboard.press('Enter')
-  const { name, content } = await downloaded(page, () => dialog.getByRole('link', { name: 'Download original' }).click())
+  const { name, content } = await downloaded(page, () => dialog.getByRole('link', { name: 'Download', exact: true }).click())
   expect([name, content.toString()]).toEqual(['winter.md', GUIDE])
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })

@@ -3,14 +3,17 @@ import type { CurrentReading, Document, SignalKSample } from '../domain/types.js
 import { ImageReader } from '../files/images.js'
 import { PdfReader } from '../files/pdf.js'
 import { type FileStore, fileMissing } from '../files/store.js'
+import { isMarkdown } from '../files/text.js'
 import { Turns } from '../files/turns.js'
 import type { Database } from '../storage/database.js'
 import { Catalog, type CatalogType } from './catalog.js'
-import { type Clock, Core, RESOURCES, type ResourceType, type ResourceVersion, systemClock } from './core.js'
-import { ServiceError, notFound } from './errors.js'
+import { type Caller, type Clock, Core, INTERNAL, RESOURCES, type ResourceType, type ResourceVersion, systemClock } from './core.js'
+import { NOT_EDITABLE } from './catalog-records.js'
+import { ServiceError, invalid, notFound } from './errors.js'
 import { narrow } from './filters.js'
 import { Generation, type GenerationWarning, type ReadOutcome, type Timers } from './generation.js'
 import { Lifecycle } from './lifecycle.js'
+import { Memos } from './memos.js'
 import { Meters } from './meters.js'
 import { DocumentPictures } from './pictures.js'
 import { Queries } from './queries.js'
@@ -57,6 +60,7 @@ export class Services {
   readonly generation: Generation
   readonly #stores: Record<ResourceType, Store>
   readonly files: FileStore | null
+  readonly memos: Memos
   readonly texts: DocumentTexts
   readonly pictures: DocumentPictures
   readonly vesselName: () => string | null
@@ -88,6 +92,7 @@ export class Services {
       readMeters: options.readMeters
     })
     this.files = options.files ?? null
+    this.memos = new Memos(core)
     // Whichever it is, one file at a time.
     const turns = new Turns(WAITING)
     this.texts = new DocumentTexts(this, options.pdf ?? new PdfReader({}, turns))
@@ -152,16 +157,25 @@ export class Services {
    * Stores a file, then indexes it. The document ID is chosen by the client, so
    * sending the same file again returns the record that already exists.
    */
-  async upload(id: string, metadata: Record<string, unknown>, source: AsyncIterable<Uint8Array>): Promise<Document> {
+  async upload(id: string, { readOnly = true, ...metadata }: Record<string, unknown>, source: AsyncIterable<Uint8Array>, caller: Caller = INTERNAL): Promise<Document> {
     if (!this.files) throw new Error('No file store')
     const stored = await this.files.store(source)
     try {
       const existing = this.core.read('shipkeeperDocuments', id) as Document | null
-      if (existing?.contentDigest === stored.digest) {
+      // The text of a memo may have been edited since it was sent the first time.
+      if (existing && (existing.memoId === null ? existing.contentDigest === stored.digest : this.memos.startedAs(existing.memoId, stored.digest))) {
         this.files.delete(stored.fileKey)
         return existing
       }
-      const document = this.catalog.createUpload(id, metadata, stored.fileKey, stored.byteLength, stored.digest)
+      const { mediaType, originalFilename } = metadata as Record<string, string>
+      const text = isMarkdown(mediaType ?? null, originalFilename ?? null) ? this.files.text(stored.fileKey, stored.digest) : null
+      if (text !== null) {
+        const document = this.core.write(() => this.catalog.createUpload(id, metadata, { memoId: this.memos.create(caller, text), readOnly: readOnly !== false }))
+        this.files.delete(stored.fileKey)
+        return document
+      }
+      if (readOnly === false) throw invalid('readOnly', NOT_EDITABLE, 'notEditable')
+      const document = this.catalog.createUpload(id, metadata, stored)
       this.files.settle(stored.fileKey)
       return document
     } catch (error) {
@@ -170,8 +184,16 @@ export class Services {
     }
   }
 
+  /** What a document of any kind holds, for whoever wants all of it. */
+  contentOf(documentId: string): { document: Document; path: string } | { document: Document; text: string } {
+    const document = this.catalog.documents.get(documentId)
+    return document.memoId === null ? this.storedFile(documentId) : { document, text: this.memos.read(document.memoId).content }
+  }
+
+  /** The file of a document that has one. */
   storedFile(documentId: string): { document: Document; path: string } {
     const document = this.catalog.documents.get(documentId)
+    if (document.sourceKind === 'memo') throw new Error('The text of this document is in a memo')
     const key = this.fileKey(documentId)
     if (key === null) throw new ServiceError(409, 'externalDocument', 'This document is kept outside ShipKeeper', undefined, { locator: document.locator })
     if (!this.files?.exists(key)) throw fileMissing()
@@ -191,7 +213,8 @@ export class Services {
       )
     } else {
       this.core.write(() => {
-        const { fileKey } = this.catalog.remove(type as CatalogType, id, expectedRevision)
+        const { fileKey, memoId } = this.catalog.remove(type as CatalogType, id, expectedRevision)
+        if (memoId !== null) this.memos.remove(memoId)
         if (fileKey !== null) this.core.db.onCommit(() => this.files?.delete(fileKey))
       })
     }

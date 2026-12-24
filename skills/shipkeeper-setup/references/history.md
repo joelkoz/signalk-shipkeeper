@@ -57,4 +57,5 @@ Two more signs of missing work:
 - Upload the papers that support a record, not everything in the folder.
 - Put the date in the title, for example "Yard invoice 101, 2025-04-12". A document has no date of its own.
 - Set the document's person (`partyId`, or `party` in `setup.json`) to whoever it is from: the company at the top of an invoice or estimate, or the person that emails are with. Read it from the document itself. Don't copy the performer, because a yard can bill for work that another company did. Leave it out for manuals and most photos, and whenever you aren't sure.
-- A stored file can't be replaced. To correct one, upload it as a new document, move the links and remove the old one. In `setup.json`, give it a new key and another title, then delete the old document in the webapp.
+- A Markdown text can be edited later if you upload it with `readOnly` false, or with `"readOnly": false` in `setup.json`. Do that only for notes that the owner keeps up to date, such as an operating guide. Messages, statements and papers from others are evidence, so leave them read only.
+- Any other stored file can't be replaced, and neither can a text that is read only. To correct one, upload it as a new document, move the links and remove the old one. In `setup.json`, give it a new key and another title, then delete the old document in the webapp.

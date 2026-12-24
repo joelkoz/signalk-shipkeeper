@@ -8,7 +8,7 @@ import { PLUGIN_BASE, recordInput, toolName } from '../api/openapi.js'
 import { perform } from '../api/http.js'
 import { BRIEF_SCHEMAS, MAX_ITEMS, MAX_TEXT, SCHEMAS, type Schema, bool, int, list, obj, opt, ref, str, uuid } from '../api/schema.js'
 import { argumentSchema, checkArguments, checkRecord, checkValue, toJsonSchema } from '../api/validate.js'
-import { decodeText, isText } from '../files/text.js'
+import { MAX_MEMO_BYTES, decodeText, isText } from '../files/text.js'
 import { Briefs } from '../service/briefs.js'
 import type { Caller, ResourceType } from '../service/core.js'
 import { ServiceError, invalid } from '../service/errors.js'
@@ -148,8 +148,11 @@ const viewed = (tool: Tool, view: AgentView | undefined): Tool => (view ? forRea
 function operationTool(op: Operation): Tool {
   const input = argumentSchema(op)
   if (op.upload) {
-    input.properties = { ...input.properties, contentBase64: str('The file, up to about 7 MB. Send larger files over REST.', { maxLength: 10_000_000 }) }
-    input.required = [...(input.required ?? []), 'contentBase64']
+    input.properties = {
+      ...input.properties,
+      contentBase64: str('The file, up to about 7 MB. Send larger files over REST.', { maxLength: 10_000_000 }),
+      text: str('In place of contentBase64, for a text such as Markdown.', { maxLength: MAX_MEMO_BYTES })
+    }
   }
   const tool: Tool = {
     name: toolName(op.id),
@@ -165,11 +168,13 @@ function operationTool(op: Operation): Tool {
     async run(services, caller, args) {
       let content: AsyncIterable<Uint8Array> | undefined
       if (op.upload) {
-        const { contentBase64, ...rest } = args
-        if (typeof contentBase64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(contentBase64) || contentBase64.length % 4) {
+        const { contentBase64, text, ...rest } = args
+        const asText = typeof text === 'string' && contentBase64 === undefined
+        if (text !== undefined && !asText) throw invalid('text', 'Send either text or contentBase64')
+        if (!asText && (typeof contentBase64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(contentBase64) || contentBase64.length % 4)) {
           throw invalid('contentBase64', 'Send the file as base64')
         }
-        content = Readable.from([Buffer.from(contentBase64, 'base64')])
+        content = Readable.from([asText ? Buffer.from(text) : Buffer.from(contentBase64 as string, 'base64')])
         args = rest
       }
       // A limit that is lifted to read every row is past what a caller may ask for.

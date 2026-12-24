@@ -60,7 +60,7 @@ export function useDialogClose(unsaved: () => boolean = () => false): () => void
   return () => dialog?.close()
 }
 
-export function FormDialog({ onClose, locked = false, children, ...props }: Pick<ModalProps, 'opened' | 'title' | 'size'> & {
+export function FormDialog({ onClose, locked = false, closeOnEscape = true, children, ...props }: Pick<ModalProps, 'opened' | 'title' | 'size' | 'closeOnEscape'> & {
   /** Runs once nothing would be lost, or the person agreed to lose it. The form calls it itself after saving. */
   onClose(): void
   /** Keeps it open while work is under way, such as an upload. */
@@ -106,7 +106,7 @@ export function FormDialog({ onClose, locked = false, children, ...props }: Pick
   return (
     <Modal
       {...props} onClose={() => void close()} closeOnClickOutside={false} fullScreen={compact}
-      closeOnEscape={!locked} withCloseButton={!locked} closeButtonProps={{ 'aria-label': 'Close', size: 44 }}
+      closeOnEscape={closeOnEscape && !locked} withCloseButton={!locked} closeButtonProps={{ 'aria-label': 'Close', size: 44 }}
     >
       <Context
         value={{

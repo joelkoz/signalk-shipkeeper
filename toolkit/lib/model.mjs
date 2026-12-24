@@ -66,7 +66,11 @@ export const GROUPS = {
     documentType: value('type'),
     edition: value('edition', null),
     party: ref('from or with', 'shipkeeperParties'),
-    locator: value('where it is kept', null)
+    locator: value('where it is kept', null),
+    /** Only for a text that can be edited, and null for any other document (D113). */
+    readOnly: value('whether it is read only', null),
+    /** The digest of such a text. The text itself is among the files of the workspace. */
+    text: value('text', null)
   },
   shipkeeperModels: {
     manufacturer: value('manufacturer'),
@@ -202,13 +206,14 @@ const PARSERS = {
   shipkeeperLocations: (f) => ({ values: { name: f('name'), parent: f('parentLocationId') } }),
   shipkeeperParties: (f) => ({ values: { kind: f('kind'), name: f('displayName') } }),
   shipkeeperDocuments: (f) => ({
-    values: { title: f('title'), documentType: f('type'), edition: f('documentRevision'), party: f('partyId'), locator: f('locator') },
+    values: { title: f('title'), documentType: f('type'), edition: f('documentRevision'), party: f('partyId'), locator: f('locator'), readOnly: f('readOnly'), text: f('memoId') === null ? null : f('contentDigest') },
     info: {
       sourceKind: f('sourceKind'),
       filename: f('originalFilename'),
       mediaType: f('mediaType'),
       length: f('byteLength'),
       digest: f('contentDigest'),
+      memoId: f('memoId'),
       /** False if the server has lost the stored file. */
       available: f('available')
     }

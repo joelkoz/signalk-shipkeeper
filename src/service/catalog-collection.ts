@@ -6,14 +6,14 @@ import type { Row } from '../storage/database.js'
 import { type Core, RESOURCES, type ResourceType } from './core.js'
 import { conflict, invalid, notFound } from './errors.js'
 
-type Value = string | null | string[] | object[]
+type Value = string | boolean | null | string[] | object[]
 type Parse = (value: unknown, field: string) => Value
 export interface Field {
   /** Null when `saved` stores the field somewhere other than the record's own table. */
   column: string | null
   parse: Parse
   /** For a value that the column cannot hold as it is. */
-  store?: (value: unknown) => string
+  store?: (value: unknown) => string | number
 }
 
 export interface Spec<T> {
@@ -26,7 +26,7 @@ export interface Spec<T> {
   /** Fields a generic write cannot change, with their values on a new record. */
   managed: Record<string, unknown>
   /** Fields computed from other records. They change without an edit, so input is ignored. */
-  derived?: readonly string[]
+  derived?(before: T | null): readonly string[]
   /** Columns set once, on creation. */
   fixed?: Row
   /** Rejects an invalid result before anything is stored. */
@@ -45,6 +45,10 @@ export const optionalText: Parse = (value, field) => {
   if (value === null) return null
   if (typeof value !== 'string') throw invalid(field, `${field} must be text or null`)
   return value.trim() || null
+}
+export const optionalFlag: Parse = (value, field) => {
+  if (value !== null && typeof value !== 'boolean') throw invalid(field, `${field} must be true, false or null`)
+  return value
 }
 export const optionalDate: Parse = (value, field) => {
   if (value !== null && !isLocalDate(value)) throw invalid(field, `${field} must be a date such as 2027-01-31, or null`)
@@ -148,8 +152,9 @@ export class Collection<T extends { id: string; revision: number }> {
     const { fields, managed } = this.spec
     const current: Record<string, unknown> = before ? { ...before } : { ...managed, id }
     const next = { ...current }
+    const derived = this.spec.derived?.(before) ?? []
     for (const [name, value] of Object.entries(given)) {
-      if (value === undefined || Object.hasOwn(fields, name) || this.spec.derived?.includes(name)) continue
+      if (value === undefined || Object.hasOwn(fields, name) || derived.includes(name)) continue
       if (!Object.hasOwn(current, name)) throw unknownField(name)
       if (!isDeepStrictEqual(value, current[name])) {
         throw invalid(name, `${name} cannot be changed here`, 'managedField')

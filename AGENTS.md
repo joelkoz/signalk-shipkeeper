@@ -15,6 +15,7 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 | Webapp | React, Vite and Mantine in `web/`, built to `public/`, hash routed, no remote assets. |
 | MCP | `@modelcontextprotocol/server` 2.x inside the plugin, calling the same operations as REST. |
 | PDF text | PDF.js in a worker thread with limits on time and memory (`src/files/pdf.ts`). `scripts/copy-file-readers.mjs` copies the parts it needs into `dist`, so `pdfjs-dist` stays a development dependency. |
+| Markdown editor | MDXEditor in `web/src/views/documents/editor`, loaded on first use, with rules of our own so that it writes what the viewer shows (D114). The texts are memos (`src/service/memos.ts`, D112). |
 | Pictures | The WebAssembly decoders of `@jsquash`, guarded in the same way (`src/files/images.ts`) and copied by the same script. PDFs and pictures share one queue (`src/files/turns.ts`). |
 | Toolkit | Node utilities in `toolkit/` that use only the public API. |
 

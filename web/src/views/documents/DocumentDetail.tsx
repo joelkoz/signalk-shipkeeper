@@ -1,9 +1,10 @@
-import { Alert, Anchor, Button, Stack, Text } from '@mantine/core'
-import { IconEdit, IconTrash } from '@tabler/icons-react'
+import { Alert, Anchor, Button, Group, Stack, Text } from '@mantine/core'
+import { IconEdit, IconPencil, IconTrash, IconVersions } from '@tabler/icons-react'
 import { type ReactNode, useState } from 'react'
-import { useRecord, useRecords } from '../../api/queries'
+import { useOperation, useRecord, useRecords } from '../../api/queries'
 import type { Document, Task } from '../../api/types'
 import { link, navigate } from '../../app/router'
+import { useVessel } from '../../app/vessel-day'
 import { useConfirm } from '../../components/confirm'
 import { Facts } from '../../components/Facts'
 import { modelText, targetValue, usePartyName, useTargets } from '../../components/names'
@@ -26,6 +27,8 @@ import { useDiscard } from '../records/useDiscard'
 import { CopyLink } from './CopyLink'
 import { DescriptionFields, type Description, checkDescription } from './DescriptionFields'
 import classes from './Documents.module.css'
+import { EditMemo } from './editor/EditMemo'
+import { Versions, savedText } from './editor/Versions'
 import { type Filters, isListed } from './filters'
 import { NotShownHere, OpenDocument } from './OpenDocument'
 import { typeToStore } from './types'
@@ -62,6 +65,7 @@ function Found({ document: d, filters, back, onRemoved }: { document: Document; 
             file again as a new document.
           </Alert>
         )}
+        {d.memoId !== null && <TextPanel document={d} memoId={d.memoId} />}
         <Panel
           title={editing ? 'Edit description' : 'Description'}
           actions={canWrite && !editing && <Button variant="subtle" onClick={() => setEditing(true)} leftSection={<IconEdit size={18} aria-hidden />}>Edit</Button>}
@@ -93,12 +97,39 @@ function Found({ document: d, filters, back, onRemoved }: { document: Document; 
   )
 }
 
+/** Who changed the text last, and the way to change it (D113). */
+function TextPanel({ document: d, memoId }: { document: Document; memoId: string }) {
+  const { canWrite } = useSession()
+  const versions = useOperation('listMemoRevisions', { memoId })
+  const vessel = useVessel()
+  const [open, setOpen] = useState<'edit' | 'versions' | null>(null)
+  const latest = versions.data?.[0]
+  return (
+    <Panel title="Text">
+      <Stack>
+        {latest && (
+          <Text c="dimmed">
+            {latest.revision === 1 ? savedText(latest, vessel?.timeZone ?? 'UTC') : `Version ${latest.revision}, saved ${savedText(latest, vessel?.timeZone ?? 'UTC')}`}.
+            {d.readOnly && ' Read only. To edit the text, turn that off under Description.'}
+          </Text>
+        )}
+        <Group>
+          {canWrite && !d.readOnly && <Button variant="default" onClick={() => setOpen('edit')} leftSection={<IconPencil size={18} aria-hidden />}>Edit text</Button>}
+          <Button variant="default" onClick={() => setOpen('versions')} leftSection={<IconVersions size={18} aria-hidden />}>Versions{versions.data ? ` (${versions.data.length})` : ''}</Button>
+        </Group>
+      </Stack>
+      {open === 'edit' && <EditMemo memoId={memoId} title={d.title} onClose={() => setOpen(null)} />}
+      {open === 'versions' && <Versions memoId={memoId} document={d} readOnly={d.readOnly !== false} onClose={() => setOpen(null)} />}
+    </Panel>
+  )
+}
+
 function Edit({ document: d, filters, onDone }: { document: Document; filters: Filters; onDone(): void }) {
   const { data: documents } = useRecords('shipkeeperDocuments')
   const external = d.sourceKind === 'external'
   const save = useSave()
   const draft = useDraft<Description>({
-    values: { title: d.title, type: capitalized(d.type), documentRevision: d.documentRevision ?? '', locator: d.locator ?? '', partyId: d.partyId },
+    values: { title: d.title, type: capitalized(d.type), documentRevision: d.documentRevision ?? '', locator: d.locator ?? '', partyId: d.partyId, readOnly: d.readOnly !== false },
     revision: d.revision,
     validate: (v) => checkDescription(v, external)
   })
@@ -108,7 +139,8 @@ function Edit({ document: d, filters, onDone }: { document: Document; filters: F
       type: typeToStore(v.type, documents),
       documentRevision: v.documentRevision.trim() || null,
       partyId: v.partyId,
-      ...(external ? { locator: v.locator.trim() } : {})
+      ...(external ? { locator: v.locator.trim() } : {}),
+      ...(d.memoId !== null ? { readOnly: v.readOnly !== false } : {})
     }
     const saved = await save.record('shipkeeperDocuments', d.id, { revision: draft.revision, ...about })
     if (!saved) return
@@ -120,7 +152,7 @@ function Edit({ document: d, filters, onDone }: { document: Document; filters: F
   const cancel = useDiscard(draft, onDone)
   return (
     <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => void cancel()} action="Save">
-      <DescriptionFields form={draft.form} external={external} />
+      <DescriptionFields form={draft.form} external={external} text={d.memoId !== null} />
     </SaveForm>
   )
 }
@@ -203,12 +235,13 @@ function Remove({ document: d, filters, links, onRemoved }: { document: Document
   const confirm = useConfirm()
   const save = useSave()
   const { data: documents = [] } = useRecords('shipkeeperDocuments')
-  const upload = d.sourceKind === 'upload'
+  const upload = d.sourceKind !== 'external'
+  const what = d.memoId !== null ? 'its text with all its versions' : `its file, ${d.originalFilename} (${formatBytes(d.byteLength ?? 0)})`
   async function remove() {
     const agreed = await confirm({
       title: 'Remove this document?',
       body: upload
-        ? `${d.title} and its file, ${d.originalFilename} (${formatBytes(d.byteLength ?? 0)}), are deleted from the boat’s server. This cannot be undone.`
+        ? `${d.title} and ${what}, are deleted from the boat’s server. This cannot be undone.`
         : `${d.title} leaves the list. The document itself, at ${d.locator}, is not touched.`,
       action: 'Remove document',
       danger: true
@@ -226,7 +259,7 @@ function Remove({ document: d, filters, links, onRemoved }: { document: Document
         <Text c="dimmed">
           {links.length
             ? `It cannot be removed while ${links.length === 1 ? 'a record uses' : `${links.length} records use`} it. Remove ${links.length === 1 ? 'the link' : 'the links'} above first.`
-            : upload ? 'Deletes the file and its description from the boat’s server.' : 'Removes the reference only.'}
+            : upload ? `Deletes the ${d.memoId !== null ? 'text, all its versions' : 'file'} and its description from the boat’s server.` : 'Removes the reference only.'}
         </Text>
         <SaveNotice save={save} />
         <Stale save={save}>The details above are up to date now. Check them before you try again.</Stale>

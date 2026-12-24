@@ -1086,7 +1086,7 @@ Settled with the owner on December 22, 2026. D29 lets an owner upload Markdown, 
 - **B. Use the address that a document already has in the app, `#/documents/<id>`.** (chosen)
 - C. Fetch any address on the Signal K server.
 
-A file name reads better, but two photos can share one, and it can change. An ID is exact, the address names no server, and the setup toolkit keeps the ID when it copies records to the boat. **Copy link** makes sure that nobody has to type one. A stored file can't be replaced, so a photo that is removed and uploaded again has a new ID and the old link goes stale. The owner accepts that, as long as the viewer says so.
+A file name reads better, but two photos can share one, and it can change. An ID is exact, the address names no server, and the setup toolkit keeps the ID when it copies records to the boat. **Copy link** makes sure that nobody has to type one. A stored photo can't be replaced, so a photo that is removed and uploaded again has a new ID and the old link goes stale. The owner accepts that, as long as the viewer says so.
 
 C would let an uploaded file make the browser send requests with the reader's own access. So the rule that a document is untrusted still holds, with one exception: [a link can lead to a page of ShipKeeper that shows something, and an image can be one that was uploaded](webapp.md#links-and-images-in-a-document-d93). Within the app it can't lead to a form, and nothing else is fetched. A full address that names the server in another way than the browser does can't be told from any other web page, so it stays a web link in a new tab.
 
@@ -1437,6 +1437,71 @@ A traced circuit has several devices. With A or C each would take a call of its 
 - **The instructions name signalk-wiring.** The first draft spoke of “wiring records” in general. The owner chose to name the plugin, since it is the only one known that keeps them. An agent is told to trace the circuit there if the server has it, and never from systems or locations, which say what belongs together and not how it is wired. The troubleshooting skill has the steps, and says what to do without the plugin. It asks for a trace in one direction, because one in both can return most of the boat.
 - ShipKeeper lists signalk-wiring under `recommends`, so the App Store suggests it. No code requires or calls it.
 
+## D112 · Texts with all their versions (accepted)
+
+Settled with the owner on December 24, 2026. A stored file could not be changed (D93). An owner's own notes are different from an invoice: they are meant to be kept up to date, by the owner and by an agent that works with the owner.
+
+**Question.** Where does a text live that can be edited?
+
+- A. In the file, which is replaced on each edit. (rejected)
+- **B. In the database, as a memo with all its versions, which the record that uses it points to.** (chosen)
+- C. In the notes field of each kind of record. (rejected)
+
+A keeps no history, and a file and its record can come apart. C would need the same history, search and editor once for each kind of record.
+
+**Decision.** `memos` and `memo_revisions` hold Markdown texts. A memo has no title and does not know what it is for. Exactly one record uses it, and it is deleted with that record. The rest:
+
+- **Every save adds a version, and none is ever changed or removed.** Restoring an old one saves its text again. A text that did not change adds none.
+- A save names the version it started from. If there is a newer one, it is refused, so nobody overwrites what they have not seen.
+- An edit is the whole text, or a list of passages to replace. Each passage has to occur exactly once, and all are saved together or none is. An agent can add one finding to a long text without sending all of it, and can't lose the rest by accident.
+- A version says when it was saved, by which account, and whether it came over MCP. The account does not tell an agent from its owner, because an agent may use the owner's. A short comment can say why.
+- **The notes of tasks, services and equipment stay where they are.** Most are a remark or two. They are saved in one step with the record they belong to, and a history of them would help nobody yet. Any of them can move to a memo later.
+- The name is memo because “text” could be a text message.
+- The search over everything looks at the present text only.
+
+## D113 · Editable documents (accepted)
+
+Settled with the owner on December 24, 2026.
+
+**Question.** Which Markdown documents can be edited?
+
+- **A. A switch on each document, Read only, which is on for an uploaded file.** (chosen)
+- B. All of them. (rejected)
+- C. Those of certain types, such as owner notes. (rejected)
+
+Most Markdown on a boat's record is evidence: messages with a yard, or a statement with a date. With B an agent that tidies up could reword what somebody else wrote. C depends on a type that anyone can spell as they like.
+
+**Decision.** The text of every Markdown document is a memo (D112), with `sourceKind` `memo`. The rest:
+
+- **The caller decides.** An upload takes `readOnly`, which is true if it is left out. A document written in the webapp can be edited from the start. The switch is changed like the title.
+- Read only protects the text. The title, type and person can be edited either way.
+- Other files never change. Neither does a Markdown file above 1 MB, or one that is not UTF-8. It stays a file, so no byte of any file is changed by taking it in.
+- The digest and size of a document are those of its present text. They change without a new revision of the document, so whoever is editing the title is not interrupted.
+- Sending an upload again is safe after the text was edited: it is recognized by its first version.
+- **Schema version 7** moves the text of each stored Markdown file into a memo, if its digest is right. IDs, links and digests stay the same. The time of that first version is unknown, and stays unknown. A file is deleted only after the change is committed. Going back needs a copy from before.
+- The setup toolkit compares the text as one value. It writes a newer one as a new version, asks if both sides changed it, and never replaces one that is read only. The older versions are not copied to another installation: that would take a way to write dates of the past, which nothing else should be able to use.
+
+## D114 · Editing Markdown (accepted)
+
+Settled with the owner on December 24, 2026.
+
+**Question.** What does the editor look like?
+
+- A. The Markdown text with a preview beside it. (rejected)
+- B. EasyMDE, which shows the Markdown text with some formatting. (rejected)
+- **C. MDXEditor: the formatted page, with a button that shows the source.** (chosen)
+
+The owner did not want two panes. In B the marks stay in sight, and a table is still typed as text.
+
+**Decision.** MDXEditor, under the MIT license, is built into the webapp and loads when someone edits. The rest:
+
+- **It may only be used on a text that it can write without a visible change.** Such an editor converts Markdown to its own form and back. The app compares how the text looks before and after, with the formatter of the viewer. If there is any difference, as with footnotes, comments or front matter, the source opens instead, and the app says why.
+- By itself the editor drops line breaks and escapes marks in web addresses. Rules of our own correct that (`web/src/views/documents/editor/rules.ts`).
+- What it only writes differently, such as `*` for `-`, is saved as a version of its own that says so. The comparison of the next version then shows only what somebody changed.
+- It never loads anything from outside ShipKeeper, as the viewer does not (D93).
+- Underlining, colors and fonts are left out, because Markdown has none of them.
+- It was tried on a phone-sized screen in Chrome. No real phone or tablet was used.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, and D111 finds units by their links and names signalk-wiring as the place to trace a circuit. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as the place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, and D114 chooses the editor. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

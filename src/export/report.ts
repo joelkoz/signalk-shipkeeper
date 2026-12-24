@@ -25,7 +25,7 @@ export interface ReportDocument {
   type: string
   /** Who it is from or with (D98). Absent when the names of people are excluded. */
   party?: string | null
-  sourceKind: 'upload' | 'external'
+  sourceKind: 'upload' | 'external' | 'memo'
   locator: string | null
   originalFilename: string | null
   byteLength: number | null
@@ -187,7 +187,6 @@ function totals(rows: ReportRow[]) {
 
 function describe(services: Services, id: string, party: ((id: string | null) => string | null) | null): ReportDocument {
   const d = services.catalog.documents.get(id)
-  const key = services.fileKey(id)
   return {
     documentId: id,
     title: d.title,
@@ -197,7 +196,7 @@ function describe(services: Services, id: string, party: ((id: string | null) =>
     locator: d.locator,
     originalFilename: d.originalFilename,
     byteLength: d.byteLength,
-    available: key !== null && services.files !== null && services.files.exists(key),
+    available: d.available === true,
     serviceIds: []
   }
 }

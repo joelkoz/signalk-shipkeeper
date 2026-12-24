@@ -68,7 +68,12 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
   /** What a side held when the two last agreed. Undefined if it was never known there. */
   const was = (base, type, id, group) => {
     const last = agreed[recordKey(type, id)]?.[group]
-    return last !== undefined ? last : at(base, type, id)?.values[group]
+    if (last !== undefined) return last
+    const before = at(base, type, id)
+    const value = before?.values[group]
+    if (type !== 'shipkeeperDocuments' || value !== undefined || !at(dest, type, id)?.values.text) return value
+    // It was read only if nobody said otherwise. Before texts could be edited it was a file, which nobody could change.
+    return group === 'readOnly' ? true : group === 'text' ? before?.info.digest : value
   }
   const wasAboard = (type, id) => Boolean(at(destBase, type, id) || agreed[recordKey(type, id)])
 
@@ -348,6 +353,8 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
         if (wasReopened(current.values.lifecycle, destBase, id)) d = withoutEvidence(d, at(destBase, type, id))
         else if (isDone(current.values.lifecycle) && wasReopened(values.lifecycle, sourceBase, id)) here = withoutEvidence(actual, current)
       }
+      // One is a text and the other a file or a place, which is a question about the whole document below.
+      if (group === 'text' && type === 'shipkeeperDocuments' && (proposed === null) !== (actual === null)) continue
       const sourceChanged = !same(proposed, s)
       const stopgap = isPassing(recordKey(type, id), group, actual)
       const destChanged = !same(actual, d) && !stopgap
@@ -394,8 +401,15 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
         applyDecision(decision, record, group, current.values[group], proposed)
       }
     }
+    const document = type === 'shipkeeperDocuments' && changes.get(recordKey(type, id))
+    const rewritten = document && document.values.text
+    if (rewritten && current.values.readOnly && (document.values.readOnly?.to ?? true)) {
+      delete document.values.text
+      if (!Object.keys(document.values).length) changes.delete(document.key)
+      ask(record, 'text', { kind: 'protected', vessel: rewritten.from, sandbox: rewritten.to, reason: 'This text is read only, so it cannot be replaced. Set readOnly to false for it if it is meant to be edited. Otherwise add the new file as another document.', choices: ['vessel'] })
+    }
     // A stored file never changes, so different contents are a different document.
-    if (type === 'shipkeeperDocuments' && !same(record.info.digest, current.info.digest)) {
+    if (type === 'shipkeeperDocuments' && !same(record.info.digest, current.info.digest) && !(values.text && current.values.text)) {
       ask(record, 'file', { label: 'file', vessel: current.info.digest ?? 'kept elsewhere', sandbox: record.info.digest ?? 'kept elsewhere', reason: 'The contents of an indexed document cannot be replaced. Add the new file as another document.', choices: ['vessel'] })
     } else if (type === 'shipkeeperDocuments' && isPopulating && record.info.digest) {
       if (record.info.givenMediaType && !same(record.info.mediaType, current.info.mediaType)) {

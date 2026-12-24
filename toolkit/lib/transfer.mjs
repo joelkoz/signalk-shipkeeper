@@ -181,7 +181,7 @@ async function savePlan(workspace, client, review, dest, journal, decisions) {
   const id = newId()
   const named = namesIn(result.source, dest, review.destBase)
   const conflicts = result.conflicts.map((c) => ({ ...c, shown: inWords(c, named) }))
-  const attachments = result.steps.filter((s) => s.op === 'upload').map((s) => ({ name: s.name, ...s.intent.file }))
+  const attachments = result.steps.filter((s) => ['upload', 'rewrite'].includes(s.op)).map((s) => ({ name: s.name, ...s.intent.file }))
   const summary = {
     format: FORMAT, id, createdAt: new Date().toISOString(),
     source: review.sandbox, sourceContent: contentOf(review.source),

@@ -46,11 +46,11 @@ export const finalRequest = (base: ExportRequest, preview: Pick<ExportPreview, '
 })
 
 export function countDocuments(documents: ExportDocument[]) {
-  const files = documents.filter((d) => d.sourceKind === 'upload' && d.available)
+  const files = documents.filter((d) => d.sourceKind !== 'external' && d.available)
   return {
     files: files.length,
     bytes: files.reduce((sum, d) => sum + (d.byteLength ?? 0), 0),
     references: documents.filter((d) => d.sourceKind === 'external').length,
-    missing: documents.filter((d) => d.sourceKind === 'upload' && !d.available).length
+    missing: documents.filter((d) => d.sourceKind !== 'external' && !d.available).length
   }
 }

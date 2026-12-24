@@ -136,7 +136,8 @@ export async function readDataset(client, { workspace, files = false } = {}) {
   throw new ToolkitError(`${client.name} kept changing while it was being read. Try again when nobody is editing it.`)
 }
 
-export const uploadsIn = (dataset) => Object.values(dataset.records.shipkeeperDocuments).filter((d) => d.info.sourceKind === 'upload')
+/** Every document whose content is on the server, as a file or as a text that can be edited. */
+export const uploadsIn = (dataset) => Object.values(dataset.records.shipkeeperDocuments).filter((d) => d.info.sourceKind !== 'external')
 
 /** Copies every uploaded file into the workspace, checking each against its digest. */
 export async function fetchFiles(client, dataset, workspace) {

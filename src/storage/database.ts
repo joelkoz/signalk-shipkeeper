@@ -1,15 +1,20 @@
 // The only module that opens SQLite. One synchronous connection, so writes are
 // serialized by construction.
 import { randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
+import { storedPath, storedText } from '../files/store.js'
+import { isMarkdown } from '../files/text.js'
 import { MIGRATIONS } from './migrations.js'
 
 export const DATABASE_FILE = 'shipkeeper.sqlite'
 export type Row = Record<string, string | number | null>
 
 export class StorageError extends Error {}
+
+/** The text of a stored Markdown file that can move into the database without a change, or else null (D112). */
+export type MemoText = (fileKey: string, mediaType: string | null, filename: string | null, digest: string) => string | null
 
 export class Database {
   readonly #db: DatabaseSync
@@ -21,10 +26,11 @@ export class Database {
   /** Reports a failed after-commit callback. The write itself has succeeded. */
   onCallbackError: (error: unknown) => void = (error) => console.error('signalk-shipkeeper:', error)
 
-  constructor(file: string, migrations: readonly string[] = MIGRATIONS) {
+  constructor(file: string, migrations: readonly string[] = MIGRATIONS, memoText: MemoText = () => null) {
     this.#db = new DatabaseSync(file)
     try {
       this.#db.function('new_uuid', () => randomUUID())
+      this.#db.function('memo_text', (key, mediaType, filename, digest) => memoText(String(key), mediaType as string | null, filename as string | null, String(digest)))
       // Reading the version first also proves the file is a database, before
       // anything is written to it.
       const version = this.#version()
@@ -162,5 +168,13 @@ export class Database {
 
 export function openDatabase(dataDir: string): Database {
   mkdirSync(dataDir, { recursive: true })
-  return new Database(join(dataDir, DATABASE_FILE))
+  const moved: string[] = []
+  const db = new Database(join(dataDir, DATABASE_FILE), MIGRATIONS, (key, mediaType, filename, digest) => {
+    const text = isMarkdown(mediaType, filename) ? storedText(dataDir, key, digest) : null
+    if (text !== null) moved.push(key)
+    return text
+  })
+  // The migration has committed, so their text is safe. One left behind by a crash here does no harm.
+  for (const key of moved) rmSync(storedPath(dataDir, key), { force: true })
+  return db
 }

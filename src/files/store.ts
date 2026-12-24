@@ -1,16 +1,31 @@
 // Uploaded document bytes: private files beside the database, named by generated
 // keys. A file is complete and in place before any record refers to it.
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open, rename, rm, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ServiceError, invalid } from '../service/errors.js'
+import { MAX_MEMO_BYTES, exactText } from './text.js'
 
 export const MAX_UPLOAD_BYTES = 250 * 1024 * 1024
 /** Left free for the database and the rest of the server. */
 const MIN_FREE_BYTES = 2 * MAX_UPLOAD_BYTES
 const PENDING = '.pending'
 const KEY = /^[0-9a-f-]{36}$/
+
+/** Where a stored file is. For this process only, never for a client. */
+export function storedPath(dataDir: string, fileKey: string): string {
+  if (!KEY.test(fileKey)) throw new Error('Invalid file key')
+  return join(dataDir, 'uploads', fileKey)
+}
+/** The text of a stored file, if it is there, is what was uploaded and can be written out again without a change. */
+export function storedText(dataDir: string, fileKey: string, digest: string): string | null {
+  const path = storedPath(dataDir, fileKey)
+  // Looked at before it is read, because an upload can have 250 MB.
+  if ((statSync(path, { throwIfNoEntry: false })?.size ?? Infinity) > MAX_MEMO_BYTES) return null
+  const bytes = readFileSync(path)
+  return createHash('sha256').update(bytes).digest('hex') === digest ? exactText(bytes) : null
+}
 
 export interface StoredFile {
   fileKey: string
@@ -19,11 +34,13 @@ export interface StoredFile {
 }
 
 export class FileStore {
+  readonly #dataDir: string
   readonly #uploads: string
   readonly #staging: string
 
   /** `isIndexed` says whether a record refers to a file. */
   constructor(dataDir: string, isIndexed: (fileKey: string) => boolean) {
+    this.#dataDir = dataDir
     this.#uploads = join(dataDir, 'uploads')
     this.#staging = join(dataDir, 'staging')
     // Nothing is uploading yet, so whatever is staged was interrupted. A pending
@@ -38,9 +55,9 @@ export class FileStore {
 
   /** The full path of a stored file. For this process only, never for a client. */
   path(fileKey: string): string {
-    if (!KEY.test(fileKey)) throw new Error('Invalid file key')
-    return join(this.#uploads, fileKey)
+    return storedPath(this.#dataDir, fileKey)
   }
+  text = (fileKey: string, digest: string): string | null => storedText(this.#dataDir, fileKey, digest)
   exists = (fileKey: string): boolean => existsSync(this.path(fileKey))
 
   /** Stores a file. Call `settle` once its record is saved, or `delete` if it won't be. */

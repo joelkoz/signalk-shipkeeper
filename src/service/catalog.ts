@@ -165,9 +165,10 @@ export class Catalog {
 
   /**
    * Deletes a record nothing else refers to. `fileKey` names an uploaded file
-   * that the caller must delete once this has committed.
+   * that the caller must delete once this has committed, and `memoId` a memo
+   * that it must delete in the same write.
    */
-  remove(type: CatalogType, id: string, expectedRevision: number): { fileKey: string | null } {
+  remove(type: CatalogType, id: string, expectedRevision: number): { fileKey: string | null; memoId: string | null } {
     const { db } = this.core
     const { table, label } = RESOURCES[type]
     return this.core.write(() => {
@@ -184,12 +185,12 @@ export class Catalog {
         const list = new Intl.ListFormat('en').format(reasons)
         throw conflict('inUse', `This ${label} cannot be removed while it has ${list}.`, { type, id, references })
       }
-      const fileKey = type === 'shipkeeperDocuments' ? (this.core.row(type, id).file_key as string | null) : null
+      const { file_key: fileKey = null, memo_id: memoId = null } = (type === 'shipkeeperDocuments' ? this.core.row(type, id) : {}) as Record<string, string | null>
       if (type === 'shipkeeperModels') this.#removeModelParts(id)
       if (type === 'shipkeeperComponents') this.#removeDefinitions(id)
       db.run(`DELETE FROM ${table} WHERE id = ?`, id)
       this.core.touch(type, id)
-      return { fileKey }
+      return { fileKey, memoId }
     })
   }
 
@@ -213,8 +214,8 @@ export class Catalog {
     }
   }
 
-  /** Records an upload whose bytes are already stored under `fileKey`. */
-  createUpload(id: string, metadata: unknown, fileKey: string, byteLength: number, digest: string) {
+  /** Records an upload whose bytes are already stored as a file, or as a memo (D112). */
+  createUpload(id: string, metadata: unknown, stored: { fileKey: string; byteLength: number; digest: string } | { memoId: string; readOnly: boolean }) {
     const given = asObject(metadata)
     const columns: Row = {}
     for (const name of Object.keys(given)) {
@@ -228,10 +229,9 @@ export class Catalog {
       requireReference(this.core, 'shipkeeperParties', columns.party_id as string | null, 'partyId')
       insertRecord(this.core, 'shipkeeperDocuments', id, {
         ...columns,
-        source_kind: 'upload',
-        file_key: fileKey,
-        byte_length: byteLength,
-        content_digest: digest
+        ...('memoId' in stored
+          ? { source_kind: 'memo', memo_id: stored.memoId, read_only: stored.readOnly ? 1 : 0 }
+          : { source_kind: 'upload', file_key: stored.fileKey, byte_length: stored.byteLength, content_digest: stored.digest })
       })
       return this.documents.get(id)
     })

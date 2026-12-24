@@ -1,4 +1,5 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -94,7 +95,7 @@ describe('migrations', () => {
       db.close()
     }
     // Going back takes a copy from before.
-    expect(() => new Database(file, MIGRATIONS.slice(0, 5))).toThrow(/schema version 6.*supports up to 5/)
+    expect(() => new Database(file, MIGRATIONS.slice(0, 5))).toThrow(/schema version \d+.*supports up to 5/)
   })
 
   it('D98: keeps every document of an earlier version, with nobody named', () => {
@@ -112,12 +113,94 @@ describe('migrations', () => {
     const links = old.all('SELECT * FROM document_links')
     old.close()
     const db = new Database(file)
-    expect(db.all('SELECT * FROM documents ORDER BY id')).toEqual(before.map((d) => ({ ...d, party_id: null })))
+    expect(db.all('SELECT * FROM documents ORDER BY id')).toEqual(before.map((d) => ({ ...d, party_id: null, memo_id: null, read_only: 1 })))
     expect(db.all('SELECT * FROM document_links')).toEqual(links)
     const plan = db.all("EXPLAIN QUERY PLAN SELECT count(*) FROM documents WHERE party_id = 'p'")
     expect(JSON.stringify(plan)).toContain('documents_party')
     expect(() => db.transaction(() => db.run("UPDATE documents SET party_id = 'nobody'"))).toThrow(/FOREIGN KEY/)
     db.close()
+  })
+
+  describe('D112: moving stored Markdown into the database', () => {
+    const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+    const uploads = () => readdirSync(join(dir, 'uploads')).sort()
+    /** A database of the version before, with one document for each file. */
+    const before = (files: Record<string, { bytes: Uint8Array; name: string; type?: string; stored?: Uint8Array | null }>) => {
+      mkdirSync(join(dir, 'uploads'))
+      const old = new Database(file, MIGRATIONS.slice(0, 6))
+      const keys: Record<string, string> = {}
+      old.transaction(() => {
+        old.run("INSERT INTO parties (id, kind, display_name) VALUES ('yard', 'organization', 'Example Yard')")
+        old.run("INSERT INTO tasks (id, title, target_kind, state, created_at) VALUES ('t', 't', 'vessel', 'pending', 'now')")
+        old.run("INSERT INTO documents (id, title, type, source_kind, locator) VALUES ('binder', 'Binder', 'manual', 'external', 'shelf.md')")
+        for (const [id, { bytes, name, type = 'text/plain', stored = bytes }] of Object.entries(files)) {
+          const key = (keys[id] = randomUUID())
+          if (stored) writeFileSync(join(dir, 'uploads', key), stored)
+          old.run(
+            `INSERT INTO documents (id, revision, title, type, document_revision, source_kind, file_key, original_filename, media_type, byte_length, content_digest, party_id)
+             VALUES (?, 3, ?, 'log', 'B', 'upload', ?, ?, ?, ?, ?, 'yard')`,
+            id, id, key, name, type, bytes.length, digest(bytes)
+          )
+          old.run("INSERT INTO document_links (task_id, document_id, evidence) VALUES ('t', ?, 0)", id)
+        }
+      })
+      const rows = old.all('SELECT * FROM documents ORDER BY id')
+      const links = old.all('SELECT * FROM document_links ORDER BY document_id')
+      old.close()
+      return { keys, rows, links }
+    }
+    const bytes = (text: string) => new TextEncoder().encode(text)
+    const good = {
+      crlf: { bytes: bytes('# Größe\r\n\r\ntext  \r\n'), name: 'a.md' },
+      marked: { bytes: new Uint8Array([0xef, 0xbb, 0xbf, 0x23, 0x20, 0x61]), name: 'b.MARKDOWN' },
+      typed: { bytes: bytes('text'), name: 'no-name', type: 'text/markdown' }
+    }
+    const bad = {
+      latin: { bytes: new Uint8Array([0x47, 0xf6, 0x0a]), name: 'c.md' },
+      large: { bytes: bytes('x'.repeat(1024 * 1024 + 1)), name: 'd.md' },
+      zero: { bytes: bytes('a\0b'), name: 'e.md' },
+      changed: { bytes: bytes('as sent'), stored: bytes('as found'), name: 'f.md' },
+      gone: { bytes: bytes('gone'), stored: null, name: 'g.md' },
+      other: { bytes: bytes('plain'), name: 'h.txt' }
+    }
+
+    it('moves what can be kept byte for byte, and leaves every other file as it was', () => {
+      const { keys, rows, links } = before({ ...good, ...bad })
+      for (let start = 0; start < 2; start++) {
+        const db = openDatabase(dir)
+        const now = db.all('SELECT * FROM documents ORDER BY id')
+        for (const [i, row] of rows.entries()) {
+          const { memo_id: memoId, ...rest } = now[i]!
+          const file = good[row.id as keyof typeof good]
+          if (!file) {
+            expect({ ...rest, memoId }).toEqual({ ...row, read_only: 1, memoId: null })
+            continue
+          }
+          expect(rest).toEqual({ ...row, source_kind: 'memo', file_key: null, byte_length: null, content_digest: null, read_only: 1 })
+          const [memo, ...more] = db.all('SELECT * FROM memo_revisions WHERE memo_id = ?', memoId!)
+          expect(more).toEqual([])
+          expect(memo).toMatchObject({ number: 1, saved_at: null, saved_by: null, by_agent: 0, digest: digest(file.bytes), byte_length: file.bytes.length })
+          expect(Buffer.from(String(memo!.content)).equals(Buffer.from(file.bytes))).toBe(true)
+        }
+        expect(db.get('SELECT count(*) AS n FROM memos')!.n).toBe(3)
+        expect(db.all('SELECT * FROM document_links ORDER BY document_id')).toEqual(links)
+        expect(db.all('PRAGMA foreign_key_check')).toEqual([])
+        expect(JSON.stringify(db.all("EXPLAIN QUERY PLAN SELECT count(*) FROM documents WHERE party_id = 'p'"))).toContain('documents_party')
+        expect(uploads()).toEqual([keys.latin, keys.large, keys.zero, keys.changed, keys.other].sort())
+        db.close()
+      }
+    })
+
+    it('leaves the database and the files as they were when it fails', () => {
+      const { rows } = before(good)
+      const files = uploads()
+      const bad = [...MIGRATIONS.slice(0, 6), `${MIGRATIONS[6]} INSERT INTO nowhere VALUES (1);`]
+      expect(() => new Database(file, bad, () => 'text')).toThrow('Migration to schema version 7 failed')
+      const old = new Database(file, MIGRATIONS.slice(0, 6))
+      expect(old.all('SELECT * FROM documents ORDER BY id')).toEqual(rows)
+      old.close()
+      expect(uploads()).toEqual(files)
+    })
   })
 
   it('keeps service history when a later migration rebuilds the tasks table', () => {

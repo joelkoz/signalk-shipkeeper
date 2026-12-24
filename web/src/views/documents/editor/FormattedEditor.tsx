@@ -1,0 +1,141 @@
+// The formatted side of the editor. It is large, so it loads when someone edits.
+import {
+  BlockTypeSelect, BoldItalicUnderlineToggles, CreateLink, InsertTable, ListsToggle, MDXEditor, type MDXEditorMethods, UndoRedo, headingsPlugin, imagePlugin,
+  linkDialogPlugin, linkPlugin, listsPlugin, markdown$, markdownShortcutPlugin, quotePlugin, realmPlugin, tablePlugin, thematicBreakPlugin, toolbarPlugin,
+  codeBlockPlugin, createRootEditorSubscription$, useCodeBlockEditorContext
+} from '@mdxeditor/editor'
+import '@mdxeditor/editor/style.css'
+import { useComputedColorScheme } from '@mantine/core'
+import { type ReactNode, type Ref, createContext, use, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { readFile } from '../../../api/files'
+import { readRecord } from '../../../api/client'
+import { MAX_IMAGE_BYTES, imageType, isMarkdown } from '../../../lib/files'
+import { leadsTo } from '../AppLink'
+import { looksAlike } from '../MarkdownText'
+import classes from './Editor.module.css'
+import { MARKDOWN, rules } from './rules'
+
+export interface FormattedEditorHandle {
+  insert(markdown: string): void
+  focus(): void
+}
+export interface FormattedEditorProps {
+  /** Read once. Give another `key` for another text. */
+  text: string
+  label: string
+  disabled: boolean
+  /** The text can be edited here, and this is how it is written before any change. */
+  onReady(tidied: string): void
+  /** It would come out different, so it has to be edited as it is written. */
+  onUnfit(): void
+  onChange(text: string): void
+  /** Buttons that belong to the whole editor. */
+  tools: ReactNode
+  ref?: Ref<FormattedEditorHandle>
+}
+/** In place of an image that is not in ShipKeeper or cannot be shown. Nothing is fetched for it. */
+const NOTHING = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="40"><rect width="240" height="40" fill="#888"/><text x="12" y="26" font-family="sans-serif" font-size="16" fill="#fff">Image not shown</text></svg>')}`
+
+/** Code as it is typed. An editor with colors for each language would be larger than all the rest. */
+function CodeBlock({ code }: { code: string }) {
+  const { setCode } = useCodeBlockEditorContext()
+  return (
+    <textarea
+      className={classes.code} aria-label="Code" defaultValue={code} rows={Math.min(20, code.split('\n').length + 1)} spellCheck={false}
+      onChange={(event) => setCode(event.currentTarget.value)} onKeyDown={(event) => event.nativeEvent.stopImmediatePropagation()}
+    />
+  )
+}
+
+/** Buttons from outside, which can change while the editor stays. */
+const Tools = createContext<ReactNode>(null)
+
+function Toolbar() {
+  return (
+    <>
+      <UndoRedo />
+      <BoldItalicUnderlineToggles options={['Bold', 'Italic']} />
+      <BlockTypeSelect />
+      <ListsToggle options={['bullet', 'number', 'check']} />
+      <CreateLink />
+      <InsertTable />
+      {use(Tools)}
+    </>
+  )
+}
+
+export default function FormattedEditor({ text, label, disabled, onReady, onUnfit, onChange, tools, ref }: FormattedEditorProps) {
+  const dark = useComputedColorScheme('dark') === 'dark'
+  const editor = useRef<MDXEditorMethods>(null)
+  /** Menus and dialogs of the editor. Outside the dialog around it, they could not get the focus. */
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null)
+  /** The text was read, and can be edited here. */
+  const [ready, setReady] = useState(false)
+  /** The editor leaves out what the text ends with. */
+  const [ending] = useState(() => /\s*$/.exec(text)![0])
+  const settled = useRef(false)
+  /** `written` is what the editor makes of the text, or null if it cannot read it. */
+  const settle = useRef((written: string | null) => {
+    if (settled.current) return
+    settled.current = true
+    if (written === null || !looksAlike(text, written)) return onUnfit()
+    setReady(true)
+    onReady(written.trim() + ending)
+  })
+  const pictures = useRef<string[]>([])
+  useImperativeHandle(ref, () => ({
+    insert: (markdown) => editor.current?.insertMarkdown(markdown),
+    focus: () => editor.current?.focus()
+  }), [])
+  useEffect(() => () => pictures.current.forEach((address) => URL.revokeObjectURL(address)), [])
+
+  const plugins = useMemo(() => {
+    /** Only what was uploaded to ShipKeeper is ever loaded (D93). */
+    async function preview(source: string): Promise<string> {
+      const page = leadsTo(source)?.page
+      if (page?.name !== 'document') return NOTHING
+      try {
+        const found = await readRecord('shipkeeperDocuments', page.params.id)
+        const type = found && !isMarkdown(found) && (found.byteLength ?? 0) <= MAX_IMAGE_BYTES ? imageType(found) : null
+        if (!type) return NOTHING
+        const address = URL.createObjectURL(await readFile(found!.id, type))
+        pictures.current.push(address)
+        return address
+      } catch {
+        return NOTHING
+      }
+    }
+    /** Tells when the text was read. The editor's own first change is all there is to go by. */
+    const reading = realmPlugin({
+      init: (realm) =>
+        realm.pub(createRootEditorSubscription$, (root) =>
+          // After the listener of the editor itself, which writes the text first. Lexical would call whatever this returns.
+          root.registerUpdateListener(() => {
+            if (!settled.current) queueMicrotask(() => settle.current(realm.getValue(markdown$)))
+          })
+        )
+    })
+    return [
+      headingsPlugin({ allowedHeadingLevels: [1, 2, 3, 4, 5, 6] }), listsPlugin(), quotePlugin(), thematicBreakPlugin(),
+      linkPlugin({ disableAutoLink: true }), linkDialogPlugin({ onClickLinkCallback: () => {} }),
+      imagePlugin({ imagePreviewHandler: preview, disableImageResize: true, disableImageSettingsButton: true, imageUploadHandler: null }),
+      tablePlugin(), codeBlockPlugin({ defaultCodeBlockLanguage: '', codeBlockEditorDescriptors: [{ priority: 0, match: () => true, Editor: CodeBlock }] }),
+      markdownShortcutPlugin(), rules(), reading(),
+      toolbarPlugin({ toolbarClassName: classes.toolbar, toolbarContents: () => <Toolbar /> })
+    ]
+  }, [])
+
+  return (
+    <div className={classes.formatted} style={ready ? undefined : { visibility: 'hidden' }}>
+      <div ref={setOverlay} className={dark ? 'dark-theme' : undefined} />
+      {overlay && (
+        <Tools value={tools}><MDXEditor
+          ref={editor} markdown={text} trim={false} suppressHtmlProcessing readOnly={disabled} overlayContainer={overlay}
+          className={`${classes.editor} ${dark ? 'dark-theme' : ''}`} contentEditableClassName={classes.text} toMarkdownOptions={MARKDOWN} plugins={plugins}
+          translation={(key, normal) => (key === 'contentArea.editableMarkdown' ? label : normal)}
+          onError={() => queueMicrotask(() => settle.current(null))} onChange={(now) => settled.current && onChange(now.trim() + ending)}
+        /></Tools>
+      )}
+    </div>
+  )
+}

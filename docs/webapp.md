@@ -472,6 +472,7 @@ Markdown:
 - HTML is shown as text, except that line breaks work. Comments are hidden, except in code or when they never end. Web, email and telephone addresses become links that open in a new tab. Links to headings and footnotes move within the dialog, and links to ShipKeeper's own pages open in the app.
 - Show the description of any image that is not in ShipKeeper instead of the image.
 - Offer only the original when the file is larger than 1 MB.
+- The text can change while it is open, so its digest is part of what the app remembers it by.
 
 The formatter is `markdown-to-jsx`. It makes React elements, never HTML strings, has no dependencies of its own, and is fast enough for long manuals on a phone. It loads when the first document is viewed, so it adds nothing to the start of the app.
 
@@ -498,6 +499,23 @@ PDFs (D95):
 - The app cannot see keys that are pressed inside the viewer. Escape there does nothing, so **Close** always stays in view. Tab leaves the viewer for **Close**.
 - A link inside a PDF belongs to the browser. In Chrome it leaves ShipKeeper in the same tab, and Back opens the PDF again. Unlike a link in a Markdown document, it can lead to a form.
 - A browser cannot print a frame as part of the page, so a printout of the dialog says to use a new tab.
+
+### Editing a document (D114)
+
+A Markdown document whose text ShipKeeper keeps (D113) has a **Text** panel on its page. It says when the text was saved last and by whom, or that it is read only. **Edit text** is there only while the document can be edited. **Versions** is there for everyone. The **Read only** switch is in the form for the description, and in the one that adds a Markdown file, where it is on. The pencil beside **Add document** writes a new one, which can be edited.
+
+- The editor fills a phone's screen. The text scrolls by itself, so that its buttons and **Save** stay in reach. Every button is at least 44 px high.
+- It opens formatted. **View source** shows the Markdown, and **View formatted** goes back. There are never two panes.
+- Before the formatted view is shown, `looksAlike` compares the text with what the editor would write, as the viewer would show both. If they differ, open the source and say why. Do the same when someone returns from the source.
+- Save the text only if somebody changed it. Taking a change back is no change.
+- **Photo** offers the pictures in ShipKeeper and adds a new one. Any other image is a grey box, and nothing is fetched for it.
+- Escape closes a menu of the editor and never the dialog.
+- If someone else saves meanwhile, show what they changed, and let the person keep their own text or take the newer one. Both stay in **Versions**.
+- An optional line says what was changed. It is shown in the list of versions.
+
+**Versions** lists them with the latest first: when, who, “an agent” if it came over MCP, and the comment. One opens with what it changed, by word within a changed paragraph, or with its whole text. **Restore this version** asks first and saves the old text as a new version.
+
+The editor and its styles load when someone edits. That is about 250 kB to download, which is more than the rest of a page.
 
 ### Links and images in a document (D93)
 

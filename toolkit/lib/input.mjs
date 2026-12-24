@@ -530,8 +530,11 @@ export async function toDataset(data, keys, workspace) {
       const { path } = attachment(workspace, r.file)
       const { digest, length } = await keepFile(workspace, path)
       const mediaType = r.mediaType ?? MEDIA_TYPES[extname(r.file).toLowerCase()] ?? 'application/octet-stream'
-      put('shipkeeperDocuments', r, { ...values, locator: null }, { sourceKind: 'upload', filename: basename(r.file), mediaType, givenMediaType: r.mediaType !== undefined, length, digest })
-    } else put('shipkeeperDocuments', r, { ...values, locator: text(r.locator) }, { sourceKind: 'external', filename: null, mediaType: null, length: null, digest: null })
+      const isText = isEditable(path, mediaType, length)
+      if (r.readOnly === false && !isText) throw new ToolkitError(`Document "${r.key}" can't have readOnly false. Only a Markdown text in UTF-8 with at most 1 MB can be edited`)
+      const editing = isText ? { text: digest, readOnly: r.readOnly } : { text: null, readOnly: null }
+      put('shipkeeperDocuments', r, { ...values, locator: null, ...editing }, { sourceKind: isText ? 'memo' : 'upload', filename: basename(r.file), mediaType, givenMediaType: r.mediaType !== undefined, length, digest })
+    } else put('shipkeeperDocuments', r, { ...values, locator: text(r.locator), text: null, readOnly: null }, { sourceKind: 'external', filename: null, mediaType: null, length: null, digest: null })
   }
   for (const r of lists.models) put('shipkeeperModels', r, { manufacturer: text(r.manufacturer), modelNumber: text(r.modelNumber), variant: text(r.variant), manuals: idList(r.manuals) })
   for (const r of lists.recommendations) {
@@ -670,6 +673,18 @@ function completeParts({ recurrence, lifecycle, start, deadline, sources }, aboa
     parts.sources = setUnion(sources.flatMap((s) => (cited(s).length ? cited(s) : [{ ...s, section: null }])), [])
   }
   return parts
+}
+
+/** Whether the server keeps a file as a text that can be edited (D113). It decides the same way, in src/files/text.ts. */
+function isEditable(path, mediaType, length) {
+  if (length > 1024 * 1024 || !(/^text\/(x-)?markdown$/i.test(mediaType) || /\.(md|markdown)$/i.test(path))) return false
+  const bytes = readFileSync(path)
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return false
+  }
+  return !bytes.includes(0)
 }
 
 /** Copies an attachment into the toolkit's own store, so later edits to it can't change a reviewed plan. */

@@ -237,6 +237,15 @@ describe('archives (D75, D76)', () => {
     }
   })
 
+  it('D113: includes the present text of a document that can be edited, as a file', async () => {
+    const log = await upload('Log', 'log.md', 'First')
+    s.put('shipkeeperDocuments', log, { revision: 1, readOnly: false })
+    s.memos.save({ principal: null }, s.catalog.documents.get(log).memoId!, 1, { content: 'Größe 5' })
+    service('A', '2027-01-02', [log, await upload('Photo', 'photo.jpg', 'ONE')])
+    const files = await unzip(await run({ format: 'csv', scope: 'all', archive: true }))
+    expect(Object.entries(files).filter(([n]) => n.startsWith('documents/')).map(([n, f]) => [n.slice(12), f.toString()])).toEqual([['log.md', 'Größe 5'], ['photo.jpg', 'ONE']])
+  })
+
   it('D77, D98: names who a document is from in the index, unless the people of a service are left out', async () => {
     const [yard, crew] = [party('Sender & Sons'), party('Worker')]
     const bill = external('Bill', 'Binder')
@@ -478,7 +487,7 @@ describe('exports under hostile or unlucky input', () => {
     unlinkSync(s.files!.path(s.fileKey(second)!))
     const failed = new Promise<Error>((done) => stream.once('error', done))
     stream.resume()
-    expect(await failed).toMatchObject({ code: 'ENOENT' })
+    expect(await failed).toMatchObject({ code: 'fileMissing' })
   })
 
   it.skipIf(process.platform === 'win32')('closes the file it was reading when a download is canceled', async () => {

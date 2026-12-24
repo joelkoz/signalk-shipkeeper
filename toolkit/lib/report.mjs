@@ -56,7 +56,8 @@ export function describeValue(type, group, value, named, id) {
     case 'usageLead': return amount(value)
     case 'fixedDate': return String(value)
     case 'paused': return value ? 'paused' : 'active'
-    case 'reminder': return value ? 'yes' : 'no'
+    case 'reminder': case 'readOnly': return value ? 'yes' : 'no'
+    case 'text': return `a text with the fingerprint ${String(value).slice(0, 8)}`
   }
   const any = (k, v) => (Array.isArray(v) && !GROUPS[type]?.[k] ? v.map((x) => any(null, x)).join(' and ') : describeValue(type, k, v, named, id))
   if (Array.isArray(value)) return list(value, (v) => any(null, v))
