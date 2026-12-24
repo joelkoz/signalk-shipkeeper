@@ -5,6 +5,7 @@
 First version.
 
 - Equipment with models, assemblies, systems and locations in one tree, including retirement and replacement
+- Notes on equipment, for settings, normal values and quirks, and links to Signal K paths and resources. Both are offered or kept when a unit is replaced
 - Maintenance schedules by date, usage or both, inherited from models or your own
 - Meters read from Signal K or by hand, kept on the equipment they measure, with support for replaced counters. Schedules find their equipment's meter themselves, and a replaced unit's meters move to its replacement
 - Tasks that ask for the reading of any meter, and reminders to read a meter by hand

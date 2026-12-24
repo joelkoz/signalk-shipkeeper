@@ -35,6 +35,8 @@ Keep a durable mapping from each stable input key to the sandbox ID and from eac
 
 A document can name who it is from, as `party` with the key of a person or organization (D98). Carry it as any other reference: create the person first, compare it by itself, and ask when both sides changed it. Left out, it says nothing, so an older `setup.json` works as before and never clears a person. An explicit null clears one. Never fill it in from the performer of a service. A copy of a vessel made before the field existed counts as naming nobody. If the vessel removed the person since, ask, and then send the document without naming anyone, or leave who it is from as it is there. Never hold back the document or its other edits for it, because services may rest on it. Both servers have to run a version that has the field. The error about a server that leaves it out says to update it.
 
+A unit can carry `notes` and `links` (D110). Compare the notes as one value and the links as one list. Left out, they say nothing, so an older `setup.json` never clears them. Null clears the notes, and an empty list the links. A unit that replaces another gets only what is written for it: neither is copied from the old one.
+
 Record enough progress to resume an interrupted transfer against the same destination and reviewed input. On uncertain outcomes reconcile by identity before retrying. Never use counts alone to infer success or assume a partially populated target belongs to the current transfer. For a populated destination, use the round-trip workflow below.
 
 ## Updating an existing installation (D50)

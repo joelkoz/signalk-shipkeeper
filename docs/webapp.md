@@ -134,7 +134,7 @@ The list pane starts with two buttons, **Equipment list** and **Equipment types*
 
 List a unit under the unit it belongs to. List it also under each of its own systems, or its own location, unless a unit it is part of is already listed there. Every appearance opens the same record by stable ID. Arriving at a unit from elsewhere opens the rows above its first appearance. Units without a place, which only retired units can be, go last under **No system** or **No location**.
 
-Search and the **Installed**, **Retired** and **All** filter apply to the tree. Search finds units with every word of the text in their display name, manufacturer, model number, variant or serial number, and systems and locations with every word in their name (D100). Keep the rows that lead to a match, dimmed, and hide places with nothing to show. State how many units match, counting each once.
+Search and the **Installed**, **Retired** and **All** filter apply to the tree. Search finds units with every word of the text in their display name, manufacturer, model number, variant, serial number or notes, and systems and locations with every word in their name (D100, D110). Quote the notes in the row when nothing else about the unit has one of the words. Keep the rows that lead to a match, dimmed, and hide places with nothing to show. State how many units match, counting each once.
 
 A unit row shows the current reading of each meter that measures the unit, for example **Port Engine · 1,234 h**, so metered equipment stands out from the rest. Mark the most pressing known state of a unit: overdue, critical, due or uncertain. A folded row also counts overdue, critical and due work of the units in it. The unit rows in the details link each count to the corresponding work or schedule view.
 
@@ -151,6 +151,8 @@ The provider applies branch expansion, search, intersection and deduplication by
 ## Component detail (D57)
 
 Show the component name, manufacturer, model, serial number, installation status, location, systems and physical parent when available. Provide links to its model and child units. Its manuals are under [Documents](#documents-of-tasks-and-equipment-d89).
+
+Show the notes of the unit whole beneath these, and its links by their name with the kind and the target (D110). Leave both headings out when there is nothing. A link is text and is not opened. In the form each link has a row of its own, where a problem with it is shown, and a row that was never filled in is not saved. The form for a replacement starts with the links of the old unit and says that its notes stay with it.
 
 A **Meters** panel lists the meters that measure the unit (D17), with their current readings, and the meters it uses from a unit it is part of. There is no separate Meters destination: every meter is reached through its equipment. **Add meter** opens the meter form in a dialog. The form shows the unit it measures without letting it change. To put a meter on another unit, delete it and add it there. Each of the unit's own meters has **Enter reading**, unless Signal K alone supplies it, **Edit meter** and **Delete**, also in dialogs over the unit. A second meter of a kind the unit already has is refused. Deleting is refused while a service, a due point or a starting point holds one of its readings. Choosing a meter opens its own page beside the tree, with the unit selected, for its readings, counter changes and readings waiting for review. Back returns to the unit. Keep the selected unit visible while navigating its work and history.
 

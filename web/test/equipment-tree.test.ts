@@ -40,6 +40,12 @@ describe('the equipment tree', () => {
     const keys = (nodes: Node[]): string[] => nodes.flatMap((n) => [n.key, ...keys(n.children)])
     expect(new Set(keys(tree)).size).toBe(keys(tree).length)
   })
+  it('D110: finds a unit by its notes, and quotes them where nothing else explains the match', () => {
+    const noted = [unit('Charger', { systemIds: ['Electrical'], notes: 'Never equalize' }), unit('Equalizer', { systemIds: ['Electrical'], notes: 'Never equalize' })]
+    const found = equipmentTree('system', systems, noted, { search: 'equalize', status: 'installed' })
+    expect(found[0]!.children.map((n) => [n.name, n.notes])).toEqual([['Charger', 'Never equalize'], ['Equalizer', undefined]])
+    expect(equipmentTree('system', systems, noted, ALL)[0]!.children.every((n) => n.notes === undefined)).toBe(true)
+  })
   it('keeps what leads to a match, and hides empty places', () => {
     expect(drawn(equipmentTree('system', systems, units, { search: ' imp-9 ', status: 'installed' }))).toEqual([
       '(Propulsion)', '  (Raw Water)', '    (Pump)', '      Impeller', '  (Engine)', '    (Pump)', '      Impeller'

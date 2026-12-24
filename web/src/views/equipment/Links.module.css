@@ -9,7 +9,7 @@
 }
 .links legend {
   padding: 0;
-  font-weight: 500;
+  font-weight: 600;
 }
 .link {
   display: grid;
@@ -33,24 +33,26 @@
 .add {
   justify-self: start;
 }
-@container (min-width: 38rem) {
+/* A path is long, so it keeps the width, with its name beneath it */
+@container (min-width: 34rem) {
   .link {
-    grid-template-columns: 11rem minmax(0, 3fr) minmax(0, 2fr) auto;
+    grid-template-columns: 13rem minmax(0, 1fr) auto;
     align-items: start;
   }
   .link > :not(.remove) {
-    grid-column: auto;
+    grid-column: 2;
+  }
+  .link > :first-child {
+    grid-column: 1;
   }
   .remove {
-    grid-area: 1 / 4;
+    grid-area: 1 / 3;
     align-self: start;
     margin-top: 1.6rem;
   }
 }
 /* On the page of a unit */
 .known {
-  display: grid;
-  gap: var(--mantine-spacing-md);
   margin-top: var(--mantine-spacing-md);
 }
 .known h3 {

@@ -11,6 +11,18 @@ Show the owner the systems and locations before you enter equipment. They are ea
 
 `put_component` needs a name, a location and at least one system. Everything else can come later.
 
+## Notes worth keeping
+
+A unit has `notes` for what the next person should know about it. When you go through the equipment with the owner, ask for each important unit, or for a group of them:
+
+- **Settings:** charge voltages, a pressure switch, a thermostat, a jumper.
+- **Normal values:** the temperature under way, the pressure at idle, the current that a pump draws.
+- **Quirks:** a noise that means nothing, a valve that turns the other way, where the reset button is.
+
+Write what the owner says, with its unit of measure, and who said it if that matters. What a manual says about every unit of a model belongs in the manual and not here. A fault is a task, and what was done is a service. Leave codes and key locations out, as everywhere.
+
+`links` lead to where the unit is found elsewhere on the Signal K server. Offer to add them if you can see the server's data: a `signalkPath` for its live values, such as `electrical.batteries.house.voltage`, and a `signalkResource` for a record that another plugin has of it, such as `waypoints/<id>`. Check with the owner that a path belongs to this unit and not to its twin. `put_component` replaces the whole list, so send every link that should stay.
+
 ## From a survey
 
 Note the survey date and page for each item in your own working notes. Merge repeated mentions of one unit, using serial number, position and place to tell units apart. Ask about anything you can't tell apart.
@@ -19,7 +31,7 @@ An hour reading in a survey was true on that date. It is not today's reading and
 
 ## Equipment that has been replaced
 
-To keep the history of a unit that is gone, register it, enter its service, then call `retire_component` with the `replacement`. First call `review_retirement` for the parts and open work you have to decide on. Give `removedOn` only if the date is known.
+To keep the history of a unit that is gone, register it, enter its service, then call `retire_component` with the `replacement`. First call `review_retirement` for the parts and open work you have to decide on. Give `removedOn` only if the date is known. Its notes stay with it. The review lists its links: ask which of them hold for the new unit, and send those as `replacement.links`.
 
 If you registered something by mistake, use `remove_record` instead.
 

@@ -1298,7 +1298,7 @@ A gives up what a good agent is for: adding a task, and recording work and notes
 
 D101 rejected B because it hides what ShipKeeper can do, and because a client cannot tell a look from a deletion when both go through one tool. C has neither fault. The tools for most sessions are in the list with everything they take. The names of all the others are in the description of `describe_tools`, which every client shows to its agent. Three run tools keep reading, writing and deleting apart.
 
-**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 46 KB for a writer and 19 KB for a reader. (With D109 it is 30 tools, 47 KB and 20 KB.)
+**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 46 KB for a writer and 19 KB for a reader. (With D109 and D110 it is 30 tools, 49 KB and 20 KB.)
 
 - An operation says itself that it is an everyday one, or a destructive one, where it is declared. The generated reference documents every tool, and how each is reached.
 - `describe_tools` gives the description and the arguments of up to 20 tools in one call. A name that is wrong, or that the account may not use, is listed apart and does not cost the others. Without names it gives one line about each.
@@ -1391,6 +1391,30 @@ C would no longer give the file as it is stored, or it would send a photo of 8 M
 - It is an everyday tool (D105), and REST has the same operation. The webapp goes on showing the stored file itself (D93).
 - Pages of a scanned PDF are not shown this way. That would need a program that draws PDFs.
 
+## D110 · Notes and links on equipment (accepted)
+
+Settled with the owner on December 24, 2026. What someone knows about a unit had no place of its own: the charger's settings, a pressure that is normal, a noise that means nothing. It ended up in the notes of some task, or nowhere. And an agent that looked into a fault could not tell which live values, or which record of another plugin, belong to the unit.
+
+**Question.** How does a unit lead to what belongs to it elsewhere on the server?
+
+- A. A field of its own for each kind, such as one for its circuit in a wiring plugin. (rejected)
+- **B. A list of links, each with a kind, a target and an optional name.** (chosen)
+- C. Only as text in the notes. (rejected)
+
+A would tie ShipKeeper to one plugin. With C nobody could follow a link without guessing what is one.
+
+**Decision.** A unit has `notes`, a text, and `links`, a list of up to 50. Two kinds exist to begin with: a Signal K path, and a Signal K resource with its type and ID. A plugin that publishes its records as resources can be linked to without ShipKeeper knowing it. The rest:
+
+- Only the form of a target is checked, and never whether it exists. The plugin that has it can be turned off, or come later. A link that leads nowhere is no error, there or in the webapp.
+- A target is one text for every kind, so another kind needs no new field. That of a resource is its type and its ID with a slash between, as in its address.
+- The list is one value: a write replaces it, and one that leaves it out keeps it.
+- **When a unit is replaced, the notes stay with the old one.** They are about that unit, and a setting copied to another model could do harm. Its links are offered for the new one. The webapp fills them in, and the owner changes or removes them. Over the API nothing is copied unasked: the review lists the links, the new unit gets those that are sent, and the result names those that were not.
+- The search over everything and the one for equipment find words in the notes, and quote them when nothing else in the row has the word. The list of components goes on finding only by what its rows show (D102).
+- The overview of a unit gives both whole. Agents read the links with tools of their own, because ShipKeeper does not hand out the values of other plugins.
+- The webapp shows a link as text with its name. It does not open it: what is there is data for programs.
+- The setup toolkit carries both like any other value of a unit.
+- **Schema version 6** adds two columns and changes no other value. An older ShipKeeper refuses a database of a newer version, so going back needs a copy from before.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, and D109 shows pictures to an agent. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, and D110 adds notes and links to equipment. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
