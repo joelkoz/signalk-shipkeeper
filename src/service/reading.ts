@@ -289,7 +289,7 @@ export class DocumentTexts {
 }
 
 /** The parts of a memo put together again are exactly its text, so an edit can name any passage in them. */
-const memoParts = (text: string) => splitText(text, PART)
+export const memoParts = (text: string) => splitText(text, PART)
 /** A text file has no pages. These are what a caller asks for by number. */
 const textParts = (bytes: Uint8Array) => splitText(decodeText(bytes), PART)
 

@@ -5,8 +5,8 @@ import type { ComponentLink, Meter, TaskTarget } from '../domain/types.js'
 import { Briefs, compact } from './briefs.js'
 import { invalid } from './errors.js'
 import { documentFields } from './filters.js'
-import { type Contents, MAX_TEXT_BYTES } from './reading.js'
-import { finder, wordsOf } from './search.js'
+import { type Contents, MAX_TEXT_BYTES, memoParts } from './reading.js'
+import { finder, fold, wordsOf } from './search.js'
 import type { Services } from './services.js'
 
 const DEFAULT_ROWS = 10
@@ -85,10 +85,17 @@ export function equipmentOverview(services: Services, componentId: string, { lim
       comingUp: section(queries.upcoming({ componentId, includeSubcomponents }), limit, briefs.schedule),
       services: section(done.items, limit, briefs.task, done.total),
       canceledTasks: queries.canceledWork({ target, includeSubcomponents }, { pageSize: 1 }).total,
+      incidents: section(incidentsAbout(services, [componentId, ...(includeSubcomponents ? below : [])], around), limit, briefs.incident),
       meters: meters.list().filter((m: Meter) => counted.has(m.componentId)).map(briefs.meter),
       documents: section(queries.relatedDocuments(target, includeSubcomponents), limit, briefs.relatedDocument)
     })
   })
+}
+
+/** Those that involve any of these units, or a system or unit around them. */
+function incidentsAbout({ incidents, queries }: Services, units: string[], around: TaskTarget[]) {
+  const about = queries.scoped({ targets: [...units.map((id) => ({ kind: 'component' as const, id })), ...around] })
+  return incidents.list().filter((i) => about(i.targets))
 }
 
 /** It must not pass for "nothing ever happened to it", and a unit can be on record without a link. */
@@ -149,8 +156,21 @@ function everywhere(services: Services, search: string, limit: number, contents:
     })
     // What a document is about comes before what it mentions.
     .sort((a, b) => Number(a.foundIn.length > 0) - Number(b.foundIn.length > 0))
+  const incidents = services.incidents.list().flatMap((incident) => {
+    // All notes in a row, so that words of one search can be in different ones.
+    const parts = incident.notes.flatMap((note) => memoParts(services.memos.read(note.memoId).content).map((text, i) => ({ text, folded: fold(text), note, part: i + 1 })))
+    const found = find([incident.title, incident.cause], { summary: incident.summary, notes: incident.notes.map((n) => n.title).join(', ') }, parts)
+    if (!found) return []
+    const foundIn = found.map((excerpt) => {
+      if (excerpt.field !== 'content') return excerpt
+      const { note, part } = parts[excerpt.part! - 1]!
+      return { field: 'content', text: excerpt.text, note: note.title, memoId: note.memoId, part }
+    })
+    return [{ ...incident, foundIn }]
+  })
   const sections = {
     equipment: section(units, limit, briefs.component),
+    incidents: section(incidents, limit, briefs.incident),
     openTasks: section(open.items, limit, briefs.task, open.total),
     returnedTasks: section(returned, limit, briefs.task),
     services: section(history.items, limit, briefs.task, history.total),

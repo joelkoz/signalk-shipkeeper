@@ -36,7 +36,8 @@ export const RESOURCES = {
   shipkeeperDocuments: { table: 'documents', label: 'document' },
   shipkeeperMeters: { table: 'meters', label: 'meter' },
   shipkeeperDefinitions: { table: 'definitions', label: 'schedule' },
-  shipkeeperTasks: { table: 'tasks', label: 'task' }
+  shipkeeperTasks: { table: 'tasks', label: 'task' },
+  shipkeeperIncidents: { table: 'incidents', label: 'incident' }
 } as const
 export type ResourceType = keyof typeof RESOURCES
 export const RESOURCE_TYPES = Object.keys(RESOURCES) as ResourceType[]

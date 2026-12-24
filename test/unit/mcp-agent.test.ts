@@ -29,8 +29,8 @@ it('sends a tool list that leaves room for the work', async () => {
   const reader = await startAgent(() => boat.services, { write: false })
   // Every session of an agent reads this list before it can do anything. If a new tool goes past
   // the limit, first look for text that is there twice. Raise it rather than cut what an agent needs.
-  expect(await size(agent)).toBeLessThan(52_000)
-  expect(await size(reader)).toBeLessThan(22_000)
+  expect(await size(agent)).toBeLessThan(58_000)
+  expect(await size(reader)).toBeLessThan(24_000)
   await reader.close()
 })
 
@@ -206,6 +206,7 @@ describe('lists (D102)', () => {
       boat.services.catalog.createUpload(randomUUID(), { title: 'Log', type: 'notes', originalFilename: 'log.md', mediaType: 'text/markdown' }, { memoId, readOnly: false })
       return memoId
     })
+    boat.create('shipkeeperIncidents', { title: 'Engine overheated', targets: [{ kind: 'component', id: engine }], causeCertainty: 'suspected', cause: 'Worn impeller', taskIds: [service, job] })
     return { yard, model, manual, engine, meter, invoice, service, job, memo }
   }
 

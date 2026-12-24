@@ -10,6 +10,7 @@ import type {
   DueEvaluation,
   DuePoints,
   Forecast,
+  Incident,
   Meter,
   Procedure,
   Quantity,
@@ -175,6 +176,26 @@ export class Briefs {
       tasks: tasks.slice(0, USES).map((t) => compact({ taskId: t.taskId, title: t.title, state: t.state, serviceDate: t.serviceDate, targetName: t.targetName }))
     })
   documentLink = ({ documentId, section }: DocumentLink): Row => compact({ ...this.document(this.services.catalog.documents.get(documentId)), section })
+
+  incident = (i: Incident & { foundIn?: Excerpt[] }): Row => {
+    const { core } = this.services
+    const open = i.taskIds.filter((id) => ['pending', 'returned'].includes(String(core.row('shipkeeperTasks', id).state)))
+    return compact({
+      id: i.id,
+      title: i.title,
+      status: i.status,
+      startedOn: i.startedOn,
+      startedAt: i.startedAt,
+      causeCertainty: i.causeCertainty,
+      cause: i.cause,
+      involved: i.targets.map((t) => this.services.queries.targetName(t)),
+      openTasks: open.length || null,
+      tasks: i.taskIds.length || null,
+      notes: i.notes.length || null,
+      documents: i.documentIds.length || null,
+      foundIn: i.foundIn
+    })
+  }
 
   meter = (m: Meter): Row =>
     compact({

@@ -24,7 +24,7 @@ it('keeps apart what deletes or overwrites, so that a client can ask before it (
   // A deliberate list. An operation that joins it, or leaves it, changes what an owner is asked about.
   expect(TOOLS.filter((t) => t.destructive).map((t) => t.name).sort()).toEqual([
     'change_component_model', 'change_recommendation', 'change_schedule', 'correct_service', 'delete_service_entry', 'dismiss_held_readings',
-    'remove_recommendation', 'remove_record', 'retire_component', 'undo_completion'
+    'remove_incident_note', 'remove_recommendation', 'remove_record', 'retire_component', 'undo_completion'
   ])
   expect(TOOLS.filter((t) => t.destructive && t.access !== 'write')).toEqual([])
 })
@@ -79,7 +79,7 @@ it('sends every list that can grow in pages, and names the rest (D102)', () => {
   const whole = TOOLS.filter((t) => t.output && !t.pages && holds(t.output)).map((t) => t.name)
   // Lists that cannot grow long, that say how many there are in all, or that a decision has to cover from end to end.
   expect(whole.sort()).toEqual([
-    'find_equipment_by_link', 'find_in_document', 'get_component', 'get_dashboard', 'get_equipment_overview', 'get_forecast', 'get_generation_status', 'get_model', 'get_recommendation', 'get_schedule', 'get_task', 'get_task_item', 'preview_meter_review',
+    'find_equipment_by_link', 'find_in_document', 'get_component', 'get_dashboard', 'get_equipment_overview', 'get_forecast', 'get_generation_status', 'get_incident', 'get_model', 'get_recommendation', 'get_schedule', 'get_task', 'get_task_item', 'preview_meter_review',
     'preview_retirement', 'read_document', 'retire_component', 'review_model_change', 'review_recommendation_change', 'review_recommendation_removal',
     'review_retirement', 'review_schedule_change', 'search_everything'
   ])

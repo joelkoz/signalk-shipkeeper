@@ -1,0 +1,247 @@
+// What went wrong, and how it was worked out (D115, D116).
+import { randomUUID } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Incident } from '../../src/domain/types.js'
+import { type Agent, startAgent } from './mcp-agent.js'
+import { Boat, ann, vessel } from './acceptance-boat.js'
+
+let boat: Boat
+beforeEach(() => void (boat = new Boat('2027-03-05T12:00:00Z')))
+afterEach(() => {
+  boat.services.texts.stop()
+  boat.dispose()
+  expect(boat.errors).toEqual([])
+})
+const incident = (more: object = {}) => boat.create('shipkeeperIncidents', { title: 'Pump room flooded', ...more })
+const get = (id: string) => boat.services.incidents.get(id)
+const edit = (id: string, change: object) => boat.services.put('shipkeeperIncidents', id, { revision: get(id).revision, ...change })
+const list = (query: Record<string, string> = {}) => (boat.services.list('shipkeeperIncidents', query) as Incident[]).map((i) => i.title)
+const note = (id: string, title: string, content = title, notedOn: string | null = null) => boat.services.incidents.addNote(ann, id, { title, content, notedOn })
+const refused = (work: () => unknown): any => {
+  try {
+    work()
+  } catch (error) {
+    return error
+  }
+  throw new Error('was not refused')
+}
+const count = (table: string) => Number(boat.services.core.db.get(`SELECT count(*) AS n FROM ${table}`)!.n)
+
+describe('an incident', () => {
+  it('needs only a title, and leaves everything else unknown', () => {
+    expect(get(incident())).toMatchObject({ status: 'open', startedOn: null, startedAt: null, summary: null, causeCertainty: 'unknown', cause: null, targets: [], taskIds: [], documentIds: [], notes: [], revision: 1 })
+    expect(refused(() => incident({ title: ' ' })).fields).toHaveProperty('title')
+    expect(refused(() => incident({ status: 'solved' })).fields).toHaveProperty('status')
+    expect(refused(() => incident({ summary: 'x'.repeat(4001) })).fields).toHaveProperty('summary')
+  })
+
+  it('keeps the status and the cause independent, and a cause always with how sure anyone is', () => {
+    const id = incident()
+    edit(id, { status: 'closed' })
+    expect(get(id)).toMatchObject({ status: 'closed', causeCertainty: 'unknown' })
+    expect(refused(() => edit(id, { cause: 'Shaft seal' })).fields).toHaveProperty('causeCertainty')
+    expect(refused(() => edit(id, { causeCertainty: 'suspected' })).fields).toHaveProperty('cause')
+    edit(id, { causeCertainty: 'suspected', cause: 'Shaft seal', status: 'watching' })
+    edit(id, { causeCertainty: 'confirmed' })
+    expect(get(id)).toMatchObject({ status: 'watching', causeCertainty: 'confirmed', cause: 'Shaft seal' })
+    expect(refused(() => edit(id, { causeCertainty: 'unknown' })).fields).toHaveProperty('causeCertainty')
+    edit(id, { causeCertainty: 'unknown', cause: null, status: 'open' })
+    expect(get(id)).toMatchObject({ status: 'open', cause: null })
+  })
+
+  it('takes the day from the moment, and never makes up either', () => {
+    const id = incident({ startedAt: '2027-03-03T23:30:00-05:00' })
+    expect(get(id)).toMatchObject({ startedAt: '2027-03-04T04:30:00.000Z', startedOn: '2027-03-04' })
+    expect(refused(() => edit(id, { startedOn: '2027-03-01' })).fields).toHaveProperty('startedOn')
+    edit(id, { startedOn: '2027-03-01', startedAt: null })
+    expect(get(id)).toMatchObject({ startedAt: null, startedOn: '2027-03-01' })
+    edit(id, { startedAt: '2027-03-02T10:00:00Z' })
+    expect(get(id).startedOn).toBe('2027-03-02')
+    edit(id, { title: 'Renamed' })
+    expect(get(id)).toMatchObject({ startedOn: '2027-03-02', title: 'Renamed' })
+    for (const startedAt of ['2027-03-02', '2027-03-02T10:00:00', 'now']) expect(refused(() => edit(id, { startedAt })).fields, startedAt).toHaveProperty('startedAt')
+  })
+
+  it('names units, systems and places, and keeps a list that an edit leaves out', () => {
+    const pump = boat.component('Raw water pump')
+    const { locationId, systemIds } = boat.services.catalog.components.get(pump)
+    const targets = [{ kind: 'system', id: systemIds[0] }, { kind: 'component', id: pump }, { kind: 'component', id: pump }, { kind: 'location', id: locationId }]
+    const id = incident({ targets })
+    expect(get(id).targets).toEqual([{ kind: 'component', id: pump }, { kind: 'location', id: locationId }, { kind: 'system', id: systemIds[0] }])
+    edit(id, { summary: 'Slowly' })
+    expect(get(id).targets).toHaveLength(3)
+    expect(refused(() => edit(id, { targets: [{ kind: 'component', id: randomUUID() }] })).code).toBe('missingReference')
+    expect(refused(() => boat.services.remove('shipkeeperComponents', pump, 1)).details.references).toEqual({ incidents: 1 })
+    expect(refused(() => boat.services.remove('shipkeeperLocations', locationId!, 1)).details.references).toMatchObject({ incidents: 1 })
+    edit(id, { targets: [] })
+    boat.services.remove('shipkeeperComponents', pump, 1)
+  })
+
+  it('stays with a unit that is retired', () => {
+    const pump = boat.component('Raw water pump')
+    const id = incident({ targets: [{ kind: 'component', id: pump }] })
+    const result = boat.services.lifecycle.retire(pump, { expectedRevision: 1, replacement: { displayName: 'New pump', ...(({ locationId, systemIds }) => ({ locationId, systemIds }))(boat.services.catalog.components.get(pump)) } } as never) as any
+    expect(get(id).targets).toEqual([{ kind: 'component', id: pump }])
+    expect(list({ componentId: pump })).toEqual(['Pump room flooded'])
+    expect(result).toBeTruthy()
+    edit(id, { status: 'watching' })
+  })
+})
+
+describe('tasks and documents', () => {
+  it('belong to any number of incidents, in any state, without changing', () => {
+    const task = boat.create('shipkeeperTasks', { title: 'Replace the seal', target: vessel })
+    const [a, b] = [incident({ title: 'A', taskIds: [task] }), incident({ title: 'B' })]
+    boat.services.incidents.linkTask(b, task, true)
+    boat.services.incidents.linkTask(b, task, true)
+    expect([get(b).taskIds, get(b).revision, boat.task(task).revision]).toEqual([[task], 2, 1])
+    expect(list({ taskId: task })).toEqual(['A', 'B'])
+    boat.services.tasks.complete(ann, task, 1, { serviceDate: '2027-03-05', dateQuality: 'actual' })
+    expect(get(a)).toMatchObject({ status: 'open', taskIds: [task] })
+    boat.services.incidents.linkTask(b, task, false)
+    expect(get(b).taskIds).toEqual([])
+    expect(refused(() => boat.services.incidents.linkTask(b, randomUUID(), true)).status).toBe(404)
+  })
+
+  it('lose the link when a mistaken service entry is deleted', () => {
+    const entry = boat.past({ dateQuality: 'unknown' })
+    const id = incident({ taskIds: [entry] })
+    boat.services.tasks.deleteEntry(entry, boat.task(entry).revision)
+    expect(get(id)).toMatchObject({ taskIds: [], revision: 2 })
+  })
+
+  it('links documents like a task does, and protects them while they are linked', () => {
+    const photo = boat.create('shipkeeperDocuments', { title: 'Seal', type: 'photo', locator: 'Phone' })
+    const id = incident()
+    boat.services.catalog.link('incident', id, photo)
+    expect(get(id)).toMatchObject({ documentIds: [photo], revision: 2 })
+    expect(refused(() => boat.services.remove('shipkeeperDocuments', photo, 1)).details.references).toEqual({ incidents: 1 })
+    edit(id, { documentIds: [] })
+    boat.services.remove('shipkeeperDocuments', photo, 1)
+  })
+})
+
+describe('notes', () => {
+  it('are listed by date, and are kept up to date as memos', () => {
+    const id = incident()
+    note(id, 'Undated')
+    const { memoId } = note(id, 'Testing', 'Relay clicks', '2027-03-05')
+    note(id, 'What we found', 'Water', '2027-03-03')
+    expect(get(id).notes.map((n) => n.title)).toEqual(['What we found', 'Testing', 'Undated'])
+    const changed: string[] = []
+    boat.services.core.onChanges((changes) => changed.push(...changes.map((c) => `${c.type}/${c.id}`)))
+    boat.later()
+    expect(boat.services.memos.save(ann, memoId, 1, { edits: [{ oldText: 'clicks', newText: 'is dead' }] })).toEqual({ memoId, revision: 2 })
+    expect(get(id).notes[1]).toMatchObject({ revision: 2, savedAt: boat.now, byteLength: 13 })
+    // Whoever edits the incident itself is not interrupted by that.
+    expect([changed, get(id).revision]).toEqual([[`shipkeeperIncidents/${id}`], 1])
+    expect(boat.services.memos.read(memoId).readOnly).toBe(false)
+    expect(refused(() => note(id, 'Empty', ' ')).fields).toHaveProperty('content')
+    expect(boat.services.catalog.documents.list()).toEqual([])
+  })
+
+  it('can be renamed, dated and moved to another incident', () => {
+    const [a, b] = [incident(), incident({ title: 'Again' })]
+    const { noteId, memoId } = note(a, 'Testing')
+    boat.services.incidents.changeNote(noteId, { title: 'Testing the pump', notedOn: '2027-03-04' })
+    boat.services.incidents.changeNote(noteId, { incidentId: b })
+    expect(get(a).notes).toEqual([])
+    expect(get(b).notes).toMatchObject([{ id: noteId, title: 'Testing the pump', notedOn: '2027-03-04', memoId }])
+    expect(refused(() => boat.services.incidents.changeNote(noteId, { incidentId: randomUUID() })).fields).toHaveProperty('incidentId')
+  })
+
+  it('are deleted with all their versions, alone or with the incident, and tasks and documents stay', () => {
+    const task = boat.create('shipkeeperTasks', { title: 'Replace the seal', target: vessel })
+    const photo = boat.create('shipkeeperDocuments', { title: 'Seal', type: 'photo', locator: 'Phone' })
+    const id = incident({ taskIds: [task], documentIds: [photo] })
+    const [first, second] = [note(id, 'One'), note(id, 'Two')]
+    boat.services.memos.save(ann, first.memoId, 1, { content: 'Changed' })
+    expect(refused(() => boat.services.incidents.removeNote(first.noteId, 1)).code).toBe('staleRevision')
+    boat.services.incidents.removeNote(first.noteId, 2)
+    expect([count('memos'), count('memo_revisions')]).toEqual([1, 1])
+    expect(refused(() => boat.services.remove('shipkeeperIncidents', id, 7)).code).toBe('staleRevision')
+    boat.services.remove('shipkeeperIncidents', id, 1)
+    expect(['incidents', 'incident_notes', 'incident_tasks', 'memos', 'memo_revisions', 'document_links'].map(count)).toEqual([0, 0, 0, 0, 0, 0])
+    expect(refused(() => boat.services.memos.read(second.memoId)).status).toBe(404)
+    expect([boat.task(task).title, boat.services.catalog.documents.get(photo).title]).toEqual(['Replace the seal', 'Seal'])
+  })
+})
+
+describe('finding incidents', () => {
+  it('lists open ones first, then those being watched, the latest first in each', () => {
+    incident({ title: 'Old', startedOn: '2026-01-01' })
+    incident({ title: 'Closed', status: 'closed', startedOn: '2027-03-01' })
+    incident({ title: 'Undated' })
+    incident({ title: 'Watched', status: 'watching', startedOn: '2027-02-01' })
+    incident({ title: 'Morning', startedAt: '2027-03-01T08:00:00Z' })
+    incident({ title: 'Evening', startedAt: '2027-03-01T20:00:00Z' })
+    expect(list()).toEqual(['Evening', 'Morning', 'Old', 'Undated', 'Watched', 'Closed'])
+    expect(list({ status: 'watching' })).toEqual(['Watched'])
+  })
+
+  it('narrows them by unit, with or without its parts, by system and by place', () => {
+    const engine = boat.component('Engine')
+    const pump = boat.component('Pump', { parentComponentId: engine })
+    const { locationId, systemIds } = boat.services.catalog.components.get(engine)
+    const beneath = boat.create('shipkeeperSystems', { name: 'Cooling', parentSystemId: systemIds[0] })
+    incident({ title: 'On the pump', targets: [{ kind: 'component', id: pump }] })
+    incident({ title: 'On cooling', targets: [{ kind: 'system', id: beneath }] })
+    incident({ title: 'On the boat' })
+    expect(list({ componentId: engine })).toEqual([])
+    expect(list({ assemblyId: engine })).toEqual(['On the pump'])
+    expect(list({ systemId: systemIds[0]! })).toEqual(['On cooling', 'On the pump'])
+    expect(list({ locationId: locationId! })).toEqual(['On the pump'])
+  })
+
+  it('finds them by what their notes say, and says where', async () => {
+    const id = incident({ causeCertainty: 'suspected', cause: 'Shaft seal' })
+    const { memoId } = note(id, 'Testing', `${'Nothing here. '.repeat(800)}\n\nThe float switch sticks.`)
+    note(id, 'What we found', 'Salt on the hose')
+    expect([list({ search: 'float' }), list({ search: 'seal salt' }), list({ search: 'diesel' })]).toEqual([['Pump room flooded'], ['Pump room flooded'], []])
+    const search = async (words: string) => ((await boat.services.texts.contents(), (await import('../../src/service/lookup.js')).searchEverything(boat.services, words)) as Promise<any>)
+    expect((await search('float')).incidents).toMatchObject({ total: 1, items: [{ id, status: 'open', cause: 'Shaft seal', notes: 2, foundIn: [{ field: 'content', note: 'Testing', memoId, part: 2, text: expect.stringContaining('float switch') }] }] })
+    expect((await search('float salt')).incidents.items[0].foundIn.map((f: any) => [f.note, f.part])).toEqual([['Testing', 2], ['What we found', 1]])
+    expect((await search('seal')).incidents.items[0].foundIn).toBeUndefined()
+  })
+})
+
+describe('over MCP (D116)', () => {
+  let agent: Agent
+  beforeEach(async () => void (agent = await startAgent(() => boat.services)))
+  afterEach(async () => {
+    expect(agent.errors).toEqual([])
+    await agent.close()
+  })
+
+  it('takes an incident from the first symptom to the cause', async () => {
+    const pump = boat.component('Raw water pump')
+    const id = randomUUID()
+    await agent.call('put_incident', { id, record: { title: 'Pump trips', startedAt: '2027-03-03T14:05:00Z', targets: [{ kind: 'component', id: pump }] } })
+    const { memoId } = await agent.call('add_incident_note', { requestId: randomUUID(), incidentId: id, title: 'Testing', notedOn: '2027-03-03', content: '- 14:20 breaker cold, 13.1 V' })
+    await agent.call('edit_memo', { requestId: randomUUID(), memoId, expectedRevision: 1, edits: [{ oldText: '13.1 V', newText: '13.1 V\n- 15:00 bearing 82 °C' }] })
+    const { revision } = await agent.call('get_incident', { id })
+    await agent.call('put_incident', { id, record: { revision, causeCertainty: 'suspected', cause: 'Worn bearing' } })
+    expect(await agent.call('get_incident', { id })).toMatchObject({ causeCertainty: 'suspected', notes: [{ title: 'Testing', revision: 2 }] })
+    expect((await agent.call('read_memo', { memoId })).content).toBe('- 14:20 breaker cold, 13.1 V\n- 15:00 bearing 82 °C')
+    expect((await agent.call('list_memo_revisions', { memoId })).items.every((v: any) => v.byAgent)).toBe(true)
+    expect((await agent.call('get_equipment_overview', { componentId: pump })).incidents).toMatchObject({ total: 1, items: [{ title: 'Pump trips', involved: ['Raw water pump'] }] })
+    expect((await agent.call('get_dashboard')).incidents).toMatchObject({ total: 1, items: [{ title: 'Pump trips', cause: 'Worn bearing' }] })
+    expect((await agent.call('list_incidents', { assemblyId: pump })).items).toHaveLength(1)
+    await agent.call('put_incident', { id, record: { revision: revision + 1, status: 'closed' } })
+    expect((await agent.call('get_dashboard')).incidents.total).toBe(0)
+  })
+
+  it('shows them to an account that may only read, which can change nothing', async () => {
+    const id = incident()
+    const { memoId } = note(id, 'Testing')
+    const reader = await startAgent(() => boat.services, { write: false })
+    expect((await reader.call('get_incident', { id })).notes).toHaveLength(1)
+    for (const [tool, args] of [
+      ['put_incident', { id, record: { revision: 1, title: 'x' } }],
+      ['add_incident_note', { requestId: randomUUID(), incidentId: id, title: 'x', content: 'x' }],
+      ['edit_memo', { requestId: randomUUID(), memoId, expectedRevision: 1, content: 'x' }]
+    ] as const) await expect(reader.call(tool, args), tool).rejects.toThrow()
+    expect(get(id)).toMatchObject({ revision: 1, title: 'Pump room flooded', notes: [{ revision: 1 }] })
+    await reader.close()
+  })
+})

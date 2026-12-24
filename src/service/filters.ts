@@ -1,6 +1,6 @@
 // What the ordinary record lists can be narrowed by, for REST, Signal K and MCP
 // alike (D102). Schedules, tasks and recommendations filter by ID themselves.
-import type { Document, Location, Meter, Party, ComponentModel, ScheduleTemplate, System, TaskDefinition, TaskInstance } from '../domain/types.js'
+import type { Document, Incident, Location, Meter, Party, ComponentModel, ScheduleTemplate, System, TaskDefinition, TaskInstance } from '../domain/types.js'
 import type { ResourceType } from './core.js'
 import { fold, matcher } from './search.js'
 import type { Services } from './services.js'
@@ -48,6 +48,16 @@ const FILTERS: { [T in ResourceType]?: (query: Query, services: Services) => Kee
     const matches = matcher(search)
     return (s: TaskDefinition) =>
       matches(s.procedure.title, queries.targetName(s.target)) && (severity === undefined || s.severity === (severity === 'none' ? null : severity))
+  },
+  shipkeeperIncidents: ({ status, componentId, assemblyId, systemId, locationId, taskId, search }, { memos, queries }) => {
+    const matches = matcher(search)
+    const unit = assemblyId ?? componentId
+    const about = queries.scoped({ target: unit === undefined ? undefined : { kind: 'component', id: unit }, includeSubcomponents: assemblyId !== undefined, systemId, locationId })
+    return (i: Incident) =>
+      (status === undefined || i.status === status) &&
+      (taskId === undefined || i.taskIds.includes(taskId)) &&
+      about(i.targets) &&
+      (!search || matches(i.title, i.summary, i.cause, ...i.notes.flatMap((n) => [n.title, memos.read(n.memoId).content])))
   },
   shipkeeperTasks: ({ componentId }) => ({ target }: TaskInstance) => componentId === undefined || (target.kind === 'component' && target.id === componentId)
 }

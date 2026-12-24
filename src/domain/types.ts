@@ -183,8 +183,43 @@ export interface MemoRevision {
   byteLength: number
   contentDigest: string
 }
-export type LinkOwnerKind = 'model' | 'template' | 'task'
-/** One link from a document to a model, recommendation or task (D29, D33, D43, D75, D76, D89). */
+/** Where an incident stands (D115). `watching` is after a fix that has not proven itself yet. */
+export const INCIDENT_STATUSES = ['open', 'watching', 'closed'] as const
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number]
+/** How sure anyone is of the cause. It is independent of the status. */
+export const CERTAINTIES = ['unknown', 'suspected', 'confirmed'] as const
+export type Certainty = (typeof CERTAINTIES)[number]
+/** One note of an incident. Its text is a memo (D112). */
+export interface IncidentNote {
+  id: string
+  title: string
+  notedOn: LocalDate | null
+  memoId: string
+  /** The latest version of its text, with when that was saved and its size. */
+  revision: number
+  savedAt: Instant | null
+  byteLength: number
+}
+/** Something that went wrong, with everything about it (D115). */
+export interface Incident {
+  id: string
+  revision: number
+  title: string
+  status: IncidentStatus
+  startedOn: LocalDate | null
+  startedAt: Instant | null
+  summary: string | null
+  causeCertainty: Certainty
+  cause: string | null
+  /** Everything involved. Empty for the vessel as a whole. */
+  targets: Exclude<TaskTarget, { kind: 'vessel' }>[]
+  taskIds: string[]
+  documentIds: string[]
+  notes: IncidentNote[]
+}
+
+export type LinkOwnerKind = 'model' | 'template' | 'task' | 'incident'
+/** One link from a document to a model, recommendation, task or incident (D115, D29, D33, D43, D75, D76, D89). */
 export interface DocumentLink {
   ownerKind: LinkOwnerKind
   ownerId: string

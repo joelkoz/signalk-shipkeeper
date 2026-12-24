@@ -54,6 +54,13 @@ export const optionalDate: Parse = (value, field) => {
   if (value !== null && !isLocalDate(value)) throw invalid(field, `${field} must be a date such as 2027-01-31, or null`)
   return value
 }
+/** An exact moment, stored as every other one so that they can be compared. */
+export const optionalInstant: Parse = (value, field) => {
+  if (value === null) return null
+  const at = typeof value === 'string' && /T.*(Z|[+-]\d\d:?\d\d)$/i.test(value) ? new Date(value) : null
+  if (!at || Number.isNaN(at.getTime())) throw invalid(field, `${field} must be a moment with its time zone, such as 2027-01-31T14:05:00Z, or null`)
+  return at.toISOString()
+}
 export const oneOf =
   (...choices: string[]): Parse =>
   (value, field) => {

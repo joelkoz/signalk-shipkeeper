@@ -12,6 +12,7 @@ import { NOT_EDITABLE } from './catalog-records.js'
 import { ServiceError, invalid, notFound } from './errors.js'
 import { narrow } from './filters.js'
 import { Generation, type GenerationWarning, type ReadOutcome, type Timers } from './generation.js'
+import { Incidents } from './incidents.js'
 import { Lifecycle } from './lifecycle.js'
 import { Memos } from './memos.js'
 import { Meters } from './meters.js'
@@ -61,6 +62,7 @@ export class Services {
   readonly #stores: Record<ResourceType, Store>
   readonly files: FileStore | null
   readonly memos: Memos
+  readonly incidents: Incidents
   readonly texts: DocumentTexts
   readonly pictures: DocumentPictures
   readonly vesselName: () => string | null
@@ -92,13 +94,14 @@ export class Services {
       readMeters: options.readMeters
     })
     this.files = options.files ?? null
-    this.memos = new Memos(core)
     // Whichever it is, one file at a time.
     const turns = new Turns(WAITING)
     this.texts = new DocumentTexts(this, options.pdf ?? new PdfReader({}, turns))
     this.pictures = new DocumentPictures(this, options.images ?? new ImageReader({}, turns))
     this.vesselName = options.vesselName ?? (() => null)
     this.#latestSample = options.latestSample ?? (async () => null)
+    this.memos = new Memos(core)
+    this.incidents = new Incidents(core, this.memos)
     const { catalog, meters, schedules, tasks, lifecycle } = this
     this.#stores = {
       shipkeeperSystems: catalog.systems,
@@ -110,7 +113,8 @@ export class Services {
       shipkeeperMeters: meters,
       shipkeeperTemplates: { list: (q) => lifecycle.templates(q.modelId), put: (id, i) => lifecycle.putTemplate(id, i) },
       shipkeeperDefinitions: schedules,
-      shipkeeperTasks: tasks
+      shipkeeperTasks: tasks,
+      shipkeeperIncidents: this.incidents
     }
   }
 
@@ -202,6 +206,7 @@ export class Services {
 
   remove(type: ResourceType, id: string, expectedRevision: number): void {
     if (type === 'shipkeeperMeters') this.meters.remove(id, expectedRevision)
+    else if (type === 'shipkeeperIncidents') this.incidents.remove(id, expectedRevision)
     else if (type === 'shipkeeperDefinitions') this.tasks.removeDefinition(id, expectedRevision)
     else if (type === 'shipkeeperTasks' || type === 'shipkeeperTemplates') {
       throw new ServiceError(

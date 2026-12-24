@@ -114,7 +114,7 @@ describe('migrations', () => {
     old.close()
     const db = new Database(file)
     expect(db.all('SELECT * FROM documents ORDER BY id')).toEqual(before.map((d) => ({ ...d, party_id: null, memo_id: null, read_only: 1 })))
-    expect(db.all('SELECT * FROM document_links')).toEqual(links)
+    expect(db.all('SELECT * FROM document_links')).toEqual(links.map((l) => ({ ...l, incident_id: null })))
     const plan = db.all("EXPLAIN QUERY PLAN SELECT count(*) FROM documents WHERE party_id = 'p'")
     expect(JSON.stringify(plan)).toContain('documents_party')
     expect(() => db.transaction(() => db.run("UPDATE documents SET party_id = 'nobody'"))).toThrow(/FOREIGN KEY/)
@@ -183,7 +183,7 @@ describe('migrations', () => {
           expect(Buffer.from(String(memo!.content)).equals(Buffer.from(file.bytes))).toBe(true)
         }
         expect(db.get('SELECT count(*) AS n FROM memos')!.n).toBe(3)
-        expect(db.all('SELECT * FROM document_links ORDER BY document_id')).toEqual(links)
+        expect(db.all('SELECT * FROM document_links ORDER BY document_id')).toEqual(links.map((l) => ({ ...l, incident_id: null })))
         expect(db.all('PRAGMA foreign_key_check')).toEqual([])
         expect(JSON.stringify(db.all("EXPLAIN QUERY PLAN SELECT count(*) FROM documents WHERE party_id = 'p'"))).toContain('documents_party')
         expect(uploads()).toEqual([keys.latin, keys.large, keys.zero, keys.changed, keys.other].sort())
@@ -215,6 +215,29 @@ describe('migrations', () => {
       old.close()
       expect(uploads()).toEqual(files)
     })
+  })
+
+  it('D115: keeps every link of a document, with what each is for', () => {
+    const old = new Database(file, MIGRATIONS.slice(0, 7))
+    old.transaction(() => {
+      old.run("INSERT INTO models (id, manufacturer, model_number) VALUES ('m', 'Acme', 'P1')")
+      old.run("INSERT INTO templates (id, model_id, procedure) VALUES ('r', 'm', '{}')")
+      old.run("INSERT INTO documents (id, title, type, source_kind, locator) VALUES ('d', 'Manual', 'manual', 'external', 'Shelf')")
+      old.run("INSERT INTO tasks (id, title, target_kind, state, created_at) VALUES ('t', 't', 'vessel', 'completed', 'now')")
+      old.run("INSERT INTO document_links (model_id, document_id) VALUES ('m', 'd')")
+      old.run("INSERT INTO document_links (template_id, document_id, section) VALUES ('r', 'd', '4-2'), ('r', 'd', NULL)")
+      old.run("INSERT INTO document_links (task_id, document_id, evidence) VALUES ('t', 'd', 1)")
+    })
+    const links = old.all('SELECT * FROM document_links ORDER BY rowid')
+    old.close()
+    for (let start = 0; start < 2; start++) {
+      const db = new Database(file)
+      expect(db.all('SELECT * FROM document_links ORDER BY rowid')).toEqual(links.map((l) => ({ ...l, incident_id: null })))
+      expect(db.all('PRAGMA foreign_key_check')).toEqual([])
+      expect(() => db.transaction(() => db.run("INSERT INTO document_links (model_id, document_id) VALUES ('m', 'd')"))).toThrow(/UNIQUE/)
+      expect(() => db.transaction(() => db.run("INSERT INTO document_links (document_id) VALUES ('d')"))).toThrow(/CHECK/)
+      db.close()
+    }
   })
 
   it('keeps service history when a later migration rebuilds the tasks table', () => {

@@ -225,6 +225,12 @@ export class Queries {
     }
   }
 
+  /** Whether something recorded about these is among what was asked for. Nothing in particular is the vessel as a whole. */
+  scoped(scope: Scope): (targets: TaskTarget[]) => boolean {
+    const inScope = this.#inScope(scope)
+    return (targets) => (targets.length ? targets.some(inScope) : inScope({ kind: 'vessel' }))
+  }
+
   #inScope({ target, includeSubcomponents = true, targets, systemId, locationId }: Scope): (target: TaskTarget) => boolean {
     const conditions: Array<(target: TaskTarget) => boolean> = []
     if (target?.kind === 'component' && includeSubcomponents) {

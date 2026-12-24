@@ -6,7 +6,7 @@
 // that. The descriptions reach REST clients, MCP agents, the webapp's types and
 // docs/reference, so they are written for whoever calls the API. Decisions
 // are named in src/domain/types.ts, and storage-only records in docs/storage.md.
-import { CATEGORIES, LINK_KINDS, PRIORITIES, QUALITIES, REASONS, SEVERITIES } from '../domain/types.js'
+import { CATEGORIES, CERTAINTIES, INCIDENT_STATUSES, LINK_KINDS, PRIORITIES, QUALITIES, REASONS, SEVERITIES } from '../domain/types.js'
 
 export interface Schema {
   type?: string
@@ -95,7 +95,7 @@ const category = (more = '') => nullable(oneOf(CATEGORIES, `Kind of work. Null i
 const severity = (more = '') => nullable(oneOf(SEVERITIES, `What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave.${more}`))
 const priority = (more = '') => oneOf(PRIORITIES, `How soon the owner wants it done, from low to urgent. Never inferred from severity.${more}`)
 const nUuid = (description?: string) => nullable(uuid(description))
-const nStr = (description?: string) => nullable(str(description))
+const nStr = (description?: string, more: Schema = {}) => nullable(str(description, more))
 const nDate = (description?: string) => nullable(date(description))
 const nNum = (description?: string) => nullable(num(description))
 const nInstant = (description?: string) => nullable(instant(description))
@@ -187,6 +187,10 @@ const componentBrief = {
   removedOn: opt(date('When a retired unit was removed.')),
   hasNotes: opt(bool('It has notes, which the whole record holds.')),
   links: opt(int('How many links it has.'))
+}
+const incidentFields = {
+  status: oneOf(INCIDENT_STATUSES, 'open: still a problem or being looked into. watching: a fix is in place, not proven yet. closed: the owner trusts that it is over.'),
+  causeCertainty: oneOf(CERTAINTIES, 'suspected is a guess that fits. confirmed was measured, seen or proven by the repair. Independent of the status.')
 }
 const documentBrief = {
   id,
@@ -414,14 +418,62 @@ export const SCHEMAS: Record<string, Schema> = {
     },
     'A Markdown text that can be edited, in one of its versions.'
   ),
+  Incident: obj(
+    {
+      id,
+      revision,
+      title: str('What happened, in a few words.'),
+      ...incidentFields,
+      startedOn: nDate('The day it was first seen. Null if unknown. Taken from startedAt if that is given.'),
+      startedAt: nInstant('The moment. Null if only the day is known.'),
+      summary: nStr('What happened, in short, as it is understood now. How it was worked out belongs in the notes.', { maxLength: 4000 }),
+      cause: nStr('The cause, as it is understood now. Null only while it is unknown.', { maxLength: 4000 }),
+      targets: list(
+        obj({ kind: oneOf(['component', 'system', 'location'], 'What it is.'), id: uuid('Its ID. It can be a retired unit.') }),
+        'Everything involved, also what only suffered from it. Empty for the vessel as a whole. A write replaces the list.'
+      ),
+      taskIds: list(uuid(), 'What is to be done about it, and the repairs. A write replaces the list.'),
+      documentIds: list(uuid(), 'Photos and other documents. A write replaces the list.'),
+      notes: list(
+        obj({
+          id: uuid('The note, for changeIncidentNote.'),
+          title: str('What it is called, such as Testing and diagnosis.'),
+          notedOn: nDate('The day it is about. Null if unknown.'),
+          memoId: uuid('Its text, for readMemo and editMemo.'),
+          revision: int('The latest version of the text, which editMemo needs.', { minimum: 1 }),
+          savedAt: nInstant('When that version was saved.'),
+          byteLength: int('Size of the text in bytes.')
+        }),
+        'Derived. Its notes by date, those without one last. Use addIncidentNote for a new one.'
+      )
+    },
+    'Something that went wrong, and how it was worked out. A task is something to do, and an incident is something that happened.'
+  ),
+  IncidentBrief: obj(
+    {
+      id,
+      title: str('What happened.'),
+      ...incidentFields,
+      startedOn: opt(date('The day it began.')),
+      startedAt: opt(instant('The moment it began.')),
+      cause: opt(str('The cause, as it is understood now.')),
+      involved: opt(list(str(), 'Names of the units, systems and locations involved. Left out for the vessel as a whole.')),
+      openTasks: opt(int('Tasks about it that are still to be done.')),
+      tasks: opt(int('All tasks about it, in any state.')),
+      notes: opt(int('How many notes it has.')),
+      documents: opt(int('How many documents it has.')),
+      foundIn: opt(list(ref('Excerpt'), 'Only for a search over everything. Where its words were found, for those that this row does not show.'))
+    },
+    'An incident in a short row.'
+  ),
   DocumentLink: obj(
     {
-      ownerKind: oneOf(['model', 'template', 'task'], 'model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service.'),
-      ownerId: uuid('The model, recommendation or task, as ownerKind says.'),
+      ownerKind: oneOf(['model', 'template', 'task', 'incident'], 'model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong.'),
+      ownerId: uuid('The model, recommendation, task or incident, as ownerKind says.'),
       documentId: uuid('The linked document.'),
       section: nStr('Page or section, for a recommendation. Null otherwise.')
     },
-    'A link from a document to a model, a recommendation or a task. A document can have many. Removing one leaves the others.'
+    'A link from a document to a model, a recommendation, a task or an incident. A document can have many. Removing one leaves the others.'
   ),
   RelatedDocument: obj(
     {
@@ -773,8 +825,10 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   Excerpt: obj(
     {
-      field: str("The field, such as description, notes, links or completion.notes, which are the notes on the service. content is what a text file says."),
-      part: opt(int('Only for content: which part of the file. readDocument reads it with this number as from.')),
+      field: str("The field, such as description, notes, links or completion.notes, which are the notes on the service. content is what a text file or a note of an incident says."),
+      part: opt(int('Only for content: which part of it. readDocument, or readMemo for a note, reads it with this number as from.')),
+      note: opt(str('Only for a note of an incident: what the note is called.')),
+      memoId: opt(uuid('Only for a note of an incident: its text, for readMemo.')),
       text: str('The text around the words, with … where something is left out.')
     },
     'A piece of a record in which words of a search were found.'
@@ -986,6 +1040,7 @@ export const SCHEMAS: Record<string, Schema> = {
       replaced: opt(refTo('ComponentBrief', 'The retired unit whose place it took. That unit keeps its own history.')),
       replacedBy: opt(refTo('ComponentBrief', 'The unit that took its place.')),
       parts: section('ComponentBrief', 'Its parts and theirs, retired ones last.'),
+      incidents: section('IncidentBrief', 'What went wrong with it, with its parts, or on a system or unit it belongs to. Open ones first, then those being watched. listIncidents has the rest.'),
       openTasks: section('TaskBrief', 'Outstanding tasks. listOutstandingTasks has the rest.'),
       relatedOpenTasks: obj(
         {
@@ -1029,6 +1084,7 @@ export const SCHEMAS: Record<string, Schema> = {
         )
       ),
       equipment: section('ComponentBrief', 'Units, retired ones last.'),
+      incidents: section('IncidentBrief', 'Incidents, also by what their notes say. Open ones first, then those being watched.'),
       openTasks: section('TaskBrief', 'Outstanding tasks.'),
       returnedTasks: section('TaskBrief', 'Tasks that went back to the forecast until they are due. Of the lists, only listTasks has them.'),
       services: section('TaskBrief', 'Completed work, the latest first.'),
@@ -1109,6 +1165,7 @@ export const SCHEMAS: Record<string, Schema> = {
       overdue: section('TaskItem', 'Overdue tasks.'),
       due: section('TaskItem', 'Tasks due.'),
       critical: section('TaskItem', 'Outstanding tasks of critical severity.'),
+      incidents: section('Incident', 'Incidents that are open or being watched, open ones first.'),
       upcoming: section('UpcomingItem', 'Schedules coming due.'),
       dueWithoutTask: section('UpcomingItem', 'Schedules due or overdue that have no pending task. Usually automatic generation is off.'),
       uncertain: section('UpcomingItem', 'Schedules whose status cannot be told, or that have no date.'),
@@ -1371,6 +1428,7 @@ export const BRIEF_SCHEMAS = {
   document: 'DocumentBrief',
   documentLink: 'DocumentLinkBrief',
   relatedDocument: 'RelatedDocumentBrief',
+  incident: 'IncidentBrief',
   meter: 'MeterBrief',
   recommendation: 'RecommendationBrief',
   summary: 'MaintenanceSummaryBrief',

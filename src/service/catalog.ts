@@ -65,13 +65,15 @@ const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: str
     ['systems', 'subordinate system', 'subordinate systems', 'systems WHERE parent_id = ?1'],
     ['components', 'component', 'components', 'memberships WHERE system_id = ?1'],
     ['schedules', 'schedule', 'schedules', 'definitions WHERE target_system_id = ?1'],
-    ['tasks', 'task', 'tasks', 'tasks WHERE target_system_id = ?1']
+    ['tasks', 'task', 'tasks', 'tasks WHERE target_system_id = ?1'],
+    ['incidents', 'incident', 'incidents', 'incident_targets WHERE system_id = ?1']
   ],
   shipkeeperLocations: [
     ['locations', 'location beneath it', 'locations beneath it', 'locations WHERE parent_id = ?1'],
     ['components', 'component', 'components', 'components WHERE location_id = ?1'],
     ['schedules', 'schedule', 'schedules', 'definitions WHERE target_location_id = ?1'],
-    ['tasks', 'task', 'tasks', 'tasks WHERE target_location_id = ?1']
+    ['tasks', 'task', 'tasks', 'tasks WHERE target_location_id = ?1'],
+    ['incidents', 'incident', 'incidents', 'incident_targets WHERE location_id = ?1']
   ],
   shipkeeperParties: [
     ['assignedTasks', 'assigned task', 'assigned tasks', 'tasks WHERE assignee_id = ?1'],
@@ -105,7 +107,8 @@ const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: str
     ],
     ['predecessors', 'unit it replaced', 'units it replaced', 'components WHERE id = ?1 AND replaces_id IS NOT NULL'],
     ['successors', 'replacement', 'replacements', 'components WHERE replaces_id = ?1'],
-    ['meters', 'meter', 'meters', 'meters WHERE component_id = ?1']
+    ['meters', 'meter', 'meters', 'meters WHERE component_id = ?1'],
+    ['incidents', 'incident', 'incidents', 'incident_targets WHERE component_id = ?1']
   ],
   shipkeeperDocuments: [
     ['models', 'model', 'models', 'document_links WHERE document_id = ?1 AND model_id IS NOT NULL'],
@@ -116,6 +119,7 @@ const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: str
       'templates WHERE id IN (SELECT template_id FROM document_links WHERE document_id = ?1)'
     ],
     ['tasks', 'task', 'tasks', 'document_links WHERE document_id = ?1 AND task_id IS NOT NULL'],
+    ['incidents', 'incident', 'incidents', 'document_links WHERE document_id = ?1 AND incident_id IS NOT NULL'],
     [
       'servicesUnderReview',
       'service waiting for review',
@@ -128,7 +132,8 @@ const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: str
 const LINK_OWNERS = {
   model: { type: 'shipkeeperModels', column: 'model_id' },
   template: { type: 'shipkeeperTemplates', column: 'template_id' },
-  task: { type: 'shipkeeperTasks', column: 'task_id' }
+  task: { type: 'shipkeeperTasks', column: 'task_id' },
+  incident: { type: 'shipkeeperIncidents', column: 'incident_id' }
 } as const
 
 const UPLOAD_FIELDS = {
@@ -244,10 +249,10 @@ export class Catalog {
     })
   }
 
-  /** A correction replaces the documents of a task, so its revision has to show that they changed. */
+  /** A correction replaces the documents of a task, and an edit those of an incident, so the revision has to show that they changed. */
   #linksChanged(ownerKind: LinkOwnerKind, ownerId: string) {
     const { type } = LINK_OWNERS[ownerKind]
-    if (ownerKind === 'task') this.core.bump(type, ownerId)
+    if (ownerKind === 'task' || ownerKind === 'incident') this.core.bump(type, ownerId)
     else this.core.touch(type, ownerId)
   }
 

@@ -932,6 +932,8 @@ export class Tasks {
       if (n) throw conflict('inUse', `${n} other tasks refer to this entry`, { tasks: n })
       const definitionId = row.definition_id as string | null
       const before = definitionId === null ? null : this.#cycleDue(definitionId)
+      // The link goes with the entry, so the incident no longer lists it (D115).
+      for (const { id: incident } of this.core.db.all<{ id: string }>('SELECT incident_id AS id FROM incident_tasks WHERE task_id = ?', id)) this.core.bump('shipkeeperIncidents', incident)
       this.core.db.run('DELETE FROM tasks WHERE id = ?', id)
       this.core.touch('shipkeeperTasks', id)
       if (row.parent_id) this.core.touch('shipkeeperTasks', row.parent_id as string)
@@ -1313,6 +1315,7 @@ export class Tasks {
         `SELECT t.id, t.state = 'completed' OR t.notes IS NOT NULL
            OR EXISTS (SELECT 1 FROM tasks o WHERE o.parent_id = t.id OR o.follow_up_of_id = t.id)
            OR EXISTS (SELECT 1 FROM document_links l WHERE l.task_id = t.id)
+           OR EXISTS (SELECT 1 FROM incident_tasks i WHERE i.task_id = t.id)
            OR EXISTS (SELECT 1 FROM definitions d WHERE d.conflict ->> '$.proposedService.input.parentTaskId' = t.id) AS used
          FROM tasks t WHERE t.definition_id = ?`,
         definitionId

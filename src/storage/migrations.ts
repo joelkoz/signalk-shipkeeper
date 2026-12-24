@@ -450,5 +450,71 @@ UPDATE documents SET source_kind = 'memo', memo_id = moved.memo_id, file_key = N
 DROP TABLE moved;
 `
 
+/** What went wrong, with its notes and links (D115). Documents can be linked to it as they are to a task. */
+const INCIDENTS = `
+CREATE TABLE incidents (
+  id TEXT PRIMARY KEY, ${REVISION},
+  title TEXT NOT NULL CHECK (trim(title) <> ''),
+  status TEXT NOT NULL CHECK (status IN ('open','watching','closed')),
+  started_on TEXT,
+  started_at TEXT,
+  summary TEXT,
+  cause_certainty TEXT NOT NULL CHECK (cause_certainty IN ('unknown','suspected','confirmed')),
+  cause TEXT,
+  CHECK (started_at IS NULL OR started_on IS NOT NULL),
+  CHECK ((cause_certainty = 'unknown') = (cause IS NULL))
+) STRICT;
+CREATE TABLE incident_notes (
+  id TEXT PRIMARY KEY,
+  incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+  title TEXT NOT NULL CHECK (trim(title) <> ''),
+  noted_on TEXT,
+  memo_id TEXT NOT NULL UNIQUE REFERENCES memos(id),
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX notes_incident ON incident_notes(incident_id);
+CREATE TABLE incident_targets (
+  incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+  component_id TEXT REFERENCES components(id),
+  system_id TEXT REFERENCES systems(id),
+  location_id TEXT REFERENCES locations(id),
+  CHECK ((component_id IS NOT NULL) + (system_id IS NOT NULL) + (location_id IS NOT NULL) = 1),
+  UNIQUE (incident_id, component_id),
+  UNIQUE (incident_id, system_id),
+  UNIQUE (incident_id, location_id)
+) STRICT;
+CREATE INDEX targets_component ON incident_targets(component_id) WHERE component_id IS NOT NULL;
+CREATE INDEX targets_system ON incident_targets(system_id) WHERE system_id IS NOT NULL;
+CREATE INDEX targets_location ON incident_targets(location_id) WHERE location_id IS NOT NULL;
+CREATE TABLE incident_tasks (
+  incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  PRIMARY KEY (incident_id, task_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX incident_tasks_task ON incident_tasks(task_id);
+
+CREATE TABLE document_links_new (
+  model_id TEXT REFERENCES models(id),
+  template_id TEXT REFERENCES templates(id),
+  task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
+  incident_id TEXT REFERENCES incidents(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL REFERENCES documents(id),
+  section TEXT,
+  evidence INTEGER NOT NULL DEFAULT 0 CHECK (evidence IN (0, 1)),
+  CHECK (evidence = 0 OR task_id IS NOT NULL),
+  CHECK ((model_id IS NOT NULL) + (template_id IS NOT NULL) + (task_id IS NOT NULL) + (incident_id IS NOT NULL) = 1),
+  CHECK (section IS NULL OR template_id IS NOT NULL)
+) STRICT;
+INSERT INTO document_links_new (model_id, template_id, task_id, document_id, section, evidence)
+  SELECT model_id, template_id, task_id, document_id, section, evidence FROM document_links ORDER BY rowid;
+DROP TABLE document_links;
+ALTER TABLE document_links_new RENAME TO document_links;
+CREATE UNIQUE INDEX links_model ON document_links(model_id, document_id) WHERE model_id IS NOT NULL;
+CREATE UNIQUE INDEX links_template ON document_links(template_id, document_id, coalesce(section, '')) WHERE template_id IS NOT NULL;
+CREATE UNIQUE INDEX links_task ON document_links(task_id, document_id) WHERE task_id IS NOT NULL;
+CREATE UNIQUE INDEX links_incident ON document_links(incident_id, document_id) WHERE incident_id IS NOT NULL;
+CREATE INDEX links_document ON document_links(document_id);
+`
+
 /** Index n holds the migration to schema version n + 1. */
-export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS]
+export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS, INCIDENTS]

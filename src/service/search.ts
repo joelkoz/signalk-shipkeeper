@@ -25,6 +25,9 @@ export interface Excerpt {
   text: string
   /** Which part of a text file, from 1. Only for the content of a document (D108). */
   part?: number
+  /** For a note of an incident: what it is called, and its text (D115). */
+  note?: string
+  memoId?: string
 }
 /** A piece of a long text that is searched by itself, with its folded form kept beside it. */
 export interface Part {

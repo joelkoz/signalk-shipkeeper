@@ -46,12 +46,12 @@ export class Memos {
   constructor(private readonly core: Core) {}
 
   /** Stores the first version, which can be an uploaded file with nothing but spaces. The caller links the memo to its record in the same write. */
-  create(caller: Caller, content: string): string {
+  create(caller: Caller, content: string, needsText = false): string {
     return this.core.write(() => {
       const id = this.core.newId()
       const at = this.core.instant()
       this.core.db.run('INSERT INTO memos (id, created_at) VALUES (?, ?)', id, at)
-      this.#add(id, 1, at, caller, storable(content))
+      this.#add(id, 1, at, caller, (needsText ? checked : storable)(content))
       return id
     })
   }
@@ -117,7 +117,12 @@ export class Memos {
 
   #owner(memoId: string): Owner {
     const document = this.core.db.get('SELECT id, read_only FROM documents WHERE memo_id = ?', memoId)
-    if (!document) throw notFound('memo', memoId)
+    if (!document) {
+      const note = this.core.db.get('SELECT incident_id FROM incident_notes WHERE memo_id = ?', memoId)
+      if (!note) throw notFound('memo', memoId)
+      // A note is there to be kept up to date (D115).
+      return { type: 'shipkeeperIncidents', id: String(note.incident_id), readOnly: false }
+    }
     return { type: 'shipkeeperDocuments', id: String(document.id), readOnly: document.read_only === 1 }
   }
 
