@@ -687,7 +687,7 @@ Returns `application/json`: [SearchResult](#searchresult)
 
 `GET /plugins/signalk-shipkeeper/components/{componentId}/overview`
 
-Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all.
+Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. listOutstandingTasks has the rest of them, by targetKind and targetId.
 
 Access: read. MCP tool: `get_equipment_overview`.
 
@@ -1169,6 +1169,8 @@ Parameters
 |---|---|---|---|
 | `componentId` | string (uuid) |  | Scope to one unit. |
 | `includeSubcomponents` | boolean |  | Include its current parts. |
+| `systemId` | string (uuid) |  | Work on this system, on those beneath it and on all their units, retired ones too. |
+| `locationId` | string (uuid) |  | Work on this location, on those beneath it and on all their units, retired ones too. |
 | `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. |
 
 Returns `application/json`: list of [UpcomingItem](#upcomingitem)
@@ -1380,9 +1382,11 @@ Parameters
 | `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
 | `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. |
-| `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work is for. |
+| `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work itself is for. A system or location is only that one, without its units: use systemId or locationId to include them. |
 | `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
 | `includeSubcomponents` | boolean |  | Include parts of a component target. |
+| `systemId` | string (uuid) |  | Work on this system, on those beneath it and on all their units, retired ones too. |
+| `locationId` | string (uuid) |  | Work on this location, on those beneath it and on all their units, retired ones too. |
 | `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description or the notes. |
 | `sort` | `priority`, `due`, `severity` |  | What comes first. Defaults to priority, then due status. |
 | `view` | `hierarchy`, `flat` |  | Defaults to hierarchy, which adds parent jobs for context. |
@@ -1407,9 +1411,11 @@ Parameters
 | `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. |
 | `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
-| `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work is for. |
+| `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work itself is for. A system or location is only that one, without its units: use systemId or locationId to include them. |
 | `targetId` | string (uuid) |  | Required with a target kind other than vessel. |
 | `includeSubcomponents` | boolean |  | Include parts of a component target. |
+| `systemId` | string (uuid) |  | Work on this system, on those beneath it and on all their units, retired ones too. |
+| `locationId` | string (uuid) |  | Work on this location, on those beneath it and on all their units, retired ones too. |
 | `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the name of the target, the reason, the description or the notes. |
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  | Rows on each page. |
@@ -1553,6 +1559,8 @@ Parameters
 |---|---|---|---|
 | `componentId` | string (uuid) |  | Scope to one unit. |
 | `includeSubcomponents` | boolean |  | Include its current parts. |
+| `systemId` | string (uuid) |  | Work on this system, on those beneath it and on all their units, retired ones too. |
+| `locationId` | string (uuid) |  | Work on this location, on those beneath it and on all their units, retired ones too. |
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
 | `performerId` | string |  | Party that did the task. Use none for records without one. |
@@ -2798,6 +2806,7 @@ Everything about one unit, the first rows of each kind. Totals count all of them
 | `replacedBy` | [ComponentBrief](#componentbrief) |  | The unit that took its place. |
 | `parts` | { total: integer; items: list of [ComponentBrief](#componentbrief) } | Yes | Its parts and theirs, retired ones last. |
 | `openTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks. listOutstandingTasks has the rest. |
+| `relatedOpenTasks` | { about: string; total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks that are not on this unit, but on a system it belongs to, on one above that, or on a unit it is part of. For the rest, use listOutstandingTasks with the targetKind and targetId of each. |
 | `comingUp` | { total: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | The next time each schedule is due, unless its task is already due. listUpcoming has the rest. |
 | `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Services, the latest first. listServiceHistory has the rest. |
 | `canceledTasks` | integer | Yes | How many tasks were canceled. listCanceledTasks has them. |
@@ -3046,6 +3055,8 @@ The same filters as the history. Null selects records without a value. Required 
 |---|---|---|---|
 | `componentId` | string (uuid) |  | Services for this unit. |
 | `includeSubcomponents` | boolean |  | Also its parts. Defaults to true. Applies only with componentId. |
+| `systemId` | string (uuid) |  | Services on this system, on those beneath it and on all their units, retired ones too. |
+| `locationId` | string (uuid) |  | Services on this location, on those beneath it and on all their units, retired ones too. |
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null |  | Kind of work. Null is unclassified. |
 | `assigneeId` | string (uuid) or null |  | Who was responsible. |
 | `performerId` | string (uuid) or null |  | Who did the work. |

@@ -11,6 +11,9 @@ const DEFAULT_ROWS = 10
 /** Each is looked for by itself when nothing has them all, and more would only find less. */
 const MAX_WORDS = 8
 
+/** It goes with the tasks themselves, because an agent is not sent what the fields of a result mean (D101). */
+const RELATED = 'Not on this unit itself, but on a system it belongs to or a unit it is part of. Any of them can still be about it.'
+
 type Row = Record<string, unknown>
 interface Section {
   total: number
@@ -18,19 +21,18 @@ interface Section {
 }
 const section = <T>(items: T[], limit: number, brief: (item: T) => Row, total = items.length): Section => ({ total, items: items.slice(0, limit).map(brief) })
 
-/** The names from the top down to this one, such as "Engine Room > Aft". */
-function pathOf(services: Services, table: 'systems' | 'locations', id: string): string {
-  return services.core.db
-    .all<{ name: string }>(
-      `WITH RECURSIVE up(id, name, parent_id, depth) AS (
-         SELECT id, name, parent_id, 0 FROM ${table} WHERE id = ?
-         UNION ALL SELECT t.id, t.name, t.parent_id, depth + 1 FROM ${table} t JOIN up ON t.id = up.parent_id
-       ) SELECT name FROM up ORDER BY depth DESC`,
-      id
-    )
-    .map((row) => row.name)
-    .join(' > ')
+/** A system or location with those above it, from the top down. */
+function lineOf(services: Services, table: 'systems' | 'locations', id: string): Array<{ id: string; name: string }> {
+  return services.core.db.all<{ id: string; name: string }>(
+    `WITH RECURSIVE up(id, name, parent_id, depth) AS (
+       SELECT id, name, parent_id, 0 FROM ${table} WHERE id = ?
+       UNION ALL SELECT t.id, t.name, t.parent_id, depth + 1 FROM ${table} t JOIN up ON t.id = up.parent_id
+     ) SELECT id, name FROM up ORDER BY depth DESC`,
+    id
+  )
 }
+/** The names, such as "Engine Room > Aft". */
+const pathOf = (line: Array<{ name: string }>) => line.map(({ name }) => name).join(' > ')
 
 export function equipmentOverview(services: Services, componentId: string, { limit = DEFAULT_ROWS, includeSubcomponents = true } = {}) {
   const { catalog, core, meters, queries, schedules } = services
@@ -42,10 +44,17 @@ export function equipmentOverview(services: Services, componentId: string, { lim
   const above: string[] = []
   for (let up = unit.parentComponentId; up !== null; up = catalog.components.get(up).parentComponentId) above.push(up)
   const below = catalog.descendants(componentId).filter((id) => id !== componentId)
+  const systems = unit.systemIds.map((id) => lineOf(services, 'systems', id))
+  // The task to fit the replacement of a unit is often on the system, where nobody would look for it (D106).
+  const around: TaskTarget[] = [
+    ...[...new Set(systems.flat().map(({ id }) => id))].map((id) => ({ kind: 'system' as const, id })),
+    ...above.map((id) => ({ kind: 'component' as const, id }))
+  ]
   const successor = core.db.get<{ id: string }>('SELECT id FROM components WHERE replaces_id = ?', componentId)
 
   return schedules.reading(() => {
     const work = queries.work({ target, includeSubcomponents }, { view: 'flat', sort: 'due', pageSize: limit })
+    const related = queries.work({ targets: around }, { view: 'flat', sort: 'due', pageSize: limit })
     const done = queries.history({ componentId, includeSubcomponents }, { pageSize: limit })
     const parts = below.map((id) => catalog.components.get(id)).sort((a, b) => Number(a.status === 'retired') - Number(b.status === 'retired') || a.displayName.localeCompare(b.displayName))
     // A part counts on the meter of the unit it is in, so those above count too (D84).
@@ -56,15 +65,16 @@ export function equipmentOverview(services: Services, componentId: string, { lim
         modelId: unit.modelId,
         installedOn: unit.installedOn,
         locationId: unit.locationId,
-        location: unit.locationId && pathOf(services, 'locations', unit.locationId),
+        location: unit.locationId && pathOf(lineOf(services, 'locations', unit.locationId)),
         systemIds: unit.systemIds,
-        systems: unit.systemIds.map((id) => pathOf(services, 'systems', id))
+        systems: systems.map(pathOf)
       }),
       partOf: above.map(other),
       replaced: unit.replacesId && other(unit.replacesId),
       replacedBy: successor && other(successor.id),
       parts: section(parts, limit, briefs.component),
       openTasks: section(work.items, limit, briefs.task, work.total),
+      relatedOpenTasks: { about: RELATED, ...section(related.items, limit, briefs.task, related.total) },
       comingUp: section(queries.upcoming({ componentId, includeSubcomponents }), limit, briefs.schedule),
       services: section(done.items, limit, briefs.task, done.total),
       canceledTasks: queries.canceledWork({ target, includeSubcomponents }, { pageSize: 1 }).total,

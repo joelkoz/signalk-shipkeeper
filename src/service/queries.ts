@@ -34,15 +34,25 @@ export interface Page {
   page?: number
   pageSize?: number
 }
+/** Work on a system or location, on those beneath it and on every unit in them, retired ones too (D106). */
+export interface Area {
+  systemId?: string
+  locationId?: string
+}
+/** What work has to be for. Everything given has to fit. */
+interface Scope extends Area {
+  target?: TaskTarget
+  includeSubcomponents?: boolean
+  /** One of these exactly, without what is part of it or beneath it. */
+  targets?: TaskTarget[]
+}
 /** For nullable fields, null selects records without a value. Omitted means any. */
-export interface WorkCriteria {
+export interface WorkCriteria extends Scope {
   category?: Category | null
   severity?: Severity | null
   priority?: Priority
   assigneeId?: string | null
   status?: WorkStatus
-  target?: TaskTarget
-  includeSubcomponents?: boolean
   /** Every word has to occur in the title, the target's name, the description or the notes (D100). */
   search?: string
 }
@@ -76,7 +86,7 @@ export interface CanceledPage {
   page: number
   pageSize: number
 }
-export interface HistoryCriteria {
+export interface HistoryCriteria extends Area {
   componentId?: string
   includeSubcomponents?: boolean
   category?: Category | null
@@ -117,6 +127,11 @@ export interface RelatedDocument {
   manualFor: Array<{ modelId: string; componentIds: string[] }>
   /** The work it is linked to, open work first and then the latest. */
   tasks: Array<{ taskId: string; title: string; state: TaskState; serviceDate: LocalDate | null; dateQuality: Quality | null; target: TaskTarget; targetName: string }>
+}
+export interface UpcomingCriteria extends Area {
+  componentId?: string
+  includeSubcomponents?: boolean
+  status?: WorkStatus
 }
 export interface UpcomingItem {
   forecast: Forecast
@@ -210,12 +225,22 @@ export class Queries {
     }
   }
 
-  #inScope(criteria: WorkCriteria): (target: TaskTarget) => boolean {
-    const { target, includeSubcomponents = true } = criteria
-    if (!target) return () => true
-    if (target.kind !== 'component' || !includeSubcomponents) return (t) => sameTarget(t, target)
-    const units = new Set(this.catalog.descendants(target.id))
-    return (t) => t.kind === 'component' && units.has(t.id)
+  #inScope({ target, includeSubcomponents = true, targets, systemId, locationId }: Scope): (target: TaskTarget) => boolean {
+    const conditions: Array<(target: TaskTarget) => boolean> = []
+    if (target?.kind === 'component' && includeSubcomponents) {
+      const units = new Set(this.catalog.descendants(target.id))
+      conditions.push((t) => t.kind === 'component' && units.has(t.id))
+    } else if (target) conditions.push((t) => sameTarget(t, target))
+    if (targets) conditions.push((t) => targets.some((one) => sameTarget(t, one)))
+    if (systemId !== undefined) conditions.push(this.#inArea('system', this.catalog.beneath('shipkeeperSystems', systemId), { systemId }))
+    if (locationId !== undefined) conditions.push(this.#inArea('location', this.catalog.beneath('shipkeeperLocations', locationId), { locationId }))
+    return (t) => conditions.every((fits) => fits(t))
+  }
+
+  /** Which units belong to an area is for the catalog to say, so that work and equipment agree on it (D56). */
+  #inArea(kind: 'system' | 'location', places: string[], area: Area): (target: TaskTarget) => boolean {
+    const [within, units] = [new Set(places), new Set(this.catalog.units(area).map((unit) => unit.id))]
+    return (t) => (t.kind === kind && within.has(t.id)) || (t.kind === 'component' && units.has(t.id))
   }
 
   /** Pending tasks that match, in order. */
@@ -262,17 +287,17 @@ export class Queries {
   // Forecasts
 
   /** One row per cycle of every schedule in scope that is not already due work. */
-  upcoming(criteria: { componentId?: string; includeSubcomponents?: boolean; status?: WorkStatus } = {}): UpcomingItem[] {
+  upcoming(criteria: UpcomingCriteria = {}): UpcomingItem[] {
     return this.schedules.reading(() => this.#upcoming(criteria))
   }
 
   #upcoming(
-    criteria: { componentId?: string; includeSubcomponents?: boolean; status?: WorkStatus } = {},
+    criteria: UpcomingCriteria = {},
     now = this.schedules.now()
   ): UpcomingItem[] {
     const inScope = this.#inScope({
-      target: criteria.componentId === undefined ? undefined : { kind: 'component', id: criteria.componentId },
-      includeSubcomponents: criteria.includeSubcomponents
+      ...criteria,
+      target: criteria.componentId === undefined ? undefined : { kind: 'component', id: criteria.componentId }
     })
     // A suspended schedule asks for nothing until it is resumed.
     const items = this.core.db
@@ -342,8 +367,8 @@ export class Queries {
     }
     const dated = from !== undefined || through !== undefined
     const inScope = this.#inScope({
-      target: criteria.componentId === undefined ? undefined : { kind: 'component', id: criteria.componentId },
-      includeSubcomponents: criteria.includeSubcomponents
+      ...criteria,
+      target: criteria.componentId === undefined ? undefined : { kind: 'component', id: criteria.componentId }
     })
     const find = finder(criteria.search)
     const excerpts = new Map<string, Excerpt[]>()

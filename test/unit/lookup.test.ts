@@ -57,6 +57,37 @@ describe('everything about one unit (D103)', () => {
     expect(titles(ask('getEquipmentOverview', { componentId: pump, includeSubcomponents: false }).services)).toEqual(['New shaft seal'])
   })
 
+  it('D106: shows open work on its systems and on the units it is part of, and keeps it apart from its own', () => {
+    const { engine, pump, impeller } = fit()
+    const { catalog, lifecycle } = boat.services
+    const [water] = catalog.components.get(pump).systemIds
+    const { parentSystemId } = catalog.systems.get(water!)
+    const other = boat.create('shipkeeperSystems', { name: 'Fresh Water' })
+    boat.create('shipkeeperTasks', { title: 'Trace the drip', target: on(pump) })
+    boat.create('shipkeeperTasks', { title: 'Trim the vanes', target: on(impeller) })
+    boat.create('shipkeeperTasks', { title: 'Fit the new pump', target: { kind: 'system', id: water }, due: { date: '2027-01-10' } })
+    boat.create('shipkeeperTasks', { title: 'Paint the block', target: on(engine), due: { date: '2027-01-15' } })
+    boat.create('shipkeeperTasks', { title: 'Align the shaft', target: { kind: 'system', id: parentSystemId } })
+    boat.create('shipkeeperTasks', { title: 'Flush the tank', target: { kind: 'system', id: other } })
+    boat.create('shipkeeperTasks', { title: 'Wash the deck', target: vessel })
+    const all = ask('getEquipmentOverview', { componentId: pump })
+    expect([all.openTasks.total, all.relatedOpenTasks.total]).toEqual([2, 3])
+    expect(titles(all.openTasks).sort()).toEqual(['Trace the drip', 'Trim the vanes'])
+    expect(titles(all.relatedOpenTasks)).toEqual(['Fit the new pump', 'Paint the block', 'Align the shaft'])
+    expect(all.relatedOpenTasks.about).toContain('Not on this unit itself')
+    expect(all.relatedOpenTasks.items[0]).toMatchObject({ targetKind: 'system', targetId: water, targetName: 'Raw Water' })
+    expect(ask('getEquipmentOverview', { componentId: pump, limit: 1 }).relatedOpenTasks).toMatchObject({ total: 3, items: [{ title: 'Fit the new pump' }] })
+    // The unit is gone, and the task to fit its replacement is still open.
+    const tasks = boat.services.queries.work({ target: on(pump) as never }).items.map(({ task }) => ({ taskId: task.id, revision: task.revision, action: 'cancel' }))
+    lifecycle.retire(pump, {
+      expectedRevision: catalog.components.get(pump).revision, tasks,
+      children: [{ componentId: impeller, revision: catalog.components.get(impeller).revision, action: 'retire' }]
+    } as never)
+    const gone = ask('getEquipmentOverview', { componentId: pump })
+    expect(gone).toMatchObject({ unit: { status: 'retired' }, openTasks: { total: 0 } })
+    expect(titles(gone.relatedOpenTasks)).toContain('Fit the new pump')
+  })
+
   it('caps every section and says how many there are', () => {
     const { pump } = fit()
     for (let i = 0; i < 15; i++) boat.past({ serviceDate: `2026-05-${10 + i}`, dateQuality: 'actual' }, { title: `Service ${i}`, target: on(pump) })

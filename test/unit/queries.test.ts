@@ -405,6 +405,65 @@ it('adds money exactly', () => {
   expect(addMoney([])).toBe('0.00')
 })
 
+describe('work by system and location (D106)', () => {
+  it('covers the place itself, those beneath it and all of their units, retired ones too, once each', () => {
+    const [raw, electrical, aft, cabin] = [s.id(), s.id(), s.id(), s.id()]
+    s.catalog.systems.put(raw, { name: 'Raw Water', parentSystemId: system })
+    s.catalog.systems.put(electrical, { name: 'Electrical' })
+    s.catalog.locations.put(aft, { name: 'Aft', parentLocationId: place })
+    s.catalog.locations.put(cabin, { name: 'Cabin' })
+    const fit = (displayName: string, locationId: string, systemIds: string[]) => {
+      const id = s.id()
+      s.catalog.components.put(id, { displayName, locationId, systemIds })
+      return id
+    }
+    // In both systems by itself, and in one of them twice: directly and through the one beneath it.
+    const alternator = fit('Alternator', aft, [system, raw, electrical])
+    const old = fit('Old pump', place, [raw])
+    const lamp = fit('Lamp', cabin, [electrical])
+    const targets = {
+      Alternator: on(alternator), 'Old pump': on(old), Lamp: on(lamp), Vessel: vessel,
+      Propulsion: { kind: 'system' as const, id: system }, 'Raw Water': { kind: 'system' as const, id: raw }, Electrical: { kind: 'system' as const, id: electrical },
+      'Engine Room': { kind: 'location' as const, id: place }, Aft: { kind: 'location' as const, id: aft }, Cabin: { kind: 'location' as const, id: cabin }
+    }
+    for (const [name, target] of Object.entries(targets)) {
+      service(name, '2027-01-02', { target, cost: '10' })
+      s.tasks.cancel(task(name, { target }), 1, {})
+    }
+    s.lifecycle.retire(old, { expectedRevision: s.catalog.components.get(old).revision } as never)
+    for (const [name, target] of Object.entries(targets)) {
+      if (name === 'Old pump') continue
+      task(name, { target })
+      s.schedules.put(s.id(), { ownProcedure: { title: name, calendar: { kind: 'elapsed', interval: 1, unit: 'year' } }, target } as never)
+    }
+    const all = (area: { systemId?: string; locationId?: string; target?: never; componentId?: string }) => {
+      const names = (items: Array<{ targetName: string }>) => items.map((i) => i.targetName).sort()
+      const history = q.history(area)
+      expect(history.total).toBe(history.items.length)
+      expect(names(history.items)).toEqual(names(q.canceledWork(area).items))
+      expect(names(q.work(area).items)).toEqual(names(q.upcoming(area)))
+      // Nothing can be open on a unit that is gone.
+      expect(names(q.work(area).items)).toEqual(names(history.items).filter((name) => name !== 'Old pump'))
+      expect(q.historyIds(area)).toEqual(history.items.map((i) => i.task.id))
+      return names(history.items)
+    }
+    expect(all({ systemId: system })).toEqual(['Alternator', 'Old pump', 'Propulsion', 'Raw Water'])
+    expect(all({ systemId: raw })).toEqual(['Alternator', 'Old pump', 'Raw Water'])
+    expect(all({ systemId: electrical })).toEqual(['Alternator', 'Electrical', 'Lamp'])
+    expect(all({ locationId: place })).toEqual(['Aft', 'Alternator', 'Engine Room', 'Old pump'])
+    expect(all({ locationId: cabin })).toEqual(['Cabin', 'Lamp'])
+    // Both have to fit.
+    expect(all({ systemId: electrical, locationId: place })).toEqual(['Alternator'])
+    expect(q.history({ systemId: system, componentId: lamp }).total).toBe(0)
+    expect(q.history({ systemId: system }).costs).toEqual({ USD: '40.00' })
+    // What the work itself is for stays exactly that.
+    expect(q.work({ target: { kind: 'system', id: system } }).items.map((i) => i.targetName)).toEqual(['Propulsion'])
+    expect(q.work({ target: { kind: 'system', id: raw }, systemId: system }).total).toBe(1)
+    expect(() => q.history({ systemId: s.id() })).toThrow(/No system/)
+    expect(() => q.work({ locationId: s.id() })).toThrow(/No location/)
+  })
+})
+
 describe('canceled work (D07, D11)', () => {
   const cancel = (id: string, reason: string | null = null) => s.tasks.cancel(id, s.tasks.get(id).revision, { reason })
   const found = (criteria = {}, options = {}) => titles(q.canceledWork(criteria, options).items)

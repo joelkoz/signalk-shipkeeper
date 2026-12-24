@@ -93,21 +93,28 @@ const quality = opt(oneOf(['actual', 'estimated'], 'Defaults to actual.'))
 /** Every search works alike (D100). */
 const words = (fields: string) => opt(str(`Words that must all occur, in any order and ignoring case, in ${fields}.`))
 
+/** Work by where it is, with everything that belongs there (D106). */
+const area = {
+  systemId: opt(uuid('Work on this system, on those beneath it and on all their units, retired ones too.')),
+  locationId: opt(uuid('Work on this location, on those beneath it and on all their units, retired ones too.'))
+}
 const workCriteria = {
   category: orNone(CATEGORIES, 'Kind of task.'),
   severity: orNone(SEVERITIES, 'Consequence of leaving it.'),
   priority: opt(oneOf(PRIORITIES, 'Order chosen by the owner.')),
   assigneeId: idOrNone('Responsible party.'),
   status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], STATUSES)),
-  targetKind: opt(oneOf(['component', 'system', 'location', 'vessel'], 'What the work is for.')),
+  targetKind: opt(oneOf(['component', 'system', 'location', 'vessel'], 'What the work itself is for. A system or location is only that one, without its units: use systemId or locationId to include them.')),
   targetId: opt(uuid('Required with a target kind other than vessel.')),
   includeSubcomponents: opt(bool('Include parts of a component target.', { default: true })),
+  ...area,
   search: words('the title, the name of the target, the description or the notes')
 }
 const { status: _status, search: _search, ...canceledCriteria } = workCriteria
 export const historyCriteria = {
   componentId: opt(uuid('Scope to one unit.')),
   includeSubcomponents: opt(bool('Include its current parts.', { default: true })),
+  ...area,
   category: orNone(CATEGORIES, 'Kind of task.'),
   assigneeId: idOrNone('Responsible party.'),
   performerId: idOrNone('Party that did the task.'),
@@ -119,6 +126,8 @@ export const historyCriteria = {
 export const toHistoryCriteria = (a: Args) => ({
   componentId: a.componentId,
   includeSubcomponents: a.includeSubcomponents,
+  systemId: a.systemId,
+  locationId: a.locationId,
   category: none(a.category) as never,
   assigneeId: none(a.assigneeId),
   performerId: none(a.performerId),
@@ -209,7 +218,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'getEquipmentOverview', method: 'get', path: '/components/{componentId}/overview', access: 'read', tag: 'Equipment', everyday: true,
     summary: 'Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.',
-    description: 'It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all.',
+    description: 'It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. listOutstandingTasks has the rest of them, by targetKind and targetId.',
     query: {
       includeSubcomponents: opt(bool('Count the work and documents of its parts too.', { default: true })),
       limit: opt(int('Rows of each kind.', { minimum: 1, maximum: 50, default: 10 }))
@@ -420,6 +429,7 @@ export const OPERATIONS: Operation[] = [
     query: {
       componentId: opt(uuid('Scope to one unit.')),
       includeSubcomponents: opt(bool('Include its current parts.', { default: true })),
+      ...area,
       status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], STATUSES))
     },
     response: list(ref('UpcomingItem')),
@@ -553,6 +563,8 @@ export const OPERATIONS: Operation[] = [
           status: a.status,
           target: target(a) as never,
           includeSubcomponents: a.includeSubcomponents,
+          systemId: a.systemId,
+          locationId: a.locationId,
           search: a.search
         },
         a
@@ -573,6 +585,8 @@ export const OPERATIONS: Operation[] = [
           assigneeId: none(a.assigneeId),
           target: target(a) as never,
           includeSubcomponents: a.includeSubcomponents,
+          systemId: a.systemId,
+          locationId: a.locationId,
           search: a.search
         },
         a

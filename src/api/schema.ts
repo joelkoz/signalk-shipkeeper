@@ -910,6 +910,14 @@ export const SCHEMAS: Record<string, Schema> = {
       replacedBy: opt(refTo('ComponentBrief', 'The unit that took its place.')),
       parts: section('ComponentBrief', 'Its parts and theirs, retired ones last.'),
       openTasks: section('TaskBrief', 'Outstanding tasks. listOutstandingTasks has the rest.'),
+      relatedOpenTasks: obj(
+        {
+          about: str('What these tasks are for, in words.'),
+          total: int('How many there are in all.', { minimum: 0 }),
+          items: list(ref('TaskBrief'), 'The first of them, in the order shown.')
+        },
+        'Outstanding tasks that are not on this unit, but on a system it belongs to, on one above that, or on a unit it is part of. For the rest, use listOutstandingTasks with the targetKind and targetId of each.'
+      ),
       comingUp: section('ScheduleBrief', 'The next time each schedule is due, unless its task is already due. listUpcoming has the rest.'),
       services: section('TaskBrief', 'Services, the latest first. listServiceHistory has the rest.'),
       canceledTasks: int('How many tasks were canceled. listCanceledTasks has them.'),
@@ -1136,6 +1144,8 @@ export const SCHEMAS: Record<string, Schema> = {
     {
       componentId: opt(uuid('Services for this unit.')),
       includeSubcomponents: opt(bool('Also its parts. Defaults to true. Applies only with componentId.')),
+      systemId: opt(uuid('Services on this system, on those beneath it and on all their units, retired ones too.')),
+      locationId: opt(uuid('Services on this location, on those beneath it and on all their units, retired ones too.')),
       category: opt(category()),
       assigneeId: opt(nUuid('Who was responsible.')),
       performerId: opt(nUuid('Who did the work.')),

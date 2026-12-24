@@ -455,7 +455,7 @@ export interface paths {
         };
         /**
          * Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.
-         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all.
+         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. listOutstandingTasks has the rest of them, by targetKind and targetId.
          */
         get: operations["getEquipmentOverview"];
         put?: never;
@@ -3302,6 +3302,15 @@ export interface components {
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["TaskBrief"][];
             };
+            /** @description Outstanding tasks that are not on this unit, but on a system it belongs to, on one above that, or on a unit it is part of. For the rest, use listOutstandingTasks with the targetKind and targetId of each. */
+            relatedOpenTasks: {
+                /** @description What these tasks are for, in words. */
+                about: string;
+                /** @description How many there are in all. */
+                total: number;
+                /** @description The first of them, in the order shown. */
+                items: components["schemas"]["TaskBrief"][];
+            };
             /** @description The next time each schedule is due, unless its task is already due. listUpcoming has the rest. */
             comingUp: {
                 /** @description How many there are in all. */
@@ -3822,6 +3831,16 @@ export interface components {
             componentId?: string;
             /** @description Also its parts. Defaults to true. Applies only with componentId. */
             includeSubcomponents?: boolean;
+            /**
+             * Format: uuid
+             * @description Services on this system, on those beneath it and on all their units, retired ones too.
+             */
+            systemId?: string;
+            /**
+             * Format: uuid
+             * @description Services on this location, on those beneath it and on all their units, retired ones too.
+             */
+            locationId?: string;
             /**
              * @description Kind of work. Null is unclassified.
              * @enum {string|null}
@@ -7597,6 +7616,10 @@ export interface operations {
                 componentId?: string;
                 /** @description Include its current parts. */
                 includeSubcomponents?: boolean;
+                /** @description Work on this system, on those beneath it and on all their units, retired ones too. */
+                systemId?: string;
+                /** @description Work on this location, on those beneath it and on all their units, retired ones too. */
+                locationId?: string;
                 /** @description Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. */
                 status?: "overdue" | "due" | "uncertain" | "upcoming" | "undated";
             };
@@ -8395,12 +8418,16 @@ export interface operations {
                 assigneeId?: string;
                 /** @description Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. */
                 status?: "overdue" | "due" | "uncertain" | "upcoming" | "undated";
-                /** @description What the work is for. */
+                /** @description What the work itself is for. A system or location is only that one, without its units: use systemId or locationId to include them. */
                 targetKind?: "component" | "system" | "location" | "vessel";
                 /** @description Required with a target kind other than vessel. */
                 targetId?: string;
                 /** @description Include parts of a component target. */
                 includeSubcomponents?: boolean;
+                /** @description Work on this system, on those beneath it and on all their units, retired ones too. */
+                systemId?: string;
+                /** @description Work on this location, on those beneath it and on all their units, retired ones too. */
+                locationId?: string;
                 /** @description Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description or the notes. */
                 search?: string;
                 /** @description What comes first. Defaults to priority, then due status. */
@@ -8483,12 +8510,16 @@ export interface operations {
                 priority?: "low" | "normal" | "high" | "urgent";
                 /** @description Responsible party. Use none for records without one. */
                 assigneeId?: string;
-                /** @description What the work is for. */
+                /** @description What the work itself is for. A system or location is only that one, without its units: use systemId or locationId to include them. */
                 targetKind?: "component" | "system" | "location" | "vessel";
                 /** @description Required with a target kind other than vessel. */
                 targetId?: string;
                 /** @description Include parts of a component target. */
                 includeSubcomponents?: boolean;
+                /** @description Work on this system, on those beneath it and on all their units, retired ones too. */
+                systemId?: string;
+                /** @description Work on this location, on those beneath it and on all their units, retired ones too. */
+                locationId?: string;
                 /** @description Words that must all occur, in any order and ignoring case, in the title, the name of the target, the reason, the description or the notes. */
                 search?: string;
                 /** @description From 1. */
@@ -9023,6 +9054,10 @@ export interface operations {
                 componentId?: string;
                 /** @description Include its current parts. */
                 includeSubcomponents?: boolean;
+                /** @description Work on this system, on those beneath it and on all their units, retired ones too. */
+                systemId?: string;
+                /** @description Work on this location, on those beneath it and on all their units, retired ones too. */
+                locationId?: string;
                 /** @description Kind of task. */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | "none";
                 /** @description Responsible party. Use none for records without one. */

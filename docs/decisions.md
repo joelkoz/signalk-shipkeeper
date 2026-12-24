@@ -1308,6 +1308,26 @@ D101 rejected B because it hides what ShipKeeper can do, and because a client ca
 - Systems and locations are in the list because an agent needs their IDs to register a unit, to aim a task and to filter by them.
 - An agent spends one more call before it uses a rare tool. The setup skill names the tools of each stage, so that this happens once a stage and not once a tool.
 
+## D106 · Work by system, and open work around a unit (accepted)
+
+Settled with the owner on December 24, 2026. An agent that looked for the cause of a fault could list the work on one unit, or the work on a system itself, but not what was done in the whole system. So it asked unit by unit, and left out the retired ones. And the overview of a unit that had been taken off said that nothing was open, while the task to fit its replacement was open on the system.
+
+**Question.** How does someone see all the work in a part of the boat?
+
+- A. A system as a target also covers its units. (rejected)
+- **B. A filter of its own: `systemId`, and `locationId` in the same way.** (chosen)
+- C. Repeat the related tasks among the open tasks of the unit. (rejected)
+
+A would change what `targetKind` has meant so far, and leave no way to ask for work on the system itself. C would count a task on units it is not for.
+
+**Decision.** The service history, the lists of outstanding and canceled tasks and the list of what is coming up take a `systemId` and a `locationId`. Exports by filter take them too, because they hold what the filter finds. The rest:
+
+- Each covers work on the place itself, on those beneath it and on all their units, retired ones too. Which units those are is decided as it is for finding equipment (D56): a part belongs to the systems it is entered in, and not to those of the unit that it is part of. A retired unit belongs to the systems and the location that it last had.
+- A unit in two systems is found under both, and its work appears once in a list. Filters combine, so a system and a location give what is in both.
+- `targetKind` and `targetId` still name exactly what the work is for.
+- The overview of a unit has a section of its own for open tasks on its systems, on those above them and on the units it is part of. It says in words that these are not on the unit itself, because an agent is not sent the description of a result (D101). It has a total, the first rows, and what the rest can be listed by.
+- The webapp does not offer these filters yet.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, and D105 keeps only the everyday tools in the MCP tool list. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, and D106 lists work by system and location. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

@@ -320,6 +320,12 @@ export class Catalog {
     return this.core.db.all<{ id: string }>(branch('shipkeeperComponents'), componentId).map((row) => row.id)
   }
 
+  /** The IDs of a system or location and all those beneath it. */
+  beneath(type: 'shipkeeperSystems' | 'shipkeeperLocations', id: string): string[] {
+    this.core.row(type, id)
+    return this.core.db.all<{ id: string }>(branch(type), id).map((row) => row.id)
+  }
+
   /** Finds equipment by system, location, assembly and identity (D56). */
   explore(query: ExploreQuery = {}): ExplorePage {
     const { status = 'installed', page = 1, pageSize = DEFAULT_PAGE_SIZE } = query
