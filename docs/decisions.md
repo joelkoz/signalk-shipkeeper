@@ -1530,6 +1530,7 @@ A task has one target and is closed when the work is done. An incident can invol
 - **What is to be done is a task,** and a completed task is the repair. A task can belong to several incidents. Neither changes the other: completing a task leaves the incident open, and an incident can be closed while tasks are open, after a hint.
 - It starts with the current time, which can be changed. Nothing else is captured: a fault often lasts seconds, and by the time someone has typed a title the live values are normal again. Recorded values can be looked up by the time.
 - An incident stays with a unit that is retired or replaced. A unit, system or location that one names can't be deleted.
+- **Deleting an incident checks that nobody added, moved or renamed a note since it was read,** because those are deleted with it. That is why each of these changes its revision. A new version of a text doesn't: agents save those often, and would have to read the incident again before each edit of it.
 - The dashboard shows open and watched incidents. They have a screen of their own, and are listed on the pages of everything involved. The export of the service history leaves them out.
 - **Schema version 8** adds the tables, and lets a document be linked to an incident.
 
@@ -1545,7 +1546,7 @@ Settled with the owner on December 24, 2026. Agents record nothing without a yes
 
 With B an agent saves everything for the end, and loses it if the conversation breaks off. With C a guess can end up as a confirmed cause.
 
-**Decision.** After one yes an agent keeps the notes and “what happened” up to date, and may call a cause suspected. It asks before it calls one confirmed, sets watching or closed, creates or completes a task, deletes anything, or lets a read-only document be edited. The rest:
+**Decision.** After one yes an agent keeps the notes and “what happened” up to date, and may call a cause suspected. It asks before it calls one confirmed or changes one that is, sets watching or closed, opens a closed incident again, creates or completes a task, deletes anything, or lets a read-only document be edited. The rest:
 
 - This is guidance, in the troubleshooting skill, the server's instructions and the descriptions of the tools. ShipKeeper can't enforce it, because an account that may write can write all of it. Versions say whether an agent saved them (D112).
 - `list_incidents`, `get_incident`, `put_incident`, `add_incident_note`, `read_memo` and `edit_memo` are everyday tools (D105), because they are needed in the middle of a diagnosis. The limit of the tool list rises to 58,000 bytes for an account that may write, and to 24,000 for one that may only read.

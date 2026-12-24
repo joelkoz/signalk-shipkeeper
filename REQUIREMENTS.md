@@ -246,7 +246,7 @@ Let any task carry [documents](docs/webapp.md#documents-of-tasks-and-equipment-d
 
 ## Incidents (D115)
 
-Record what went wrong as an incident, apart from the work it leads to. Require only a title. Keep a status (`open`, `watching`, `closed`) and a cause with how certain it is (`unknown`, `suspected`, `confirmed`), independent of each other. Require a text for a cause unless it is unknown. Record the moment it started, or only the day, or neither. Never infer one from when it was entered.
+Record what went wrong as an incident, apart from the work it leads to. Require only a title. Keep a status (`open`, `watching`, `closed`) and a cause with how certain it is (`unknown`, `suspected`, `confirmed`), independent of each other. Require a text for a cause unless it is unknown. Record the moment it started, or only the day, or neither. Never infer one from when it was entered, and refuse one that is still to come.
 
 Let an incident name any number of units, systems and locations, or none for the vessel as a whole. Keep it with a unit that is retired or replaced, and refuse to delete what it names. Link it to tasks in any state and to documents. Changing an incident never changes a task, and work on a task never changes an incident.
 

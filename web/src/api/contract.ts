@@ -11430,6 +11430,8 @@ export interface operations {
                         memoId: string;
                         /** @description Its first version. */
                         revision: number;
+                        /** @description What an edit of the incident has to name now. */
+                        incidentRevision: number;
                     };
                 };
             };

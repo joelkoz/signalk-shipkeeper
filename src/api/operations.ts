@@ -914,7 +914,7 @@ export const OPERATIONS: Operation[] = [
       notedOn: opt(nullable(date('The day it is about. Leave it out if unknown.'))),
       content: str('The text in Markdown.', { minLength: 1, maxLength: MAX_MEMO_BYTES })
     },
-    response: obj({ noteId: uuid('The new note.'), memoId: uuid('Its text.'), revision: int('Its first version.') }),
+    response: obj({ noteId: uuid('The new note.'), memoId: uuid('Its text.'), revision: int('Its first version.'), incidentRevision: int('What an edit of the incident has to name now.') }),
     run: ({ services, caller }, a) => services.incidents.addNote(caller, a.incidentId, a as never)
   },
   {

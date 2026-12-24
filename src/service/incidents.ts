@@ -1,6 +1,7 @@
 // What went wrong, and how it was worked out (D115). An incident says where it
 // stands and what we think caused it. Its notes are memos that are kept up to
 // date, and what is to be done about it are ordinary tasks.
+import { isDeepStrictEqual } from 'node:util'
 import { dateAt } from '../domain/dates.js'
 import {
   CERTAINTIES,
@@ -16,6 +17,7 @@ import { Collection, idList, optionalDate, optionalInstant, optionalText, requir
 import type { Caller, Core, ResourceType } from './core.js'
 import { conflict, invalid, notFound } from './errors.js'
 import type { Memos } from './memos.js'
+import { CLOCK_SKEW_MS } from './meters.js'
 
 const TARGETS = {
   component: ['component_id', 'shipkeeperComponents'],
@@ -77,7 +79,7 @@ export class Incidents {
         documentIds: { column: null, parse: (value, field) => (value === null ? [] : idList(value, field)) }
       },
       managed: {},
-      // The notes have operations of their own, and change without an edit of the incident.
+      // Their texts change without an edit of the incident. `put` refuses any other change to them.
       derived: () => ['notes'],
       check: (next, before) => this.#check(next, before),
       saved: (next) => this.#saved(next)
@@ -87,9 +89,15 @@ export class Incidents {
 
   list = () => this.#records.list()
   get = (id: string) => this.#records.get(id)
-  put = (id: string, input: unknown) => this.#records.put(id, input)
+  put(id: string, input: unknown) {
+    this.#checkNotes(this.#records.find(id), (input as Partial<Incident> | null)?.notes)
+    return this.#records.put(id, input)
+  }
 
-  /** Deletes the incident with its notes and all their versions. Tasks and documents stay. */
+  /**
+   * Deletes the incident with its notes and all their versions. Tasks and documents stay. A note
+   * that is added, moved or renamed changes the revision, so one that nobody saw is never deleted.
+   */
   remove(id: string, expectedRevision: number) {
     this.core.write(() => {
       this.core.expect('shipkeeperIncidents', id, expectedRevision)
@@ -112,12 +120,11 @@ export class Incidents {
         noteId,
         incidentId,
         requiredText(title, 'title') as string,
-        optionalDate(notedOn, 'notedOn') as string | null,
+        this.#past(optionalDate(notedOn, 'notedOn') as string | null, 'notedOn'),
         memoId,
         this.core.instant()
       )
-      this.core.touch('shipkeeperIncidents', incidentId)
-      return { noteId, memoId, revision: 1 }
+      return { noteId, memoId, revision: 1, incidentRevision: this.core.bump('shipkeeperIncidents', incidentId).revision }
     })
   }
 
@@ -127,12 +134,12 @@ export class Incidents {
       const note = this.#note(noteId)
       const next = {
         title: title === undefined ? note.title : requiredText(title, 'title'),
-        notedOn: notedOn === undefined ? note.noted_on : optionalDate(notedOn, 'notedOn'),
+        notedOn: notedOn === undefined ? note.noted_on : this.#past(optionalDate(notedOn, 'notedOn') as string | null, 'notedOn'),
         incidentId: incidentId ?? String(note.incident_id)
       }
       requireReference(this.core, 'shipkeeperIncidents', next.incidentId, 'incidentId')
       this.core.db.run('UPDATE incident_notes SET title = ?, noted_on = ?, incident_id = ? WHERE id = ?', next.title as string, next.notedOn as string | null, next.incidentId, noteId)
-      for (const id of new Set([String(note.incident_id), next.incidentId])) this.core.touch('shipkeeperIncidents', id)
+      for (const id of new Set([String(note.incident_id), next.incidentId])) this.core.bump('shipkeeperIncidents', id)
       return { noteId, incidentId: next.incidentId }
     })
   }
@@ -147,7 +154,7 @@ export class Incidents {
       }
       this.core.db.run('DELETE FROM incident_notes WHERE id = ?', noteId)
       this.memos.remove(String(memoId))
-      this.core.touch('shipkeeperIncidents', String(incidentId))
+      this.core.bump('shipkeeperIncidents', String(incidentId))
     })
   }
 
@@ -161,6 +168,21 @@ export class Incidents {
         : this.core.db.run('DELETE FROM incident_tasks WHERE incident_id = ? AND task_id = ?', incidentId, taskId)
       if (changed) this.core.bump('shipkeeperIncidents', incidentId)
     })
+  }
+
+  /** An incident that is sent back can hold its notes as they were read, which may be older versions of their texts. */
+  #checkNotes(before: Incident | null, given: unknown) {
+    if (given === undefined) return
+    const shown = (notes: unknown) => (Array.isArray(notes) ? notes.map((n) => JSON.stringify([n?.id, n?.title, n?.notedOn, n?.memoId])).sort() : notes)
+    if (!isDeepStrictEqual(shown(given), shown(before?.notes ?? []))) {
+      throw invalid('notes', 'Notes cannot be changed here. Use addIncidentNote and changeIncidentNote, and editMemo for the text', 'managedField')
+    }
+  }
+
+  /** It tells what happened, so it can't be later than today aboard. */
+  #past(day: string | null, field: string) {
+    if (day !== null && day > this.core.vesselDate()) throw invalid(field, 'Cannot be in the future')
+    return day
   }
 
   #note(noteId: string): Row {
@@ -213,6 +235,10 @@ export class Incidents {
   #ids = (sql: string, id: string) => this.core.db.all<{ id: string }>(sql, id).map((r) => r.id)
 
   #check(next: Incident, before: Incident | null) {
+    if (next.startedAt !== null && next.startedAt !== before?.startedAt && Date.parse(next.startedAt) > this.core.clock.now().getTime() + CLOCK_SKEW_MS) {
+      throw invalid('startedAt', 'Cannot be in the future')
+    }
+    if (next.startedAt === null && next.startedOn !== before?.startedOn) this.#past(next.startedOn, 'startedOn')
     if (next.startedAt !== null) {
       const day = dateAt(next.startedAt, this.core.clock.timeZone())
       const moved = next.startedAt !== (before?.startedAt ?? null)

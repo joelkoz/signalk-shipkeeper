@@ -54,7 +54,7 @@ Two more signs of missing work:
 
 ## Faults and how they were solved
 
-A log of faults, or a long thread about one, is more than a service. Enter each fault as an incident with `put_incident`: when it started, what happened, everything involved, and the cause with how sure anyone is. What was tried and measured goes into notes with `add_incident_note`, under the date it is about. Link the services and open tasks that came from it in `taskIds`. If two entries turned out to have one cause, ask the owner whether they are one incident. Keep the log itself as a document, read only, as the source.
+A log of faults, or a long thread about one, is more than a service. Enter each fault as an incident with `put_incident`: when it started, what happened, everything involved, and the cause with how sure anyone is. What was tried and measured goes into notes with `add_incident_note`, under the date it is about. Link the services and open tasks that came from it in `taskIds`. If two entries turned out to have one cause, ask the owner whether they are one incident. Keep the log itself as a document, read only, as the source. The setup toolkit doesn't carry incidents, so if you use it, enter them on the boat's own server after the handoff.
 
 ## Documents
 

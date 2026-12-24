@@ -1011,7 +1011,7 @@ Access: write. In the tool list. REST operation: addIncidentNote.
 | `notedOn` | string (date) or null |  | The day it is about. Leave it out if unknown. |
 | `content` | string | Yes | The text in Markdown. |
 
-Returns { noteId: string (uuid); memoId: string (uuid); revision: integer }
+Returns { noteId: string (uuid); memoId: string (uuid); revision: integer; incidentRevision: integer }
 
 ### change_incident_note
 

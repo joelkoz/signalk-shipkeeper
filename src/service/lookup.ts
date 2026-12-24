@@ -159,7 +159,7 @@ function everywhere(services: Services, search: string, limit: number, contents:
   const incidents = services.incidents.list().flatMap((incident) => {
     // All notes in a row, so that words of one search can be in different ones.
     const parts = incident.notes.flatMap((note) => memoParts(services.memos.read(note.memoId).content).map((text, i) => ({ text, folded: fold(text), note, part: i + 1 })))
-    const found = find([incident.title, incident.cause], { summary: incident.summary, notes: incident.notes.map((n) => n.title).join(', ') }, parts)
+    const found = find([incident.title, incident.cause, ...incident.targets.map((t) => queries.targetName(t))], { summary: incident.summary, notes: incident.notes.map((n) => n.title).join(', ') }, parts)
     if (!found) return []
     const foundIn = found.map((excerpt) => {
       if (excerpt.field !== 'content') return excerpt

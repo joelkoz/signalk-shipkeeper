@@ -559,9 +559,9 @@ Images in the text:
 
 ## Incidents (D115)
 
-**Incidents** in the menu lists what went wrong, beside one of them. Open ones come first, then those being watched, then closed ones, the latest first in each. The search box looks in titles, what happened, causes and notes. **Filters** has the status and one unit, system or location, with everything beneath it. On a phone it is under **More**.
+**Incidents** in the menu lists what went wrong, beside one of them. Open ones come first, then those being watched, then closed ones, the latest first in each. The search box looks in titles, what is involved, what happened, causes and notes. **Filters** has the status and one unit, system or location, with everything beneath it. On a phone it is under **More**.
 
-**Log incident** is there, on the dashboard and on the page of a unit, system or location, which it then names. It is for the moment something happens, so only the title is needed. The date and time aboard are filled in and can be changed. An empty time means that only the day is known. It has a plain text box, so that nothing large has to load.
+**Log incident** is there, on the dashboard and on the page of a unit, system or location, which it then names. It is for the moment something happens, so only the title is needed. The date and time aboard are filled in and can be changed, but not to a time that is still to come. An empty time means that only the day is known. It has a plain text box, so that nothing large has to load.
 
 The page of an incident has, from the top:
 
@@ -572,7 +572,10 @@ The page of an incident has, from the top:
 5. **Documents**, as on a task (D89)
 
 - A note opens in the [editor](#editing-a-document-d114) of documents, and has the same versions. Links and pictures in it work as in a document (D93).
-- Closing an incident with open tasks says how many there are, and goes on.
+- Closing an incident with open tasks says how many there are, and goes on. Choosing **Unknown** says that the text of the cause goes, because it has no versions.
+- A completed task or service that was linked by mistake can be taken off, like an open one.
+- What is being written in a note stays open if someone else moves or deletes the note or the incident meanwhile.
+- After **Add task**, the task and its link are saved one after the other. If the link fails, the page says that the task is there and offers to link it again.
 - Deleting one says how many notes go with it.
 - The dashboard starts with the open and watched incidents. Without any it shows only the heading with **Log incident**.
 - A unit, system or location lists its incidents above its documents. **Include subcomponents** applies. A task or service lists those it belongs to, and shows nothing if there are none.

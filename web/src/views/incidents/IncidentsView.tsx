@@ -17,6 +17,7 @@ import { EmptyState, QueryState } from '../../components/states'
 import { INCIDENT_STATUS, options } from '../../lib/words'
 import { useSession } from '../../session/session'
 import { IncidentDetail } from './IncidentDetail'
+import { byUrgency } from './form'
 import { IncidentRow } from './IncidentRow'
 import { LogIncident } from './LogIncident'
 import { useOpenTasks } from './useOpenTasks'
@@ -74,7 +75,7 @@ function List({ filters, selected, onLog }: { filters: Filters; selected: string
       <PageHeader title="Incidents" actions={canWrite && <Button onClick={onLog} leftSection={<IconPlus size={18} aria-hidden />}>Log incident</Button>} />
       <Panel flush fill>
         <Tools>
-          <LateInput type="search" aria-label="Search incidents" placeholder="Search titles, causes and notes" value={search ?? ''} onCommit={(typed) => filter({ ...filters, search: typed.trim() || undefined })} />
+          <LateInput type="search" aria-label="Search incidents" placeholder="Search titles, equipment and notes" value={search ?? ''} onCommit={(typed) => filter({ ...filters, search: typed.trim() || undefined })} />
           <Button ref={button} variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>Filters{count ? ` (${count})` : ''}</Button>
         </Tools>
         <ActiveFilters
@@ -119,12 +120,4 @@ function List({ filters, selected, onLog }: { filters: Filters; selected: string
       )}
     </>
   )
-}
-
-const RANK = { open: 0, watching: 1, closed: 2 }
-type Sorted = Parameters<typeof IncidentRow>[0]['incident']
-/** As the server lists them: those that need someone first, and the latest first in each. */
-function byUrgency(a: Sorted, b: Sorted): number {
-  const later = (x: string | null, y: string | null) => (x === y ? 0 : x === null ? 1 : y === null ? -1 : x < y ? 1 : -1)
-  return RANK[a.status] - RANK[b.status] || later(a.startedOn, b.startedOn) || later(a.startedAt, b.startedAt) || a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1)
 }

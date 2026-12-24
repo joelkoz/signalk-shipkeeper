@@ -48,3 +48,18 @@
 .body {
   padding: 0 var(--mantine-spacing-md) var(--mantine-spacing-md);
 }
+.brief {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.service {
+  display: flex;
+  align-items: center;
+}
+.service > :first-child {
+  flex: 1;
+  min-width: 0;
+}

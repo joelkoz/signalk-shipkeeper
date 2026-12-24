@@ -57,7 +57,7 @@ const FILTERS: { [T in ResourceType]?: (query: Query, services: Services) => Kee
       (status === undefined || i.status === status) &&
       (taskId === undefined || i.taskIds.includes(taskId)) &&
       about(i.targets) &&
-      (!search || matches(i.title, i.summary, i.cause, ...i.notes.flatMap((n) => [n.title, memos.read(n.memoId).content])))
+      (!search || matches(i.title, i.summary, i.cause, ...i.targets.map((t) => queries.targetName(t)), ...i.notes.flatMap((n) => [n.title, memos.read(n.memoId).content])))
   },
   shipkeeperTasks: ({ componentId }) => ({ target }: TaskInstance) => componentId === undefined || (target.kind === 'component' && target.id === componentId)
 }

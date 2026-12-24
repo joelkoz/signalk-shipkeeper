@@ -10624,12 +10624,17 @@
                     "revision": {
                       "type": "integer",
                       "description": "Its first version."
+                    },
+                    "incidentRevision": {
+                      "type": "integer",
+                      "description": "What an edit of the incident has to name now."
                     }
                   },
                   "required": [
                     "noteId",
                     "memoId",
-                    "revision"
+                    "revision",
+                    "incidentRevision"
                   ],
                   "additionalProperties": false
                 }

@@ -8,6 +8,7 @@ import rows from '../../components/Row.module.css'
 import { QueryState } from '../../components/states'
 import { useSession } from '../../session/session'
 import equipment from '../equipment/Equipment.module.css'
+import { byUrgency } from './form'
 import { IncidentRow } from './IncidentRow'
 import { LogIncident } from './LogIncident'
 
@@ -25,8 +26,7 @@ export function IncidentsPanel({ query, none, all, target, hideEmpty = false }: 
   const incidents = useRecords('shipkeeperIncidents', query)
   const { canWrite } = useSession()
   const [logging, setLogging] = useState(false)
-  const rank = { open: 0, watching: 1, closed: 2 }
-  const list = incidents.data && [...incidents.data].sort((a, b) => rank[a.status] - rank[b.status] || (b.startedOn ?? '').localeCompare(a.startedOn ?? '') || a.title.localeCompare(b.title))
+  const list = incidents.data && [...incidents.data].sort(byUrgency)
   if (hideEmpty && !incidents.error && !list?.length) return null
   return (
     <Panel

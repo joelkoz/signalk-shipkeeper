@@ -23,7 +23,8 @@ import { rejectManaged, requireAmount, requireInstant, requireText } from './inp
 /** Units follow Signal K: seconds, metres, whole counts and cubic metres. */
 export const STANDARD_UNITS = { runtime: 's', distance: 'm', cycles: 'count', volume: 'm3' } as const
 /** Allowance for a client's clock running ahead of the server's. */
-const CLOCK_SKEW_MS = 5 * 60_000
+/** How far a client's clock may be ahead of the server's. */
+export const CLOCK_SKEW_MS = 5 * 60_000
 
 export interface MeterInput {
   revision?: number

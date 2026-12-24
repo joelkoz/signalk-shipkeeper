@@ -28,6 +28,45 @@ const refused = (work: () => unknown): any => {
 const count = (table: string) => Number(boat.services.core.db.get(`SELECT count(*) AS n FROM ${table}`)!.n)
 
 describe('an incident', () => {
+  it('takes the day in the time zone aboard, and refuses one that is still to come', () => {
+    for (const [timeZone, day] of [['America/New_York', '2027-03-02'], ['Europe/Berlin', '2027-03-03'], ['Pacific/Auckland', '2027-03-03']] as const) {
+      const away = new Boat('2027-03-05T12:00:00Z', timeZone)
+      const id = away.create('shipkeeperIncidents', { title: 'Alarm', startedAt: '2027-03-03T03:30:00Z' })
+      expect(away.services.incidents.get(id).startedOn).toBe(day)
+      away.services.texts.stop()
+      away.dispose()
+    }
+    const id = incident()
+    expect(refused(() => edit(id, { startedOn: '2027-03-06' })).fields).toHaveProperty('startedOn')
+    expect(refused(() => edit(id, { startedAt: '2027-03-05T12:06:00Z' })).fields).toHaveProperty('startedAt')
+    // The clock of a phone can be a little ahead.
+    edit(id, { startedAt: '2027-03-05T12:04:00Z' })
+    expect(refused(() => note(id, 'Later', 'Text', '2027-03-06')).fields).toHaveProperty('notedOn')
+    const { noteId } = note(id, 'Today', 'Text', '2027-03-05')
+    expect(refused(() => boat.services.incidents.changeNote(noteId, { notedOn: '2027-04-01' })).fields).toHaveProperty('notedOn')
+  })
+
+  it('is not deleted, and a note is not changed, by someone who has not seen all of it', () => {
+    const [id, other] = [incident(), incident({ title: 'Bilge alarm' })]
+    const first = note(id, 'What we found')
+    expect(first.incidentRevision).toBe(get(id).revision)
+    const seen = get(id)
+    const unseen = [() => note(id, 'Measured'), () => boat.services.incidents.changeNote(note(other, 'Bilge').noteId, { incidentId: id }), () => boat.services.incidents.changeNote(first.noteId, { title: 'Found' })]
+    let before = seen.revision
+    for (const change of unseen) {
+      change()
+      expect(refused(() => boat.services.incidents.remove(id, before)).code).toBe('staleRevision')
+      before = get(id).revision
+    }
+    // An edit can send back the notes as they were read, also an older version of a text, but not change them.
+    const now = get(id)
+    edit(id, { title: 'Flooded', notes: now.notes.map((n) => ({ ...n, revision: 1, savedAt: null, byteLength: 0 })) })
+    for (const notes of [[], null, now.notes.slice(1), now.notes.map((n) => ({ ...n, title: 'Other' })), now.notes.map((n) => ({ ...n, notedOn: '2027-01-01' }))]) {
+      expect(refused(() => edit(id, { notes }))).toMatchObject({ code: 'managedField' })
+    }
+    expect(refused(() => incident({ notes: now.notes })).code).toBe('managedField')
+  })
+
   it('needs only a title, and leaves everything else unknown', () => {
     expect(get(incident())).toMatchObject({ status: 'open', startedOn: null, startedAt: null, summary: null, causeCertainty: 'unknown', cause: null, targets: [], taskIds: [], documentIds: [], notes: [], revision: 1 })
     expect(refused(() => incident({ title: ' ' })).fields).toHaveProperty('title')
@@ -80,11 +119,12 @@ describe('an incident', () => {
   it('stays with a unit that is retired', () => {
     const pump = boat.component('Raw water pump')
     const id = incident({ targets: [{ kind: 'component', id: pump }] })
-    const result = boat.services.lifecycle.retire(pump, { expectedRevision: 1, replacement: { displayName: 'New pump', ...(({ locationId, systemIds }) => ({ locationId, systemIds }))(boat.services.catalog.components.get(pump)) } } as never) as any
+    boat.services.lifecycle.retire(pump, { expectedRevision: 1, replacement: { displayName: 'New pump', ...(({ locationId, systemIds }) => ({ locationId, systemIds }))(boat.services.catalog.components.get(pump)) } } as never)
+    expect(boat.services.catalog.components.get(pump).status).toBe('retired')
     expect(get(id).targets).toEqual([{ kind: 'component', id: pump }])
     expect(list({ componentId: pump })).toEqual(['Pump room flooded'])
-    expect(result).toBeTruthy()
     edit(id, { status: 'watching' })
+    expect(get(id)).toMatchObject({ status: 'watching', targets: [{ kind: 'component', id: pump }] })
   })
 })
 
@@ -128,13 +168,14 @@ describe('notes', () => {
     const { memoId } = note(id, 'Testing', 'Relay clicks', '2027-03-05')
     note(id, 'What we found', 'Water', '2027-03-03')
     expect(get(id).notes.map((n) => n.title)).toEqual(['What we found', 'Testing', 'Undated'])
+    const { revision } = get(id)
     const changed: string[] = []
     boat.services.core.onChanges((changes) => changed.push(...changes.map((c) => `${c.type}/${c.id}`)))
     boat.later()
     expect(boat.services.memos.save(ann, memoId, 1, { edits: [{ oldText: 'clicks', newText: 'is dead' }] })).toEqual({ memoId, revision: 2 })
     expect(get(id).notes[1]).toMatchObject({ revision: 2, savedAt: boat.now, byteLength: 13 })
     // Whoever edits the incident itself is not interrupted by that.
-    expect([changed, get(id).revision]).toEqual([[`shipkeeperIncidents/${id}`], 1])
+    expect([changed, get(id).revision]).toEqual([[`shipkeeperIncidents/${id}`], revision])
     expect(boat.services.memos.read(memoId).readOnly).toBe(false)
     expect(refused(() => note(id, 'Empty', ' ')).fields).toHaveProperty('content')
     expect(boat.services.catalog.documents.list()).toEqual([])
@@ -160,7 +201,7 @@ describe('notes', () => {
     boat.services.incidents.removeNote(first.noteId, 2)
     expect([count('memos'), count('memo_revisions')]).toEqual([1, 1])
     expect(refused(() => boat.services.remove('shipkeeperIncidents', id, 7)).code).toBe('staleRevision')
-    boat.services.remove('shipkeeperIncidents', id, 1)
+    boat.services.remove('shipkeeperIncidents', id, get(id).revision)
     expect(['incidents', 'incident_notes', 'incident_tasks', 'memos', 'memo_revisions', 'document_links'].map(count)).toEqual([0, 0, 0, 0, 0, 0])
     expect(refused(() => boat.services.memos.read(second.memoId)).status).toBe(404)
     expect([boat.task(task).title, boat.services.catalog.documents.get(photo).title]).toEqual(['Replace the seal', 'Seal'])
@@ -202,6 +243,15 @@ describe('finding incidents', () => {
     expect((await search('float')).incidents).toMatchObject({ total: 1, items: [{ id, status: 'open', cause: 'Shaft seal', notes: 2, foundIn: [{ field: 'content', note: 'Testing', memoId, part: 2, text: expect.stringContaining('float switch') }] }] })
     expect((await search('float salt')).incidents.items[0].foundIn.map((f: any) => [f.note, f.part])).toEqual([['Testing', 2], ['What we found', 1]])
     expect((await search('seal')).incidents.items[0].foundIn).toBeUndefined()
+    // By what is involved too, which the row shows.
+    edit(id, { targets: [{ kind: 'component', id: boat.component('Raw water pump') }], cause: `${'The seal is worn. '.repeat(100)}End` })
+    const [row] = (await search('raw water pump')).incidents.items
+    expect(row).toMatchObject({ id, involved: ['Raw water pump'] })
+    expect(row.foundIn).toBeUndefined()
+    expect(list({ search: 'raw water' })).toEqual(['Pump room flooded'])
+    // Enough of a long cause to recognize it.
+    expect(row.cause).toMatch(/^The seal is worn\. .* …$/)
+    expect(row.cause.length).toBeLessThan(210)
   })
 })
 
@@ -237,11 +287,11 @@ describe('over MCP (D116)', () => {
     const reader = await startAgent(() => boat.services, { write: false })
     expect((await reader.call('get_incident', { id })).notes).toHaveLength(1)
     for (const [tool, args] of [
-      ['put_incident', { id, record: { revision: 1, title: 'x' } }],
+      ['put_incident', { id, record: { revision: 2, title: 'x' } }],
       ['add_incident_note', { requestId: randomUUID(), incidentId: id, title: 'x', content: 'x' }],
       ['edit_memo', { requestId: randomUUID(), memoId, expectedRevision: 1, content: 'x' }]
     ] as const) await expect(reader.call(tool, args), tool).rejects.toThrow()
-    expect(get(id)).toMatchObject({ revision: 1, title: 'Pump room flooded', notes: [{ revision: 1 }] })
+    expect(get(id)).toMatchObject({ revision: 2, title: 'Pump room flooded', notes: [{ revision: 1 }] })
     await reader.close()
   })
 })

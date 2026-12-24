@@ -1,5 +1,6 @@
 // Notes that something went wrong, at the moment it does (D115). Only the title is needed.
 import { useState } from 'react'
+import { serverNow } from '../../api/client'
 import type { Incident } from '../../api/types'
 import { useVessel } from '../../app/vessel-day'
 import { FormDialog, useDialogClose } from '../../components/FormDialog'
@@ -24,13 +25,13 @@ export function LogIncident({ onClose, onLogged, targets }: { onClose(): void; o
 
 function Form({ timeZone, targets, onLogged }: { timeZone: string; targets?: Incident['targets']; onLogged(id: string): void }) {
   const [id] = useState(uuid)
-  const [initial] = useState(() => newValues(new Date(), timeZone, targets))
+  const [initial] = useState(() => newValues(serverNow(), timeZone, targets))
   const draft = useDraft<IncidentValues>({ values: initial, revision: 0, validate: checkIncident })
   const { form } = draft
   const save = useSave()
   const close = useDialogClose()
   async function submit(v: IncidentValues) {
-    if (!(await save.record('shipkeeperIncidents', id, { revision: 0, ...recordOf(v, null, timeZone), documentIds: [...v.documentIds].sort() }))) return
+    if (!(await save.record('shipkeeperIncidents', id, { revision: 0, ...recordOf(v, null, timeZone), documentIds: [...v.documentIds!].sort() }))) return
     draft.done()
     toast.success('Incident logged.')
     onLogged(id)
@@ -38,7 +39,7 @@ function Form({ timeZone, targets, onLogged }: { timeZone: string; targets?: Inc
   return (
     <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={close} action="Log incident" fieldNames={{ startedOn: 'day', startedAt: 'time' }}>
       <IncidentFields form={form} quick />
-      <EvidenceField value={form.values.documentIds} onChange={(update) => form.setValues((now) => ({ documentIds: update(now.documentIds!) }))} saved="the incident" description="Such as a photo of what went wrong." error={form.errors.documentIds} />
+      <EvidenceField value={form.values.documentIds!} onChange={(update) => form.setValues((now) => ({ documentIds: update(now.documentIds!) }))} saved="the incident" description="Such as a photo of what went wrong." error={form.errors.documentIds} />
     </SaveForm>
   )
 }

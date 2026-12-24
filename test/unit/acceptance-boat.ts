@@ -24,7 +24,7 @@ export class Boat {
   readonly errors: unknown[] = []
   services!: Services
 
-  constructor(now: string) {
+  constructor(now: string, private readonly timeZone = 'UTC') {
     this.#now = Date.parse(now)
     this.#open()
   }
@@ -33,7 +33,7 @@ export class Boat {
     db.onCallbackError = (error) => this.errors.push(error)
     this.#db = db
     this.services = new Services(db, {
-      clock: { now: () => new Date(this.#now), timeZone: () => 'UTC' },
+      clock: { now: () => new Date(this.#now), timeZone: () => this.timeZone },
       // No nightly run comes due by itself in these tests.
       timers: { set: () => 0, clear() {} },
       files: new FileStore(this.dir, (key) => db.get('SELECT 1 AS found FROM documents WHERE file_key = ?', key) !== undefined)

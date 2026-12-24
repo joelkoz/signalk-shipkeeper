@@ -1,7 +1,7 @@
 // Logging what goes wrong, and working it out (D115).
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
-import { DETAIL, block, pick, shot } from './helpers.js'
+import { DETAIL, LIST, block, pick, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { png, upload } from './records.js'
 
@@ -20,6 +20,7 @@ afterAll(() => app?.close())
 
 const SIZES: Size[] = ['phone', 'tablet', 'desktop']
 const detail = (page: Page) => page.locator(DETAIL)
+const list = (page: Page) => page.locator(LIST)
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 }).waitFor()
 const idOf = (page: Page) => /incidents\/([0-9a-f-]{36})/.exec(page.url())![1]!
 const add = (record: object) => app.api.create('shipkeeperIncidents', record as never)
@@ -184,4 +185,91 @@ it('D47, D115: shows everything to someone who may only read, and nothing that c
   await page.getByText('Text', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Versions of Seen' }).waitFor()
   for (const name of ['Log incident', 'Edit', 'Add note', 'More', 'Edit Seen', 'Link an existing one']) expect(await page.getByRole('button', { name, exact: true }).count(), name).toBe(0)
+})
+
+it('D115: keeps what is being written when someone else moves the note or deletes the incident', async () => {
+  const [a, b] = [await add({ title: 'Merged away' }), await add({ title: 'Merged into' })]
+  const { noteId, memoId } = await app.api.ok('addIncidentNote', { incidentId: a, title: 'Measured', content: 'Volts' })
+  const page = await app.open(`#/incidents/${a}`)
+  await page.getByRole('button', { name: /^Measured/ }).click()
+  await page.getByRole('button', { name: 'Edit Measured' }).click()
+  const edit = dialog(page, 'Edit Measured')
+  await edit.getByRole('textbox', { name: 'Text' }).getByText('Volts').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' at the pump')
+  await app.api.ok('changeIncidentNote', { noteId, incidentId: b })
+  await block(page, 'Notes and repairs').getByText('Nothing yet.', { exact: false }).waitFor()
+  await edit.getByRole('button', { name: 'Save', exact: true }).click()
+  await edit.waitFor({ state: 'detached' })
+  expect((await app.api.ok('readMemo', { memoId })).content.trim()).toBe('Volts at the pump')
+
+  await page.getByRole('button', { name: 'Add note' }).click()
+  await dialog(page, 'Add a note').getByLabel('Title').fill('Half done')
+  await app.api.ok('removeRecord', { type: 'incidents', id: a, expectedRevision: (await app.api.read('shipkeeperIncidents', a)).revision })
+  await expect.poll(() => list(page).getByRole('link', { name: 'Merged away' }).count()).toBe(0)
+  expect(await dialog(page, 'Add a note').getByLabel('Title').inputValue()).toBe('Half done')
+  await dialog(page, 'Add a note').getByRole('textbox', { name: 'Text' }).click()
+  await page.keyboard.type('Text')
+  await dialog(page, 'Add a note').getByRole('button', { name: 'Add note' }).click()
+  await dialog(page, 'Add a note').getByText('Not saved').waitFor()
+
+  // The same for the form of the incident itself.
+  const c = await add({ title: 'Deleted meanwhile' })
+  const other = await app.open(`#/incidents/${c}`)
+  await detail(other).getByRole('button', { name: 'Edit', exact: true }).click()
+  await other.getByLabel('What happened').fill('Typed')
+  await app.api.ok('removeRecord', { type: 'incidents', id: c, expectedRevision: 1 })
+  await expect.poll(() => list(other).getByRole('link', { name: 'Deleted meanwhile' }).count()).toBe(0)
+  expect(await other.getByLabel('What happened').inputValue()).toBe('Typed')
+})
+
+it('D115: does not delete an incident with a note that nobody has seen', async () => {
+  const id = await add({ title: 'Being worked on' })
+  const page = await app.open(`#/incidents/${id}`)
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Delete incident…' }).click()
+  await page.getByText('Being worked on is deleted.').waitFor()
+  await app.api.ok('addIncidentNote', { incidentId: id, title: 'Just measured', content: '12.1 V' })
+  await page.getByRole('button', { name: 'Delete incident' }).click()
+  await page.getByText('Not saved').waitFor()
+  expect((await app.api.read('shipkeeperIncidents', id)).notes).toHaveLength(1)
+})
+
+it('D115: takes off a service that was linked by mistake, and says when the text of a cause goes', async () => {
+  const { task } = await app.api.ok('recordService', { title: 'Oil change', target: { kind: 'vessel' }, completion: { serviceDate: '2026-04-01', dateQuality: 'actual' } })
+  const id = await add({ title: 'Wrong service', taskIds: [task.id], causeCertainty: 'suspected', cause: 'Loose lug' })
+  const page = await app.open(`#/incidents/${id}`)
+  await block(page, 'Notes and repairs').getByRole('button', { name: 'Remove link to Oil change' }).click()
+  await page.getByRole('button', { name: 'Remove link', exact: true }).click()
+  await page.getByText('Link removed.').waitFor()
+  expect((await app.api.read('shipkeeperIncidents', id)).taskIds).toEqual([])
+  await detail(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  await choose(page, 'How sure the cause is', 'Unknown')
+  await page.getByText('Saving this takes away the cause: “Loose lug”.', { exact: false }).waitFor()
+  // Two people add something to the same list.
+  await choose(page, 'How sure the cause is', 'Suspected')
+  await pick(page, 'Equipment and places', 'Raw water')
+  await app.api.edit('shipkeeperIncidents', id, { targets: [{ kind: 'component', id: ids.engine }] })
+  await page.getByRole('button', { name: 'Keep my edits' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByText('Incident saved.').waitFor()
+  expect((await app.api.read('shipkeeperIncidents', id)).targets.map((t: any) => t.id).sort()).toEqual([ids.engine, ids.pump].sort())
+})
+
+it('D115: says that a task was added when only its link fails, and links it again', async () => {
+  const id = await add({ title: 'Link fails', targets: [{ kind: 'component', id: ids.pump }] })
+  const page = await app.open(`#/incidents/${id}`)
+  await block(page, 'Still to do').getByRole('link', { name: 'Add task' }).click()
+  await page.getByLabel('Title').fill('Tighten it')
+  await page.route('**/incidents/*/tasks/*', (route) => route.fulfill({ status: 400, json: { code: 'invalidInput', message: 'No' } }))
+  await page.getByRole('button', { name: 'Add task' }).click()
+  await page.getByText('The task was added. It may not be linked to the incident yet.').waitFor()
+  expect(await page.getByRole('button', { name: 'Add task' }).count()).toBe(0)
+  await page.unroute('**/incidents/*/tasks/*')
+  await page.getByRole('button', { name: 'Link it again' }).click()
+  await heading(page, 'Link fails')
+  await block(page, 'Still to do').getByRole('link', { name: /Tighten it/ }).waitFor()
+  // One step back leaves the incident, instead of showing it again.
+  expect((await app.api.read('shipkeeperIncidents', id)).taskIds).toHaveLength(1)
+  expect(Object.values<any>(await app.api.list('shipkeeperTasks')).filter((t) => t.title === 'Tighten it')).toHaveLength(1)
 })

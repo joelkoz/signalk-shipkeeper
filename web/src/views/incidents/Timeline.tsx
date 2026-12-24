@@ -1,8 +1,8 @@
 // The notes of an incident and what was done about it, by date (D115).
-import { Button, Group, Stack, Text, TextInput } from '@mantine/core'
+import { Button, CloseButton, Group, Stack, Text, TextInput } from '@mantine/core'
 import { IconPencil, IconPlus, IconSettings, IconVersions } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
 import type { Incident, IncidentNote, Task } from '../../api/types'
 import { useVessel } from '../../app/vessel-day'
@@ -11,11 +11,13 @@ import { FormDialog, useDialogClose } from '../../components/FormDialog'
 import { Panel } from '../../components/Panel'
 import { RecordPicker } from '../../components/pickers'
 import { SaveForm } from '../../components/SaveForm'
+import { SaveNotice } from '../../components/SaveNotice'
 import { LoadingState, PendingState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
 import { formatDate, formatMoment } from '../../lib/dates'
+import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { EditMemo } from '../documents/editor/EditMemo'
 import { MarkdownEditor } from '../documents/editor/MarkdownEditor'
@@ -23,12 +25,19 @@ import { Versions } from '../documents/editor/Versions'
 import equipment from '../equipment/Equipment.module.css'
 import { ServiceRow } from '../equipment/ServiceRow'
 import classes from './Incidents.module.css'
+import { useLinkTask } from './useLinkTask'
 
 type Entry = { day: string | null; key: string } & ({ note: IncidentNote } | { service: Task })
+type Opened = { what: 'add' } | { what: 'edit' | 'versions' | 'details'; note: IncidentNote }
 
-export function Timeline({ incident: i, services }: { incident: Incident; services: Task[] | undefined }) {
+export function Timeline({ incident: i, services, onWriting }: { incident: Incident; services: Task[] | undefined; onWriting(writing: boolean): void }) {
   const { canWrite } = useSession()
-  const [adding, setAdding] = useState(false)
+  const offline = useOffline()
+  const { save, change } = useLinkTask(i.id)
+  // Held here, so that a note which is moved or deleted elsewhere does not take along what is being typed.
+  const [open, setOpen] = useState<Opened | null>(null)
+  useEffect(() => onWriting(open !== null), [open !== null])
+  const close = () => setOpen(null)
   const entries: Entry[] = [
     ...i.notes.map((note) => ({ day: note.notedOn, key: note.id, note })),
     ...(services ?? []).map((service) => ({ day: service.completion!.serviceDate, key: service.id, service }))
@@ -38,27 +47,40 @@ export function Timeline({ incident: i, services }: { incident: Incident; servic
   return (
     <Panel
       title="Notes and repairs" count={entries.length} flush
-      actions={canWrite && <Button variant="subtle" onClick={() => setAdding(true)} leftSection={<IconPlus size={18} aria-hidden />}>Add note</Button>}
+      actions={canWrite && <Button variant="subtle" onClick={() => setOpen({ what: 'add' })} leftSection={<IconPlus size={18} aria-hidden />}>Add note</Button>}
     >
       {entries.length === 0 ? (
         <p className={equipment.none}>Nothing yet. Write down what you found and measured, and keep it up to date as you learn more.</p>
       ) : (
         <ol className={classes.timeline} aria-label="Notes and repairs">
-          {entries.map((e) => <li key={e.key}>{'note' in e ? <Note note={e.note} incidentId={i.id} /> : <ServiceRow task={e.service} targetName="Service" />}</li>)}
+          {entries.map((e) => (
+            <li key={e.key}>
+              {'note' in e ? (
+                <Note note={e.note} onOpen={setOpen} />
+              ) : (
+                <div className={classes.service}>
+                  <ServiceRow task={e.service} targetName="Service" />
+                  {canWrite && <CloseButton size={44} disabled={offline || save.busy} aria-label={`Remove link to ${e.service.title}`} onClick={() => void change(e.service, false)} />}
+                </div>
+              )}
+            </li>
+          ))}
         </ol>
       )}
-      {adding && <AddNote incidentId={i.id} onClose={() => setAdding(false)} />}
+      <SaveNotice save={save} />
+      {open?.what === 'add' && <AddNote incidentId={i.id} onClose={close} />}
+      {open?.what === 'edit' && <EditMemo memoId={open.note.memoId} title={open.note.title} onClose={close} />}
+      {open?.what === 'versions' && <Versions memoId={open.note.memoId} document={{ id: open.note.id, title: open.note.title }} readOnly={false} onClose={close} />}
+      {open?.what === 'details' && <NoteDetails note={i.notes.find((n) => n.id === open.note.id) ?? open.note} incidentId={i.id} onClose={close} />}
     </Panel>
   )
 }
 
-function Note({ note: n, incidentId }: { note: IncidentNote; incidentId: string }) {
+function Note({ note: n, onOpen }: { note: IncidentNote; onOpen(open: Opened): void }) {
   const { canWrite } = useSession()
   const vessel = useVessel()
   const [shown, setShown] = useState(false)
-  const [open, setOpen] = useState<'edit' | 'versions' | 'details' | null>(null)
   const id = useId()
-  const close = () => setOpen(null)
   const document = { id: n.id, title: n.title }
   return (
     <>
@@ -74,16 +96,13 @@ function Note({ note: n, incidentId }: { note: IncidentNote; incidentId: string 
           <Stack gap="sm">
             <Content memoId={n.memoId} document={document} />
             <Group gap="sm">
-              {canWrite && <Button variant="default" onClick={() => setOpen('edit')} leftSection={<IconPencil size={18} aria-hidden />} aria-label={`Edit ${n.title}`}>Edit</Button>}
-              <Button variant="default" onClick={() => setOpen('versions')} leftSection={<IconVersions size={18} aria-hidden />} aria-label={`Versions of ${n.title}`}>Versions ({n.revision})</Button>
-              {canWrite && <Button variant="default" onClick={() => setOpen('details')} leftSection={<IconSettings size={18} aria-hidden />} aria-label={`Title and date of ${n.title}`}>Title and date</Button>}
+              {canWrite && <Button variant="default" onClick={() => onOpen({ what: 'edit', note: n })} leftSection={<IconPencil size={18} aria-hidden />} aria-label={`Edit ${n.title}`}>Edit</Button>}
+              <Button variant="default" onClick={() => onOpen({ what: 'versions', note: n })} leftSection={<IconVersions size={18} aria-hidden />} aria-label={`Versions of ${n.title}`}>Versions ({n.revision})</Button>
+              {canWrite && <Button variant="default" onClick={() => onOpen({ what: 'details', note: n })} leftSection={<IconSettings size={18} aria-hidden />} aria-label={`Title and date of ${n.title}`}>Title and date</Button>}
             </Group>
           </Stack>
         )}
       </div>
-      {open === 'edit' && <EditMemo memoId={n.memoId} title={n.title} onClose={close} />}
-      {open === 'versions' && <Versions memoId={n.memoId} document={document} readOnly={false} onClose={close} />}
-      {open === 'details' && <NoteDetails note={n} incidentId={incidentId} onClose={close} />}
     </>
   )
 }

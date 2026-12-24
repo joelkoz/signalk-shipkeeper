@@ -49,6 +49,10 @@ function calendarText(rule: CalendarRule): string {
 export const everyText = ({ calendar, usage }: Procedure) =>
   [calendar && calendarText(calendar), usage && amountText(usage.interval, usage.quantity as Quantity)].filter(Boolean).join(' or ')
 
+/** Enough of a longer text to recognize it. The record itself has all of it. */
+const SHORT = 200
+const shortened = (text: string) => (text.length > SHORT ? `${text.slice(0, SHORT).replace(/\s+\S*$/, '')} …` : text)
+
 /** Builds the short rows of one answer. It remembers the names it looked up. */
 export class Briefs {
   readonly #names = new Map<string, string | null>()
@@ -187,7 +191,7 @@ export class Briefs {
       startedOn: i.startedOn,
       startedAt: i.startedAt,
       causeCertainty: i.causeCertainty,
-      cause: i.cause,
+      cause: i.cause && shortened(i.cause),
       involved: i.targets.map((t) => this.services.queries.targetName(t)),
       openTasks: open.length || null,
       tasks: i.taskIds.length || null,

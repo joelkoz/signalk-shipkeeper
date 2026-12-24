@@ -2046,7 +2046,7 @@ Body, `application/json`
 | `notedOn` | string (date) or null |  | The day it is about. Leave it out if unknown. |
 | `content` | string | Yes | The text in Markdown. |
 
-Returns `application/json`: { noteId: string (uuid); memoId: string (uuid); revision: integer }
+Returns `application/json`: { noteId: string (uuid); memoId: string (uuid); revision: integer; incidentRevision: integer }
 
 ### changeIncidentNote
 
