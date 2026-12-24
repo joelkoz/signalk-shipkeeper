@@ -4,7 +4,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { SkillsClient } from '@modelcontextprotocol/client/ext/skills'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PLUGIN_BASE, RESOURCE_BASE } from '../../src/api/openapi.js'
-import { TOOLS } from '../../src/mcp/tools.js'
+import { RUNNERS, everyday } from '../../src/mcp/on-demand.js'
+import { reach } from '../unit/mcp-agent.js'
 import { type TestServer, type User, startServer } from './server.js'
 
 const HOUR = 3600
@@ -14,7 +15,7 @@ async function connect(server: TestServer, as?: User) {
   const client = new Client({ name: 'test-agent', version: '1.0.0' })
   const headers = as ? { authorization: `Bearer ${server.token(as)}` } : undefined
   await client.connect(new StreamableHTTPClientTransport(new URL(server.origin + URL_PATH), { requestInit: { headers } }))
-  const raw = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args })
+  const raw = (name: string, args: Record<string, unknown> = {}) => client.callTool(reach(name, args))
   return {
     client,
     raw,
@@ -57,11 +58,11 @@ describe('on a secured server', () => {
     expect((await agent.call('get_generation_status')).settings).toMatchObject({ enabled: false, mcpEnabled: true })
   })
 
-  it('lists every tool to a writer, and only reading tools to a reader', async () => {
+  it('lists the everyday tools and the way to the others to a writer, and only what reads to a reader', async () => {
     const names = async (a: Agent) => (await a.client.listTools()).tools.map((t) => t.name).sort()
-    expect(await names(agent)).toEqual(TOOLS.map((t) => t.name).sort())
+    expect(await names(agent)).toEqual([...everyday(true).map((t) => t.name), 'describe_tools', ...RUNNERS].sort())
     const reader = await connect(server, 'reader')
-    expect(await names(reader)).toEqual(TOOLS.filter((t) => t.access === 'read').map((t) => t.name).sort())
+    expect(await names(reader)).toEqual([...everyday(false).map((t) => t.name), 'describe_tools', 'run_read_tool'].sort())
     await reader.client.close()
   })
 
@@ -177,6 +178,9 @@ describe('on a secured server', () => {
     const reader = await connect(server, 'reader')
     const refused = await reader.raw('complete_task', request).then((r: any) => Boolean(r.isError), () => true)
     expect(refused).toBe(true)
+    // Nor does it get there through a tool that it does have (D105).
+    expect((await reader.refusal('run_read_tool', { tool: 'complete_task', arguments: request })).code).toBe('forbidden')
+    expect((await reader.refusal('run_read_tool', { tool: 'read_meters' })).code).toBe('forbidden')
     await reader.client.close()
     expect(await agent.call('get_task', { id: ids.task })).toEqual(task)
     const second = await connect(server, 'second')

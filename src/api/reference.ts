@@ -1,4 +1,5 @@
 // Renders the offline REST and MCP references from the contract.
+import { DESCRIBE, RUN_TEXT, RUNNERS, describeInput, runInput, runnerOf } from '../mcp/on-demand.js'
 import { TOOLS } from '../mcp/tools.js'
 import { buildOpenApi } from './openapi.js'
 import { SCHEMAS, type Schema } from './schema.js'
@@ -65,7 +66,7 @@ export function mcpReference(): string {
     [
       `### ${t.name}`,
       [t.summary, t.description].filter(Boolean).join(' '),
-      `Access: ${t.access}. REST operation: ${t.operationId}.`,
+      `Access: ${t.access}. ${t.everyday ? 'In the tool list.' : `On demand, with \`${runnerOf(t)}\`.`} REST operation: ${t.operationId}.`,
       fields(t.input),
       t.output ? `Returns ${typeOf(t.output)}` : 'Returns the file as an embedded resource.'
     ].join('\n\n')
@@ -73,8 +74,14 @@ export function mcpReference(): string {
   return `${[
     '# ShipKeeper MCP reference',
     GENERATED,
-    'Endpoint: `/plugins/signalk-shipkeeper/mcp` on the Signal K server, over Streamable HTTP. Send a Signal K access token as a bearer token. Tools that write are listed only for accounts that may write. With Signal K security turned off, anyone who can reach the server can use every tool.',
+    'Endpoint: `/plugins/signalk-shipkeeper/mcp` on the Signal K server, over Streamable HTTP. Send a Signal K access token as a bearer token. Tools that write are offered only to accounts that may write. With Signal K security turned off, anyone who can reach the server can use every tool.',
     'A refused call returns an error result whose text is JSON with `code`, `message` and, where they apply, `fields` and `details`.',
+    `The tool list holds the tools for everyday work and the four below. Every other tool is reached on demand: \`${DESCRIBE}\` gives its description and its arguments, and one of the other three runs it. The run tools take the arguments of the tool they run, and return what it returns. Which one runs a tool depends on what the tool does. The wrong one is refused with the code \`wrongTool\` and the name of the right one, and so is a call to a tool that is not in the list by its own name.`,
+    '## Tools for the other tools',
+    `### ${DESCRIBE}`,
+    'Describe the tools that are not in the tool list. Its own description names all of them. Without names, it returns one line about each, by the tool that runs them. With names, it returns the description, the arguments as a JSON Schema and the tool that runs each.',
+    fields(describeInput),
+    ...RUNNERS.flatMap((runner) => [`### ${runner}`, RUN_TEXT[runner], fields(runInput)]),
     '## Tools',
     ...sections,
     ...shapes()

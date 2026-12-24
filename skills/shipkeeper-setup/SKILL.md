@@ -28,4 +28,17 @@ You write ordinary records directly. There is no draft state, so the owner revie
 6. Review with the owner. Call `preview_generation` and go through every skipped schedule and its reason. Then go through what is overdue or has no history, to find work that was done without papers.
 7. Report what you entered by system, what is still missing and what you were unsure about.
 
+## Tools to look up first
+
+Your tool list has only the everyday tools. The others, named below, are reached through `describe_tools`: at the start of a stage, give it all the names of that stage at once. It returns what each one takes and which tool runs it: `run_read_tool`, `run_write_tool` or `run_destructive_tool`, with the name as `tool` and its input as `arguments`. A tool that isn't there although it is named here needs an account that may write.
+
+| Stage | Names for `describe_tools` |
+|---|---|
+| Start | `get_generation_status` |
+| Equipment | `explore_equipment`, `list_models`, `put_system`, `put_location`, `put_model`, `put_meter` |
+| Replaced units and mistakes | `review_retirement`, `retire_component`, `remove_record`, `review_model_change`, `change_component_model` |
+| Manuals and schedules | `list_recommendations`, `put_document`, `put_recommendation`, `put_schedule` |
+| Past service | `put_party`, `put_document`, `correct_service`, `list_meter_offsets`, `set_schedule_baseline`, `resolve_schedule_conflict`, `undo_completion`, `delete_service_entry` |
+| Review | `read_meters`, `preview_generation`, `update_generation_settings` |
+
 If a call fails or the connection drops, read [recovery](references/recovery.md) before you repeat anything.

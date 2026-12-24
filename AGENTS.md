@@ -34,7 +34,7 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 ## Rules that must hold
 
 - Declare an operation once, in `src/api/operations.ts`. Routes, validation, OpenAPI, client types, references and MCP tools follow from it. Then run `npm run docs:api`.
-- An operation whose result can grow long says in `agent` how MCP pages and shortens it (D102). REST always sends all of it. See [What an agent is sent](docs/mcp.md#what-an-agent-is-sent).
+- An operation whose result can grow long says in `agent` how MCP pages and shortens it (D102). REST always sends all of it. One that agents need in most sessions says `everyday`, which puts its tool in the list. All others are reached on demand (D105). See [What an agent is sent](docs/mcp.md#what-an-agent-is-sent).
 - Describe every shape in `src/api/schema.ts`, every operation in `src/api/operations.ts`, and every field in them, for whoever calls the API: what it means, when it is required, what null means and who sets it. That is where fields are defined, and `test/unit/contract-descriptions.test.ts` fails without it. A field that is only stored is described in docs/storage.md.
 - Writes run inside `core.write`. Announce changes with `bump` or `touch`, never directly. Evaluation runs after commit and never inside a transaction.
 - Never edit a released migration. Add another.

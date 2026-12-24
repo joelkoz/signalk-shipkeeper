@@ -2,7 +2,9 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { checkValue } from '../../src/api/validate.js'
-import { TOOLS } from '../../src/mcp/tools.js'
+import { describeText, onDemand, runnerOf } from '../../src/mcp/on-demand.js'
+import { INSTRUCTIONS } from '../../src/mcp/server.js'
+import { TOOLS, standalone } from '../../src/mcp/tools.js'
 import { Boat, HOUR, ann, runtime, vessel } from './acceptance-boat.js'
 import { type Agent, startAgent } from './mcp-agent.js'
 
@@ -27,9 +29,99 @@ it('sends a tool list that leaves room for the work', async () => {
   const reader = await startAgent(() => boat.services, { write: false })
   // Every session of an agent reads this list before it can do anything. If a new tool goes past
   // the limit, first look for text that is there twice. Raise it rather than cut what an agent needs.
-  expect(await size(agent)).toBeLessThan(130_000)
-  expect(await size(reader)).toBeLessThan(50_000)
+  expect(await size(agent)).toBeLessThan(50_000)
+  expect(await size(reader)).toBeLessThan(20_000)
   await reader.close()
+})
+
+describe('tools on demand (D105)', () => {
+  it('names every tool that is not in the list, by what it does, in the one place every client shows', async () => {
+    const reader = await startAgent(() => boat.services, { write: false })
+    for (const [who, write] of [[agent, true], [reader, false]] as const) {
+      const { tools } = await who.client.listTools()
+      const { description } = tools.find((t) => t.name === 'describe_tools')!
+      expect(description).toBe(describeText(write))
+      const named = new Map(description!.split('\n').slice(1).flatMap((line) => line.split(': ')[1]!.split(' ').map((name) => [name, line.split(': ')[0]!] as const)))
+      const listed = new Set(tools.map((t) => t.name))
+      for (const tool of TOOLS) {
+        const allowed = write || tool.access === 'read'
+        // Each is either in the list or named, and what an account may not do is in neither.
+        expect([listed.has(tool.name), named.get(tool.name)], tool.name).toEqual([allowed && tool.everyday, allowed && !tool.everyday ? runnerOf(tool) : undefined])
+      }
+      // Some clients cut a description, and the instructions, at 2 KB.
+      for (const t of tools) expect(Buffer.byteLength(t.description!), t.name).toBeLessThan(2048)
+    }
+    expect(Buffer.byteLength(INSTRUCTIONS)).toBeLessThan(2048)
+    await reader.close()
+  })
+
+  it('tells a client which run tool to ask about', async () => {
+    const { tools } = await agent.client.listTools()
+    const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations]))
+    expect(hints.run_read_tool).toEqual({ readOnlyHint: true, openWorldHint: false })
+    expect(hints.run_write_tool).toEqual({ destructiveHint: false, openWorldHint: false })
+    expect(hints.run_destructive_tool).toEqual({ destructiveHint: true, openWorldHint: false })
+    // Nothing in the list itself deletes or overwrites.
+    expect(tools.filter((t) => t.annotations!.destructiveHint).map((t) => t.name)).toEqual(['run_destructive_tool'])
+  })
+
+  it('describes several at once, with what it takes to call each', async () => {
+    const { tools } = await agent.call('describe_tools', { names: ['put_system', 'retire_component', 'list_tasks', 'put_task'] })
+    expect(tools.map((t: any) => [t.name, t.runWith ?? t.inYourList])).toEqual([
+      ['put_system', 'run_write_tool'], ['retire_component', 'run_destructive_tool'], ['list_tasks', 'run_read_tool'], ['put_task', true]
+    ])
+    for (const { name, inputSchema, description } of tools) {
+      const tool = TOOLS.find((t) => t.name === name)!
+      expect(inputSchema).toEqual(standalone(tool.input))
+      expect(description).toContain(tool.summary)
+    }
+    const lines = await agent.call('describe_tools')
+    expect(Object.values(lines).flat()).toHaveLength(onDemand(true).length)
+    expect(lines.run_destructive_tool).toContainEqual({ name: 'remove_record', summary: expect.stringContaining('Delete a record') })
+    expect((await agent.refusal('describe_tools', { names: ['put_sistem'] })).message).toContain('put_sistem')
+    expect((await agent.refusal('describe_tools', { names: Array(21).fill('put_system') })).fields).toHaveProperty('names')
+  })
+
+  it('runs a tool as if it were listed, and refuses the wrong run tool with the name of the right one', async () => {
+    const id = randomUUID()
+    const direct = async (name: string, args: Record<string, unknown>) => {
+      const result: any = await agent.client.callTool({ name, arguments: args })
+      return { failed: Boolean(result.isError), ...JSON.parse(result.content[0].text) }
+    }
+    const put = { tool: 'put_system', arguments: { id, record: { name: 'Propulsion' } } }
+    for (const [runner, call, right] of [
+      ['run_read_tool', put, 'run_write_tool'], ['run_destructive_tool', put, 'run_write_tool'],
+      ['run_write_tool', { tool: 'remove_record' }, 'run_destructive_tool'], ['run_write_tool', { tool: 'list_tasks' }, 'run_read_tool'],
+      // By its own name too, for a client that passes on a name its agent read somewhere.
+      ['put_system', put.arguments, 'run_write_tool']
+    ] as const) {
+      const refused = await direct(runner, call)
+      expect(refused).toMatchObject({ failed: true, code: 'wrongTool', details: { runWith: right } })
+      expect(refused.message).toContain(right)
+    }
+    expect(boat.services.catalog.systems.list()).toEqual([])
+    expect((await direct('run_write_tool', put)).failed).toBe(false)
+    expect((await direct('run_write_tool', { tool: 'put_system', arguments: { id: randomUUID(), record: { name: 5 } } })).fields).toEqual({ name: expect.any(String) })
+    expect((await direct('run_read_tool', { tool: 'list_models', arguments: { page: 0 } })).fields).toHaveProperty('page')
+    expect(await direct('run_read_tool', { tool: 'list_models' })).toMatchObject({ shown: 'Nothing to list.', page: 1 })
+    expect((await direct('run_read_tool', { tool: 'list_model' })).code).toBe('unknownTool')
+    expect((await direct('run_read_tool', { name: 'list_models' })).fields).toHaveProperty('tool')
+    // A tool that is in the list can be run this way too.
+    expect((await direct('run_read_tool', { tool: 'list_systems' })).total).toBe(1)
+  })
+
+  it('goes by the access of the tool that is run, whichever way a reader calls it', async () => {
+    const reader = await startAgent(() => boat.services, { write: false })
+    const args = { id: randomUUID(), record: { name: 'Propulsion' } }
+    expect((await reader.refusal('run_read_tool', { tool: 'put_system', arguments: args })).code).toBe('forbidden')
+    expect((await reader.refusal('describe_tools', { names: ['put_system'] })).code).toBe('forbidden')
+    for (const name of ['put_system', 'put_task', 'run_write_tool', 'run_destructive_tool']) {
+      const call = { name, arguments: name.startsWith('run_') ? { tool: 'put_system', arguments: args } : args }
+      expect(await reader.client.callTool(call).then((r) => Boolean(r.isError), () => true), name).toBe(true)
+    }
+    expect(boat.services.catalog.systems.list()).toEqual([])
+    await reader.close()
+  })
 })
 
 it('sends each result once, as text', async () => {

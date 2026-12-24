@@ -3,7 +3,7 @@
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { McpServer, createMcpHandler, fromJsonSchema, type CallToolResult, type JsonSchemaType, type jsonSchemaValidator } from '@modelcontextprotocol/server'
+import { McpServer, createMcpHandler, fromJsonSchema, type CallToolResult, type JsonSchemaType, type ListToolsResult, type jsonSchemaValidator } from '@modelcontextprotocol/server'
 import type { SkillCatalog } from '@modelcontextprotocol/server/ext/skills'
 import { loadSkills } from '@modelcontextprotocol/server/ext/skills/node'
 import type { IRouter, Request as HttpRequest, Response as HttpResponse } from 'express'
@@ -11,10 +11,14 @@ import { type HttpHost, callerOf, mayWrite, route } from '../api/http.js'
 import type { Caller } from '../service/core.js'
 import { ServiceError } from '../service/errors.js'
 import { type Services, errorBody } from '../service/services.js'
-import { TOOLS, inlineFile, isDownload, standalone } from './tools.js'
+import {
+  DESCRIBE, RUN_TEXT, type Runner, annotationsOf, chosen, describe, describeInput, describeText, descriptionOf, everyday, notListed, onDemand, runInput, runnerOf, runners
+} from './on-demand.js'
+import { type Tool, inlineFile, isDownload, standalone } from './tools.js'
 
 const SKILLS = join(__dirname, '..', '..', 'skills')
 export const INSTRUCTIONS = `ShipKeeper holds this vessel's equipment, maintenance schedules, tasks and service history.
+Your tool list has the everyday tools. describe_tools names the others, such as those for schedules, places and corrections. Ask it for all that you need at once, then run them with run_read_tool, run_write_tool or run_destructive_tool. A tool that is named anywhere and is not in your list is one of these.
 Lists come in pages of short rows. "shown" says whether there is more, so never take one page for everything. A short row leaves out fields without a value, and others that only the whole record has. Read the whole record with its get_ tool before you edit it.
 Every search takes words. All of them must occur, in any order. Fewer words find more, and part of a word is enough: overheat also finds overheating.
 Search before you create anything. Never invent a date, reading, serial number or cost: record it as unknown.
@@ -30,15 +34,37 @@ interface Access {
   write: boolean
 }
 
+type Json = Record<string, unknown>
+interface Listed {
+  name: string
+  description: string
+  annotations: ReturnType<typeof annotationsOf>
+  inputSchema: Json
+}
+
+/**
+ * The tool list (D105). It is made once, because every request gets a server of its own.
+ * What a tool returns is described in docs/reference/mcp.md and not sent. Those
+ * schemas were two thirds of the list, which every session has to read (D101).
+ */
+function listFor(write: boolean): Listed[] {
+  const general = (name: string, description: string, runner: Runner, input: Json): Listed => ({ name, description, annotations: annotationsOf(runner), inputSchema: input })
+  return [
+    ...everyday(write).map((tool) => general(tool.name, descriptionOf(tool), runnerOf(tool), standalone(tool.input))),
+    general(DESCRIBE, describeText(write), 'run_read_tool', standalone(describeInput)),
+    ...runners(write).map((runner) => general(runner, RUN_TEXT[runner], runner, standalone(runInput)))
+  ]
+}
+const LISTS = { reader: listFor(false), writer: listFor(true) }
+
 // The tools check their own arguments, with errors that name each field.
-// What a tool returns is described in docs/reference/mcp.md and not sent. Those
-// schemas were two thirds of the tool list, which every session has to read (D101).
 const acceptAll: jsonSchemaValidator = {
   getValidator() {
     return (input: unknown) => ({ valid: true, data: input as never, errorMessage: undefined })
   }
 }
-const inputs = new Map(TOOLS.map((tool) => [tool.name, fromJsonSchema(standalone(tool.input) as JsonSchemaType, acceptAll)]))
+const anything = fromJsonSchema({ type: 'object' } as JsonSchemaType, acceptAll)
+const asText = (result: object): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(result) }] })
 
 export class McpEndpoint {
   #skills: SkillCatalog | null = null
@@ -67,30 +93,37 @@ export class McpEndpoint {
       { name: 'signalk-shipkeeper', title: 'ShipKeeper', version: this.version },
       { instructions: INSTRUCTIONS, ...(this.#skills ? { extensions: [this.#skills] } : {}) }
     )
-    for (const tool of TOOLS) {
-      if (tool.access === 'write' && !write) continue
-      server.registerTool(
-        tool.name,
-        {
-          description: [tool.summary, tool.description].filter(Boolean).join('\n'),
-          // A title would only repeat the description, and nothing that only reads can destroy.
-          annotations: { ...(tool.access === 'read' ? { readOnlyHint: true } : { destructiveHint: tool.destructive }), openWorldHint: false },
-          inputSchema: inputs.get(tool.name)!
-        },
-        async (args: unknown): Promise<CallToolResult> => {
-          try {
-            const result = await tool.run(services, caller, (args ?? {}) as Record<string, unknown>)
-            // Once, as text. Every client can show that, and structured content would be the same again.
-            if (!isDownload(result)) return { content: [{ type: 'text', text: JSON.stringify(result) }] }
-            return { content: [{ type: 'resource', resource: await inlineFile(result, tool.rest, args as Record<string, unknown>) }] }
-          } catch (error) {
-            if (!(error instanceof ServiceError)) this.host.logError(error)
-            const body = error instanceof ServiceError ? errorBody(error) : { code: 'internalError', message: 'ShipKeeper could not complete this.' }
-            return { isError: true, content: [{ type: 'text', text: JSON.stringify(body) }] }
-          }
+    const register = (name: string, answer: (args: Json) => CallToolResult | Promise<CallToolResult>) =>
+      server.registerTool(name, { inputSchema: anything }, async (args: unknown): Promise<CallToolResult> => {
+        try {
+          return await answer((args ?? {}) as Json)
+        } catch (error) {
+          if (!(error instanceof ServiceError)) this.host.logError(error)
+          const body = error instanceof ServiceError ? errorBody(error) : { code: 'internalError', message: 'ShipKeeper could not complete this.' }
+          return { isError: true, ...asText(body) }
         }
-      )
+      })
+    const run = async (tool: Tool, args: Json): Promise<CallToolResult> => {
+      const result = await tool.run(services, caller, args)
+      // Once, as text. Every client can show that, and structured content would be the same again.
+      if (!isDownload(result)) return asText(result)
+      return { content: [{ type: 'resource', resource: await inlineFile(result, tool.rest, args) }] }
     }
+    for (const tool of everyday(write)) register(tool.name, (args) => run(tool, args))
+    register(DESCRIBE, (args) => asText(describe(args, write)))
+    for (const runner of runners(write)) {
+      register(runner, (args) => {
+        const { tool, args: own } = chosen(runner, args, write)
+        return run(tool, own)
+      })
+    }
+    for (const tool of onDemand(write)) {
+      register(tool.name, () => {
+        throw notListed(tool)
+      })
+    }
+    // The SDK would list every tool that it can call.
+    server.server.setRequestHandler('tools/list', () => ({ tools: write ? LISTS.writer : LISTS.reader }) as ListToolsResult)
     return server
   }
 

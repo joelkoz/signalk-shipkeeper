@@ -6,7 +6,7 @@ import type { Download } from '../export/export.js'
 import { type AgentView, COLLECTIONS, OPERATIONS, type Operation, collectionView } from '../api/operations.js'
 import { PLUGIN_BASE, recordInput, toolName } from '../api/openapi.js'
 import { perform } from '../api/http.js'
-import { BRIEF_SCHEMAS, MAX_TEXT, SCHEMAS, type Schema, bool, int, list, obj, opt, ref, str, uuid } from '../api/schema.js'
+import { BRIEF_SCHEMAS, MAX_ITEMS, MAX_TEXT, SCHEMAS, type Schema, bool, int, list, obj, opt, ref, str, uuid } from '../api/schema.js'
 import { argumentSchema, checkArguments, checkRecord, checkValue, toJsonSchema } from '../api/validate.js'
 import { decodeText, isText } from '../files/text.js'
 import { Briefs } from '../service/briefs.js'
@@ -29,6 +29,8 @@ export interface Tool {
   pages?: string
   /** Deletes or overwrites something that can't simply be entered again. */
   destructive: boolean
+  /** In the tool list itself. The others are reached through src/mcp/on-demand.ts (D105). */
+  everyday: boolean
   run(services: Services, caller: Caller, args: Json): Promise<Json | Download> | Json
 }
 
@@ -171,6 +173,7 @@ function operationTool(op: Operation): Tool {
     ...(op.download ? { rest: { method: op.method.toUpperCase(), path: PLUGIN_BASE + op.path } } : {}),
     output: op.download ? null : wraps(op.response) ? obj({ items: op.response }) : op.response,
     destructive: DESTRUCTIVE.has(op.id),
+    everyday: op.everyday ?? false,
     async run(services, caller, args) {
       let content: AsyncIterable<Uint8Array> | undefined
       if (op.upload) {
@@ -208,6 +211,7 @@ function offeredRecord(type: ResourceType): Schema {
 
 function collectionTools(type: ResourceType): Tool[] {
   const c = COLLECTIONS[type]
+  const everyday = (which: 'list' | 'get' | 'put') => c.everyday?.includes(which) ?? false
   const record = ref(c.schema)
   const query = obj(c.query ?? {})
   const get = obj({ id: uuid() })
@@ -222,6 +226,7 @@ function collectionTools(type: ResourceType): Tool[] {
       input: query,
       output: obj({ items: list(record) }),
       destructive: false,
+      everyday: everyday('list'),
       run(services, _caller, args) {
         checkValue(`${type}:list`, query, args)
         return { items: services.list(type, args) }
@@ -235,6 +240,7 @@ function collectionTools(type: ResourceType): Tool[] {
       input: get,
       output: record,
       destructive: false,
+      everyday: everyday('get'),
       run(services, _caller, args) {
         checkValue(`${type}:get`, get, args)
         return services.get(type, args.id as string) as Json
@@ -250,6 +256,7 @@ function collectionTools(type: ResourceType): Tool[] {
       input: put,
       output: ref('ResourceVersion'),
       destructive: false,
+      everyday: everyday('put'),
       run(services, _caller, args) {
         checkValue(`${type}:put`, obj({ id: uuid(), record: { type: 'object', additionalProperties: true } }), args)
         checkRecord(type, args.record)
@@ -293,8 +300,8 @@ export function standalone(schema: Schema): Json {
   const complete = Object.keys($defs).length ? { ...root, $defs } : root
   return JSON.parse(
     JSON.stringify(complete, (key, value) => {
-      // Every text has this limit, so saying it a hundred times helps nobody.
-      if (key === 'maxLength' && value === MAX_TEXT) return undefined
+      // Every text and every list has this limit, so saying it a hundred times helps nobody.
+      if ((key === 'maxLength' && value === MAX_TEXT) || (key === 'maxItems' && value === MAX_ITEMS)) return undefined
       return key === 'description' && typeof value === 'string' ? forAgents(value) : value
     })
   )

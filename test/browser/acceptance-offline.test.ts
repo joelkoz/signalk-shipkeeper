@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
+import { reach } from '../unit/mcp-agent.js'
 import { type App, HOUR, startApp } from './app.js'
 import { LIST, block, choose, pick, settles } from './helpers.js'
 import { csv, downloaded, region, unzip } from './records.js'
@@ -178,7 +179,7 @@ it('shows a boat set up through MCP with the same records, links and forecasts a
     new StreamableHTTPClientTransport(new URL(`${server.origin}${PLUGIN_BASE}/mcp`), { requestInit: { headers: { authorization: `Bearer ${server.token('writer')}` } } })
   )
   const call = async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
-    const result: any = await client.callTool({ name, arguments: args })
+    const result: any = await client.callTool(reach(name, args))
     expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy()
     return JSON.parse(result.content[0].text)
   }

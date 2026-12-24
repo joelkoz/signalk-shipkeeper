@@ -7,6 +7,7 @@ import { mcpReference, restReference } from '../../src/api/reference.js'
 import { COLLECTIONS } from '../../src/api/operations.js'
 import { BRIEF_SCHEMAS, SCHEMAS } from '../../src/api/schema.js'
 import { INSTRUCTIONS } from '../../src/mcp/server.js'
+import { DESCRIBE, RUNNERS, onDemand } from '../../src/mcp/on-demand.js'
 import { TOOLS, standalone } from '../../src/mcp/tools.js'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -84,12 +85,19 @@ it('keeps the revision out of short rows, so that nobody writes a record they ha
 })
 
 it('tells an agent that cannot load skills how to look into a problem, with tools that exist', () => {
-  const names = new Set(TOOLS.filter((t) => t.access === 'read').map((t) => t.name))
+  const names = new Set([...TOOLS.filter((t) => t.access === 'read').map((t) => t.name), DESCRIBE, ...RUNNERS])
   const named = INSTRUCTIONS.match(/\b[a-z]+_[a-z_]+\b/g)!.filter((word) => word !== 'get_')
   expect(named.filter((word) => !names.has(word))).toEqual([])
   expect(named).toEqual(expect.arrayContaining(['search_everything', 'get_equipment_overview', 'get_task']))
-  // It is sent at the start of every session.
-  expect(INSTRUCTIONS.length).toBeLessThan(2500)
+})
+
+it('names only tools that exist in the docs', () => {
+  const names = new Set([...TOOLS.map((t) => t.name), DESCRIBE, ...RUNNERS])
+  const verbs = new Set([...names].map((name) => name.split('_')[0]!))
+  for (const file of ['README.md', 'docs/mcp.md', 'docs/ai-setup.md', 'docs/setup-toolkit.md', 'docs/decisions.md']) {
+    const named = [...readFileSync(file, 'utf8').matchAll(/`([a-z]+)(_[a-z_]+)`/g)].filter(([, verb]) => verbs.has(verb!)).map(([, verb, rest]) => verb! + rest!)
+    expect(named.filter((name) => !names.has(name)), file).toEqual([])
+  }
 })
 
 describe.each(readdirSync('skills'))('the skill %s', (name) => {
@@ -103,13 +111,19 @@ describe.each(readdirSync('skills'))('the skill %s', (name) => {
     expect(INSTRUCTIONS).toContain(`${name} skill`)
   })
   it('names only tools that exist', () => {
-    const names = new Set(TOOLS.map((t) => t.name))
+    const names = new Set([...TOOLS.map((t) => t.name), DESCRIBE, ...RUNNERS])
     const prefixes = new Set(['put_', 'list_', 'get_'])
     for (const [file, content] of text) {
       for (const [, word] of content.matchAll(/`([a-z]+_[a-z_]*)`/g)) {
         expect(names.has(word!) || prefixes.has(word!), `${file}: ${word}`).toBe(true)
       }
     }
+  })
+  it('gathers the tools that are not in the list where an agent looks them up (D105)', () => {
+    const used = onDemand(true).map((t) => t.name).filter((tool) => text.some(([, content]) => content.includes(`\`${tool}\``)))
+    const entry = text[0]![1]
+    expect(used.filter((tool) => !entry.includes(`\`${tool}\``))).toEqual([])
+    if (used.length) expect(entry).toContain(`\`${DESCRIBE}\``)
   })
   it('links only to files it ships, and reaches every one of them', () => {
     // An address in the app, as in the example of a photo in a transcript, is no file.

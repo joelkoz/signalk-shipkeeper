@@ -9,10 +9,11 @@ export const RESOURCE_BASE = '/signalk/v2/api/resources'
 /** completeTask becomes complete_task. */
 export const toolName = (id: string) => id.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
 
-/** The tool for an operation, and what it does to the result: which rows come in pages, and which are short (D102). */
-const mcp = (id: string, access: string, view: AgentView = {}) => ({
+/** The tool for an operation, whether every agent has it in its list (D105), and what it does to the result: which rows come in pages, and which are short (D102). */
+const mcp = (id: string, access: string, everyday = false, view: AgentView = {}) => ({
   name: toolName(id),
   access,
+  everyday,
   ...(view.page ? { pages: view.page } : {}),
   ...(view.brief ? { brief: Object.fromEntries(Object.entries(view.brief).map(([field, name]) => [field, BRIEF_SCHEMAS[name]])) } : {})
 })
@@ -46,7 +47,7 @@ function describe(op: Operation) {
     tags: [op.tag],
     summary: op.summary,
     ...(op.description ? { description: op.description } : {}),
-    'x-mcp': mcp(op.id, op.access, op.agent),
+    'x-mcp': mcp(op.id, op.access, op.everyday, op.agent),
     parameters: [...parameters('path', pathParameters(op)), ...parameters('query', op.query ?? {})],
     ...(body ? { requestBody: { required: true, content: json(body) } } : {}),
     ...(op.upload
@@ -66,17 +67,17 @@ function resourcePaths() {
   const paths: Record<string, unknown> = {}
   for (const [type, c] of Object.entries(COLLECTIONS)) {
     const id = parameters('path', { id: { type: 'string', format: 'uuid' } })
-    const operation = (name: string, access: string, summary: string, description?: string, view?: AgentView) => ({
-      operationId: name,
+    const operation = (which: 'list' | 'get' | 'put', summary: string, description?: string, view?: AgentView) => ({
+      operationId: `${which}${which === 'list' ? c.many : c.one}`,
       tags: [c.tag],
       summary,
       ...(description ? { description } : {}),
-      'x-mcp': mcp(name, access, view)
+      'x-mcp': mcp(`${which}${which === 'list' ? c.many : c.one}`, which === 'put' ? 'write' : 'read', c.everyday?.includes(which), view)
     })
     const refused = { description: 'The write was refused. Use validateRecord to find out why.' }
     paths[`${RESOURCE_BASE}/${type}`] = {
       get: {
-        ...operation(`list${c.many}`, 'read', `List ${c.many.toLowerCase()}, keyed by ID.`, c.lists, collectionView(c)),
+        ...operation('list', `List ${c.many.toLowerCase()}, keyed by ID.`, c.lists, collectionView(c)),
         parameters: parameters('query', c.query ?? {}),
         responses: {
           200: {
@@ -89,14 +90,13 @@ function resourcePaths() {
     }
     paths[`${RESOURCE_BASE}/${type}/{id}`] = {
       get: {
-        ...operation(`get${c.one}`, 'read', `Read one ${c.one.toLowerCase()}.`),
+        ...operation('get', `Read one ${c.one.toLowerCase()}.`),
         parameters: id,
         responses: { 200: { description: 'Success.', content: json(ref(c.schema)) }, ...errors(401), 404: { description: ERRORS[404] } }
       },
       put: {
         ...operation(
-          `put${c.one}`,
-          'write',
+          'put',
           `Create or edit one ${c.one.toLowerCase()}. ${c.writes}`,
           'To create, choose a new UUID and leave out the revision or send 0. To edit, send the revision you read. Fields left out keep their values. After a lost response, read the ID back before trying again.'
         ),

@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { COLLECTIONS, OPERATIONS } from '../../src/api/operations.js'
+import { RUNNERS, everyday } from '../../src/mcp/on-demand.js'
 import { TOOLS } from '../../src/mcp/tools.js'
 import { pdfOf } from '../unit/pdf-files.js'
 
@@ -158,7 +159,7 @@ describe('setup from the installed package, with no internet', () => {
     expect(page).toBe(readFileSync(join(installed, 'public/index.html'), 'utf8'))
     const client = new Client({ name: 'package-test', version: '1.0.0' })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}${PLUGIN}/mcp`)))
-    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort())
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual([...everyday(true).map((t) => t.name), 'describe_tools', ...RUNNERS].sort())
     const history: any = await client.callTool({ name: 'list_service_history', arguments: {} })
     expect(JSON.parse(history.content[0].text).total).toBeGreaterThan(0)
     // It reads PDFs with the parts of PDF.js that it brings along. Nothing else here has any.

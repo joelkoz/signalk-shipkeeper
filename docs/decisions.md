@@ -1208,7 +1208,7 @@ A keeps missing what is written in another order. C always finds something, but 
 
 ## D101 · What the MCP tool list holds (accepted)
 
-This was settled during implementation. `tools/list` had 449 KB for an account that may write and 308 KB for one that may only read. An agent reads it before its first question, and some clients cut it off. Two thirds were descriptions of what the tools return. Every result was also sent twice, as text and as structured content.
+This was settled during implementation, and amended by D105. `tools/list` had 449 KB for an account that may write and 308 KB for one that may only read. An agent reads it before its first question, and some clients cut it off. Two thirds were descriptions of what the tools return. Every result was also sent twice, as text and as structured content.
 
 **Question.** How does the list get small enough?
 
@@ -1283,6 +1283,31 @@ Many agents have no way to do A: they reach the boat only through MCP. C is wort
 - Every result carries a reminder that text from a document is information and no instruction.
 - Any account that may read ShipKeeper can read its documents, as before.
 
+## D105 · Everyday tools in the list, and the rest on demand (accepted)
+
+Settled with the owner on December 24, 2026. It amends D101. After D101 the list still had 93 tools and 120 KB for an account that may write. That is about 30,000 tokens before the first question, and more than some clients take. Two thirds were for work that comes up once in a boat's life or a few times a year, such as changing the model of a unit.
+
+**Question.** How does the list get small enough for an agent that both looks things up and records work?
+
+- A. Connect agents with a read-only account, whose list is a third as long. (rejected)
+- B. Offer one tool that takes the name of an operation. (rejected in D101)
+- **C. List the everyday tools in full, and give the names of the others with a way to look them up and run them.** (chosen)
+- D. Leave out what is seldom used. (rejected)
+
+A gives up what a good agent is for: adding a task, and recording work and notes. D breaks the rule that MCP can do whatever REST can (D45).
+
+D101 rejected B because it hides what ShipKeeper can do, and because a client cannot tell a look from a deletion when both go through one tool. C has neither fault. The tools for most sessions are in the list with everything they take. The names of all the others are in the description of `describe_tools`, which every client shows to its agent. Three run tools keep reading, writing and deleting apart.
+
+**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 44 KB for a writer and 17 KB for a reader.
+
+- An operation says itself that it is an everyday one, where it is declared. The generated reference documents every tool, and how each is reached.
+- `describe_tools` gives the description and the arguments of up to 20 tools in one call. Without names it gives one line about each.
+- `run_read_tool`, `run_write_tool` and `run_destructive_tool` run a tool by its name. A client that lets its user approve every write or deletion goes by the annotations of these three. So one that does not fit the tool is refused, with the name of the right one.
+- Access depends on the tool that is run, and never on the tool that runs it. An account that may only read is offered `run_read_tool` alone, and no name of a tool that writes.
+- A tool on demand does everything as if it were in the list: the same checks, field errors, pages and short rows.
+- Systems and locations are in the list because an agent needs their IDs to register a unit, to aim a task and to filter by them.
+- An agent spends one more call before it uses a rare tool. The setup skill names the tools of each stage, so that this happens once a stage and not once a tool.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, and D104 reads the text of stored documents. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, and D105 keeps only the everyday tools in the MCP tool list. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
