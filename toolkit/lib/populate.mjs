@@ -50,7 +50,9 @@ export async function populate(workspace, report) {
   const givenReadings = ({ sourceId, id }) => readings.filter((r) => r.id === (sourceId ?? id)).map((r) => pick(r, ['physical', 'observedAt']))
   const { plan, outcome, dest, tally, compareWith } = await settle({ client, journal, workspace, prepare, report, givenReadings })
   const now = tally.requests ? await readDataset(client) : dest
-  const agreed = agreement(onlyGiven(tidied(plan.source), source), now)
+  // Compared again, because only now is it known which meter the server found for a schedule that names none.
+  const after = tally.requests ? compareWith(now) : plan
+  const agreed = agreement(onlyGiven(tidied(after.source), source), now)
   for (const { type, id } of reopened) if (now.records[type][id]?.values.lifecycle.state === 'pending') agreed[recordKey(type, id)].lifecycle = { state: 'pending' }
   journal.agree(combine(agreed, filledIn(source, now, journal)))
   workspace.write(MEMORY, { format: 1, agreed: combine(memory.agreed, agreed) })
@@ -72,7 +74,7 @@ export async function populate(workspace, report) {
     // Any edit made in the webapp is reported, whether or not the input changed too.
     conflicts: conflicts.map((c) => ({ ...c, reason: adviceOn(c, where), key: names.get(`${c.type}/${c.recordId}`) ?? null, shown: inWords(c, named) })),
     held: plan.held,
-    limits: tally.requests ? allLimits(plan.limits, compareWith(now).limits) : plan.limits,
+    limits: tally.requests ? allLimits(plan.limits, after.limits) : plan.limits,
     notInInput: plan.notes.filter((n) => n.kind === 'missingFromSource' && !hidden.has(n.id)).map((n) => n.name),
     counts: countRecords(now)
   }

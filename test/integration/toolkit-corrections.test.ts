@@ -173,6 +173,148 @@ describe('starting points', () => {
     await transfer()
     expect(await at(aboard())).toMatchObject({ cumulativeReading: 0, meterId: id('starboard') })
   })
+  describe('of a schedule that leaves its meter out', () => {
+    const start = { choice: 'baseline', usage: hours(100), usageQuality: 'estimated' }
+    const recommended = (terms = {}) => {
+      add('models', { key: 'm', manufacturer: 'Acme', modelNumber: 'M1' })
+      add('recommendations', { key: 'advice', model: 'm', title: 'Belt', usage: every(50), ...terms })
+    }
+    const initial = async (api: Api) => {
+      const { meterId, schedule: { initial } } = await schedule(api, 'Belt')
+      return { bound: meterId, date: initial.date, dateQuality: initial.dateQuality, meterId: initial.meterId, usage: initial.cumulativeReading, usageQuality: initial.usageQuality }
+    }
+    const set = (more = {}) => ({ bound: id('port'), date: null, dateQuality: 'unknown', meterId: id('port'), usage: 100 * HOUR, usageQuality: 'estimated', ...more })
+    /** Expects everything from the first run, nothing left for a second, and the same on an empty vessel. */
+    const once = async (expected: () => object) => {
+      expect((await fine()).limits).toEqual([])
+      expect(await initial(s.api)).toEqual(expected())
+      // Also remembered as what setup.json said, for later sandboxes.
+      expect(s.workspace.read('input.json').agreed[`shipkeeperDefinitions/${id('belt')}`].start).toMatchObject({ usage: 100 * HOUR })
+      const again = await fine()
+      expect([again.requests, again.limits]).toEqual([0, []])
+      expect((await transfer()).limits).toEqual([])
+      expect(await initial(aboard())).toEqual(expected())
+    }
+
+    it('are set at once, from a recommendation', async () => {
+      recommended()
+      unitIn('port-engine').model = 'm'
+      add('schedules', { key: 'belt', component: 'port-engine', recommendation: 'advice', baseline: start })
+      await once(() => set())
+    })
+    it('are set at once, on the meter of the unit it is part of', async () => {
+      recommended()
+      add('components', { key: 'pump', name: 'Pump', parent: 'port-engine', location: 'bow', systems: ['deck'], model: 'm' })
+      add('schedules', { key: 'belt', component: 'pump', recommendation: 'advice', baseline: start })
+      await once(() => set())
+    })
+    it('are set at once, with a date', async () => {
+      recommended({ calendar: monthly })
+      unitIn('port-engine').model = 'm'
+      add('schedules', { key: 'belt', component: 'port-engine', recommendation: 'advice', baseline: { ...start, date: '2025-01-10', dateQuality: 'actual' } })
+      await once(() => set({ date: '2025-01-10', dateQuality: 'actual' }))
+    })
+    it('are set at once, with terms of its own', async () => {
+      add('schedules', { key: 'belt', target: { kind: 'component', key: 'port-engine' }, title: 'Belt', usage: every(50), baseline: start })
+      await once(() => set())
+    })
+    it('are set at once, for a schedule that was there before its meter', async () => {
+      recommended()
+      const { meters } = input
+      unitIn('port-engine').model = 'm'
+      const belt = add('schedules', { key: 'belt', component: 'port-engine', recommendation: 'advice', priority: 'high' })
+      delete input.meters
+      await fine()
+      Object.assign(input, { meters })
+      belt.baseline = start
+      await once(() => set())
+    })
+    it('are set at once, on a meter that came with a replaced unit', async () => {
+      recommended()
+      Object.assign(unitIn('port-engine'), { model: 'm', replaces: 'first-engine' })
+      add('components', { key: 'first-engine', name: 'First engine', location: 'bow', systems: ['deck'], retired: { on: '2024-05-05' } })
+      add('schedules', { key: 'belt', component: 'port-engine', recommendation: 'advice', baseline: start })
+      await once(() => set())
+    })
+    it('are left out, and say so, if the webapp took the unit off the one with the meter', async () => {
+      recommended()
+      add('components', { key: 'pump', name: 'Pump', parent: 'port-engine', location: 'bow', systems: ['deck'], model: 'm' })
+      await fine()
+      await s.api.edit('Components', id('pump'), { parentComponentId: null })
+      add('schedules', { key: 'belt', component: 'pump', recommendation: 'advice', baseline: start })
+      for (const _ of [1, 2]) {
+        const result = await populate()
+        expect(result.conflicts.map((c: any) => [c.key, c.group])).toEqual([['pump', 'parent']])
+        expect(result.limits).toEqual([expect.stringMatching(/^Belt .*no use for its starting point, so that has no effect/)])
+      }
+      expect(await initial(s.api)).toMatchObject({ bound: null, usage: null })
+    })
+    describe('go in without the hours, but with their date and service, if the unit gets no meter after all', () => {
+      const pumpIn = async (question: () => Promise<unknown>) => {
+        recommended({ calendar: monthly })
+        add('components', { key: 'gear', name: 'Gear', location: 'bow', systems: ['deck'] })
+        const pump = add('components', { key: 'pump', name: 'Pump', parent: 'gear', location: 'bow', systems: ['deck'] })
+        await fine()
+        await question()
+        unitIn('gear').parent = 'port-engine'
+        pump.model = 'm'
+        add('schedules', { key: 'belt', component: 'pump', recommendation: 'advice', baseline: { ...start, date: '2025-01-10', dateQuality: 'actual' } })
+        add('services', { key: 'did', schedule: 'belt', ...on('2025-03-03') })
+        for (const _ of [1, 2]) {
+          const result = await populate()
+          expect(result.skipped).toEqual([])
+          expect(result.conflicts.map((c: any) => c.key)).toEqual(['gear'])
+          expect(result.limits).toEqual([expect.stringMatching(/^Belt .*no use for a part of its starting point, so that has no effect/)])
+        }
+        expect(await initial(s.api)).toMatchObject({ bound: null, date: '2025-01-10', usage: null })
+        expect(Object.values(await s.api.list('Tasks'))).toHaveLength(1)
+      }
+      it('because a unit in between waits for an answer', () =>
+        pumpIn(async () => {
+          await s.api.edit('Components', id('gear'), { displayName: 'Webapp gear' })
+          unitIn('gear').name = 'Gearbox'
+        }))
+      it('because the unit with the meter is retired', () => pumpIn(() => act('retireComponent', 'componentId', 'Components', id('port-engine'), { removedOn: '2025-01-01' })))
+    })
+    it('are left out, and say so, if the meter counts something else in the webapp', async () => {
+      recommended()
+      await fine()
+      await s.api.edit('Meters', id('port'), { quantity: { kind: 'cycles' } })
+      unitIn('port-engine').model = 'm'
+      add('schedules', { key: 'belt', component: 'port-engine', recommendation: 'advice', baseline: start })
+      const result = await populate()
+      expect(result.conflicts.map((c: any) => [c.key, c.group])).toEqual([['port', 'quantity']])
+      expect(result.limits).toEqual([expect.stringMatching(/^Belt .*no use for its starting point, so that has no effect/)])
+    })
+    it('raise no question when the interval they count comes back', async () => {
+      recommended({ calendar: monthly })
+      unitIn('port-engine').model = 'm'
+      const belt = add('schedules', { key: 'belt', component: 'port-engine', recommendation: 'advice', baseline: { ...start, date: '2025-01-10' } })
+      await fine()
+      const [advice] = input.recommendations
+      const { usage } = advice
+      advice.usage = null
+      belt.baseline = { choice: 'baseline', date: '2025-01-10' }
+      await fine()
+      await s.api.call('createNextOccurrence', { definitionId: (await schedule(s.api, 'Belt')).id })
+      advice.usage = usage
+      belt.priority = 'high'
+      expect((await populate()).conflicts.map((c: any) => c.key)).toEqual(['advice'])
+      expect((await schedule(s.api, 'Belt')).priority).toBe('high')
+    })
+    it('are left out, and say so, if the sandbox has a closer meter', async () => {
+      recommended()
+      add('components', { key: 'pump', name: 'Pump', parent: 'port-engine', location: 'bow', systems: ['deck'] })
+      await fine()
+      await s.api.create('Meters', { componentId: id('pump'), displayName: 'Pump hours', quantity: runtime, sourceMode: 'manual' })
+      unitIn('pump').model = 'm'
+      add('schedules', { key: 'belt', component: 'pump', recommendation: 'advice', baseline: start })
+      const note = [expect.stringMatching(/^Belt .*no use for its starting point, so that has no effect/)]
+      expect((await fine()).limits).toEqual(note)
+      const again = await fine()
+      expect([again.requests, again.limits]).toEqual([0, note])
+    })
+  })
   it('say so when services settled them, and let the rest through', async () => {
     const oil = add('schedules', { key: 'oil', target: vessel, title: 'Oil', calendar: monthly, usage: every(100), meter: 'port', baseline: { choice: 'baseline', date: '2025-01-10', usage: hours(50) } })
     add('services', { key: 'did', schedule: 'oil', ...on('2025-03-03'), reading: read('port', 60) })

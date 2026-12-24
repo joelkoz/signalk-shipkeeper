@@ -153,6 +153,25 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     const [t, i] = info.templateId ? ['shipkeeperTemplates', info.templateId] : [type, id]
     return changes.get(recordKey(t, i))?.values.recurrence?.to ?? (at(dest, t, i) ?? at(source, t, i))?.values.recurrence
   }
+  /**
+   * The meter that the server will find for a schedule of a unit (D84), once the
+   * changes found so far are made: the closest one of its kind. Units and meters
+   * come before schedules.
+   */
+  const meterToFind = ({ info: { target } }, recurrence) => {
+    if (target?.kind !== 'component' || !recurrence?.usage) return null
+    const after = (type, id, group) => {
+      const change = changes.get(recordKey(type, id))?.values[group]
+      return (change ? change.to : at(dest, type, id)?.values[group]) ?? null
+    }
+    const meters = new Map([...Object.values(dest.records.shipkeeperMeters), ...Object.values(source.records.shipkeeperMeters).filter((m) => changes.get(recordKey(m.type, m.id))?.add)].map((m) => [m.id, m]))
+    const seen = new Set()
+    for (let unit = target.id; unit && !seen.has(unit); unit = after('shipkeeperComponents', unit, 'parent')) {
+      seen.add(unit)
+      for (const id of meters.keys()) if (after('shipkeeperMeters', id, 'component') === unit && same(after('shipkeeperMeters', id, 'quantity'), recurrence.usage.quantity)) return id
+    }
+    return null
+  }
   const LEFTOVERS = { meter: 'meter', calendarLeadDays: 'days of notice', usageLead: 'usage notice', start: 'starting point' }
   function listLeftovers(record, usable, current) {
     const parts = SETTINGS.filter((g) => record.values[g] !== undefined && !same(record.values[g], usable[g]) && (isPopulating || !same(record.values[g], current?.values[g])))
@@ -235,8 +254,12 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
       if (decision?.choose !== 'add') return
     }
     const change = changeFor(record)
-    let values = record.type === 'shipkeeperDefinitions' ? withoutLeftovers(record.values, termsAfter(record), quantityOf) : record.values
-    if (record.type === 'shipkeeperDefinitions') listLeftovers(record, values)
+    let { values } = record
+    if (record.type === 'shipkeeperDefinitions') {
+      const terms = termsAfter(record)
+      values = withoutLeftovers(values, terms, quantityOf, values.meter === undefined ? meterToFind(record, terms) : values.meter)
+      listLeftovers(record, values)
+    }
     if (values.fixedDate) {
       const date = usableDate(record, values.fixedDate, values.serviceDate)
       if (date !== values.fixedDate) {
@@ -327,9 +350,11 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
         const recurrence = termsAfter(current)
         const fit = (v, bound = null) => withoutLeftovers({ [group]: v }, recurrence, quantityOf, bound)[group]
         const change = changes.get(recordKey(type, id))?.values.meter
-        const meter = change ? change.to : withoutLeftovers({ meter: current.values.meter }, recurrence, quantityOf).meter
+        let meter = change ? change.to : withoutLeftovers({ meter: current.values.meter }, recurrence, quantityOf).meter
+        // setup.json can bring the meter in the same run, and the server then binds it before the starting point is set.
+        if (isPopulating && group === 'start') meter ??= meterToFind(record, recurrence)
         // A new starting reading for the meter it has here is a question, if the meters differ.
-        proposed = fit(proposed, group === 'start' && !same(proposed, s) ? (values.meter ?? null) : meter)
+        proposed = fit(proposed, group === 'start' && !same(proposed, s) ? (values.meter ?? meter) : meter)
         ;[actual, s, d] = [fit(actual, meter), fit(s, meter), fit(d, meter)]
         usable[group] = proposed
         if (group === 'start') {
@@ -699,9 +724,24 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
   checkTrees()
   checkReminders()
   const held = holdBack()
+  if (isPopulating) checkFoundMeters()
   return { changes: [...changes.values()], conflicts, kept, notes, limits, satisfied, held }
 
   // Rules that span records
+
+  /** A question can hold back the move or the meter by which a schedule was to find one. The rest of its starting point still counts. */
+  function checkFoundMeters() {
+    for (const change of [...changes.values()]) {
+      const { start, meter } = change.values
+      if (change.type !== 'shipkeeperDefinitions' || !start?.to.meterId || (meter?.to ?? at(dest, change.type, change.id)?.values.meter)) continue
+      const terms = termsAfter(change.record)
+      const usable = withoutLeftovers({ start: start.to }, terms, quantityOf, meterToFind(change.record, terms))
+      if (same(usable.start, start.to)) continue
+      listLeftovers({ ...change.record, values: { start: start.to } }, usable)
+      if (same(usable.start, start.from ?? { choice: 'unresolved' })) drop(change, 'start')
+      else start.to = usable.start
+    }
+  }
 
   /** A reading completes the reminder to read its meter that is open aboard, unless a service covers that day. */
   function checkReminders() {
