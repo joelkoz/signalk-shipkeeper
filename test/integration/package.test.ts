@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { COLLECTIONS, OPERATIONS } from '../../src/api/operations.js'
 import { RUNNERS, everyday } from '../../src/mcp/on-demand.js'
 import { TOOLS } from '../../src/mcp/tools.js'
+import { jpegOf, letters, pixelsOf, scene, write } from '../unit/image-files.js'
 import { pdfOf } from '../unit/pdf-files.js'
 
 const ROOT = resolve(__dirname, '../..')
@@ -170,6 +171,13 @@ describe('setup from the installed package, with no internet', () => {
     expect(uploaded.isError).toBeFalsy()
     const found: any = await client.callTool({ name: 'find_in_document', arguments: { documentId, search: 'impeller hours' } })
     expect(JSON.parse(found.content[0].text)).toMatchObject({ total: 1, pageCount: 2, matches: [{ page: 2 }] })
+    // And it shows pictures with the decoders that it brings along.
+    expect(existsSync(join(scratch, 'node_modules/@jsquash'))).toBe(false)
+    const photo = randomUUID()
+    const picture = (await jpegOf(write(scene(2400, 1600), 'SN-4096-KX', 300, 400, 8))).toString('base64')
+    await client.callTool({ name: 'upload_document', arguments: { documentId: photo, title: 'Nameplate', type: 'photo', originalFilename: 'plate.jpg', mediaType: 'image/jpeg', contentBase64: picture } })
+    const seen: any = await client.callTool({ name: 'view_document', arguments: { documentId: photo } })
+    expect(letters(await pixelsOf(Buffer.from(seen.content[1].data, 'base64')), 10, 300 * (1568 / 2400), 400 * (1568 / 2400), 8 * (1568 / 2400))).toBe('SN-4096-KX')
     await client.close()
 
     if (blocks) return

@@ -1,7 +1,9 @@
 // Wires the services together. Both the plugin and the tests build them here.
 import type { CurrentReading, Document, SignalKSample } from '../domain/types.js'
+import { ImageReader } from '../files/images.js'
 import { PdfReader } from '../files/pdf.js'
 import { type FileStore, fileMissing } from '../files/store.js'
+import { Turns } from '../files/turns.js'
 import type { Database } from '../storage/database.js'
 import { Catalog, type CatalogType } from './catalog.js'
 import { type Clock, Core, RESOURCES, type ResourceType, type ResourceVersion, systemClock } from './core.js'
@@ -10,6 +12,7 @@ import { narrow } from './filters.js'
 import { Generation, type GenerationWarning, type ReadOutcome, type Timers } from './generation.js'
 import { Lifecycle } from './lifecycle.js'
 import { Meters } from './meters.js'
+import { DocumentPictures } from './pictures.js'
 import { Queries } from './queries.js'
 import { DocumentTexts } from './reading.js'
 import { Schedules } from './schedules.js'
@@ -30,8 +33,13 @@ export interface ServiceOptions {
   files?: FileStore
   /** Reads the text of PDFs. Tests give one with other limits. */
   pdf?: PdfReader
+  /** Unpacks pictures. Tests give one with other limits. */
+  images?: ImageReader
   vesselName?(): string | null
 }
+/** Requests for the text of a PDF or for a picture that may wait for their turn. */
+const WAITING = 4
+
 interface Store {
   list(query: Record<string, any>): Array<{ id: string }>
   put(id: string, input: any): unknown
@@ -50,6 +58,7 @@ export class Services {
   readonly #stores: Record<ResourceType, Store>
   readonly files: FileStore | null
   readonly texts: DocumentTexts
+  readonly pictures: DocumentPictures
   readonly vesselName: () => string | null
   readonly #latestSample: NonNullable<ServiceOptions['latestSample']>
 
@@ -79,7 +88,10 @@ export class Services {
       readMeters: options.readMeters
     })
     this.files = options.files ?? null
-    this.texts = new DocumentTexts(this, options.pdf ?? new PdfReader())
+    // Whichever it is, one file at a time.
+    const turns = new Turns(WAITING)
+    this.texts = new DocumentTexts(this, options.pdf ?? new PdfReader({}, turns))
+    this.pictures = new DocumentPictures(this, options.images ?? new ImageReader({}, turns))
     this.vesselName = options.vesselName ?? (() => null)
     this.#latestSample = options.latestSample ?? (async () => null)
     const { catalog, meters, schedules, tasks, lifecycle } = this

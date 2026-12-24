@@ -143,7 +143,8 @@ export class DocumentTexts {
       return { document, unit: 'page', pageCount, labels, pages }
     }
     if (!isText(mediaType, originalFilename)) {
-      throw new ServiceError(409, 'documentHasNoText', 'Only PDFs and text files can be read. Download the document to look at it.', undefined, { mediaType })
+      const how = /^image\//i.test(mediaType ?? '') ? 'viewDocument (view_document over MCP) shows a picture.' : 'Download the document to look at it.'
+      throw new ServiceError(409, 'documentHasNoText', `Only PDFs and text files can be read. ${how}`, undefined, { mediaType })
     }
     if ((byteLength ?? 0) > MAX_TEXT_BYTES) throw new ServiceError(409, 'documentUnreadable', 'This text file is too large to read here. It can still be downloaded.')
     const parts = textParts(await readFile(path))

@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { ServiceError } from '../service/errors.js'
 import { fileMissing } from './store.js'
+import { Turns, busy, stopped } from './turns.js'
 
 export interface PdfLimits {
   /** For one request. What was read by then is kept, and the next request goes on from there. */
@@ -74,8 +75,6 @@ const REFUSED = {
   pages: 'This PDF says that it has more pages than any real one.'
 }
 const unreadable = (message: string) => new ServiceError(409, 'documentUnreadable', `${message} It can still be downloaded.`)
-const busy = () => new ServiceError(409, 'documentReaderBusy', 'Other documents are being read. Try again in a minute.')
-const stopped = () => new ServiceError(409, 'documentReaderBusy', 'ShipKeeper is stopping')
 
 /** The build puts PDF.js beside this file. From source it is still where npm put it. */
 function libraryFolders() {
@@ -88,13 +87,14 @@ function libraryFolders() {
 export class PdfReader {
   readonly #kept = new Map<string, Entry>()
   readonly #limits: PdfLimits
-  #turn: Promise<unknown> = Promise.resolve()
-  #waiting = 0
+  readonly #turns: Turns
   #worker: Worker | null = null
   #stopped = false
 
-  constructor(limits: Partial<PdfLimits> = {}) {
+  /** `turns` is shared with whatever else needs much memory. */
+  constructor(limits: Partial<PdfLimits> = {}, turns?: Turns) {
     this.#limits = { ...PDF_LIMITS, ...limits }
+    this.#turns = turns ?? new Turns(this.#limits.waiting)
   }
 
   /**
@@ -106,9 +106,7 @@ export class PdfReader {
     if (byteLength > this.#limits.fileBytes) {
       throw unreadable(`This PDF is larger than the ${Math.floor(this.#limits.fileBytes / 1024 / 1024)} MB that ShipKeeper reads.`)
     }
-    if (this.#waiting > this.#limits.waiting) throw busy()
-    this.#waiting++
-    const run = this.#turn.then(async () => {
+    return this.#turns.take(async () => {
       const deadline = Date.now() + this.#limits.milliseconds
       const missing = ({ pageCount, pages }: Entry) => wanted(pageCount).filter((page) => page >= 1 && page <= pageCount && !pages.has(page))
       let entry = this.#recall(key)
@@ -123,12 +121,6 @@ export class PdfReader {
       if (!entry.pageCount) throw unreadable('This PDF takes more time or memory to open than ShipKeeper allows just now.')
       return entry
     })
-    this.#turn = run.catch(() => {})
-    try {
-      return await run
-    } finally {
-      this.#waiting--
-    }
   }
 
   stop() {

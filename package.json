@@ -7,7 +7,7 @@
     "shipkeeper-setup": "toolkit/bin/shipkeeper-setup.mjs"
   },
   "scripts": {
-    "build:server": "tsc -p tsconfig.json && node scripts/copy-pdf-reader.mjs",
+    "build:server": "tsc -p tsconfig.json && node scripts/copy-file-readers.mjs",
     "build:web": "vite build",
     "build": "npm run build:server && npm run build:web",
     "typecheck": "tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.web.json --noEmit",
@@ -91,6 +91,9 @@
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",
+    "@jsquash/jpeg": "^1.6.0",
+    "@jsquash/png": "^3.1.1",
+    "@jsquash/webp": "^1.5.0",
     "@mantine/core": "^9.9.1",
     "@mantine/dates": "^9.9.1",
     "@mantine/form": "^9.9.1",

@@ -4,12 +4,12 @@ Every row of the [acceptance table](../REQUIREMENTS.md#acceptance-scenarios), in
 
 | Verdict | Rows |
 |---|---|
-| Proven | 115 |
+| Proven | 116 |
 | Needs something else | 2 |
 
 Files are in `test/` and end in `.test.ts`, except those that start with `web/`. Each browser file also fails if a page has a script error or asks for anything outside its server.
 
-These were never tested: a Raspberry Pi, Safari, an iPhone, iPad or Android device, Signal K over HTTPS with the webapp, and the toolkit on Linux or Windows.
+These were never tested: a Raspberry Pi, Safari, an iPhone, iPad or Android device, Signal K over HTTPS with the webapp, the toolkit on Linux or Windows, and a real AI client with the tools on demand (D105) or a picture (D109).
 
 | Row | Decisions | Scenario | Verdict | Proving tests | Missing claims |
 |---|---|---|---|---|---|
@@ -130,3 +130,4 @@ These were never tested: a Raspberry Pi, Safari, an iPhone, iPad or Android devi
 | 115 | D106, D103, D56 | Work by system and location, and around a unit | Proven | `unit/queries`: covers the place itself, those beneath it and all of their units, retired ones too, once each<br>`unit/mcp-agent`: D106: passes the system and the location on, in every list and in an export<br>`unit/lookup`: D106: shows open work on its systems and on the units it is part of, and keeps it apart from its own | None |
 | 116 | D107, D90, D102 | Finding what has no severity yet | Proven | `unit/filters`: D107: lists schedules by severity, also those that nobody has assessed yet, and shows it in a short row<br>`integration/mcp`: shows REST the same records, and returns files and field errors<br>`integration/toolkit-workflows`: D107: counts the schedules and tasks without a severity in one line, as something to ask the owner | None |
 | 117 | D108, D103, D104 | Searching inside text files | Proven | `unit/lookup`: D108: finds a word that is only inside a text file, with the part to read<br>`unit/lookup`: D108: says which files it did not look inside<br>`unit/lookup`: D108: reads a file once, and forgets it when its document is gone<br>`unit/search`: D108: looks inside a long text last, in the part that has all of the rest if there is one | None |
+| 118 | D109, D104, D29, D47 | Looking at stored pictures | Proven | `unit/pictures`: is small enough for a model, and its lettering can still be read<br>`unit/pictures`: is shown the right way up, whole or in part, however the camera was held<br>`unit/pictures`: shows PNG and WebP, by what is in the file and not by its name, and clear parts as white<br>`unit/pictures`: shows the smallest pictures and parts there can be<br>`unit/pictures`: keeps the answer within what clients take, also for a picture that is all noise<br>`unit/pictures`: says why something else cannot be shown, and what can be done instead<br>`unit/pictures`: refuses a small file that claims to be huge before it unpacks anything<br>`unit/pictures`: refuses one that holds less, or something else, than it says<br>`unit/pictures`: survives a picture that is changed anywhere, and never fails in another way<br>`unit/pictures`: stops at its time in the middle of unpacking, and leaves the server alone<br>`unit/pictures`: does not unpack a large one while the server has little memory free<br>`unit/pictures`: takes one file at a time with the PDFs, turns the rest away when too many wait, and stops at once<br>`integration/package`: populates a sandbox from the example and transfers it to another installation | None |

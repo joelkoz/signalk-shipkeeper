@@ -9,6 +9,8 @@ export interface Download {
   filename: string
   mediaType: string
   content: Buffer | Readable
+  /** Only for a picture that is there to be looked at: what it shows, in words. MCP sends both (D109). */
+  picture?: Record<string, unknown>
 }
 
 /** What an export would contain, so the owner can choose documents first. */

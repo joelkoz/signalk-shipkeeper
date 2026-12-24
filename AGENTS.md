@@ -14,7 +14,8 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 | Contract | One OpenAPI 3.0.3 document, the source for request validation, client types, REST and MCP references. |
 | Webapp | React, Vite and Mantine in `web/`, built to `public/`, hash routed, no remote assets. |
 | MCP | `@modelcontextprotocol/server` 2.x inside the plugin, calling the same operations as REST. |
-| PDF text | PDF.js in a worker thread with limits on time and memory (`src/files/pdf.ts`). `scripts/copy-pdf-reader.mjs` copies the parts it needs into `dist`, so `pdfjs-dist` stays a development dependency. |
+| PDF text | PDF.js in a worker thread with limits on time and memory (`src/files/pdf.ts`). `scripts/copy-file-readers.mjs` copies the parts it needs into `dist`, so `pdfjs-dist` stays a development dependency. |
+| Pictures | The WebAssembly decoders of `@jsquash`, guarded in the same way (`src/files/images.ts`) and copied by the same script. PDFs and pictures share one queue (`src/files/turns.ts`). |
 | Toolkit | Node utilities in `toolkit/` that use only the public API. |
 
 ## Layout

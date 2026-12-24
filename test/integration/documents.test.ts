@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PLUGIN_BASE, RESOURCE_BASE } from '../../src/api/openapi.js'
 import { type TestServer, type User, startServer } from './server.js'
+import { jpegOf, pixelsOf, scene } from '../unit/image-files.js'
 
 let server: TestServer
 beforeAll(async () => {
@@ -110,4 +111,21 @@ it('names the encoding of text files, so accents survive', async () => {
   const back = await fetchFile(id)
   expect(back.headers.get('content-type')).toBe('text/plain; charset=utf-8')
   expect(await back.text()).toBe('Größe')
+})
+
+it('shows a picture to a read-only user, and says why another file has none (D109)', async () => {
+  const [photo, note] = [randomUUID(), randomUUID()]
+  await send(photo, new Uint8Array(await jpegOf(scene(2000, 1000))), 'writer', { mediaType: 'image/jpeg', originalFilename: 'pump.jpeg' })
+  await send(note, new TextEncoder().encode('No picture'), 'writer', { mediaType: 'text/plain', originalFilename: 'n.txt' })
+  const show = (id: string, query = '', as: 'reader' | null = 'reader') =>
+    fetch(`${server.origin}${PLUGIN_BASE}/documents/${id}/picture${query}`, { headers: as ? { authorization: `Bearer ${server.token(as)}` } : {} })
+  const whole = await show(photo)
+  expect([whole.status, whole.headers.get('content-type'), whole.headers.get('content-disposition')]).toEqual([200, 'image/jpeg', expect.stringContaining('filename="pump.jpg"')])
+  expect(await pixelsOf(Buffer.from(await whole.arrayBuffer()))).toMatchObject({ width: 1568, height: 784 })
+  expect(await pixelsOf(Buffer.from(await (await show(photo, '?left=25&right=50.5&bottom=10')).arrayBuffer()))).toMatchObject({ width: 510, height: 100 })
+  const refused = await show(photo, '?left=60&right=40')
+  expect([refused.status, ((await refused.json()) as { fields: object }).fields]).toEqual([400, { right: 'Must be more than left' }])
+  const none = await show(note)
+  expect([none.status, ((await none.json()) as { code: string }).code]).toEqual([409, 'documentHasNoPicture'])
+  expect((await show(photo, '', null)).status).toBe(401)
 })

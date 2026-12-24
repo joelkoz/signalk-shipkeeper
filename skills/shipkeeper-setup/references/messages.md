@@ -53,7 +53,7 @@ If a conversation supports several records, a transcript in Markdown is easier t
 
 ## Photos
 
-- Look at each one at full size. It may show a serial number, or a date and hours written on a filter.
+- Look at each one at full size. It may show a serial number, or a date and hours written on a filter. One that is stored in ShipKeeper already can be looked at with `view_document`, and a part of it in more detail.
 - Work on a copy, and leave the owner's originals as they are.
 - Convert HEIC to JPEG, because most browsers can't show HEIC.
 - Remove the GPS position, which can give away the owner's home. Keep the date taken.

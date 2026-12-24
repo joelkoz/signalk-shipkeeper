@@ -68,7 +68,7 @@ export function mcpReference(): string {
       [t.summary, t.description].filter(Boolean).join(' '),
       `Access: ${t.access}. ${t.everyday ? 'In the tool list.' : `On demand, with \`${runnerOf(t)}\`.`} REST operation: ${t.operationId}.`,
       fields(t.input),
-      t.output ? `Returns ${typeOf(t.output)}` : 'Returns the file as an embedded resource.'
+      t.output ? `Returns ${typeOf(t.output)}` : t.operationId === 'viewDocument' ? 'Returns text that says what is shown, and the picture as MCP image content.' : 'Returns the file as an embedded resource.'
     ].join('\n\n')
   )
   return `${[
