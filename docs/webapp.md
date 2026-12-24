@@ -38,6 +38,7 @@ Open the dashboard at the webapp root. Preserve direct links to records and filt
 
 | Section | Include | Selecting the heading opens |
 |---|---|---|
+| Incidents | Open ones, then those being watched (D115) | Incidents |
 | Overdue | Pending tasks past at least one known due point | Task list filtered to overdue tasks |
 | Due now | Pending tasks at a known threshold, excluding those already overdue on another threshold | Task list filtered to due now |
 | Critical issues | Pending tasks with critical severity, including those without a due point | Task list filtered by critical severity |
@@ -76,7 +77,7 @@ Use one application with shared routes, form state and provider operations. Choo
 | Medium, 768–1199 px | Collapsible navigation rail and two-column dashboard. Use a list beside the selected item when each pane has sufficient width. | If either pane would fall below 320 px, use the compact detail flow. |
 | Wide, 1200 px and above | Persistent sidebar and multi-column dashboard. Use a list beside the selected item. | Keep the list or equipment tree beside the selected record. Use the full content area for replacements and conflict comparisons. |
 
-More and its larger-layout equivalents must expose all remaining views, including forecasts, definitions, parties, documents and settings. Meters are reached through their equipment. Use the same record URLs and filter parameters at all widths. Preserve selected IDs, scroll position, form edits and filters when rotating or resizing. A layout change never submits a form or discards work.
+More and its larger-layout equivalents must expose all remaining views, including forecasts, definitions, incidents, parties, documents and settings. Meters are reached through their equipment. Use the same record URLs and filter parameters at all widths. Preserve selected IDs, scroll position, form edits and filters when rotating or resizing. A layout change never submits a form or discards work.
 
 Settings starts with the theme: Auto, Light or Dark (D92). It needs nothing from the server's settings, so show it while those load and when they cannot be loaded. The browser remembers what someone chooses, and shows Dark until then. `index.html` sets the theme and the page's background before the app loads, so that the wrong one never flashes. A page prints in the light theme. In Light the name at the top of the sidebar is on a dark banner. At the foot of the sidebar is the name of who is signed in, or **Account** when nobody is or Signal K security is off. It opens what that allows, with **Sign in** or **Switch user** when security is on. **Switch user** signs out, then opens the login page of Signal K, in another tab while a form has entries. On the medium layout the button that expands or collapses the sidebar is below it. On a phone, More shows the account and the theme.
 
@@ -555,6 +556,26 @@ Images in the text:
 - The description is the image's name for a screen reader. Without one, use the document's title.
 - An image inside a link follows that link.
 - Print the images that have loaded, and the description of the others.
+
+## Incidents (D115)
+
+**Incidents** in the menu lists what went wrong, beside one of them. Open ones come first, then those being watched, then closed ones, the latest first in each. The search box looks in titles, what happened, causes and notes. **Filters** has the status and one unit, system or location, with everything beneath it. On a phone it is under **More**.
+
+**Log incident** is there, on the dashboard and on the page of a unit, system or location, which it then names. It is for the moment something happens, so only the title is needed. The date and time aboard are filled in and can be changed. An empty time means that only the day is known. It has a plain text box, so that nothing large has to load.
+
+The page of an incident has, from the top:
+
+1. **What happened**: status, when it started, what is involved, and the short text
+2. **Cause**, with how certain it is
+3. **Still to do**: its tasks that are not done, with **Add task** and **Link an existing one**. A task that is added here starts with the unit, if only one is involved, and leads back to the incident
+4. **Notes and repairs**: its notes and completed tasks in one list, by date. Undated ones come last. Choosing a note opens its text in place, with **Edit**, **Versions** and **Title and date**. The last one can also move the note to another incident, or delete it
+5. **Documents**, as on a task (D89)
+
+- A note opens in the [editor](#editing-a-document-d114) of documents, and has the same versions. Links and pictures in it work as in a document (D93).
+- Closing an incident with open tasks says how many there are, and goes on.
+- Deleting one says how many notes go with it.
+- The dashboard starts with the open and watched incidents. Without any it shows only the heading with **Log incident**.
+- A unit, system or location lists its incidents above its documents. **Include subcomponents** applies. A task or service lists those it belongs to, and shows nothing if there are none.
 
 ## Document selection (D76)
 

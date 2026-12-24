@@ -1,5 +1,5 @@
 import {
-  IconAddressBook, IconCalendarEvent, IconChecklist, IconEngine, IconFileText, IconHistory, IconLayoutDashboard,
+  IconAddressBook, IconAlertCircle, IconCalendarEvent, IconChecklist, IconEngine, IconFileText, IconHistory, IconLayoutDashboard,
   IconRepeat, IconSettings
 } from '@tabler/icons-react'
 import type { ComponentType } from 'react'
@@ -24,6 +24,7 @@ export const DESTINATIONS: Destination[] = [
   ], primary: true },
   { label: 'Schedules', icon: IconRepeat, href: link('schedules'), routes: ['schedules', 'schedule', 'newSchedule', 'editSchedule', 'scheduleModel', 'scheduleRule', 'editRule', 'scheduleTarget', 'reviewConflict'] },
   { label: 'History', icon: IconHistory, href: link('history'), routes: ['history', 'service', 'newService'], primary: true },
+  { label: 'Incidents', icon: IconAlertCircle, href: link('incidents'), routes: ['incidents', 'incident'] },
   { label: 'Documents', icon: IconFileText, href: link('documents'), routes: ['documents', 'document'] },
   { label: 'People', icon: IconAddressBook, href: link('people'), routes: ['people', 'person'] },
   { label: 'Settings', icon: IconSettings, href: link('settings'), routes: ['settings', 'generation', 'generationRun'] }

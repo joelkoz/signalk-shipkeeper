@@ -26,6 +26,7 @@ import { UnitMeters } from './UnitMeters'
 import classes from './Equipment.module.css'
 import { UnitLinks, UnitNotes } from './UnitNotes'
 import { ServiceRow } from './ServiceRow'
+import { IncidentsPanel } from '../incidents/IncidentsPanel'
 
 const SHOWN = 10
 
@@ -185,6 +186,10 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
       >
         {history.data?.items.map(({ task, targetName }) => <ServiceRow key={task.id} task={task} targetName={targetName} />)}
       </Listing>
+      <IncidentsPanel
+        query={exact ? { componentId: unit.id } : { assemblyId: unit.id }} target={{ kind: 'component', id: unit.id }}
+        none="Nothing went wrong with it, as far as is recorded." all={link('incidents', { component: unit.id, exact: onlyThis })}
+      />
       <RelatedDocuments target={{ kind: 'component', id: unit.id }} exact={exact} />
       <Panel title="Costs">
         <QueryState query={history} what="costs" rows={1}>

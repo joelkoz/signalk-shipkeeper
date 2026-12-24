@@ -24,6 +24,7 @@ import { DeleteDialog, UndoDialog } from './DecisionDialogs'
 import type { HistorySearch } from './criteria'
 import classes from './History.module.css'
 import { SecondReading, ServiceReading, costText } from './ServiceText'
+import { IncidentsPanel } from '../incidents/IncidentsPanel'
 
 const RELATED = [...NAMES, 'shipkeeperTasks', 'shipkeeperDefinitions'] as const
 type Service = Task & { completion: Completion }
@@ -97,6 +98,7 @@ function Found({ task, gone, back, search, correcting, onCorrecting, onLeave }: 
         </Panel>
         {!correcting && (
           <>
+            <IncidentsPanel query={{ taskId: task.id }} hideEmpty />
             <TaskDocuments key={task.id} task={task} canEdit={canWrite && !gone} />
             <Panel title="About the task">
               <About task={task} schedule={schedule.data} />

@@ -22,6 +22,7 @@ import classes from './Equipment.module.css'
 import { type EditablePlace, PLACE, PlaceForm, usePlaces } from './places'
 import type { EquipmentSearch, View } from './tree'
 import { UnitRow, useSummaries } from './UnitRow'
+import { IncidentsPanel } from '../incidents/IncidentsPanel'
 
 const SHOWN = 10
 
@@ -124,6 +125,7 @@ function Detail({ kind, place, places, back, edit }: { kind: View; place: Editab
           </QueryState>
         </Panel>
         <Units kind={kind} id={id} />
+        <IncidentsPanel query={kind === 'system' ? { systemId: id } : { locationId: id }} target={{ kind, id }} none={`Nothing went wrong here, as far as is recorded.`} all={link('incidents', { [kind]: id })} />
         <RelatedDocuments target={{ kind, id }} />
       </div>
     </>

@@ -36,6 +36,7 @@ import type { WorkSearch } from './criteria'
 import classes from './Task.module.css'
 import { TASK_FIELDS, type TaskValues, checkTask, showsTask, toRecord, toValues } from './task-values'
 import { TaskFields } from './TaskForm'
+import { IncidentsPanel } from '../incidents/IncidentsPanel'
 
 export function TaskDetail({ id, search, editing }: { id: string; search: WorkSearch; editing: boolean }) {
   const query = useOperation('getTaskItem', { taskId: id })
@@ -152,6 +153,7 @@ function Task({ item, search }: { item: TaskItem; search: WorkSearch }) {
         <Panel title="Details">
           <Details item={item} schedule={schedule.data} search={search} />
         </Panel>
+        <IncidentsPanel key={`incidents-${task.id}`} query={{ taskId: task.id }} hideEmpty />
         {(task.state !== 'canceled' || task.documentIds.length > 0) && <TaskDocuments key={task.id} task={task} canEdit={canWrite && task.state !== 'canceled'} />}
         {(task.childCount > 0 || task.state === 'pending') && <Steps item={item} search={search} />}
       </Stack>

@@ -1,9 +1,9 @@
 import { Button } from '@mantine/core'
 import { IconPlus } from '@tabler/icons-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useOperation } from '../../api/queries'
 import type { Dashboard, TaskItem } from '../../api/types'
-import { link } from '../../app/router'
+import { link, navigate } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { PageHeader, PageTop } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
@@ -15,6 +15,9 @@ import { useSession } from '../../session/session'
 import classes from './Dashboard.module.css'
 import { GenerationNotice } from './GenerationNotice'
 import { GettingStarted } from './GettingStarted'
+import { IncidentRow } from '../incidents/IncidentRow'
+import { LogIncident } from '../incidents/LogIncident'
+import { useOpenTasks } from '../incidents/useOpenTasks'
 import { ConflictRows, ForecastRow, MeterRow, RecentRow } from './rows'
 
 const ROWS = 5
@@ -56,6 +59,7 @@ function Sections({ data }: { data: Dashboard }) {
   return (
     <div className={classes.columns}>
       <div className={classes.column}>
+        <Incidents section={data.incidents} />
         <Work title="Overdue" section={data.overdue} href={link('work', { status: 'overdue' })} none="Nothing is overdue." hideStatus />
         <Work title="Due now" section={data.due} href={link('work', { status: 'due' })} none="Nothing is due now." hideStatus />
         <Work title="Critical issues" section={data.critical} href={link('work', { severity: 'critical' })} none="No critical issues." />
@@ -89,6 +93,24 @@ function Sections({ data }: { data: Dashboard }) {
         </Section>
       </div>
     </div>
+  )
+}
+
+/** What somebody still has in mind (D115). One line while there is nothing. */
+function Incidents({ section }: { section: Dashboard['incidents'] }) {
+  const { canWrite } = useSession()
+  const openTasks = useOpenTasks()
+  const [logging, setLogging] = useState(false)
+  return (
+    <Panel
+      title="Incidents" count={section.total} href={link('incidents')} flush
+      actions={canWrite && <Button variant="subtle" onClick={() => setLogging(true)} leftSection={<IconPlus size={18} aria-hidden />}>Log incident</Button>}
+    >
+      {section.total > 0 && (
+        <ul className={rows.list}>{section.items.map((i) => <li key={i.id}><IncidentRow incident={i} href={link('incident', { id: i.id })} openTasks={openTasks(i)} /></li>)}</ul>
+      )}
+      {logging && <LogIncident onClose={() => setLogging(false)} onLogged={(id) => (setLogging(false), navigate(link('incident', { id })))} />}
+    </Panel>
   )
 }
 

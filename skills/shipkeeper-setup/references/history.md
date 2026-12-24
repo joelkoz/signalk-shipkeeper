@@ -52,6 +52,10 @@ Two more signs of missing work:
 - **An order or receipt for a part.** Ask whether it was fitted, when and by whom.
 - **A year with far fewer services than its neighbors.** Ask who looked after the boat then.
 
+## Faults and how they were solved
+
+A log of faults, or a long thread about one, is more than a service. Enter each fault as an incident with `put_incident`: when it started, what happened, everything involved, and the cause with how sure anyone is. What was tried and measured goes into notes with `add_incident_note`, under the date it is about. Link the services and open tasks that came from it in `taskIds`. If two entries turned out to have one cause, ask the owner whether they are one incident. Keep the log itself as a document, read only, as the source.
+
 ## Documents
 
 - Upload the papers that support a record, not everything in the folder.

@@ -4,6 +4,8 @@ import type { Category, Forecast, Priority, Quality, Severity, Task, WorkStatus 
 export const STATUS: Record<WorkStatus, string> = {
   overdue: 'Overdue', due: 'Due now', uncertain: 'Uncertain', upcoming: 'Upcoming', undated: 'No due date'
 }
+export const INCIDENT_STATUS = { open: 'Open', watching: 'Watching', closed: 'Closed' } as const
+export const CERTAINTY = { unknown: 'Unknown', suspected: 'Suspected', confirmed: 'Confirmed' } as const
 export const SEVERITY: Record<Severity, string> = { critical: 'Critical', major: 'Major', minor: 'Minor', cosmetic: 'Cosmetic' }
 export const PRIORITY: Record<Priority, string> = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' }
 export const CATEGORY: Record<Category, string> = {

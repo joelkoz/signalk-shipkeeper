@@ -9,8 +9,8 @@ export const Source = createContext<{ id: string; title: string; toTop(from: Ele
 /** Whether this is part of a link already. One link cannot hold another. */
 export const InLink = createContext(false)
 
-/** What scrolls a document: the dialog it is in. */
-export const scrollerOf = (e: Element) => e.closest('[role="dialog"]')!
+/** What scrolls a document: the dialog it is in. Null for a note that is part of a page. */
+export const scrollerOf = (e: Element) => e.closest('[role="dialog"]')
 
 /** The page an address in a document leads to. Null for anything that is not a page of ShipKeeper. */
 export function leadsTo(href: string) {
@@ -45,7 +45,7 @@ export function AppLink({ to, children, ...rest }: { to: string; children: React
     // The page beneath the dialog.
     if (to === (currentHash() || '#/')) return read(undefined)
     const places = [...link.closest('[data-markdown]')!.querySelectorAll('[data-place]')]
-    leaveAt({ top: scrollerOf(link).scrollTop, place: places.indexOf(link.closest('[data-place]')!) })
+    leaveAt({ top: scrollerOf(link)?.scrollTop ?? 0, place: places.indexOf(link.closest('[data-place]')!) })
     navigate(to, id === null ? {} : { reading: { id, from: source.title } })
   }
   return <Anchor href={to} inherit onClick={follow} {...rest}>{children}</Anchor>

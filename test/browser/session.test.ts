@@ -258,7 +258,7 @@ describe('with security on', () => {
 
   it('opens every destination, and reloads a deep link', async () => {
     const page = await app.open()
-    for (const name of ['Tasks', 'Upcoming', 'Equipment', 'Schedules', 'History', 'Documents', 'People', 'Settings', 'Dashboard']) {
+    for (const name of ['Tasks', 'Upcoming', 'Equipment', 'Schedules', 'History', 'Incidents', 'Documents', 'People', 'Settings', 'Dashboard']) {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
       // Beside a record, the list's title is a level below the record's.
       await page.getByRole('heading', { name, exact: true }).first().waitFor()

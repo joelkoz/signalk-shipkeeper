@@ -25,6 +25,7 @@ beforeAll(async () => {
   await api.ok('completeTask', { taskId: task.id, expectedRevision: task.revision, completion: { serviceDate: api.day(), dateQuality: 'actual', reading: { meterId: ids.portMeter, quality: 'unknown' }, secondReading: { physicalReading: 7, observedAt: new Date().toISOString() } } })
   ids.both = task.id
   ids.service = Object.values<any>(await api.list('shipkeeperTasks', { definitionId: ids.portOil!, state: 'completed' }))[0].id
+  ids.incident = await api.create('shipkeeperIncidents', { title: 'Pump leaked', targets: [{ kind: 'component', id: ids.pump }, { kind: 'system', id: ids.propulsion }, { kind: 'location', id: ids.forward }], taskIds: [ids.belts, ids.service], documentIds: [ids.invoice] })
 }, 60_000)
 afterAll(() => app?.close())
 
@@ -59,6 +60,7 @@ const SCREENS: [string, () => string][] = [
   ['schedules of a unit', () => `#/schedules/for/component:${ids.port}`],
   ['service', () => `#/history/${ids.service}`],
   ['document', () => `#/documents/${ids.invoice}`],
+  ['incident', () => `#/incidents/${ids.incident}`],
   ['person', () => `#/people/${ids.yard}`],
   ['settings', () => '#/settings'],
   ['generation', () => '#/settings/generation'],
@@ -473,7 +475,7 @@ describe('D82: the breadcrumb', () => {
     const page = await app.open(`#/people/${ids.sam}`)
     await title(page, 'Sam Rivera').waitFor()
     const gone = '00000000-0000-4000-8000-000000000000'
-    for (const to of ['tasks', 'equipment', 'equipment/systems', 'equipment/locations', 'equipment/meters', 'equipment/models', 'schedules', 'schedules/models', 'schedules/recommendations', 'history', 'documents', 'settings/generation']) {
+    for (const to of ['tasks', 'equipment', 'equipment/systems', 'equipment/locations', 'equipment/meters', 'equipment/models', 'schedules', 'schedules/models', 'schedules/recommendations', 'history', 'incidents', 'documents', 'settings/generation']) {
       await go(page, `#/${to}/${gone}`)
       await settles(() => names(page)).toEqual(['Sam Rivera'])
       await page.locator('main').getByText(/not found|no longer (exists|kept)/i).first().waitFor({ timeout: 5000 }).catch(async () => { throw new Error(`${to}: ${await page.locator('main').innerText()}`) })

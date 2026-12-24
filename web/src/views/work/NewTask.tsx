@@ -23,10 +23,11 @@ export function NewTask({ search }: { search: Search<'newTask'> }) {
   const meterList = useRecords('shipkeeperMeters')
   const source = useRecord('shipkeeperTasks', search.followUp ?? search.parent)
   const needsSource = Boolean(search.followUp ?? search.parent)
+  const incident = useRecord('shipkeeperIncidents', search.incident)
   const title = search.followUp ? 'Add follow-up' : search.parent ? 'Add step' : 'Add task'
   return (
     <div className={classes.page}>
-      <PageHeader title={title} subtitle={source.data && `${search.followUp ? 'After' : 'Part of'} ${source.data.title}`} back={{ label: 'Tasks', href: link('work') }} />
+      <PageHeader title={title} subtitle={source.data ? `${search.followUp ? 'After' : 'Part of'} ${source.data.title}` : incident.data && `About ${incident.data.title}`} back={{ label: 'Tasks', href: link('work') }} />
       <ViewOnly />
       <Panel>
         {source.error ? (
@@ -34,19 +35,20 @@ export function NewTask({ search }: { search: Search<'newTask'> }) {
         ) : !meters || (needsSource && !source.data) ? (
           <PendingState queries={[meterList, source]} what="the form" />
         ) : (
-          <Form meters={meters} source={source.data} followUp={search.followUp} target={parseTarget(search.for) ?? undefined} parent={search.parent} />
+          <Form meters={meters} source={source.data} followUp={search.followUp} target={parseTarget(search.for) ?? undefined} parent={search.parent} incident={search.incident} />
         )}
       </Panel>
     </div>
   )
 }
 
-function Form({ meters, source, followUp, parent, target }: {
+function Form({ meters, source, followUp, parent, target, incident }: {
   meters: Map<string, MeterInfo>
   source?: Task
   followUp?: string
   parent?: string
   target?: Task['target']
+  incident?: string
 }) {
   // One ID for the life of the form, so a repeated save finds the same task.
   const [id] = useState(uuid)
@@ -55,6 +57,7 @@ function Form({ meters, source, followUp, parent, target }: {
   )
   const draft = useDraft<TaskValues>({ values: initial, revision: 0, validate: (v) => checkTask(v, meters) })
   const save = useSave()
+  const linking = useSave()
   async function submit(values: TaskValues) {
     const record = toRecord(values, meters, null)
     const saved = followUp
@@ -62,11 +65,18 @@ function Form({ meters, source, followUp, parent, target }: {
       : await save.record('shipkeeperTasks', id, { ...record, revision: 0 }, showsTask(record, meters))
     if (!saved) return
     draft.done()
+    if (incident) {
+      // The task is there either way, so what comes of the link is told apart from it.
+      const linked = await linking.operation('linkIncidentTask', { incidentId: incident, taskId: id })
+      if (linked) toast.success('Task added to the incident.')
+      else toast.attention('Task added, but not linked', 'Open the incident and link it there.')
+      return navigate(link('incident', { id: incident }), { replace: true })
+    }
     toast.success('Task added.')
     navigate(link('task', { id }), { replace: true })
   }
   return (
-    <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => back(link('work'))} action="Add task" fieldNames={TASK_FIELDS} sticky>
+    <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => back(incident ? link('incident', { id: incident }) : link('work'))} action="Add task" fieldNames={TASK_FIELDS} sticky>
       <TaskFields draft={draft} meters={meters} taskId={id} isNew />
     </SaveForm>
   )

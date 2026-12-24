@@ -16,7 +16,21 @@ import { DocumentList } from './DocumentList'
 import { kept } from './types'
 
 /** The documents of a task or service, from a photo of the problem to the invoice (D89). Changes save at once. */
-export function TaskDocuments({ task, canEdit }: { task: Pick<Task, 'id' | 'title' | 'state' | 'documentIds' | 'completion'>; canEdit: boolean }) {
+export const TaskDocuments = ({ task, canEdit }: { task: Pick<Task, 'id' | 'title' | 'state' | 'documentIds' | 'completion'>; canEdit: boolean }) => (
+  <LinkedDocuments
+    ownerKind="task" task={task} canEdit={canEdit} performerId={task.completion?.performerId}
+    empty={task.state === 'completed' ? 'None linked.' : 'None yet. Add a photo of the problem, a quote or instructions. They stay with the work once it is done.'}
+  />
+)
+
+/** Documents linked to a task or an incident. `empty` is for someone who can add one. */
+export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId }: {
+  ownerKind: 'task' | 'incident'
+  task: { id: string; title: string; documentIds: string[] }
+  canEdit: boolean
+  empty: string
+  performerId?: string | null
+}) {
   const { documentIds: ids } = task
   const { data: documents } = useRecords('shipkeeperDocuments')
   const offline = useOffline()
@@ -33,7 +47,7 @@ export function TaskDocuments({ task, canEdit }: { task: Pick<Task, 'id' | 'titl
 
   async function attach(documentId: string) {
     setWaiting((now) => (now.includes(documentId) ? now : [...now, documentId]))
-    if (!(await save.operation('linkDocument', { ownerKind: 'task', ownerId: task.id, documentId }))) return
+    if (!(await save.operation('linkDocument', { ownerKind, ownerId: task.id, documentId }))) return
     drop(documentId)
     setOpen(null)
   }
@@ -43,7 +57,7 @@ export function TaskDocuments({ task, canEdit }: { task: Pick<Task, 'id' | 'titl
       body: `${titleOf(documentId)} will no longer be linked to ${task.title}. The document and its other links stay.`,
       action: 'Remove link'
     })
-    if (agreed && (await save.operation('unlinkDocument', { ownerKind: 'task', ownerId: task.id, documentId }))) toast.success('Link removed.')
+    if (agreed && (await save.operation('unlinkDocument', { ownerKind, ownerId: task.id, documentId }))) toast.success('Link removed.')
   }
   const options = documents?.filter((d) => !ids.includes(d.id)).sort((a, b) => a.title.localeCompare(b.title))
     .map((d) => ({ value: d.id, label: d.title, detail: `${capitalized(d.type)} · ${kept(d)}` }))
@@ -61,7 +75,7 @@ export function TaskDocuments({ task, canEdit }: { task: Pick<Task, 'id' | 'titl
       {(canEdit || ids.length === 0 || telling) && (
         <Stack gap="sm" p="md" pt={ids.length ? 'md' : 0}>
           {ids.length === 0 && (
-            <Text c="dimmed">{canEdit && task.state !== 'completed' ? 'None yet. Add a photo of the problem, a quote or instructions. They stay with the work once it is done.' : 'None linked.'}</Text>
+            <Text c="dimmed">{canEdit ? empty : 'None linked.'}</Text>
           )}
           {(save.error || save.busy) && <SaveNotice save={save} />}
           {unlinked.map((id) => (
@@ -96,7 +110,7 @@ export function TaskDocuments({ task, canEdit }: { task: Pick<Task, 'id' | 'titl
         <AddDocument
           note={`It is saved in Documents and linked to ${task.title}.`}
           // Who is to do open work has sent nothing yet, and a quote can come from anyone (D98).
-          performerId={task.completion?.performerId}
+          performerId={performerId}
           onClose={() => setOpen(null)}
           onAdded={(id) => {
             setOpen(null)

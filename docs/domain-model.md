@@ -15,6 +15,7 @@
 | TASK | [TaskInstance](reference/rest.md#taskinstance) · [CompletionDetails](reference/rest.md#completiondetails) · [CancellationDetails](reference/rest.md#cancellationdetails) | One attempt at a job |
 | PARTY | [Party](reference/rest.md#party) | A person or organization |
 | DOCUMENT | [Document](reference/rest.md#document) · [DocumentLink](reference/rest.md#documentlink) | A file, a text or a reference, and its uses |
+| INCIDENT | [Incident](reference/rest.md#incident) | Something that went wrong, with its notes |
 | MEMO | [Memo](reference/rest.md#memo) · [MemoRevision](reference/rest.md#memorevision) | A Markdown text that can be edited, with every version |
 
 These diagrams describe the logical records in [REQUIREMENTS.md](../REQUIREMENTS.md). All relationships are scoped to one installation. See the [storage model](storage.md#logical-schema) for keys and transactional boundaries. Each diagram shows a different view of the same records.
@@ -59,9 +60,14 @@ erDiagram
     DOCUMENT }o--o{ MODEL : describes
     DOCUMENT }o--o{ TEMPLATE : supports
     DOCUMENT |o--o| MEMO : "has its text in"
+    INCIDENT }o--o{ TASK : "leads to"
+    INCIDENT ||--o{ MEMO : "is worked out in"
+    DOCUMENT }o--o{ INCIDENT : shows
 ```
 
 The two task relationships have distinct meanings. A child step can prevent its parent from closing. A follow-up links to a completed attempt without reopening it. Neither relationship changes which component receives service credit.
+
+An incident is something that happened, and a task is something to do (D115). It names the units, systems and locations involved, and stays with a unit that is retired. Neither an incident nor its tasks change the other.
 
 The party links are independent. A manager can be responsible for a job that a diver performs and a yard bills for. The document names the yard (D98), and never takes its party from the task or gives it one. The user who enters the invoice is identified by the recording context. A party record has no access privileges.
 

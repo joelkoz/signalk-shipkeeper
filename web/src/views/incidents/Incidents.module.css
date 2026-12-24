@@ -1,0 +1,50 @@
+.involved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mantine-spacing-md);
+}
+.involved a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.long {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline > li + li {
+  border-top: 1px solid var(--line);
+}
+.toggle {
+  display: grid;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.5rem var(--mantine-spacing-md);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.toggle:hover {
+  background: var(--hover);
+}
+.toggle:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.day {
+  color: var(--mantine-color-dimmed);
+}
+.name {
+  font-weight: 600;
+}
+.body {
+  padding: 0 var(--mantine-spacing-md) var(--mantine-spacing-md);
+}

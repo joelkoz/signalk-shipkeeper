@@ -23,7 +23,9 @@ function goTo(hash: string, from: Element) {
   } catch {
     // Not encoded, so it is the name itself.
   }
-  const target = ['', 'top'].includes(name) ? from.closest<HTMLElement>('[data-markdown]') : document.getElementById(PREFIX + headingName(name))
+  // Several notes can be open on one page, with headings of the same name.
+  const text = from.closest<HTMLElement>('[data-markdown]')
+  const target = ['', 'top'].includes(name) ? text : text?.querySelector<HTMLElement>(`#${CSS.escape(PREFIX + headingName(name))}`)
   if (!target) return
   target.tabIndex = -1
   target.focus({ preventScroll: true })
@@ -131,8 +133,9 @@ export const MarkdownText = memo(({ text, document }: { text: string; document: 
   const source = useMemo(() => ({ id, title, toTop: (from: Element) => goTo('top', from) }), [id, title])
   // Only on opening. Afterwards the reader scrolls.
   useLayoutEffect(() => {
-    if (!left) return
     const scroller = scrollerOf(root.current!)
+    // What was left there is a place in the viewer, not in a note on the page.
+    if (!left || !scroller) return
     scroller.scrollTop = left.top
     const place = root.current!.querySelectorAll<HTMLElement>('[data-place]')[left.place]
     const link = place && (place.closest('a') ?? place.querySelector('a'))

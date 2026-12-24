@@ -68,6 +68,12 @@ const documentSearch = {
   /** The ID of who a document is from or with, or `none`. */
   person: text
 }
+export const incidentSearch = {
+  status: oneOf(['open', 'watching', 'closed']),
+  search: text, component: text,
+  /** Leaves out the parts of the component. */
+  exact: flag, system: text, location: text
+}
 const scheduleSearch = { status: oneOf(['suspended', 'retired']), search: text, component: text }
 export const historySearch = {
   sort: oneOf(['recorded']), component: text, exact: flag, category: workSearch.category, assignee: text, performer: text,
@@ -85,6 +91,8 @@ export const ROUTES = {
     followUp: text,
     /** What the new task is for. `target` is the list's filter. */
     for: text,
+    /** The incident that it is to be linked to. */
+    incident: text,
     ...workSearch
   }),
   editTask: route('/tasks/:id/edit', workSearch),
@@ -131,6 +139,8 @@ export const ROUTES = {
   service: route('/history/:id', historySearch),
   documents: route('/documents', documentSearch),
   document: route('/documents/:id', documentSearch),
+  incidents: route('/incidents', incidentSearch),
+  incident: route('/incidents/:id', incidentSearch),
   people: route('/people', peopleSearch),
   person: route('/people/:id', peopleSearch),
   settings: route('/settings'),
@@ -142,7 +152,7 @@ export type RouteName = keyof typeof ROUTES
 
 /** What an add form starts with. Two addresses that differ in these are two different forms. */
 const PREFILL: Partial<Record<RouteName, string[]>> = {
-  newTask: ['parent', 'followUp', 'for'],
+  newTask: ['parent', 'followUp', 'for', 'incident'],
   newComponent: ['system', 'location', 'parent'],
   newModel: ['like'],
   newSchedule: ['target'],
@@ -217,7 +227,7 @@ const matchOrder = (Object.keys(ROUTES) as RouteName[]).sort(
 const SHOWS: ReadonlySet<RouteName> = new Set<RouteName>([
   'dashboard', 'work', 'task', 'upcoming', 'equipment', 'system', 'location', 'models', 'model', 'meter', 'component',
   'schedules', 'scheduleModel', 'scheduleRule', 'scheduleTarget', 'schedule', 'history', 'service', 'documents', 'document',
-  'people', 'person', 'settings', 'generation', 'generationRun'
+  'incidents', 'incident', 'people', 'person', 'settings', 'generation', 'generationRun'
 ])
 /** The ID of a record, or a target such as `component:…`. */
 const ID = /^(vessel|([a-z]+:)?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/

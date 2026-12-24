@@ -1,0 +1,53 @@
+import { Button } from '@mantine/core'
+import { useState } from 'react'
+import { useRecords } from '../../api/queries'
+import type { Incident, QueryFor } from '../../api/types'
+import { link, navigate } from '../../app/router'
+import { Panel } from '../../components/Panel'
+import rows from '../../components/Row.module.css'
+import { QueryState } from '../../components/states'
+import { useSession } from '../../session/session'
+import equipment from '../equipment/Equipment.module.css'
+import { IncidentRow } from './IncidentRow'
+import { LogIncident } from './LogIncident'
+
+const SHOWN = 5
+/** The incidents of a unit or place, or those a task belongs to. */
+export function IncidentsPanel({ query, none, all, target, hideEmpty = false }: {
+  query: QueryFor<'shipkeeperIncidents'>
+  none?: string
+  /** The whole list, filtered to these. */
+  all?: string
+  /** What a new one is about. Without it, none can be logged here. */
+  target?: Incident['targets'][number]
+  hideEmpty?: boolean
+}) {
+  const incidents = useRecords('shipkeeperIncidents', query)
+  const { canWrite } = useSession()
+  const [logging, setLogging] = useState(false)
+  const rank = { open: 0, watching: 1, closed: 2 }
+  const list = incidents.data && [...incidents.data].sort((a, b) => rank[a.status] - rank[b.status] || (b.startedOn ?? '').localeCompare(a.startedOn ?? '') || a.title.localeCompare(b.title))
+  if (hideEmpty && !incidents.error && !list?.length) return null
+  return (
+    <Panel
+      title="Incidents" count={list?.length} href={list?.length ? all : undefined} flush
+      actions={canWrite && target && <Button variant="subtle" px="xs" onClick={() => setLogging(true)} aria-label="Log incident">Log</Button>}
+    >
+      <QueryState query={incidents} what="the incidents">
+        {() =>
+          list!.length === 0 ? (
+            <p className={equipment.none}>{none}</p>
+          ) : (
+            <>
+              <ul className={rows.list} aria-label="Incidents">
+                {list!.slice(0, SHOWN).map((i) => <li key={i.id}><IncidentRow incident={i} href={link('incident', { id: i.id })} /></li>)}
+              </ul>
+              {all && list!.length > SHOWN && <a className={equipment.more} href={all}>See all {list!.length}</a>}
+            </>
+          )
+        }
+      </QueryState>
+      {logging && target && <LogIncident targets={[target]} onClose={() => setLogging(false)} onLogged={(id) => (setLogging(false), navigate(link('incident', { id })))} />}
+    </Panel>
+  )
+}

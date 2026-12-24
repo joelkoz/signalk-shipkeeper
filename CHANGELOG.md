@@ -12,6 +12,7 @@ First version.
 - Schedules listed by rule, with a model's recommendation once and every unit beneath it
 - Work list with jobs, steps and automatic scheduled tasks
 - Service history with jobs and their steps, documents, costs and exports to CSV, PDF and ZIP, of everything, what the filters find or the services you pick. Documents can be found by text, type and who they are from. Markdown documents, images and PDFs can be viewed in the app, and a Markdown document can link to records and show uploaded images
+- Incidents, for what goes wrong: where each stands, the cause and how certain it is, the equipment involved, notes that are kept up to date, and the tasks and repairs that came of it. An agent can keep one while it helps to look for a fault
 - Markdown documents that can be written and edited in the app, formatted or as source, with every version, what each changed and who saved it. An uploaded one is read only until that is turned off. Agents can change a passage over MCP
 - People and organizations with the services they did and the documents that are from them
 - One search for everything on record, by words in any order, also in descriptions and notes and, over REST and MCP, inside text files, and an overview of one unit with its history, work, meters and documents. Over REST and MCP, work and history can be listed by system and by location

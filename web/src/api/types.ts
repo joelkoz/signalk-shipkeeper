@@ -28,6 +28,8 @@ export type System = Schemas['System']
 export type Location = Schemas['Location']
 export type Party = Schemas['Party']
 export type Document = Schemas['Document']
+export type Incident = Schemas['Incident']
+export type IncidentNote = Incident['notes'][number]
 export type MemoRevision = Schemas['MemoRevision']
 export type RelatedDocument = Schemas['RelatedDocument']
 export type GenerationStatus = Schemas['GenerationStatus']
@@ -72,11 +74,13 @@ export interface Records {
   shipkeeperMeters: Meter
   shipkeeperDefinitions: Schedule
   shipkeeperTasks: Task
+  shipkeeperIncidents: Incident
 }
 export type Collection = keyof Records
 export interface ListQuery {
   shipkeeperTemplates: { modelId?: string }
   shipkeeperDefinitions: { componentId?: string; status?: Schedule['status'] }
+  shipkeeperIncidents: { status?: Incident['status']; componentId?: string; assemblyId?: string; systemId?: string; locationId?: string; taskId?: string; search?: string }
   shipkeeperTasks: { state?: Task['state']; definitionId?: string; parentTaskId?: string }
 }
 export type QueryFor<C extends Collection> = C extends keyof ListQuery ? ListQuery[C] : Record<string, never>

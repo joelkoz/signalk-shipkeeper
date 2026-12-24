@@ -33,7 +33,7 @@ import { type Filters, isListed } from './filters'
 import { NotShownHere, OpenDocument } from './OpenDocument'
 import { typeToStore } from './types'
 
-const USERS = [...NAMES, 'shipkeeperTasks', 'shipkeeperModels', 'shipkeeperTemplates', 'shipkeeperDefinitions'] as const
+const USERS = [...NAMES, 'shipkeeperTasks', 'shipkeeperModels', 'shipkeeperTemplates', 'shipkeeperDefinitions', 'shipkeeperIncidents'] as const
 
 export function DocumentDetail({ id, filters }: { id: string; filters: Filters }) {
   const query = useRecord('shipkeeperDocuments', id)
@@ -163,7 +163,7 @@ interface Link {
   detail: string
   href?: string
   /** What to unlink it from. Recommendations are edited with their model. */
-  owner?: { ownerKind: 'task' | 'model'; ownerId: string }
+  owner?: { ownerKind: 'task' | 'model' | 'incident'; ownerId: string }
 }
 /** Every record that uses a document. Undefined until all of them are known. */
 function useLinks(id: string): Link[] | undefined {
@@ -171,8 +171,9 @@ function useLinks(id: string): Link[] | undefined {
   const { data: models } = useRecords('shipkeeperModels')
   const { data: recommendations } = useRecords('shipkeeperTemplates')
   const { data: schedules } = useRecords('shipkeeperDefinitions')
+  const { data: incidents } = useRecords('shipkeeperIncidents')
   const targets = useTargets()
-  if (!tasks || !models || !recommendations || !schedules || !targets) return undefined
+  if (!incidents || !tasks || !models || !recommendations || !schedules || !targets) return undefined
   const place = (t: Pick<Task, 'target'>) => targets.find((x) => x.value === targetValue(t.target))?.name ?? ''
   const model = (modelId: string) => {
     const m = models.find((x) => x.id === modelId)
@@ -186,6 +187,7 @@ function useLinks(id: string): Link[] | undefined {
       href: t.completion ? link('service', { id: t.id }) : link('task', { id: t.id }),
       owner: { ownerKind: 'task', ownerId: t.id }
     })),
+    ...incidents.filter((i) => i.documentIds.includes(id)).map((i): Link => ({ key: i.id, title: i.title, detail: 'Incident', href: link('incident', { id: i.id }), owner: { ownerKind: 'incident', ownerId: i.id } })),
     ...models.filter((m) => m.manualIds.includes(id)).map((m): Link => ({ key: m.id, title: modelText(m), detail: 'Manual for this model', owner: { ownerKind: 'model', ownerId: m.id } })),
     ...recommendations.filter((r) => r.sourceDocumentIds.includes(id)).map((r): Link => ({ key: r.id, title: r.procedure.title, detail: `Recommendation · ${model(r.modelId)}` })),
     ...schedules.filter((s) => JSON.stringify(s.schedule.conflict ?? null).includes(id)).map((s): Link => ({

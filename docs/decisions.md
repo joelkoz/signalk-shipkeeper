@@ -1509,6 +1509,48 @@ The owner did not want two panes. In B the marks stay in sight, and a table is s
 - Underlining, colors and fonts are left out, because Markdown has none of them.
 - It was tried on a phone-sized screen in Chrome. No real phone or tablet was used.
 
+## D115 · Incidents (accepted)
+
+Settled with the owner on December 24, 2026. Working out a fault can take weeks, several repairs and more than one wrong idea. The owner and an agent kept a log of such faults as one long document. Its entries kept their old status after the cause was found, and nothing connected them to the equipment, tasks and services they were about.
+
+**Question.** What is an incident in ShipKeeper?
+
+- **A. A record of its own, with notes over time and links to equipment, tasks and documents.** (chosen)
+- B. A kind of task with a timeline. (rejected)
+- C. A document with a template. (rejected)
+
+A task has one target and is closed when the work is done. An incident can involve several units, need several repairs, and stay open after a repair until it has proven itself. With C nobody can list what is still open, or see it on a unit.
+
+**Decision.** An incident is something that happened, and a task is something to do. It has a title, a status, when it started, what happened, a cause, what is involved, tasks, documents and notes. Only the title is required. The rest:
+
+- **The status and the cause are independent.** The status is open, watching or closed, where watching means that a fix is in place but not proven. The cause is unknown, suspected or confirmed, and has a text unless it is unknown. An incident can be closed with the cause unknown.
+- **What happened and the cause are short texts, rewritten as more is known.** How that was worked out is in the notes.
+- **A note is a memo (D112) that is kept up to date,** and not followed by corrections. What was ruled out stays in it as a line or two. Its earlier versions are there for whoever needs them. Notes are not listed as documents. One can be moved to another incident, for when two turn out to be one.
+- **Units, systems and locations are one list, without a mark for the one at fault.** The cause says that in words. The owner preferred one thing less to fill in. An empty list is the vessel as a whole.
+- **What is to be done is a task,** and a completed task is the repair. A task can belong to several incidents. Neither changes the other: completing a task leaves the incident open, and an incident can be closed while tasks are open, after a hint.
+- It starts with the current time, which can be changed. Nothing else is captured: a fault often lasts seconds, and by the time someone has typed a title the live values are normal again. Recorded values can be looked up by the time.
+- An incident stays with a unit that is retired or replaced. A unit, system or location that one names can't be deleted.
+- The dashboard shows open and watched incidents. They have a screen of their own, and are listed on the pages of everything involved. The export of the service history leaves them out.
+- **Schema version 8** adds the tables, and lets a document be linked to an incident.
+
+## D116 · Agents and incidents (accepted)
+
+Settled with the owner on December 24, 2026. Agents record nothing without a yes. While a fault is being worked out, that would be a question after every measurement.
+
+**Question.** How much may an agent write about an incident without asking?
+
+- **A. One yes for the incident, and another for the steps that decide something.** (chosen)
+- B. A yes before every write. (rejected)
+- C. Everything. (rejected)
+
+With B an agent saves everything for the end, and loses it if the conversation breaks off. With C a guess can end up as a confirmed cause.
+
+**Decision.** After one yes an agent keeps the notes and “what happened” up to date, and may call a cause suspected. It asks before it calls one confirmed, sets watching or closed, creates or completes a task, deletes anything, or lets a read-only document be edited. The rest:
+
+- This is guidance, in the troubleshooting skill, the server's instructions and the descriptions of the tools. ShipKeeper can't enforce it, because an account that may write can write all of it. Versions say whether an agent saved them (D112).
+- `list_incidents`, `get_incident`, `put_incident`, `add_incident_note`, `read_memo` and `edit_memo` are everyday tools (D105), because they are needed in the middle of a diagnosis. The limit of the tool list rises to 58,000 bytes for an account that may write, and to 24,000 for one that may only read.
+- The search over everything finds incidents by what their notes say, and names the note and the part.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as the place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, and D114 chooses the editor. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as the place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, and D116 says what an agent may write about them without asking. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

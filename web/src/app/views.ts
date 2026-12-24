@@ -23,6 +23,7 @@ const schedules = view(() => import('../views/schedules/SchedulesView'))
 const more = view(() => import('./MoreView'))
 const history = view(() => import('../views/history/HistoryView'))
 const documents = view(() => import('../views/documents/DocumentsView'))
+const incidents = view(() => import('../views/incidents/IncidentsView'))
 const people = view(() => import('../views/people/PeopleView'))
 const settings = view(() => import('../views/settings/SettingsView'))
 const generation = view(() => import('../views/settings/GenerationView'))
@@ -68,6 +69,8 @@ export const VIEWS: Record<RouteName, View> = {
   service: history,
   documents,
   document: documents,
+  incidents,
+  incident: incidents,
   people,
   person: people,
   settings,
