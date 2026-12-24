@@ -2,9 +2,9 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
-import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
+import { type App, SIZES as ON, type Size, expectNoSideScroll, startApp } from './app.js'
 import { addDocument, chooseType, shot } from './helpers.js'
-import type { Page } from './playwright.js'
+import type { Locator, Page } from './playwright.js'
 import { png } from './records.js'
 
 let app: App
@@ -591,3 +591,203 @@ it('D112, D01: never says that nothing was saved once the text is there', async 
   const id = /documents\/([0-9a-f-]+)/.exec(page.url())![1]!
   expect((await memo((await app.api.read('shipkeeperDocuments', id)).memoId)).content).toBe('Body two')
 }, 120_000)
+
+describe('the pop-ups of the editor', () => {
+  const linkForm = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Set URL' }) }).last()
+  const linkShown = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Edit link URL' }) }).last()
+  /** All of it is on the screen, and nothing lies over any part of it that can be used. */
+  async function expectUsable(popup: Locator) {
+    await popup.waitFor()
+    await expect.poll(() => popup.evaluate((el) => {
+      const { left, top, right, bottom } = el.getBoundingClientRect()
+      const wrong: string[] = []
+      if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) wrong.push(`out of view: ${[left, top, right, bottom].map(Math.round)}`)
+      for (const part of [el, ...el.querySelectorAll('label, input, button, a, [role=option]')]) {
+        const box = part.getBoundingClientRect()
+        for (const [x, y] of [[box.left + 3, box.top + box.height / 2], [box.right - 3, box.top + box.height / 2], [box.left + box.width / 2, box.top + 3], [box.left + box.width / 2, box.bottom - 3]] as const) {
+          if (!el.contains(document.elementFromPoint(x, y))) wrong.push(`covered: ${part.tagName} ${part.textContent} at ${Math.round(x)}, ${Math.round(y)}`)
+        }
+      }
+      return wrong
+    })).toEqual([])
+  }
+  const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.name || document.activeElement?.textContent)
+  /** Selects a word by the keyboard, once the editor knows where it is. */
+  async function select(page: Page, word: string) {
+    await toEnd(page, word)
+    for (const _ of word) await page.keyboard.press('Shift+ArrowLeft')
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(word)
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 100))))
+  }
+  const addLink = (page: Page) => page.getByRole('button', { name: 'Create link' }).click()
+
+  const LONG = Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n\n')
+  describe.each(SIZES)('on a %s', (size) => {
+    it.each([['light', false], ['dark', true]] as const)('D114: shows all of the pop-up for a link, wherever the text is, in the %s theme', async (theme, dark) => {
+      const { id } = await store('Links', `**Left**\n\n${LONG}\n\n**Last**\n`)
+      const page = await app.open(`#/documents/${id}`, { size, dark })
+      await page.getByRole('button', { name: 'Edit text' }).click()
+      await editorOf(page).waitFor()
+      const cancel = async () => {
+        await page.keyboard.press('Escape')
+        await linkForm(page).waitFor({ state: 'detached' })
+        await editorOf(page).waitFor()
+      }
+      await select(page, 'Left')
+      await addLink(page)
+      await expectUsable(linkForm(page))
+      await shot(page, `link-left-${size}-${theme}`)
+      await cancel()
+
+      // By its keys, so that nothing moves the text.
+      await select(page, 'Last')
+      await page.keyboard.press('ControlOrMeta+k')
+      await expectUsable(linkForm(page))
+      const word = (await editorOf(page).getByText('Last', { exact: true }).boundingBox())!
+      const popup = (await linkForm(page).boundingBox())!
+      expect(Math.min(Math.abs(popup.y - word.y - word.height), Math.abs(word.y - popup.y - popup.height))).toBeLessThan(20)
+      await shot(page, `link-bottom-${size}-${theme}`)
+      await cancel()
+
+      // Most of what is selected is out of sight.
+      await editorOf(page).press('ControlOrMeta+a')
+      await page.waitForTimeout(150)
+      await addLink(page)
+      await expectUsable(linkForm(page))
+      await cancel()
+
+      // At the right edge.
+      await select(page, 'Left')
+      await editorOf(page).getByText('Left', { exact: true }).evaluate((e) => void ((e.closest('p') as HTMLElement).style.textAlign = 'right'))
+      await addLink(page)
+      await expectUsable(linkForm(page))
+      const right = (await editorOf(page).getByText('Left', { exact: true }).boundingBox())!
+      const form = (await linkForm(page).boundingBox())!
+      expect(right.x).toBeGreaterThan(ON[size].width / 2)
+      expect(form.x + form.width).toBeGreaterThan(right.x)
+      await shot(page, `link-right-${size}-${theme}`)
+      await cancel()
+    })
+
+    it('D114: shows all of the pop-up for a link in a new document', async () => {
+      const page = await app.open('#/documents', { size })
+      await addDocument(page, 'Write a document')
+      await editorOf(page).click()
+      await page.keyboard.type('Short line')
+      await editorOf(page).getByText('Short line').waitFor()
+      await page.keyboard.press('Shift+Home')
+      await page.waitForTimeout(150)
+      await addLink(page)
+      await expectUsable(linkForm(page))
+      await shot(page, `link-new-${size}`)
+    })
+
+    it('D114: shows all of a link and of the block types, and works from the keyboard', async () => {
+      const { id, memoId } = await store('Links', '**Pump**\n\nand more\n')
+      const page = await edit(id, size)
+      await select(page, 'Pump')
+      await addLink(page)
+      await expect.poll(() => focused(page)).toBe('url')
+      const order: unknown[] = []
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press('Tab')
+        order.push(await focused(page))
+      }
+      expect(order).toEqual(['title', 'Save', 'Cancel', 'url'])
+      await page.keyboard.type('https://example.com/a/rather/long/address/of/a/pump')
+      await page.keyboard.press('Enter')
+      await linkForm(page).waitFor({ state: 'detached' })
+      await editorOf(page).getByRole('link', { name: 'Pump' }).waitFor()
+      await toEnd(page, 'Pump')
+      await expectUsable(linkShown(page))
+      await shot(page, `link-shown-${size}`)
+      await linkShown(page).getByRole('button', { name: 'Edit link URL' }).click()
+      await expectUsable(linkForm(page))
+      await page.keyboard.press('Escape')
+      await linkForm(page).waitFor({ state: 'detached' })
+      await linkShown(page).waitFor()
+
+      await page.getByRole('combobox', { name: 'Block type' }).click()
+      await expectUsable(page.locator('.mdxeditor-select-content'))
+      await shot(page, `block-types-${size}`)
+      await page.keyboard.press('Escape')
+      await page.getByRole('option').first().waitFor({ state: 'detached' })
+      await save(page).click()
+      await page.getByText('Text saved.').waitFor()
+      expect((await memo(memoId)).content).toContain('](https://example.com/a/rather/long/address/of/a/pump)')
+
+      // Its buttons are for the link, and do not send the form.
+      await page.getByRole('button', { name: 'Edit text' }).click()
+      await toEnd(page, 'Pump')
+      await linkShown(page).getByRole('button', { name: 'Remove link' }).click()
+      await editorOf(page).getByRole('link').waitFor({ state: 'detached' })
+      expect(await save(page).isVisible()).toBe(true)
+    })
+
+    it('D114: shows all of the menu for a column of a table', async () => {
+      const { id } = await store('Table', '| Tank | Level |\n| --- | --- |\n| One | 5 |\n')
+      const page = await app.open(`#/documents/${id}`, { size, dark: size !== 'tablet' })
+      await page.getByRole('button', { name: 'Edit text' }).click()
+      await editorOf(page).waitFor()
+      await toEnd(page, 'One')
+      const table = editorOf(page).locator('table')
+      await table.hover()
+      await table.locator('thead button[aria-haspopup=dialog]').last().click()
+      const menu = page.locator('.mdxeditor-popup-container [data-radix-popper-content-wrapper] > *').last()
+      await expectUsable(menu)
+      await shot(page, `table-menu-${size}`)
+      await menu.getByRole('button').last().click()
+      await expect.poll(() => table.getByText('Level', { exact: true }).count()).toBe(0)
+      expect(await save(page).isVisible()).toBe(true)
+    })
+
+    it('D114: stays with the text, and in view, when that is scrolled', async () => {
+      const { id } = await store('Links', `${LONG}\n\n**Middle**\n\n${LONG}\n`)
+      const page = await edit(id, size)
+      await select(page, 'Middle')
+      await page.keyboard.press('ControlOrMeta+k')
+      await expectUsable(linkForm(page))
+      await page.keyboard.type('https://example.com')
+      const word = editorOf(page).getByText('Middle', { exact: true })
+      /** How far the pop-up is below the word. */
+      const gap = async () => {
+        const [at, popup] = [(await word.boundingBox())!, (await linkForm(page).boundingBox())!]
+        return Math.round(popup.y - at.y - at.height)
+      }
+      /** Scrolls the text so that the word is this far below the top of what can be seen of it. */
+      const scrollTo = (below: number) => word.evaluate((e, below) => {
+        const box = e.closest('.mdxeditor')!
+        box.scrollTop += e.getBoundingClientRect().top - box.querySelector('[role=toolbar]')!.getBoundingClientRect().bottom - below
+      }, below)
+      await scrollTo(20)
+      await expect.poll(async () => { const g = await gap(); return g >= 0 && g < 20 }).toBe(true)
+      await expectUsable(linkForm(page))
+      const close = await gap()
+      await scrollTo(60)
+      await expect.poll(async () => Math.abs((await gap()) - close)).toBeLessThanOrEqual(1)
+      // Out of sight, and back.
+      await scrollTo(-500)
+      await expect.poll(gap).toBeGreaterThan(400)
+      await expectUsable(linkForm(page))
+      await scrollTo(20)
+      await expect.poll(async () => Math.abs((await gap()) - close)).toBeLessThanOrEqual(1)
+      expect(await linkForm(page).locator('input[name=url]').inputValue()).toBe('https://example.com')
+    })
+
+    it('D114: keeps the form for a link in view at the end of a text, and closes a link by Escape', async () => {
+      const { id } = await store('Links', `${LONG}\n\n[Pump](https://example.com)\n`)
+      const page = await edit(id, size)
+      await toEnd(page, 'Pump')
+      await expectUsable(linkShown(page))
+      await linkShown(page).getByRole('button', { name: 'Edit link URL' }).click()
+      await linkForm(page).getByText('Anchor text').waitFor()
+      await expectUsable(linkForm(page))
+      await page.keyboard.press('Escape')
+      await linkShown(page).getByRole('button', { name: 'Edit link URL' }).focus()
+      await page.keyboard.press('Escape')
+      await linkShown(page).waitFor({ state: 'detached' })
+      await expect.poll(() => editorOf(page).evaluate((e) => e === document.activeElement)).toBe(true)
+      expect(await save(page).isVisible()).toBe(true)
+    })
+  })
+})

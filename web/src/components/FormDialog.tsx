@@ -60,6 +60,15 @@ export function useDialogClose(unsaved: () => boolean = () => false): () => void
   return () => dialog?.close()
 }
 
+/**
+ * As every other dialog opens, except that it ends without a transform. With one, a dialog holds
+ * and cuts off whatever is fixed to the screen, such as the pop-ups of the editor.
+ */
+const TRANSITION: ModalProps['transitionProps'] = {
+  duration: 100,
+  transition: { in: { opacity: 1, transform: 'none' }, out: { opacity: 0, transform: 'scale(.9) translateY(10px)' }, transitionProperty: 'transform, opacity' }
+}
+
 export function FormDialog({ onClose, locked = false, closeOnEscape = true, children, ...props }: Pick<ModalProps, 'opened' | 'title' | 'size' | 'closeOnEscape'> & {
   /** Runs once nothing would be lost, or the person agreed to lose it. The form calls it itself after saving. */
   onClose(): void
@@ -107,6 +116,7 @@ export function FormDialog({ onClose, locked = false, closeOnEscape = true, chil
     <Modal
       {...props} onClose={() => void close()} closeOnClickOutside={false} fullScreen={compact}
       closeOnEscape={closeOnEscape && !locked} withCloseButton={!locked} closeButtonProps={{ 'aria-label': 'Close', size: 44 }}
+      transitionProps={TRANSITION}
     >
       <Context
         value={{

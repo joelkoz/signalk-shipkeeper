@@ -9,6 +9,18 @@
   flex-direction: column;
   max-height: max(18rem, calc(100dvh - 22rem));
   overflow-y: auto;
+  /* The mark on the text a link is for lies below the text, and has to stay above the dialog. */
+  isolation: isolate;
+}
+/* The pop-ups get the class above too. They lie over everything in the dialog, also its heading (1000). */
+.popups > .editor {
+  z-index: 1001;
+  max-height: none;
+  overflow: visible;
+}
+.popups input {
+  box-sizing: border-box;
+  max-width: calc(100vw - 2.5rem);
 }
 /* Twice, to win over the editor's own colors, which load after these. */
 .editor.editor {

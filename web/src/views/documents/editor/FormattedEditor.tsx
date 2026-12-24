@@ -14,6 +14,7 @@ import { MAX_IMAGE_BYTES, imageType, isMarkdown } from '../../../lib/files'
 import { leadsTo } from '../AppLink'
 import { looksAlike } from '../MarkdownText'
 import classes from './Editor.module.css'
+import { linkPopupPlace } from './popups'
 import { MARKDOWN, rules } from './rules'
 
 export interface FormattedEditorHandle {
@@ -175,7 +176,7 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
     })
     return [
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3, 4, 5, 6] }), listsPlugin(), quotePlugin(), thematicBreakPlugin(),
-      linkPlugin({ disableAutoLink: true }), linkDialogPlugin({ onClickLinkCallback: () => {} }),
+      linkPlugin({ disableAutoLink: true }), linkDialogPlugin({ onClickLinkCallback: () => {} }), linkPopupPlace(),
       imagePlugin({ imagePreviewHandler: preview, disableImageResize: true, disableImageSettingsButton: true, imageUploadHandler: null }),
       tablePlugin(), codeBlockPlugin({ defaultCodeBlockLanguage: '', codeBlockEditorDescriptors: [{ priority: 0, match: () => true, Editor: CodeBlock }] }),
       markdownShortcutPlugin(), rules(), reading(),
@@ -186,6 +187,11 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
   return (
     <div
       ref={box} className={classes.formatted} style={ready ? undefined : { visibility: 'hidden' }}
+      onClick={(event) => {
+        // Buttons of the editor that do not say what they are, such as those for a link, would send the form around it.
+        const button = event.target instanceof Element && event.target.closest('button')
+        if (button && !button.hasAttribute('type')) event.preventDefault()
+      }}
       onBlur={() =>
         // Once it is known where the focus went. Back in the cell or in a menu of the editor, there may be more to come.
         setTimeout(() => {
@@ -196,7 +202,7 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
         })
       }
     >
-      <div ref={setOverlay} className={dark ? 'dark-theme' : undefined} />
+      <div ref={setOverlay} className={`${classes.popups} ${dark ? 'dark-theme' : ''}`} />
       {overlay && (
         <Tools value={tools}><MDXEditor
           ref={editor} markdown={text} trim={false} suppressHtmlProcessing readOnly={disabled} overlayContainer={overlay}
