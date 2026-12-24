@@ -193,6 +193,12 @@ export class Generation {
   readonly #onChange: () => void
   readonly #readMeters: (() => Promise<ReadOutcome>) | undefined
   #timer: unknown
+  /** Set from a failure that was reported until everything that was due is done. */
+  #isTroubled = false
+  /** After a failure, nothing is tried before this. It leaves storage time to recover. */
+  #notBefore = 0
+  /** When to make up for a startup run that failed. */
+  #startupAt = Infinity
   #nextNightly = 0
   /** When to read the meters, if that was missed last night or one never had a reading. */
   #catchUpAt = Infinity
@@ -303,13 +309,21 @@ export class Generation {
       }
     })
     this.#planNightly(this.#core.clock.now().getTime())
+    // If that can't be told, reading once too often does no harm.
+    let due = this.#readMeters !== undefined
+    this.#notBefore = 0
+    this.#startupAt = Infinity
     try {
-      this.#runVessel('startup')
-      this.#postponeOverdueRetry()
+      this.#startUp()
     } catch (error) {
-      this.#core.db.onCallbackError(error)
+      this.#report(error)
+      this.#startupAt = this.#core.clock.now().getTime() + RETRY_DELAY
     }
-    const due = this.#readMeters && (this.#scheduler().lastReadingDate !== this.#core.vesselDate() || this.#hasUnreadMeter())
+    try {
+      due &&= this.#scheduler().lastReadingDate !== this.#core.vesselDate() || this.#hasUnreadMeter()
+    } catch (error) {
+      this.#report(error)
+    }
     this.#historyReadyAt = this.#core.clock.now().getTime() + CATCH_UP_DELAY
     this.#catchUpAt = due ? this.#historyReadyAt : Infinity
     this.#arm()
@@ -328,22 +342,74 @@ export class Generation {
     this.#timer = undefined
   }
 
-  /** Waits for whichever comes first: the next nightly run, a reading to make up for or the next retry. */
-  #arm(minimum = 0) {
+  /**
+   * Waits for whichever comes first: the next nightly run, a reading to make up
+   * for or the next retry. Everything the scheduler does ends here, and nothing
+   * may keep it from setting a timer, or no night would ever run again.
+   */
+  #arm() {
     this.#disarm()
     if (!this.#unsubscribe) return
-    const retryAt = this.#scheduler().retry?.nextRetryAt
-    const next = Math.min(this.#nextNightly, this.#catchUpAt, retryAt ? Date.parse(retryAt) : Infinity)
-    const wait = Math.max(next - this.#core.clock.now().getTime(), minimum)
-    this.#timer = this.#timers.set(() => this.#wake(), Math.min(wait, MAX_WAIT))
+    const now = this.#core.clock.now().getTime()
+    let next = Math.min(this.#nextNightly, this.#catchUpAt, this.#startupAt)
+    let longest = MAX_WAIT
+    try {
+      const retryAt = this.#scheduler().retry?.nextRetryAt
+      if (retryAt) next = Math.min(next, Date.parse(retryAt))
+    } catch (error) {
+      this.#report(error)
+      // A retry may be due that can't be seen now.
+      longest = RETRY_DELAY
+    }
+    const wait = Math.max(next, this.#notBefore) - now
+    this.#timer = this.#timers.set(() => this.#wake(), Math.min(Math.max(wait, 0), longest))
+  }
+
+  /** What was due still is, so it is tried again after a while. */
+  #armAfterFailure() {
+    this.#notBefore = this.#core.clock.now().getTime() + RETRY_DELAY
+    this.#arm()
+  }
+
+  /** Fails unless a change can be stored. One that alters nothing would not reach a full disk. */
+  #checkStorage() {
+    this.#core.write(() => this.#core.db.run('UPDATE scheduler SET revision = revision + 1'))
+  }
+
+  /** Reports a failure of the scheduler once, however often it tries again. */
+  #report(error: unknown) {
+    if (this.#isTroubled) return
+    this.#isTroubled = true
+    this.#log(
+      new Error(`Something went wrong with the automatic checks. ShipKeeper keeps trying, and reports this only once: ${messageOf(error)}`, { cause: error })
+    )
+  }
+
+  /** For use where a failure to log must not stop the rest. */
+  #log(error: unknown) {
+    try {
+      this.#core.db.onCallbackError(error)
+    } catch {
+      // There is nowhere left to say so.
+    }
   }
 
   #wake() {
     this.#timer = undefined
+    // Served its purpose, and would mislead if the clock was set back meanwhile.
+    this.#notBefore = 0
     // Timers can fire a millisecond early. One look at the clock decides everything, or 00:05 could come halfway through.
     const now = this.#core.clock.now().getTime()
     const isReadingOfDay = now >= Math.min(this.#nextNightly, this.#catchUpAt)
-    if (!this.#readMeters || !(isReadingOfDay || this.#isRetryDue(now))) return this.#work(now)
+    try {
+      if (!this.#readMeters || !(isReadingOfDay || this.#isRetryDue(now))) return this.#work(now)
+      // Nothing is read while it could not be stored. The meters are then read when the run can follow.
+      this.#checkStorage()
+    } catch (error) {
+      this.#report(error)
+      return this.#armAfterFailure()
+    }
+    let failed = false
     const session = this.#unsubscribe
     const isRunning = () => session !== null && this.#unsubscribe === session
     const read = () => {
@@ -361,11 +427,15 @@ export class Generation {
         )
       })
       .catch((error: unknown) => {
-        if (isRunning()) this.#core.db.onCallbackError(error)
+        if (!isRunning()) return
+        this.#report(error)
+        // The reading of the day is still due, as far as anyone can tell later.
+        this.#catchUpAt = now
+        failed = true
       })
       // Schedules are checked either way. Nothing may run once the plugin stopped or started again.
       .then(() => {
-        if (isRunning()) this.#work(this.#core.clock.now().getTime())
+        if (isRunning()) this.#work(this.#core.clock.now().getTime(), failed)
       })
   }
 
@@ -374,11 +444,11 @@ export class Generation {
     if (this.#reading) return this.#reading
     const session = this.#unsubscribe
     const isEarly = this.#core.clock.now().getTime() < this.#historyReadyAt
-    const reading = this.#readMeters!()
+    const reading = (async () => this.#readMeters!())()
       .then(
         (outcome) => ({ worked: true, missing: outcome === 'incomplete' || (outcome === 'noHistory' && isEarly) }),
         (error: unknown) => {
-          if (this.#unsubscribe === session) this.#core.db.onCallbackError(error)
+          if (this.#unsubscribe === session) this.#log(error)
           return { worked: false, missing: true }
         }
       )
@@ -431,19 +501,24 @@ export class Generation {
     )
   }
 
-  /** Does what was due at `now`, and plans the next night from the same moment, so none falls between the two. */
-  #work(now: number) {
-    let failed = false
+  /** Does what was due at `now`, and plans the next night from the same moment, so none falls between the two. `failed` is whether something before it did. */
+  #work(now: number, failed = false) {
     try {
+      let isChecked = true
       if (now >= this.#nextNightly) this.#nightly(now)
+      else if (now >= this.#startupAt) this.#startUp()
       else if (this.#isRetryDue(now)) this.#runVessel('retry')
+      else isChecked = false
       this.#planNightly(now)
+      // Each of these checks every schedule, so there is nothing left to make up for.
+      if (isChecked) this.#startupAt = Infinity
+      if (!failed) this.#isTroubled = false
     } catch (error) {
-      // Nothing could be saved, so the work is still due. Leave storage time to recover.
+      // Nothing could be saved, so the work is still due.
       failed = true
-      this.#core.db.onCallbackError(error)
+      this.#report(error)
     }
-    this.#arm(failed ? RETRY_DELAY : 0)
+    failed ? this.#armAfterFailure() : this.#arm()
   }
 
   #isRetryDue(now: number): boolean {
@@ -463,6 +538,11 @@ export class Generation {
     const today = dateAt(new Date(now), timeZone)
     // A late wake-up before 00:05 belongs to the previous night.
     this.#runVessel('nightly', nightlyTimeOn(today, timeZone) <= now ? today : addDays(today, -1))
+  }
+
+  #startUp() {
+    this.#runVessel('startup')
+    this.#postponeOverdueRetry()
   }
 
   /** The startup run stands in for a retry missed while the server was off. */

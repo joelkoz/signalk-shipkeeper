@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Core } from '../../src/service/core.js'
 import { Generation, type GenerationWarning, type ReadOutcome, type Timers } from '../../src/service/generation.js'
@@ -1461,6 +1464,239 @@ describe('storage trouble', () => {
     timers.advanceTo('2027-01-02T00:20:00Z')
     expect(errors.splice(0)).toHaveLength(1)
     expect(history()).toEqual(['12:00 startup succeeded', '00:20 nightly succeeded'])
+  })
+
+  describe('that lasts (D69, D73)', () => {
+    let reads: string[]
+    let broken: (sql: string) => boolean
+    const tick = () => new Promise((done) => setImmediate(done))
+    /** Moves the clock a minute at a time, and lets each reading finish. */
+    const until = async (time: string) => {
+      while (now < Date.parse(time)) {
+        timers.advanceTo(new Date(Math.min(now + 60_000, Date.parse(time))).toISOString())
+        await tick()
+      }
+    }
+    const nights = () => history().filter((r) => r.includes('nightly'))
+    const all = () => true
+    beforeEach(() => {
+      reads = []
+      broken = () => false
+      for (const method of ['get', 'all', 'run', 'transaction'] as const) {
+        const real = (db[method] as (...args: unknown[]) => unknown).bind(db)
+        vi.spyOn(db, method).mockImplementation(((...args: unknown[]) => {
+          if (broken(typeof args[0] === 'string' ? args[0] : method)) throw new Error('disk I/O error')
+          return real(...args)
+        }) as never)
+      }
+      alreadyEnabled()
+      core.write(() => db.run('UPDATE scheduler SET last_reading_date = ?', core.vesselDate()))
+      generation = create(stub, async () => void reads.push(new Date(now).toISOString().slice(8, 16)))
+    })
+
+    it.each([
+      ['answers', all],
+      ['takes changes', (used: string) => used === 'transaction'],
+      // As with a full disk: a change that alters nothing still works.
+      ['stores changes', (used: string) => /^\s*(INSERT|UPDATE(?!.* SET revision = revision$))/.test(used)]
+    ])('goes on once the database %s again, reads the meters first, and says so once', async (_what, trouble) => {
+      generation.start()
+      await until('2027-01-02T00:04:00Z')
+      broken = trouble
+      const planned = timers.delays.length
+      await until('2027-01-02T03:00:00Z')
+      expect(timers.pending.size).toBe(1)
+      // Every 15 minutes, and never faster.
+      expect(timers.delays.length - planned).toBeLessThanOrEqual(13)
+      expect(errors.splice(0)).toEqual([expect.objectContaining({ message: expect.stringMatching(/reports this only once: disk I\/O error$/) })])
+      expect(reads).toEqual([])
+      broken = () => false
+      await until('2027-01-02T03:15:00Z')
+      expect(reads).toEqual(['02T03:05'])
+      expect(nights()).toEqual(['03:05 nightly succeeded'])
+      await until('2027-01-03T12:00:00Z')
+      expect(reads).toEqual(['02T03:05', '03T00:05'])
+      expect(nights()).toEqual(['03:05 nightly succeeded', '00:05 nightly succeeded'])
+    })
+
+    it('says so again the next time', async () => {
+      generation.start()
+      for (const day of ['02', '03']) {
+        await until(`2027-01-${day}T00:04:00Z`)
+        broken = all
+        await until(`2027-01-${day}T01:00:00Z`)
+        broken = () => false
+        await until(`2027-01-${day}T02:00:00Z`)
+      }
+      expect(errors.splice(0)).toHaveLength(2)
+      expect(nights()).toHaveLength(2)
+    })
+
+    it('makes sure that a change can be stored before it reads the meters', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'shipkeeper-'))
+      const file = join(dir, 'test.db')
+      const stored = new Database(file)
+      const size = () => statSync(`${file}-wal`).size
+      let grown = 0
+      const own = new Generation(new Core(stored, core.clock), stub, {
+        timers, onWarning: () => {},
+        readMeters: async () => {
+          grown = size() - before
+          return 'complete'
+        }
+      })
+      // The first change of this row always stores it anew, because it has gained a column since it was made.
+      stored.transaction(() => stored.run('UPDATE scheduler SET revision = revision'))
+      own.start()
+      let before = size()
+      timers.advanceTo('2027-01-01T12:02:00Z')
+      expect(grown).toBeGreaterThan(0)
+      await tick()
+      own.stop()
+      stored.close()
+      rmSync(dir, { recursive: true })
+    })
+
+    it('makes the late reading again if that it was made could not be stored', async () => {
+      core.write(() => db.run('UPDATE scheduler SET last_reading_date = NULL'))
+      generation.start()
+      let failures = 0
+      broken = (used) => used.includes('SET last_reading_date') && failures++ === 0
+      await until('2027-01-01T13:00:00Z')
+      expect(errors.splice(0)).toHaveLength(1)
+      expect(reads).toEqual(['01T12:02', '01T12:17'])
+      expect(db.get('SELECT last_reading_date AS d FROM scheduler')!.d).toBe('2027-01-01')
+    })
+
+    it('makes up for a startup check that failed, and reports a trouble that lasts from the start once', async () => {
+      let uses = 0
+      // The first change of a start stores nothing, so it works on a full disk too.
+      broken = (used) => used === 'transaction' && uses++ > 0
+      generation.start()
+      await until('2027-01-01T14:00:00Z')
+      expect(errors.splice(0)).toHaveLength(1)
+      expect(history()).toEqual([])
+      broken = () => false
+      await until('2027-01-01T18:00:00Z')
+      expect(history()).toEqual([expect.stringMatching(/^14:\d\d startup succeeded$/)])
+    })
+
+    it('leaves a failed startup check to a nightly run that comes first', async () => {
+      now = Date.parse('2027-01-01T23:55:00Z')
+      let uses = 0
+      broken = (used) => used === 'transaction' && ++uses === 2
+      generation.start()
+      await until('2027-01-02T02:00:00Z')
+      expect(errors.splice(0)).toHaveLength(1)
+      expect(history()).toEqual(['00:05 nightly succeeded'])
+    })
+
+    it('is on time again after a clock that was ahead during a failure is set right', async () => {
+      now = Date.parse('2027-06-01T00:04:00Z')
+      generation.start()
+      broken = (used) => used === 'transaction'
+      await until('2027-06-01T00:06:00Z')
+      expect(errors.splice(0)).toHaveLength(1)
+      broken = () => false
+      // Timers go by the time that passes, not by the clock.
+      const back = now - Date.parse('2027-01-02T09:00:00Z')
+      now -= back
+      for (const timer of timers.pending.values()) timer.at -= back
+      await until('2027-01-05T12:00:00Z')
+      const january = generation.runs({ pageSize: 200 }).items.map((r) => r.startedAt.slice(0, 16)).filter((at) => at < '2027-02')
+      expect(january.reverse()).toEqual(['2027-01-03T00:05', '2027-01-04T00:05', '2027-01-05T00:05'])
+    })
+
+    it('is not hurried, and not reported again, by someone who asks for a reading', async () => {
+      core.write(() => db.run('UPDATE scheduler SET last_reading_date = ?', '2027-01-02'))
+      now = Date.parse('2027-01-02T00:04:30Z')
+      generation = create(stub, async () => (reads.push('read'), 'incomplete'))
+      generation.start()
+      broken = (used) => used === 'transaction'
+      await until('2027-01-02T00:05:30Z')
+      for (let i = 0; i < 4; i++) {
+        await generation.readMetersNow()
+        await until(new Date(now + 5000).toISOString())
+      }
+      expect(reads).toHaveLength(4)
+      expect(errors.splice(0)).toHaveLength(1)
+      broken = () => false
+      await until('2027-01-02T00:19:00Z')
+      expect(nights()).toEqual([])
+      await until('2027-01-02T00:21:00Z')
+      expect(nights()).toEqual(['00:20 nightly succeeded'])
+    })
+
+    // Whichever single use of the database fails, from the start on.
+    it.each(Array.from({ length: 60 }, (_, i) => i))('keeps every night and its reading when use %i of the database fails', async (which) => {
+      await until('2027-01-01T23:40:00Z')
+      generation.start()
+      let count = 0
+      broken = () => count++ === which
+      await until('2027-01-04T12:00:00Z')
+      expect(count).toBeGreaterThan(which)
+      broken = () => false
+      expect(timers.pending.size).toBe(1)
+      // One failure may be handled as that of a schedule or a run, which has its own report.
+      expect(errors.splice(0).length).toBeLessThanOrEqual(1)
+      expect(db.get('SELECT last_nightly_date AS d FROM scheduler')!.d).toBe('2027-01-04')
+      expect(nights()).toHaveLength(3)
+      for (const day of ['02', '03', '04']) expect(reads.some((r) => r.startsWith(day))).toBe(true)
+    })
+
+    // A start that fails says so itself, and can be tried again.
+    it.each(Array.from({ length: 30 }, (_, i) => i))('starts and runs that night, or refuses to start, when use %i of the database fails at startup', async (which) => {
+      let count = 0
+      broken = () => count++ === which
+      let started = true
+      try {
+        generation.start()
+      } catch {
+        started = false
+      }
+      broken = () => false
+      expect(timers.pending.size).toBe(started ? 1 : 0)
+      if (which === 29) expect(count).toBeLessThanOrEqual(which)
+      if (!started) generation.start()
+      await until('2027-01-02T00:06:00Z')
+      expect(errors.splice(0).length).toBeLessThanOrEqual(1)
+      expect(nights()).toEqual(['00:05 nightly succeeded'])
+      // If only storing its result failed, that is recorded and shown as a failed run (D72).
+      expect(history().some((r) => /startup (succeeded|failed)$/.test(r))).toBe(true)
+      expect(reads.at(-1)).toBe('02T00:05')
+    })
+
+    it('survives a reading that breaks at once, and a log that cannot be written', async () => {
+      generation = create(stub, () => {
+        reads.push('tried')
+        throw new Error('No luck')
+      })
+      db.onCallbackError = () => {
+        throw new Error('The log is full')
+      }
+      generation.start()
+      await until('2027-01-03T12:00:00Z')
+      broken = all
+      await until('2027-01-04T01:00:00Z')
+      broken = () => false
+      await until('2027-01-04T02:00:00Z')
+      expect(reads).toHaveLength(3)
+      expect(nights()).toHaveLength(3)
+    })
+
+    it('does nothing more after a stop', async () => {
+      generation.start()
+      await until('2027-01-02T00:04:00Z')
+      broken = all
+      await until('2027-01-02T00:30:00Z')
+      expect(errors.splice(0)).toHaveLength(1)
+      generation.stop()
+      broken = () => false
+      expect(timers.pending.size).toBe(0)
+      await until('2027-01-03T12:00:00Z')
+      expect(reads).toEqual([])
+      expect(nights()).toEqual([])
+    })
   })
 })
 

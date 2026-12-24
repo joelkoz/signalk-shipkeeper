@@ -18,6 +18,13 @@ interface Running {
   telemetry: Telemetry
 }
 
+/** Where an error came from, and what caused it. */
+function traceOf(error: unknown): string {
+  if (!(error instanceof Error)) return String(error)
+  const trace = error.stack ?? String(error)
+  return error.cause === undefined ? trace : `${trace}\nCaused by: ${traceOf(error.cause)}`
+}
+
 export = (app: ServerAPI): Plugin => {
   let running: Running | null = null
 
@@ -34,7 +41,7 @@ export = (app: ServerAPI): Plugin => {
   const host: HttpHost = {
     services: () => running?.services ?? null,
     security: () => (app as unknown as { securityStrategy?: SecurityStrategy }).securityStrategy,
-    logError: (error) => app.error((error instanceof Error ? error.stack : undefined) ?? String(error))
+    logError: (error) => app.error(traceOf(error))
   }
 
   const mcp = new McpEndpoint(host, version)
