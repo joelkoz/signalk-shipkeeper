@@ -1,5 +1,5 @@
 import { ViewOnly } from '../../components/ViewOnly'
-import { Text, TextInput } from '@mantine/core'
+import { Text, TextInput, Textarea } from '@mantine/core'
 import { useState } from 'react'
 import { useRecord, useRecords } from '../../api/queries'
 import type { Component } from '../../api/types'
@@ -14,8 +14,10 @@ import { QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
+import { linkEntries, linkErrors, linksOf } from '../../lib/links'
 import { uuid } from '../../lib/uuid'
 import forms from './Form.module.css'
+import { LinksField } from './LinksField'
 import { LocationPicker, ModelPicker, SystemsPicker } from './pickers'
 
 type FormSearch = Search<'newComponent'> & Search<'editComponent'>
@@ -57,7 +59,9 @@ const valuesOf = (u: Component | null) => ({
   parentComponentId: u?.parentComponentId ?? null,
   serialNumber: u?.serialNumber ?? '',
   installedOn: u?.installedOn ?? '',
-  removedOn: u?.removedOn ?? ''
+  removedOn: u?.removedOn ?? '',
+  notes: u?.notes ?? '',
+  links: linkEntries(u?.links ?? [])
 })
 
 function Form({ unit, parent, start, search }: { unit: Component | null; parent?: Component; start: ReturnType<typeof valuesOf>; search: FormSearch }) {
@@ -71,7 +75,8 @@ function Form({ unit, parent, start, search }: { unit: Component | null; parent?
     validate: (v) => ({
       ...(v.displayName.trim() ? {} : { displayName: 'Enter a name' }),
       ...(needed && !v.locationId ? { locationId: 'Choose a location' } : {}),
-      ...(needed && !v.systemIds.length ? { systemIds: 'Choose at least one system' } : {})
+      ...(needed && !v.systemIds.length ? { systemIds: 'Choose at least one system' } : {}),
+      ...linkErrors(v.links)
     })
   })
   const { form } = draft
@@ -93,7 +98,7 @@ function Form({ unit, parent, start, search }: { unit: Component | null; parent?
           onCancel={leave}
           onSubmit={async (v) => {
             const { modelId, removedOn, ...rest } = v
-            const record = { ...rest, revision: draft.revision, serialNumber: v.serialNumber.trim() || null, installedOn: v.installedOn || null }
+            const record = { ...rest, revision: draft.revision, serialNumber: v.serialNumber.trim() || null, installedOn: v.installedOn || null, notes: v.notes.trim() || null, links: linksOf(v.links) }
             // Only a retired unit has a removal date to correct.
             const removal = unit?.status === 'retired' ? { removedOn: removedOn || null } : {}
             if (!(await save.record('shipkeeperComponents', id, unit ? { ...record, ...removal } : { ...record, modelId }))) return
@@ -128,6 +133,14 @@ function Form({ unit, parent, start, search }: { unit: Component | null; parent?
           />
           <TextInput type="date" label="Installed on" max={vessel?.today} {...form.getInputProps('installedOn')} />
           {unit?.status === 'retired' && <TextInput type="date" label="Removed on" max={vessel?.today} {...form.getInputProps('removedOn')} />}
+          <Textarea
+            label="Notes"
+            description="What is worth knowing about this unit, such as settings, normal values and quirks."
+            autosize
+            minRows={2}
+            {...form.getInputProps('notes')}
+          />
+          <LinksField description="Where else this unit is found on your Signal K server, such as its live values." {...field(form, 'links')} />
         </SaveForm>
       </Panel>
     </div>

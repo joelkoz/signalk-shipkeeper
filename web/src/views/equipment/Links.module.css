@@ -1,0 +1,80 @@
+.links {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  container-type: inline-size;
+}
+.links legend {
+  padding: 0;
+  font-weight: 500;
+}
+.link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-default);
+}
+.link > :not(.remove) {
+  grid-column: 1 / -1;
+}
+/* Beside the first field, so that a row does not get longer for it */
+.link > :first-child {
+  grid-column: 1;
+}
+.remove {
+  grid-area: 1 / 2;
+  align-self: end;
+}
+.add {
+  justify-self: start;
+}
+@container (min-width: 38rem) {
+  .link {
+    grid-template-columns: 11rem minmax(0, 3fr) minmax(0, 2fr) auto;
+    align-items: start;
+  }
+  .link > :not(.remove) {
+    grid-column: auto;
+  }
+  .remove {
+    grid-area: 1 / 4;
+    align-self: start;
+    margin-top: 1.6rem;
+  }
+}
+/* On the page of a unit */
+.known {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  margin-top: var(--mantine-spacing-md);
+}
+.known h3 {
+  margin: 0;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 400;
+}
+.known p {
+  max-width: 44rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.known ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.known li {
+  padding-block: 0.125rem;
+  overflow-wrap: anywhere;
+}
+.known li span {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+}

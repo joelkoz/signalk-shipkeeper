@@ -111,6 +111,8 @@
       "systems": ["cooling"],
       "serialNumber": "TW-412",
       "installedOn": "2026-06-01",
+      "notes": "Ticks for a minute after a cold start. That is normal for this pump.",
+      "links": [{ "kind": "signalkPath", "target": "propulsion.port.coolantTemperature", "label": "Port engine coolant" }],
       "replaces": "pump-original",
       "source": [{ "document": "doc-invoice-0117" }]
     }

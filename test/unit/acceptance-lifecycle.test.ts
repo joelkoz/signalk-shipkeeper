@@ -277,6 +277,22 @@ describe('replacement (D06)', () => {
     })
   })
 
+  it('D110: leaves the notes with the old unit, and offers its links for the new one', () => {
+    const p = port()
+    const [hours, circuit] = [{ kind: 'signalkPath' as const, target: 'propulsion.port.runTime', label: 'Hours' }, { kind: 'signalkResource' as const, target: 'wiring/port-start', label: null }]
+    const { revision } = component(p.old.id)
+    s.catalog.components.put(p.old.id, { revision, notes: 'Runs rich when cold', links: [hours, circuit] })
+    const wanted = (replacement: object) => ({ ...replace(p, { replacement }), expectedRevision: component(p.old.id).revision })
+    expect(s.lifecycle.reviewRetirement(p.old.id).links).toEqual([hours, circuit])
+    // Nothing is copied unasked, and the answer says what is left.
+    expect(s.lifecycle.previewRetirement(p.old.id, wanted({})).linksNotTaken).toEqual([hours, circuit])
+    expect(s.lifecycle.previewRetirement(p.old.id, { ...wanted({}), replacement: undefined, children: wanted({}).children!.map((c) => ({ ...c, action: 'detach' as const })), tasks: [] })).not.toHaveProperty('linksNotTaken')
+    const { replacementId, linksNotTaken } = s.lifecycle.retire(p.old.id, wanted({ notes: 'Break-in until 50 h', links: [{ ...hours, label: 'Engine hours' }] }))
+    expect(linksNotTaken).toEqual([circuit])
+    expect(component(replacementId!)).toMatchObject({ notes: 'Break-in until 50 h', links: [{ ...hours, label: 'Engine hours' }] })
+    expect(component(p.old.id)).toMatchObject({ status: 'retired', notes: 'Runs rich when cold', links: [hours, circuit] })
+  })
+
   it('D06: refuses a replacement while a part is undecided', () => {
     const p = port()
     const input = replace(p)

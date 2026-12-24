@@ -22,13 +22,16 @@ import { QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
+import { type LinkEntry, linkEntries, linkErrors, linksOf } from '../../lib/links'
 import { uuid } from '../../lib/uuid'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { TaskFacts } from '../schedules/ImpactReview'
 import schedules from '../schedules/Schedules.module.css'
+import { LinksField } from './LinksField'
 import { LocationPicker, ModelPicker, SystemsPicker } from './pickers'
 import classes from './Retire.module.css'
+import { UnitLinks } from './UnitNotes'
 
 type Review = Result<'reviewRetirement'>
 type PartAction = 'transfer' | 'retire' | 'detach'
@@ -40,6 +43,7 @@ interface Values extends Record<string, unknown> {
   installedOn: string
   locationId: string | null
   systemIds: string[]
+  links: LinkEntry[]
   removedOn: string
   /** Decisions by part, and by task. */
   parts: Record<string, PartAction>
@@ -82,13 +86,14 @@ function Guide({ review: latest, replacing, query }: { review: Review; replacing
   const draft = useDraft<Values>({
     values: {
       displayName: unit.displayName, modelId: unit.modelId, serialNumber: '', installedOn: '', locationId: unit.locationId, systemIds: unit.systemIds,
-      removedOn: '', parts: {}, tasks: {}
+      links: linkEntries(review.links), removedOn: '', parts: {}, tasks: {}
     },
     revision: unit.revision,
     validate: (v) => ({
       ...(!replacing || v.displayName.trim() ? {} : { displayName: 'Enter a name' }),
       ...(!replacing || v.locationId ? {} : { locationId: 'Choose a location' }),
-      ...(!replacing || v.systemIds.length ? {} : { systemIds: 'Choose at least one system' })
+      ...(!replacing || v.systemIds.length ? {} : { systemIds: 'Choose at least one system' }),
+      ...(replacing ? linkErrors(v.links) : {})
     })
   })
   const { form } = draft
@@ -122,7 +127,7 @@ function Guide({ review: latest, replacing, query }: { review: Review; replacing
       ? {
           replacement: {
             id: newId, displayName: v.displayName.trim(), modelId: v.modelId, serialNumber: v.serialNumber.trim() || null,
-            installedOn: v.installedOn || null, locationId: v.locationId ?? undefined, systemIds: v.systemIds
+            installedOn: v.installedOn || null, locationId: v.locationId ?? undefined, systemIds: v.systemIds, links: linksOf(v.links)
           }
         }
       : {})
@@ -170,6 +175,11 @@ function Guide({ review: latest, replacing, query }: { review: Review; replacing
                 <InstalledOn {...form.getInputProps('installedOn')} />
                 <LocationPicker label="Location" required {...field(form, 'locationId')} />
                 <SystemsPicker label="Systems" required {...field(form, 'systemIds')} />
+                <LinksField
+                  description={review.links.length ? 'These are from the old unit. Change or remove those that don’t hold for the new one.' : 'Where else the new unit is found on your Signal K server, such as its live values.'}
+                  {...field(form, 'links')}
+                />
+                {unit.notes && <Text>The notes stay with the old unit.</Text>}
               </>
             )}
             {!replacing && <Text>Its schedules end and its history stays. To fit a new unit in its place, use Replace instead.</Text>}
@@ -425,6 +435,7 @@ function Preview({ preview, input, review, retiring, affected, replacing, ending
                     ['Installed', added.installedOn && formatDate(added.installedOn)]
                   ]}
                 />
+                <UnitLinks links={added.links} />
               </div>
             )}
             {input.removedOn && <Text>The old unit is recorded as removed on {formatDate(input.removedOn)}.</Text>}

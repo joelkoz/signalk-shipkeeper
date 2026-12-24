@@ -328,8 +328,35 @@ describe('components', () => {
       replacesId: null,
       manufacturer: null,
       modelNumber: null,
-      variant: null
+      variant: null,
+      notes: null,
+      links: []
     })
+  })
+
+  it('D110: keeps notes and links, which an edit that leaves them out keeps and an empty one clears', () => {
+    const links = [
+      { kind: 'signalkPath', target: 'electrical.batteries.house.voltage', label: 'House voltage' },
+      { kind: 'signalkResource', target: 'wiring/circuit 7/b', label: null }
+    ]
+    const pump = component('Pump', { notes: '  Runs at 2.1 bar.\nTicks when cold. ', links: [{ ...links[0], label: ' House voltage ' }, { kind: 'signalkResource', target: 'wiring/circuit 7/b' }] })
+    expect(catalog.components.get(pump)).toMatchObject({ notes: 'Runs at 2.1 bar.\nTicks when cold.', links })
+    expect(catalog.components.put(pump, { revision: 1, displayName: 'Bilge pump' })).toMatchObject({ notes: 'Runs at 2.1 bar.\nTicks when cold.', links, revision: 2 })
+    expect(catalog.components.put(pump, { revision: 2, links: [links[1]] }).links).toEqual([links[1]])
+    expect(catalog.components.put(pump, { revision: 3, notes: ' ', links: [] })).toMatchObject({ notes: null, links: [] })
+  })
+
+  it('D110: checks the form of a link, and never whether it leads anywhere', () => {
+    const pump = component('Pump')
+    const put = (...links: unknown[]) => catalog.components.put(pump, { revision: 1, links })
+    const path = (target: unknown) => ({ kind: 'signalkPath', target })
+    const resource = (target: unknown) => ({ kind: 'signalkResource', target })
+    for (const link of [path('propulsion/port'), path('vessels.self.propulsion'), path('a..b'), path('.a'), path('a.'), path('a b'), path(''), path(5), resource('waypoints'), resource('/x'), resource('waypoints/'), resource('way points/x'), { kind: 'url', target: 'https://example.com' }, 'x', null]) {
+      expect(() => put(link), JSON.stringify(link)).toThrow(refused('invalidInput', 'links'))
+    }
+    expect(() => put(path('a.b'), resource('a/b'), { ...path('a.b'), label: 'Again' })).toThrow(/twice/)
+    expect(catalog.components.get(pump).revision).toBe(1)
+    expect(put(path('nothing.is.here'), resource('no-such-type/0')).links).toHaveLength(2)
   })
 
   it.each([
@@ -781,6 +808,19 @@ describe('equipment explorer', () => {
     const id = component('Watermaker', { modelId, serialNumber: 'SN55' })
     component('Pump')
     for (const search of [' waterMAKER ', 'éCLUSE', 'qx-7', 'TROPIC', 'sn5', 'sn55 watermaker', 'tropical ÉCLUSE maker']) expect(found({ search })).toEqual([id])
+  })
+
+  it('D110: searches the notes too and quotes them, but only where nothing else has the word', () => {
+    const pump = component('Raw water pump', { notes: 'Ticks when cold. The pump was rebuilt.' })
+    const old = component('Old pump', { notes: 'Ticks too' })
+    retire(old)
+    const { items, hiddenByStatus } = catalog.explore({ search: 'ticks PUMP' })
+    expect(items).toMatchObject([{ id: pump, foundIn: [{ field: 'notes', text: 'Ticks when cold. The pump was rebuilt.' }] }])
+    expect(hiddenByStatus).toEqual({ installed: 0, retired: 1 })
+    expect(catalog.explore({ search: 'water' }).items[0]).not.toHaveProperty('foundIn')
+    // A list that shows no notes does not find by them.
+    expect(catalog.units({ search: 'ticks' })).toEqual([])
+    expect(catalog.units({ search: 'pump' })).toHaveLength(2)
   })
 
   it('D56: takes % and _ literally', () => {

@@ -72,6 +72,31 @@ describe('migrations', () => {
     db.close()
   })
 
+  it('D110: keeps every unit of an earlier version and what refers to it, without notes or links', () => {
+    const old = new Database(file, MIGRATIONS.slice(0, 5))
+    old.transaction(() => {
+      old.run("INSERT INTO locations (id, name) VALUES ('l', 'Engine Room')")
+      old.run("INSERT INTO systems (id, name) VALUES ('s', 'Propulsion')")
+      old.run("INSERT INTO components (id, display_name, location_id, serial_number, installed_on, removed_on, status, revision) VALUES ('gone', 'Old pump', 'l', 'P-1', '2015-01-01', '2020-02-02', 'retired', 4)")
+      old.run("INSERT INTO components (id, display_name, location_id, replaces_id, status) VALUES ('here', 'Pump', 'l', 'gone', 'installed')")
+      old.run("INSERT INTO memberships (component_id, system_id) VALUES ('gone', 's'), ('here', 's')")
+      old.run("INSERT INTO tasks (id, title, target_kind, target_component_id, state, created_at) VALUES ('t', 't', 'component', 'here', 'pending', 'now')")
+    })
+    const all = (db: Database) => ['components', 'memberships', 'tasks', 'locations', 'systems'].map((table) => db.all(`SELECT * FROM ${table} ORDER BY 1`))
+    const [units, ...others] = all(old)
+    old.close()
+    const migrated = [units!.map((unit) => ({ ...unit, notes: null, links: '[]' })), ...others]
+    // The second start finds nothing left to do.
+    for (let start = 0; start < 2; start++) {
+      const db = new Database(file)
+      expect(all(db)).toEqual(migrated)
+      expect(db.all('PRAGMA foreign_key_check')).toEqual([])
+      db.close()
+    }
+    // Going back takes a copy from before.
+    expect(() => new Database(file, MIGRATIONS.slice(0, 5))).toThrow(/schema version 6.*supports up to 5/)
+  })
+
   it('D98: keeps every document of an earlier version, with nobody named', () => {
     const old = new Database(file, MIGRATIONS.slice(0, 4))
     old.transaction(() => {

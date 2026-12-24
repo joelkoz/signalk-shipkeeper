@@ -379,5 +379,11 @@ ALTER TABLE documents ADD COLUMN party_id TEXT REFERENCES parties(id);
 CREATE INDEX documents_party ON documents(party_id) WHERE party_id IS NOT NULL;
 `
 
+/** What is worth knowing about a unit, and where else it is found (D110). Nothing for every unit from before. */
+const COMPONENT_NOTES = `
+ALTER TABLE components ADD COLUMN notes TEXT;
+ALTER TABLE components ADD COLUMN links TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(links));
+`
+
 /** Index n holds the migration to schema version n + 1. */
-export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY]
+export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES]

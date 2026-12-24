@@ -20,6 +20,7 @@ export function describeValue(type, group, value, named, id) {
   }
   switch (group) {
     case 'systems': return Array.isArray(value) ? list(value, (id) => named('shipkeeperSystems', id)) : String(value)
+    case 'links': if (Array.isArray(value)) return list(value, (l) => (l.label ? `${l.label} (${l.target})` : l.target)); break
     case 'manuals': case 'evidence': return list(value, (id) => named('shipkeeperDocuments', id))
     case 'sources': return list(value, (s) => `${named('shipkeeperDocuments', s.documentId)}${s.section ? `, ${s.section}` : ''}`)
     case 'cost': if (value.amount !== undefined) return `${value.amount} ${value.currency ?? ''}`.trim(); break

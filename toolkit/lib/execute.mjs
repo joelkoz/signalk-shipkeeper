@@ -466,7 +466,7 @@ export class Executor {
       shipkeeperMeters: { displayName: v.name, componentId: v.component, quantity: v.quantity, sourceMode: v.source?.mode, path: v.source?.path, maxAgeSeconds: v.maxAge },
       shipkeeperComponents: {
         displayName: v.name, modelId: v.model, parentComponentId: v.parent, locationId: v.location, systemIds: v.systems,
-        serialNumber: v.serialNumber, installedOn: v.installedOn, removedOn: v.lifecycle?.removedOn
+        serialNumber: v.serialNumber, installedOn: v.installedOn, notes: v.notes, links: v.links, removedOn: v.lifecycle?.removedOn
       },
       shipkeeperDefinitions: { meterId: v.meter, readingMeterId: v.readMeter, completedByReading: v.reminder, ...pick(v, ['calendarLeadDays', 'usageLead', 'category', 'severity', 'priority']) },
       shipkeeperTasks: {

@@ -1,12 +1,14 @@
 // What each catalog record looks like in storage, and the rules a generic
 // write to it must satisfy.
-import type {
-  ComponentInstance,
-  ComponentModel,
-  Document,
-  Location,
-  Party,
-  System
+import {
+  type ComponentInstance,
+  type ComponentLink,
+  type ComponentModel,
+  type Document,
+  LINK_KINDS,
+  type Location,
+  type Party,
+  type System
 } from '../domain/types.js'
 import type { Row } from '../storage/database.js'
 import {
@@ -167,8 +169,36 @@ export const toComponent = (row: Row): ComponentInstance => ({
   replacesId: text(row.replaces_id),
   manufacturer: text(row.manufacturer),
   modelNumber: text(row.model_number),
-  variant: text(row.variant)
+  variant: text(row.variant),
+  notes: text(row.notes),
+  links: JSON.parse(row.links as string) as ComponentLink[]
 })
+
+/** What each kind of target looks like, and what to say about one that does not. */
+const TARGETS: Record<ComponentLink['kind'], [form: RegExp, help: string]> = {
+  signalkPath: [/^(?!vessels\.)[^\s/.]+(\.[^\s/.]+)*$/, 'Write a Signal K path with dots and without the vessel, such as electrical.batteries.house.voltage'],
+  signalkResource: [/^[^\s/]+\/\S(.*\S)?$/, 'Write a Signal K resource as its type and its ID with a slash between, such as waypoints/3f2a']
+}
+/** Checks the form of each link, and never whether its target exists: another plugin may have it, or have it later (D110). */
+export function linkList(value: unknown, field: string): ComponentLink[] {
+  if (value === null) return []
+  if (!Array.isArray(value)) throw invalid(field, `${field} must be a list`)
+  const links = value.map((link): ComponentLink => {
+    if (typeof link !== 'object' || link === null) throw invalid(field, 'A link has a kind and a target')
+    const { kind, target, label = null } = link as Record<string, unknown>
+    if (!LINK_KINDS.includes(kind as never)) throw invalid(field, `The kind of a link must be ${LINK_KINDS.join(' or ')}`)
+    const [form, help] = TARGETS[kind as ComponentLink['kind']]
+    const wanted = requiredText(target, field) as string
+    if (!form.test(wanted)) throw invalid(field, help)
+    return { kind: kind as ComponentLink['kind'], target: wanted, label: optionalText(label, field) as string | null }
+  })
+  const seen = new Set<string>()
+  for (const { kind, target } of links) {
+    if (seen.has(`${kind} ${target}`)) throw invalid(field, `${target} is in the list twice`)
+    seen.add(`${kind} ${target}`)
+  }
+  return links
+}
 
 export const components = (core: Core, hooks: CatalogHooks) =>
   new Collection<ComponentInstance>(core, {
@@ -184,7 +214,9 @@ export const components = (core: Core, hooks: CatalogHooks) =>
       systemIds: { column: null, parse: idList },
       serialNumber: { column: 'serial_number', parse: optionalText },
       installedOn: { column: 'installed_on', parse: optionalDate },
-      removedOn: { column: 'removed_on', parse: optionalDate }
+      removedOn: { column: 'removed_on', parse: optionalDate },
+      notes: { column: 'notes', parse: optionalText },
+      links: { column: 'links', parse: linkList, store: (links) => JSON.stringify(links) }
     },
     derived: ['manufacturer', 'modelNumber', 'variant'],
     managed: {

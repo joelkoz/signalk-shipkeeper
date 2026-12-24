@@ -38,6 +38,8 @@ const severity = oneOf('minor', 'major')
 const priority = oneOf('low', 'normal', 'high')
 /** The counter changes, with a number high enough for whatever the meter shows. */
 const changes: Make = (r) => Array.from({ length: 1 + r.int(2) }, (_, n) => ({ kind: 'replacement', effectiveAt: `2025-0${3 + 3 * n}-01T12:00:00Z`, reason: 'New counter', finalCumulative: hours(5000 + 5000 * n), initialPhysical: hours(0) }))
+/** None at times, which clears them. */
+const links: Make = (r, i, e) => Array.from({ length: r.int(3) }, (_, n) => (r.chance(0.5) ? { kind: 'signalkPath', target: `electrical.unit${n}.voltage`, ...(r.chance(0.5) ? { label: word(r, i, e) } : {}) } : { kind: 'signalkResource', target: `wiring/${n}` }))
 const isLive = (c: Entry) => !c.retired
 /** One of the dates of a service's schedule, or none, if it has fixed dates. */
 const fixedDate: Make = (r, i, e) => {
@@ -72,8 +74,8 @@ const FORMS: Record<List, { needs: Record<string, Make>; may: Record<string, Mak
   },
   components: {
     needs: { name: word, location: ref('locations'), systems: refs('systems') },
-    may: { model: ref('models'), parent: ref('components', isLive), serialNumber: word, installedOn: (r) => date(r, 2015, 5), retired: (r) => (r.chance(0.5) ? { on: date(r) } : {}), replaces: ref('components', (x) => Boolean(x.retired)) },
-    nullable: ['model', 'parent', 'serialNumber', 'installedOn']
+    may: { model: ref('models'), parent: ref('components', isLive), serialNumber: word, installedOn: (r) => date(r, 2015, 5), retired: (r) => (r.chance(0.5) ? { on: date(r) } : {}), replaces: ref('components', (x) => Boolean(x.retired)), notes: word, links },
+    nullable: ['model', 'parent', 'serialNumber', 'installedOn', 'notes']
   },
   schedules: {
     needs: {},

@@ -66,6 +66,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.found {
+  display: block;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+  font-style: italic;
+}
 .rowMark {
   display: inline-flex;
   flex: none;

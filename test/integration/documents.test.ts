@@ -113,6 +113,26 @@ it('names the encoding of text files, so accents survive', async () => {
   expect(await back.text()).toBe('Größe')
 })
 
+it('D110: takes notes and links as a resource, and keeps them when a client leaves them out', async () => {
+  const [system, location, id] = [randomUUID(), randomUUID(), randomUUID()]
+  const headers = { authorization: `Bearer ${server.token('writer')}`, 'content-type': 'application/json' }
+  const at = (type: string, key: string) => `${server.origin}${RESOURCE_BASE}/shipkeeper${type}/${key}`
+  const put = async (type: string, key: string, record: object) => (await fetch(at(type, key), { method: 'PUT', headers, body: JSON.stringify(record) })).status
+  const read = async () => (await fetch(at('Components', id), { headers })).json()
+  expect([await put('Systems', system, { name: 'Electrical' }), await put('Locations', location, { name: 'Salon' })]).toEqual([200, 200])
+  const links = [{ kind: 'signalkPath', target: 'electrical.batteries.house.voltage', label: 'Voltage' }, { kind: 'signalkResource', target: 'no-such-type/7' }]
+  const unit = { displayName: 'House bank', locationId: location, systemIds: [system], notes: 'Never equalize', links }
+  expect(await put('Components', id, { ...unit, links: [{ kind: 'url', target: 'x' }] })).not.toBe(200)
+  expect(await put('Components', id, unit)).toBe(200)
+  const stored = { notes: 'Never equalize', links: [links[0], { ...links[1], label: null }] }
+  expect(await read()).toMatchObject({ ...stored, revision: 1 })
+  // As a client from before these fields would edit it.
+  expect(await put('Components', id, { revision: 1, displayName: 'House batteries', locationId: location, systemIds: [system], serialNumber: null })).toBe(200)
+  expect(await read()).toMatchObject({ displayName: 'House batteries', ...stored })
+  expect(await put('Components', id, { revision: 2, notes: null, links: [] })).toBe(200)
+  expect(await read()).toMatchObject({ notes: null, links: [] })
+})
+
 it('shows a picture to a read-only user, and says why another file has none (D109)', async () => {
   const [photo, note] = [randomUUID(), randomUUID()]
   await send(photo, new Uint8Array(await jpegOf(scene(2000, 1000))), 'writer', { mediaType: 'image/jpeg', originalFilename: 'pump.jpeg' })

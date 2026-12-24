@@ -120,7 +120,15 @@ export interface ComponentModel {
   manualIds: string[]
   templateIds: string[]
 }
-/** One physical unit. A move keeps its ID. A replacement gets a new one (D05–D08, D32, D56–D58). */
+/** What a link of a unit can lead to (D110). The target of a path is the path, and that of a resource its type and ID with a slash between. */
+export const LINK_KINDS = ['signalkPath', 'signalkResource'] as const
+export interface ComponentLink {
+  kind: (typeof LINK_KINDS)[number]
+  /** Never looked up. What it leads to can be missing. */
+  target: string
+  label: string | null
+}
+/** One physical unit. A move keeps its ID. A replacement gets a new one (D05–D08, D32, D56–D58, D110). */
 export interface ComponentInstance {
   id: string
   revision: number
@@ -137,6 +145,8 @@ export interface ComponentInstance {
   manufacturer: string | null
   modelNumber: string | null
   variant: string | null
+  notes: string | null
+  links: ComponentLink[]
 }
 /** An uploaded file or an external reference. Only one source applies (D28, D29, D31, D43, D75, D76, D98). */
 export interface Document {

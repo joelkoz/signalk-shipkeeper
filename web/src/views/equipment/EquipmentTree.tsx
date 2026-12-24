@@ -57,7 +57,10 @@ export function EquipmentTree({ tree, here, unfolded, marks, readings, href }: T
             <span className={classes.branchLink}>{node.name}</span>
           ) : (
             <a className={classes.branchLink} href={href(node)} aria-current={node.key === current ? 'true' : undefined} onClick={() => chosenRow.set(node.key)}>
-              <span>{node.name}</span>
+              <span>
+                {node.name}
+                {node.notes && <span className={classes.found}><VisuallyHidden>. </VisuallyHidden>Notes: {node.notes}</span>}
+              </span>
               {node.unit && readings?.get(node.id) && <span className={classes.reading}><VisuallyHidden>, </VisuallyHidden>{readings.get(node.id)}</span>}
               {node.unit?.status === 'retired' && <Tag>Retired</Tag>}
               {marks && <Mark node={node} covers={folds && !open} marks={marks} />}

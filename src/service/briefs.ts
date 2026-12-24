@@ -135,7 +135,7 @@ export class Briefs {
     })
   }
 
-  component = (unit: ComponentInstance): Row =>
+  component = (unit: ComponentInstance & { foundIn?: Excerpt[] }): Row =>
     compact({
       id: unit.id,
       displayName: unit.displayName,
@@ -147,7 +147,10 @@ export class Briefs {
       location: this.#name('shipkeeperLocations', unit.locationId, 'name'),
       systems: unit.systemIds.map((id) => this.#name('shipkeeperSystems', id, 'name')),
       partOf: this.#unit(unit.parentComponentId),
-      removedOn: unit.removedOn
+      removedOn: unit.removedOn,
+      hasNotes: Boolean(unit.notes),
+      links: unit.links.length || null,
+      foundIn: unit.foundIn
     })
 
   document = (d: Document): Row =>

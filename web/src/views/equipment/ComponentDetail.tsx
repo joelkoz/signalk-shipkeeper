@@ -24,6 +24,7 @@ import { ForecastRow } from '../dashboard/rows'
 import { RelatedDocuments } from '../documents/RelatedDocuments'
 import { UnitMeters } from './UnitMeters'
 import classes from './Equipment.module.css'
+import { UnitLinks, UnitNotes } from './UnitNotes'
 import { ServiceRow } from './ServiceRow'
 
 const SHOWN = 10
@@ -144,6 +145,8 @@ function Identity({ unit, units }: { unit: Component; units: Component[] | undef
           ['Replaced by', named(successor?.id)]
         ]}
       />
+      <UnitNotes notes={unit.notes} />
+      <UnitLinks links={unit.links} />
     </Panel>
   )
 }

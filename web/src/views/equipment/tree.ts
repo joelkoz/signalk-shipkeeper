@@ -2,7 +2,7 @@
 // parts of those units.
 import type { Component } from '../../api/types'
 import type { Search } from '../../app/router'
-import { finds } from '../../lib/search'
+import { excerptOf, finds } from '../../lib/search'
 import { Store } from '../../lib/store'
 
 export type EquipmentSearch = Search<'equipment'>
@@ -20,6 +20,8 @@ export interface Node {
   kind: View | 'component' | 'none'
   name: string
   unit?: Component
+  /** The words around a match in the notes, when nothing else in the row explains it. */
+  notes?: string
   /** False for a row shown only because of what is beneath it. */
   match: boolean
   children: Node[]
@@ -41,8 +43,8 @@ const byName = (a: { name: string; id: string }, b: { name: string; id: string }
 export function equipmentTree(view: View, places: Place[], units: Component[], filter: TreeFilter, open?: string): Node[] {
   const sought = filter.search.trim()
   const found = (...texts: (string | null | undefined)[]) => finds(sought, ...texts)
-  const wanted = (u: Component) =>
-    (filter.status === 'all' || u.status === filter.status) && found(u.displayName, u.manufacturer, u.modelNumber, u.variant, u.serialNumber)
+  const identity = (u: Component) => [u.displayName, u.manufacturer, u.modelNumber, u.variant, u.serialNumber]
+  const wanted = (u: Component) => (filter.status === 'all' || u.status === filter.status) && found(...identity(u), u.notes)
   const narrowed = narrows(filter)
 
   const unitById = new Map(units.map((u) => [u.id, u]))
@@ -70,7 +72,7 @@ export function equipmentTree(view: View, places: Place[], units: Component[], f
     const children = keep((parts.get(u.id) ?? []).map((p) => unitNode(p, key)))
     const match = wanted(u)
     // The unit that is open stays, dimmed, unless a search leaves it out.
-    return match || children.length || (u.id === open && sought === '') ? { key, id: u.id, kind: 'component', name: u.displayName, unit: u, match, children } : null
+    return match || children.length || (u.id === open && sought === '') ? { key, id: u.id, kind: 'component', name: u.displayName, unit: u, match, children, ...(match && u.notes && sought && !found(...identity(u)) ? { notes: excerptOf(sought, u.notes, ...identity(u)) } : {}) } : null
   }
   const placeNode = (p: Place, above: string): Node | null => {
     const key = `${above}/${p.id}`

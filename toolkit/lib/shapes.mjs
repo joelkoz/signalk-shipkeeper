@@ -41,6 +41,7 @@ const recurrence = object(
 )
 /** Only a review aboard can leave a reading without one, so it can't be typed. */
 const total = (v) => (v === null ? 'Give the total, which is the counter reading plus what earlier counters added. To leave the reading as it is aboard, choose vessel' : amount(v))
+const link = object({ kind: oneOf('signalkPath', 'signalkResource'), target: text, label: orNull(text) })
 const terms = { title: text, description: orNull(text), recurrence }
 
 const SHAPES = {
@@ -56,7 +57,9 @@ const SHAPES = {
     parent: orNull(record('shipkeeperComponents')),
     location: record('shipkeeperLocations'),
     serialNumber: orNull(text),
-    installedOn: orNull(date)
+    installedOn: orNull(date),
+    notes: orNull(text),
+    links: (v, known) => (Array.isArray(v) ? v.map((l) => link(l, known)).find(Boolean) ?? null : 'Use a list of links, or [] for none')
   },
   shipkeeperDefinitions: { ...terms, meter: orNull(record('shipkeeperMeters')), calendarLeadDays: whole, usageLead: amount, readMeter: orNull(record('shipkeeperMeters')), category: CATEGORY, severity: SEVERITY, priority: PRIORITY },
   shipkeeperTasks: {

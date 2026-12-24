@@ -173,6 +173,17 @@ describe('one search over everything (D103)', () => {
     return id
   }
 
+  it('D110: finds a unit by its notes, and gives them whole with its links in the overview', async () => {
+    const link = { kind: 'signalkPath' as const, target: 'electrical.batteries.house.voltage', label: 'House voltage' }
+    const bank = boat.component('House bank', { notes: 'Absorption at 28.4 V. Never equalize.', links: [link, { kind: 'signalkResource', target: 'wiring/house' }] })
+    const found = await askAll('searchEverything', { search: 'equalize house' })
+    expect(found).toMatchObject({ total: 1, equipment: { items: [{ id: bank, hasNotes: true, links: 2, foundIn: [{ field: 'notes', text: 'Absorption at 28.4 V. Never equalize.' }] }] } })
+    const { unit } = ask('getEquipmentOverview', { componentId: bank })
+    expect(unit).toMatchObject({ notes: 'Absorption at 28.4 V. Never equalize.', links: [link, { kind: 'signalkResource', target: 'wiring/house' }] })
+    expect(unit).not.toHaveProperty('hasNotes')
+    expect(ask('getEquipmentOverview', { componentId: boat.component('Bare unit') }).unit).not.toHaveProperty('links')
+  })
+
   it('D108: finds a word that is only inside a text file, with the part to read', async () => {
     const filler = Array.from({ length: 300 }, (_, i) => `${i}: checked the bilge and the lights`).join('\n')
     const chat = await store('Messages with the yard', `${filler}\nThe gasket weeps at the elbow.\n`)

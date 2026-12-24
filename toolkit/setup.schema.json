@@ -816,6 +816,87 @@
             }
           ]
         },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "Where else this unit is found on the Signal K server. Replaces the whole list. Use [] to clear it.",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "signalkPath"
+                  },
+                  "target": {
+                    "type": "string",
+                    "pattern": "^(?!vessels\\.)[^\\s/.]+(\\.[^\\s/.]+)*$",
+                    "description": "A Signal K path with dots and without the vessel, such as electrical.batteries.house.voltage."
+                  },
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "description": "What it is, for people."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "signalkResource"
+                  },
+                  "target": {
+                    "type": "string",
+                    "pattern": "^[^\\s/]+/\\S(.*\\S)?$",
+                    "description": "A Signal K resource, as its type and its ID with a slash between, such as waypoints/3f2a."
+                  },
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "description": "What it is, for people."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
         "retired": {
           "type": "object",
           "additionalProperties": false,

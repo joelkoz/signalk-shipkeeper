@@ -85,7 +85,7 @@ Returns [SearchResult](#searchresult)
 
 ### get_equipment_overview
 
-Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask list_outstanding_tasks by targetKind and targetId. list_systems gives the IDs of the systems above its own.
+Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. links lead to where else the unit is found on the Signal K server, such as live values. For more of them raise limit, or ask list_outstanding_tasks by targetKind and targetId. list_systems gives the IDs of the systems above its own.
 
 Access: read. In the tool list. REST operation: getEquipmentOverview.
 
@@ -108,7 +108,7 @@ Access: read. On demand, with `run_read_tool`. REST operation: exploreEquipment.
 | `systemId` | string (uuid) |  | Includes systems beneath it. |
 | `locationId` | string (uuid) |  | Includes locations beneath it. |
 | `assemblyId` | string (uuid) |  | A unit and all of its parts. |
-| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number or notes. |
 | `status` | `installed`, `retired`, `all` |  | Defaults to installed. |
 | `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
 | `page` | integer |  | From 1. |
@@ -163,7 +163,7 @@ Returns [ResourceVersion](#resourceversion)
 
 ### review_retirement
 
-List the parts, outstanding tasks and schedules to decide on before retiring or replacing a unit.
+List the parts, outstanding tasks, schedules and links to decide on before retiring or replacing a unit.
 
 Access: read. On demand, with `run_read_tool`. REST operation: reviewRetirement.
 
@@ -192,7 +192,7 @@ Returns [RetirementResult](#retirementresult)
 
 ### retire_component
 
-Retire a unit, optionally registering its replacement in the same step. The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit.
+Retire a unit, optionally registering its replacement in the same step. The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. Notes stay with the old unit, and so do its links, unless you send those that still hold with the replacement.
 
 Access: write. On demand, with `run_destructive_tool`. REST operation: retireComponent.
 
@@ -1250,7 +1250,7 @@ Access: write. In the tool list. REST operation: putComponent.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | Yes | A new UUID to create, or the ID of the record to edit. |
-| `record` | { revision: integer; displayName: string; modelId: string (uuid) or null; parentComponentId: string (uuid) or null; locationId: string (uuid) or null; systemIds: list of string (uuid); serialNumber: string or null; installedOn: string (date) or null; removedOn: string (date) or null } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
+| `record` | { revision: integer; displayName: string; modelId: string (uuid) or null; parentComponentId: string (uuid) or null; locationId: string (uuid) or null; systemIds: list of string (uuid); serialNumber: string or null; installedOn: string (date) or null; removedOn: string (date) or null; notes: string or null; links: list of [ComponentLink](#componentlink) } | Yes | The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted. |
 
 Returns [ResourceVersion](#resourceversion)
 
@@ -1655,6 +1655,43 @@ One physical unit of equipment. It keeps its ID when it moves. A replacement is 
 | `manufacturer` | string or null | Yes | Derived from the model. |
 | `modelNumber` | string or null | Yes | Derived from the model. |
 | `variant` | string or null | Yes | Derived from the model. |
+| `notes` | string or null | Yes | What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. |
+| `links` | list of [ComponentLink](#componentlink) | Yes | Where else this unit is found, such as its live values. A list replaces the one before. |
+
+### FoundComponent
+
+One physical unit of equipment, as a search finds it.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | Yes | Stable ID. It never changes. |
+| `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
+| `displayName` | string | Yes | Name that tells this unit apart, such as Port engine. |
+| `modelId` | string (uuid) or null | Yes | Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that. |
+| `parentComponentId` | string (uuid) or null | Yes | The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced. |
+| `locationId` | string (uuid) or null | Yes | Where it is. Required while installed. A retired unit keeps its last location. |
+| `systemIds` | list of string (uuid) | Yes | Direct memberships. At least one while installed. A retired unit may have none. |
+| `serialNumber` | string or null | Yes | Serial number, kept as text. |
+| `installedOn` | string (date) or null | Yes | When it was installed, if known. Never taken as the date of a service. |
+| `removedOn` | string (date) or null | Yes | Set by retirement. Never before installedOn. Can be corrected on a retired unit. |
+| `status` | `installed`, `retired` | Yes | Managed by retirement and replacement. |
+| `replacesId` | string (uuid) or null | Yes | Managed. The unit this one replaced. |
+| `manufacturer` | string or null | Yes | Derived from the model. |
+| `modelNumber` | string or null | Yes | Derived from the model. |
+| `variant` | string or null | Yes | Derived from the model. |
+| `notes` | string or null | Yes | What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. |
+| `links` | list of [ComponentLink](#componentlink) | Yes | Where else this unit is found, such as its live values. A list replaces the one before. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes, for those that nothing else has. |
+
+### ComponentLink
+
+A link from a unit to something else on the Signal K server.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | `signalkPath`, `signalkResource` | Yes | What it leads to: a Signal K path, or a Signal K resource, which any plugin can provide. |
+| `target` | string | Yes | For a path, the path on this vessel, such as electrical.batteries.house.voltage. Its value is under /signalk/v1/api/vessels/self, with slashes for the dots. For a resource, its type and its ID with a slash between, as under /signalk/v2/api/resources. Only the form is checked, so it can lead to nothing. |
+| `label` | string or null |  | What it is, for people. |
 
 ### ScheduleTemplate
 
@@ -2126,6 +2163,9 @@ A unit in a short row.
 | `systems` | list of string |  | Names of its systems. |
 | `partOf` | string |  | Name of the unit it is part of. |
 | `removedOn` | string (date) |  | When a retired unit was removed. |
+| `hasNotes` | boolean |  | It has notes, which the whole record holds. |
+| `links` | integer |  | How many links it has. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes, for those that this row does not show. |
 
 ### DocumentBrief
 
@@ -2283,7 +2323,7 @@ Everything about one unit, the first rows of each kind. Totals count all of them
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `unit` | { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); modelId: string (uuid); installedOn: string (date); locationId: string (uuid); systemIds: list of string (uuid) } | Yes | The unit. |
+| `unit` | { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); hasNotes: boolean; links: list of [ComponentLink](#componentlink); modelId: string (uuid); installedOn: string (date); locationId: string (uuid); systemIds: list of string (uuid); notes: string } | Yes | The unit. |
 | `partOf` | list of [ComponentBrief](#componentbrief) |  | The unit it is part of, then the one that is part of, up to the top. |
 | `replaced` | [ComponentBrief](#componentbrief) |  | The retired unit whose place it took. That unit keeps its own history. |
 | `replacedBy` | [ComponentBrief](#componentbrief) |  | The unit that took its place. |
@@ -2388,7 +2428,7 @@ One page of equipment.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `items` | list of [ComponentInstance](#componentinstance) | Yes | The units on this page. |
+| `items` | list of [FoundComponent](#foundcomponent) | Yes | The units on this page. |
 | `total` | integer | Yes | Matching records on all pages. |
 | `page` | integer | Yes | Page number, from 1. |
 | `pageSize` | integer | Yes | Records per page. |
@@ -2489,6 +2529,7 @@ What to decide before retiring or replacing a unit.
 | `descendants` | list of [ComponentInstance](#componentinstance) | Yes | Its installed parts, at every level. |
 | `tasks` | list of [OutstandingTask](#outstandingtask) | Yes | Outstanding tasks on the unit and its parts. |
 | `schedules` | list of { definitionId: string (uuid); componentId: string (uuid); title: string } | Yes | Schedules of the unit and its parts that would end. |
+| `links` | list of [ComponentLink](#componentlink) | Yes | The links of the unit. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit. |
 
 ### RetirementResult
 
@@ -2500,6 +2541,7 @@ The outcome of a retirement, or of its preview.
 | `replacementId` | string (uuid) or null | Yes | The replacement, if one was registered. |
 | `units` | list of [ResourceVersion](#resourceversion) | Yes | Every unit changed, with its new revision. |
 | `components` | list of [ComponentInstance](#componentinstance) |  | The resulting assemblies, in a preview. |
+| `linksNotTaken` | list of [ComponentLink](#componentlink) |  | With a replacement, the links of the old unit that the new one was not given. |
 
 ### ReplacementUnit
 
@@ -2514,6 +2556,8 @@ A unit registered in place of one being retired. It takes the old unit's place i
 | `installedOn` | string (date) or null |  | When it was installed. |
 | `locationId` | string (uuid) |  | Where it is. Defaults to the old unit's. |
 | `systemIds` | list of string (uuid) |  | Its systems. Defaults to the old unit's. |
+| `notes` | string or null |  | Notes on the new unit. Those of the old one stay with it. |
+| `links` | list of [ComponentLink](#componentlink) |  | Links of the new unit. None unless you send them. The review has those of the old unit. |
 
 ### ExportRequest
 

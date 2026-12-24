@@ -455,7 +455,7 @@ export interface paths {
         };
         /**
          * Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.
-         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own.
+         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. links lead to where else the unit is found on the Signal K server, such as live values. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own.
          */
         get: operations["getEquipmentOverview"];
         put?: never;
@@ -547,7 +547,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the parts, outstanding tasks and schedules to decide on before retiring or replacing a unit. */
+        /** List the parts, outstanding tasks, schedules and links to decide on before retiring or replacing a unit. */
         get: operations["reviewRetirement"];
         put?: never;
         post?: never;
@@ -585,7 +585,7 @@ export interface paths {
         put?: never;
         /**
          * Retire a unit, optionally registering its replacement in the same step.
-         * @description The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit.
+         * @description The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. Notes stay with the old unit, and so do its links, unless you send those that still hold with the replacement.
          */
         post: operations["retireComponent"];
         delete?: never;
@@ -1805,6 +1805,85 @@ export interface components {
             modelNumber: string | null;
             /** @description Derived from the model. */
             variant: string | null;
+            /** @description What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. */
+            notes: string | null;
+            /** @description Where else this unit is found, such as its live values. A list replaces the one before. */
+            links: components["schemas"]["ComponentLink"][];
+        };
+        /** @description One physical unit of equipment, as a search finds it. */
+        FoundComponent: {
+            /**
+             * Format: uuid
+             * @description Stable ID. It never changes.
+             */
+            id: string;
+            /** @description Increases on each edit. Send the value you read when editing. */
+            revision: number;
+            /** @description Name that tells this unit apart, such as Port engine. */
+            displayName: string;
+            /**
+             * Format: uuid
+             * @description Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that.
+             */
+            modelId: string | null;
+            /**
+             * Format: uuid
+             * @description The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced.
+             */
+            parentComponentId: string | null;
+            /**
+             * Format: uuid
+             * @description Where it is. Required while installed. A retired unit keeps its last location.
+             */
+            locationId: string | null;
+            /** @description Direct memberships. At least one while installed. A retired unit may have none. */
+            systemIds: string[];
+            /** @description Serial number, kept as text. */
+            serialNumber: string | null;
+            /**
+             * Format: date
+             * @description When it was installed, if known. Never taken as the date of a service.
+             */
+            installedOn: string | null;
+            /**
+             * Format: date
+             * @description Set by retirement. Never before installedOn. Can be corrected on a retired unit.
+             */
+            removedOn: string | null;
+            /**
+             * @description Managed by retirement and replacement.
+             * @enum {string}
+             */
+            status: "installed" | "retired";
+            /**
+             * Format: uuid
+             * @description Managed. The unit this one replaced.
+             */
+            replacesId: string | null;
+            /** @description Derived from the model. */
+            manufacturer: string | null;
+            /** @description Derived from the model. */
+            modelNumber: string | null;
+            /** @description Derived from the model. */
+            variant: string | null;
+            /** @description What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. */
+            notes: string | null;
+            /** @description Where else this unit is found, such as its live values. A list replaces the one before. */
+            links: components["schemas"]["ComponentLink"][];
+            /** @description Only for a search. Where its words were found in the notes, for those that nothing else has. */
+            foundIn?: components["schemas"]["Excerpt"][];
+        };
+        /** @description A link from a unit to something else on the Signal K server. */
+        ComponentLink: {
+            /**
+             * @description What it leads to: a Signal K path, or a Signal K resource, which any plugin can provide.
+             * @enum {string}
+             */
+            kind: "signalkPath" | "signalkResource";
+            /** @description For a path, the path on this vessel, such as electrical.batteries.house.voltage. Its value is under /signalk/v1/api/vessels/self, with slashes for the dots. For a resource, its type and its ID with a slash between, as under /signalk/v2/api/resources. Only the form is checked, so it can lead to nothing. */
+            target: string;
+            /** @description What it is, for people. */
+            label?: string | null;
         };
         /** @description A maintenance recommendation of one model. Every installed unit of it gets a schedule. */
         ScheduleTemplate: {
@@ -2950,6 +3029,12 @@ export interface components {
              * @description When a retired unit was removed.
              */
             removedOn?: string;
+            /** @description It has notes, which the whole record holds. */
+            hasNotes?: boolean;
+            /** @description How many links it has. */
+            links?: number;
+            /** @description Only for a search. Where its words were found in the notes, for those that this row does not show. */
+            foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description A document in a short row. */
         DocumentBrief: {
@@ -3293,6 +3378,10 @@ export interface components {
                  * @description When a retired unit was removed.
                  */
                 removedOn?: string;
+                /** @description It has notes, which the whole record holds. */
+                hasNotes?: boolean;
+                /** @description Where else it is found, such as its live values. */
+                links?: components["schemas"]["ComponentLink"][];
                 /**
                  * Format: uuid
                  * @description Its model.
@@ -3310,6 +3399,8 @@ export interface components {
                 locationId?: string;
                 /** @description Its systems. */
                 systemIds?: string[];
+                /** @description Its notes, whole. */
+                notes?: string;
             };
             /** @description The unit it is part of, then the one that is part of, up to the top. */
             partOf?: components["schemas"]["ComponentBrief"][];
@@ -3511,7 +3602,7 @@ export interface components {
         /** @description One page of equipment. */
         ComponentPage: {
             /** @description The units on this page. */
-            items: components["schemas"]["ComponentInstance"][];
+            items: components["schemas"]["FoundComponent"][];
             /** @description Matching records on all pages. */
             total: number;
             /** @description Page number, from 1. */
@@ -3784,6 +3875,8 @@ export interface components {
                 /** @description Name of the work. */
                 title: string;
             }[];
+            /** @description The links of the unit. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit. */
+            links: components["schemas"]["ComponentLink"][];
         };
         /** @description The outcome of a retirement, or of its preview. */
         RetirementResult: {
@@ -3798,6 +3891,8 @@ export interface components {
             units: components["schemas"]["ResourceVersion"][];
             /** @description The resulting assemblies, in a preview. */
             components?: components["schemas"]["ComponentInstance"][];
+            /** @description With a replacement, the links of the old unit that the new one was not given. */
+            linksNotTaken?: components["schemas"]["ComponentLink"][];
         };
         /** @description A unit registered in place of one being retired. It takes the old unit's place in its assembly, with a new ID and fresh schedules. */
         ReplacementUnit: {
@@ -3827,6 +3922,10 @@ export interface components {
             locationId?: string;
             /** @description Its systems. Defaults to the old unit's. */
             systemIds?: string[];
+            /** @description Notes on the new unit. Those of the old one stay with it. */
+            notes?: string | null;
+            /** @description Links of the new unit. None unless you send them. The review has those of the old unit. */
+            links?: components["schemas"]["ComponentLink"][];
         };
         /** @description An export of the service history. */
         ExportRequest: {
@@ -4795,6 +4894,10 @@ export interface operations {
                     modelNumber?: string | null;
                     /** @description Derived from the model. */
                     variant?: string | null;
+                    /** @description What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. */
+                    notes?: string | null;
+                    /** @description Where else this unit is found, such as its live values. A list replaces the one before. */
+                    links?: components["schemas"]["ComponentLink"][];
                 };
             };
         };
@@ -5957,7 +6060,7 @@ export interface operations {
                 locationId?: string;
                 /** @description A unit and all of its parts. */
                 assemblyId?: string;
-                /** @description Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number. */
+                /** @description Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number or notes. */
                 search?: string;
                 /** @description Defaults to installed. */
                 status?: "installed" | "retired" | "all";

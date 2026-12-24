@@ -291,6 +291,8 @@ export function validateInput(data, workspace) {
     if (old) replaced.set(old.key, c.key)
     notFuture(c, 'retired.on', c.retired?.on)
     if (c.retired?.on && c.installedOn && c.retired.on < c.installedOn) problem(c, 'retired.on', 'Must not be before the unit was installed')
+    const targets = (c.links ?? []).map((l) => `${l.kind} ${String(l.target).trim()}`)
+    if (new Set(targets).size < targets.length) problem(c, 'links', 'Two of them lead to the same thing')
   }
   // A replaced unit's meters went to its replacement (D17), so a meter names the newest unit.
   for (const m of list('meters')) {
@@ -547,7 +549,8 @@ export async function toDataset(data, keys, workspace) {
   for (const r of lists.components) {
     put('shipkeeperComponents', r, {
       name: text(r.name), model: id(r.model), parent: id(r.parent), location: id(r.location), systems: idList(r.systems),
-      serialNumber: text(r.serialNumber), installedOn: r.installedOn,
+      serialNumber: text(r.serialNumber), installedOn: r.installedOn, notes: text(r.notes),
+      links: r.links?.map((l) => ({ kind: l.kind, target: text(l.target), label: text(l.label) || null })),
       lifecycle: r.retired && { status: 'retired', removedOn: r.retired.on }
     }, { replacesId: id(r.replaces) })
   }

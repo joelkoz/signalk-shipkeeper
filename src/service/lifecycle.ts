@@ -4,6 +4,7 @@
 import { isDue, latestDated } from '../domain/schedule.js'
 import type {
   ComponentInstance,
+  ComponentLink,
   DuePoints,
   InitialBaseline,
   LocalDate,
@@ -82,6 +83,8 @@ export interface ModelChangeReview {
     due: DuePoints
   }>
 }
+const missingFrom = (links: ComponentLink[], wanted: ComponentLink[]) => wanted.filter((w) => !links.some((l) => l.kind === w.kind && l.target === w.target))
+
 type StartingPoint = Omit<InitialBaseline, 'choice' | 'decidedAt'>
 export interface ReplacementUnit {
   id?: string
@@ -91,6 +94,8 @@ export interface ReplacementUnit {
   installedOn?: LocalDate | null
   locationId?: string
   systemIds?: string[]
+  notes?: string | null
+  links?: ComponentLink[]
 }
 export interface RetirementInput {
   expectedRevision: number
@@ -106,11 +111,15 @@ export interface RetirementReview {
   descendants: ComponentInstance[]
   tasks: OutstandingTask[]
   schedules: Array<{ definitionId: string; componentId: string; title: string }>
+  /** Offered for a replacement. The notes are about the old unit and stay with it (D110). */
+  links: ComponentLink[]
 }
 export interface RetirementResult {
   retired: string[]
   replacementId: string | null
   units: ResourceVersion[]
+  /** What the old unit links to and its replacement does not. Only with a replacement. */
+  linksNotTaken?: ComponentLink[]
 }
 
 export class Lifecycle {
@@ -591,7 +600,8 @@ export class Lifecycle {
           .list({ componentId: id })
           .filter((d) => d.status !== 'retired')
           .map((d) => ({ definitionId: d.id, componentId: id, title: d.procedure.title }))
-      )
+      ),
+      links: this.catalog.components.get(componentId).links
     }
   }
 
@@ -682,7 +692,8 @@ export class Lifecycle {
           type: 'shipkeeperComponents' as const,
           id,
           revision: this.core.revision('shipkeeperComponents', id)
-        }))
+        })),
+        ...(replacementId ? { linksNotTaken: missingFrom(this.catalog.components.get(replacementId).links, original.links) } : {})
       }
     })
   }
@@ -758,7 +769,9 @@ export class Lifecycle {
       installedOn: unit.installedOn ?? null,
       locationId: unit.locationId ?? original.locationId,
       systemIds: unit.systemIds ?? original.systemIds,
-      parentComponentId: original.parentComponentId
+      parentComponentId: original.parentComponentId,
+      notes: unit.notes ?? null,
+      links: unit.links ?? []
     })
     this.core.db.run('UPDATE components SET replaces_id = ? WHERE id = ?', original.id, id)
     return id

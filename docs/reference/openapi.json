@@ -983,6 +983,20 @@
                     "description": "Derived from the model.",
                     "maxLength": 20000,
                     "nullable": true
+                  },
+                  "notes": {
+                    "type": "string",
+                    "description": "What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced.",
+                    "maxLength": 20000,
+                    "nullable": true
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ComponentLink"
+                    },
+                    "description": "Where else this unit is found, such as its live values. A list replaces the one before.",
+                    "maxItems": 50
                   }
                 },
                 "additionalProperties": false
@@ -2673,7 +2687,7 @@
           "Equipment"
         ],
         "summary": "Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.",
-        "description": "It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own.",
+        "description": "It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. links lead to where else the unit is found on the Signal K server, such as live values. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own.",
         "x-mcp": {
           "name": "get_equipment_overview",
           "access": "read",
@@ -2821,7 +2835,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant or serial number.",
+            "description": "Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number or notes.",
             "schema": {
               "type": "string",
               "maxLength": 20000
@@ -3296,7 +3310,7 @@
         "tags": [
           "Equipment"
         ],
-        "summary": "List the parts, outstanding tasks and schedules to decide on before retiring or replacing a unit.",
+        "summary": "List the parts, outstanding tasks, schedules and links to decide on before retiring or replacing a unit.",
         "x-mcp": {
           "name": "review_retirement",
           "access": "read",
@@ -3559,7 +3573,7 @@
           "Equipment"
         ],
         "summary": "Retire a unit, optionally registering its replacement in the same step.",
-        "description": "The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit.",
+        "description": "The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. Notes stay with the old unit, and so do its links, unless you send those that still hold with the replacement.",
         "x-mcp": {
           "name": "retire_component",
           "access": "write",
@@ -11207,6 +11221,20 @@
             "description": "Derived from the model.",
             "maxLength": 20000,
             "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "description": "What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced.",
+            "maxLength": 20000,
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLink"
+            },
+            "description": "Where else this unit is found, such as its live values. A list replaces the one before.",
+            "maxItems": 50
           }
         },
         "required": [
@@ -11224,7 +11252,178 @@
           "replacesId",
           "manufacturer",
           "modelNumber",
-          "variant"
+          "variant",
+          "notes",
+          "links"
+        ],
+        "additionalProperties": false
+      },
+      "FoundComponent": {
+        "type": "object",
+        "description": "One physical unit of equipment, as a search finds it.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable ID. It never changes.",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "description": "Increases on each edit. Send the value you read when editing.",
+            "minimum": 1
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Name that tells this unit apart, such as Port engine.",
+            "maxLength": 20000
+          },
+          "modelId": {
+            "type": "string",
+            "description": "Its model. Can be set while empty, which gives the unit the model's schedules. Use the model change operation after that.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "parentComponentId": {
+            "type": "string",
+            "description": "The unit this is physically part of. Null at the top. A unit cannot be inside itself. A retired unit keeps its last parent, so the history of an assembly includes parts since replaced.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "locationId": {
+            "type": "string",
+            "description": "Where it is. Required while installed. A retired unit keeps its last location.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "systemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Direct memberships. At least one while installed. A retired unit may have none."
+          },
+          "serialNumber": {
+            "type": "string",
+            "description": "Serial number, kept as text.",
+            "maxLength": 20000,
+            "nullable": true
+          },
+          "installedOn": {
+            "type": "string",
+            "description": "When it was installed, if known. Never taken as the date of a service.",
+            "format": "date",
+            "nullable": true
+          },
+          "removedOn": {
+            "type": "string",
+            "description": "Set by retirement. Never before installedOn. Can be corrected on a retired unit.",
+            "format": "date",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "description": "Managed by retirement and replacement.",
+            "enum": [
+              "installed",
+              "retired"
+            ]
+          },
+          "replacesId": {
+            "type": "string",
+            "description": "Managed. The unit this one replaced.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "manufacturer": {
+            "type": "string",
+            "description": "Derived from the model.",
+            "maxLength": 20000,
+            "nullable": true
+          },
+          "modelNumber": {
+            "type": "string",
+            "description": "Derived from the model.",
+            "maxLength": 20000,
+            "nullable": true
+          },
+          "variant": {
+            "type": "string",
+            "description": "Derived from the model.",
+            "maxLength": 20000,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "description": "What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced.",
+            "maxLength": 20000,
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLink"
+            },
+            "description": "Where else this unit is found, such as its live values. A list replaces the one before.",
+            "maxItems": 50
+          },
+          "foundIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Excerpt"
+            },
+            "description": "Only for a search. Where its words were found in the notes, for those that nothing else has."
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "displayName",
+          "modelId",
+          "parentComponentId",
+          "locationId",
+          "systemIds",
+          "serialNumber",
+          "installedOn",
+          "removedOn",
+          "status",
+          "replacesId",
+          "manufacturer",
+          "modelNumber",
+          "variant",
+          "notes",
+          "links"
+        ],
+        "additionalProperties": false
+      },
+      "ComponentLink": {
+        "type": "object",
+        "description": "A link from a unit to something else on the Signal K server.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What it leads to: a Signal K path, or a Signal K resource, which any plugin can provide.",
+            "enum": [
+              "signalkPath",
+              "signalkResource"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "description": "For a path, the path on this vessel, such as electrical.batteries.house.voltage. Its value is under /signalk/v1/api/vessels/self, with slashes for the dots. For a resource, its type and its ID with a slash between, as under /signalk/v2/api/resources. Only the form is checked, so it can lead to nothing.",
+            "maxLength": 20000,
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "description": "What it is, for people.",
+            "maxLength": 20000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "target"
         ],
         "additionalProperties": false
       },
@@ -13762,6 +13961,21 @@
             "type": "string",
             "description": "When a retired unit was removed.",
             "format": "date"
+          },
+          "hasNotes": {
+            "type": "boolean",
+            "description": "It has notes, which the whole record holds."
+          },
+          "links": {
+            "type": "integer",
+            "description": "How many links it has."
+          },
+          "foundIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Excerpt"
+            },
+            "description": "Only for a search. Where its words were found in the notes, for those that this row does not show."
           }
         },
         "required": [
@@ -14535,6 +14749,17 @@
                 "description": "When a retired unit was removed.",
                 "format": "date"
               },
+              "hasNotes": {
+                "type": "boolean",
+                "description": "It has notes, which the whole record holds."
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ComponentLink"
+                },
+                "description": "Where else it is found, such as its live values."
+              },
               "modelId": {
                 "type": "string",
                 "description": "Its model.",
@@ -14557,6 +14782,11 @@
                   "format": "uuid"
                 },
                 "description": "Its systems."
+              },
+              "notes": {
+                "type": "string",
+                "description": "Its notes, whole.",
+                "maxLength": 20000
               }
             },
             "required": [
@@ -15217,7 +15447,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ComponentInstance"
+              "$ref": "#/components/schemas/FoundComponent"
             },
             "description": "The units on this page."
           },
@@ -15950,13 +16180,22 @@
               "additionalProperties": false
             },
             "description": "Schedules of the unit and its parts that would end."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLink"
+            },
+            "description": "The links of the unit. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit.",
+            "maxItems": 50
           }
         },
         "required": [
           "component",
           "descendants",
           "tasks",
-          "schedules"
+          "schedules",
+          "links"
         ],
         "additionalProperties": false
       },
@@ -15991,6 +16230,14 @@
               "$ref": "#/components/schemas/ComponentInstance"
             },
             "description": "The resulting assemblies, in a preview."
+          },
+          "linksNotTaken": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLink"
+            },
+            "description": "With a replacement, the links of the old unit that the new one was not given.",
+            "maxItems": 50
           }
         },
         "required": [
@@ -16045,6 +16292,20 @@
             },
             "description": "Its systems. Defaults to the old unit's.",
             "maxItems": 10000
+          },
+          "notes": {
+            "type": "string",
+            "description": "Notes on the new unit. Those of the old one stay with it.",
+            "maxLength": 20000,
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLink"
+            },
+            "description": "Links of the new unit. None unless you send them. The review has those of the old unit.",
+            "maxItems": 50
           }
         },
         "additionalProperties": false

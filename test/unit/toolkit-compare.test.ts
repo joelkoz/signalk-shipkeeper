@@ -289,6 +289,22 @@ describe('what happened to a meter', () => {
   })
 })
 
+describe('notes and links of a unit (D110)', () => {
+  const path = (target: string, label: string | null = null) => ({ kind: 'signalkPath', target, label })
+  const side = (more: Values = {}) => data(['Components', 'c', { name: 'House bank', model: null, parent: null, location: null, systems: [], serialNumber: null, installedOn: null, lifecycle: { status: 'installed', removedOn: null }, ...more }, { replacesId: null }])
+  it('are merged like any other value, the links as one list, and asked about when both sides changed them', () => {
+    expect(changed(three(side({ notes: null, links: [] }), side({ notes: null, links: [] }), side({ notes: 'Never equalize', links: [path('a.b')] })))).toEqual({ c: { notes: 'Never equalize', links: [path('a.b')] } })
+    expect(changed(three(side({ notes: 'Old', links: [path('a.b')] }), side({ notes: 'Old', links: [path('a.b')] }), side({ notes: null, links: [] })))).toEqual({ c: { notes: null, links: [] } })
+    const both = three(side({ notes: 'Old', links: [path('a.b')] }), side({ notes: 'Aboard', links: [path('a.b', 'Volts')] }), side({ notes: 'Here', links: [] }))
+    expect(both.conflicts.map((c: any) => c.id).sort()).toEqual(['shipkeeperComponents/c/links', 'shipkeeperComponents/c/notes'])
+  })
+  it('left out say nothing, and copies made before there were such values still compare', () => {
+    expect(three(side({ notes: 'Old', links: [path('a.b')] }), side({ notes: 'Old', links: [path('a.b')] }), side())).toMatchObject({ changes: [], conflicts: [] })
+    expect(three(side(), side({ notes: null, links: [] }), side({ notes: null, links: [] }))).toMatchObject({ changes: [], conflicts: [] })
+    expect(changed(three(side(), side({ notes: null, links: [] }), side({ notes: 'New', links: [] })))).toEqual({ c: { notes: 'New' } })
+  })
+})
+
 describe('who a document is from (D98)', () => {
   const paper = (party?: string | null): [string, string, Values, Values] => ['Documents', 'd', { title: 'Bill', documentType: 'invoice', edition: null, locator: 'Desk', ...(party === undefined ? {} : { party }) }, { digest: null, sourceKind: 'external' }]
   const people = ['yard', 'diver'].map((id): [string, string, Values] => ['Parties', id, { kind: 'person', name: id }])

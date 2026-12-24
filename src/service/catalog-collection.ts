@@ -6,12 +6,14 @@ import type { Row } from '../storage/database.js'
 import { type Core, RESOURCES, type ResourceType } from './core.js'
 import { conflict, invalid, notFound } from './errors.js'
 
-type Value = string | null | string[]
+type Value = string | null | string[] | object[]
 type Parse = (value: unknown, field: string) => Value
 export interface Field {
   /** Null when `saved` stores the field somewhere other than the record's own table. */
   column: string | null
   parse: Parse
+  /** For a value that the column cannot hold as it is. */
+  store?: (value: unknown) => string
 }
 
 export interface Spec<T> {
@@ -163,8 +165,9 @@ export class Collection<T extends { id: string; revision: number }> {
   #save(id: string, next: T, isNew: boolean) {
     const { type, fields, fixed } = this.spec
     const columns: Row = {}
-    for (const [name, { column }] of Object.entries(fields)) {
-      if (column) columns[column] = next[name as keyof T] as string | null
+    for (const [name, { column, store }] of Object.entries(fields)) {
+      const value = next[name as keyof T]
+      if (column) columns[column] = store ? store(value) : (value as string | null)
     }
     if (isNew) {
       insertRecord(this.core, type, id, { ...columns, ...fixed })

@@ -100,6 +100,8 @@ export const GROUPS = {
     systems: set('systems', 'shipkeeperSystems'),
     serialNumber: value('serial number', null),
     installedOn: value('installation date', null),
+    notes: value('notes', null),
+    links: value('links', []),
     lifecycle: value('status', { status: 'installed', removedOn: null })
   },
   shipkeeperDefinitions: {
@@ -263,6 +265,8 @@ const PARSERS = {
       systems: f('systemIds'),
       serialNumber: f('serialNumber'),
       installedOn: f('installedOn'),
+      notes: f('notes'),
+      links: f('links').map(({ kind, target, label }) => ({ kind, target, label: label ?? null })),
       lifecycle: { status: f('status'), removedOn: f('removedOn') }
     },
     info: { replacesId: f('replacesId') }

@@ -43,6 +43,9 @@ describe('validation', () => {
 
   it.each<[string, string, (i: any) => void]>([
     ['a key used twice', 'yard key', (i) => (i.systems[0].key = 'yard')],
+    ['a link with a path that is none', 'pump-current links.0.target', (i) => (find(i, 'components', 'pump-current').links[0].target = 'propulsion/port')],
+    ['a link of an unknown kind', 'pump-current links.0.kind', (i) => (find(i, 'components', 'pump-current').links[0].kind = 'url')],
+    ['two links to the same thing', 'pump-current links', (i) => find(i, 'components', 'pump-current').links.push({ kind: 'signalkPath', target: 'propulsion.port.coolantTemperature' })],
     ['a document from nobody listed', 'doc-invoice-0117 party', (i) => (find(i, 'documents', 'doc-invoice-0117').party = 'engine-room')],
     ['a key of the wrong kind', 'engine-port location', (i) => (find(i, 'components', 'engine-port').location = 'propulsion')],
     ['systems in a circle', 'propulsion parent', (i) => (i.systems[0].parent = 'cooling')],

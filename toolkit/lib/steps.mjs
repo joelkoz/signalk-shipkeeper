@@ -248,7 +248,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
   function planRetirement(record, effects = null, lifecycle = record.values.lifecycle) {
     const { type, id } = record
     const successor = Object.values(source.records[type]).find((c) => c.info.replacesId === id && byKey.get(recordKey(type, c.id))?.add)
-    const unit = successor && pick({ ...successor.values, model: pastModels(successor)[0] ?? successor.values.model ?? null }, ['name', 'model', 'serialNumber', 'installedOn', 'location', 'systems'])
+    const unit = successor && pick({ ...successor.values, model: pastModels(successor)[0] ?? successor.values.model ?? null }, ['name', 'model', 'serialNumber', 'installedOn', 'location', 'systems', 'notes', 'links'])
     add('retire', byKey.get(recordKey(type, id)), { removedOn: lifecycle.removedOn ?? null, replacement: successor ? { id: successor.id, values: unit } : null, effects: effects && effects.filter((e) => ['cancel', 'transfer', 'detach'].includes(e.action)).map(({ type, id, action }) => ({ type, id, action })) }, { phase: 98 })
   }
   /** Models a new unit had before, known from the retired schedules they left. */

@@ -70,6 +70,18 @@ const WEBAPP: Record<string, (r: Random, api: Api) => Promise<string[] | null>> 
     await api.edit('Documents', id, { partyId: r.pick([null, ...Object.keys(await api.list('Parties'))]) })
     return [`Documents/${id}/partyId`]
   },
+  /** Notes and links of a unit, changed or cleared (D110). */
+  async know(r, api) {
+    const all = Object.values(await api.list('Components'))
+    if (!all.length) return null
+    const { id } = r.pick(all)
+    if (r.chance(0.5)) {
+      await api.edit('Components', id, { notes: r.pick([null, `Webapp ${r.int(1e6)}`]) })
+      return [`Components/${id}/notes`]
+    }
+    await api.edit('Components', id, { links: r.pick([[], [{ kind: 'signalkPath', target: `webapp.${r.int(1e6)}`, label: null }]]) })
+    return [`Components/${id}/links`]
+  },
   async add(r, api) {
     return [`Parties/${await api.create('Parties', { kind: 'person', displayName: `Webapp ${r.int(1e6)}` })}`]
   },

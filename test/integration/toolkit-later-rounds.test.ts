@@ -525,6 +525,49 @@ describe('setup.json in a later round', () => {
   })
 })
 
+it('D110: carries notes and links to a new boat, through a replacement, and in later rounds on either side', async () => {
+  const b = await newBoat()
+  const w = new Workspace(b.server.token('writer'))
+  const [volts, circuit] = [{ kind: 'signalkPath', target: 'electrical.batteries.house.voltage', label: 'Volts' }, { kind: 'signalkResource', target: 'wiring/house', label: null }]
+  const bank = { location: 'salon', systems: ['power'] }
+  const input: any = {
+    format: 1,
+    systems: [{ key: 'power', name: 'Electrical' }],
+    locations: [{ key: 'salon', name: 'Salon' }],
+    components: [
+      { ...bank, key: 'old', name: 'Old bank', notes: 'Never equalize', links: [volts, circuit], retired: {} },
+      { ...bank, key: 'new', name: 'New bank', notes: 'Absorption 28.4 V', links: [{ kind: 'signalkPath', target: volts.target }], replaces: 'old' },
+      { ...bank, key: 'lamp', name: 'Lamp' }
+    ]
+  }
+  w.write('setup.json', input)
+  const sandbox = await sandboxOf(w)
+  expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [], held: [] })
+  expect((await w.run('populate')).out.written).toBe(0)
+  const id = (key: string) => w.read('.shipkeeper/keys.json').keys[key].id as string
+  const known = async (api: Api) => Promise.all(['old', 'new', 'lamp'].map(async (key) => (({ notes, links }) => ({ notes, links }))(await api.get('Components', id(key)))))
+  const first = [{ notes: 'Never equalize', links: [volts, circuit] }, { notes: 'Absorption 28.4 V', links: [{ ...volts, label: null }] }, { notes: null, links: [] }]
+  expect(await known(sandbox)).toEqual(first)
+  const tools = toolsFor(w, b)
+  expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+  expect(await known(b.vessel)).toEqual(first)
+  expect((await tools.plan()).out).toMatchObject({ steps: 0, conflicts: [] })
+
+  // Cleared here, left out here and changed aboard, and both at once.
+  Object.assign(input.components[1], { links: [], notes: undefined })
+  w.write('setup.json', input)
+  expect((await w.run('populate')).out).toMatchObject({ conflicts: [], failed: [] })
+  await b.vessel.edit('Components', id('lamp'), { notes: 'Red at night', links: [circuit] })
+  await b.vessel.edit('Components', id('new'), { notes: 'Absorption 28.6 V' })
+  expect(outcome(await tools.apply((await tools.plan()).out.id))).toEqual(done)
+  expect(await known(b.vessel)).toEqual([first[0], { notes: 'Absorption 28.6 V', links: [] }, { notes: 'Red at night', links: [circuit] }])
+  await b.vessel.edit('Components', id('old'), { links: [volts] })
+  await sandbox.edit('Components', id('old'), { links: [circuit] })
+  const plan = await tools.plan()
+  expect(open(plan).map((c: any) => c.id)).toEqual([`shipkeeperComponents/${id('old')}/links`])
+  expect(readFileSync(join(w.dir, `.shipkeeper/plans/${plan.out.id}/plan.md`), 'utf8')).toContain('Volts (electrical.batteries.house.voltage)')
+})
+
 describe('who a document is from (D98)', () => {
   it('goes to a new boat with uploads and references, and follows later changes on either side', async () => {
     const b = await newBoat()

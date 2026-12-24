@@ -18,7 +18,7 @@ import {
 } from './catalog-records.js'
 import { type Core, RESOURCES } from './core.js'
 import { conflict, invalid, notFound } from './errors.js'
-import { matcher } from './search.js'
+import { type Excerpt, finder } from './search.js'
 
 export type { CatalogHooks } from './catalog-records.js'
 export type { Collection } from './catalog-collection.js'
@@ -35,7 +35,7 @@ export interface ExploreQuery {
   systemId?: string
   locationId?: string
   assemblyId?: string
-  /** Every word has to occur in the name, manufacturer, model number, variant or serial number (D100). */
+  /** Every word has to occur in the name, manufacturer, model number, variant, serial number or notes (D100, D110). */
   search?: string
   /** Defaults to installed. */
   status?: 'installed' | 'retired' | 'all'
@@ -43,8 +43,10 @@ export interface ExploreQuery {
   page?: number
   pageSize?: number
 }
+/** A unit that a search found. Words that are only in its notes are quoted. */
+export type FoundUnit = ComponentInstance & { foundIn?: Excerpt[] }
 export interface ExplorePage {
-  items: ComponentInstance[]
+  items: FoundUnit[]
   /** Matches across all pages. */
   total: number
   /** Matches that the status filter left out. A search that finds nothing installed may be about a unit that was retired. */
@@ -52,6 +54,7 @@ export interface ExplorePage {
   page: number
   pageSize: number
 }
+type UnitQuery = Pick<ExploreQuery, 'systemId' | 'locationId' | 'assemblyId' | 'search'>
 const DEFAULT_PAGE_SIZE = 50
 const MAX_PAGE_SIZE = 500
 
@@ -336,7 +339,7 @@ export class Catalog {
     if (!['installed', 'retired', 'all'].includes(status)) {
       throw invalid('status', 'status must be installed, retired or all')
     }
-    const found = this.units(query)
+    const found = this.found(query)
     const wanted = (unit: ComponentInstance) => status === 'all' || unit.status === status
     const matches = found.filter(wanted)
     const hidden = (of: ComponentInstance['status']) => found.filter((unit) => unit.status === of && !wanted(unit)).length
@@ -350,8 +353,12 @@ export class Catalog {
     }
   }
 
-  /** Every unit that matches, whatever its status. */
-  units({ systemId, locationId, assemblyId, search }: Pick<ExploreQuery, 'systemId' | 'locationId' | 'assemblyId' | 'search'>): ComponentInstance[] {
+  /** Every unit that matches, whatever its status, by what every list shows of it. */
+  units(query: UnitQuery): ComponentInstance[] {
+    return this.found(query).filter(({ foundIn }) => !foundIn)
+  }
+  /** Those, and the ones that match by their notes. */
+  found({ systemId, locationId, assemblyId, search }: UnitQuery): FoundUnit[] {
     const conditions = ['1']
     const values: string[] = []
     const add = (condition: string, value: string) => {
@@ -373,10 +380,13 @@ export class Catalog {
       this.core.row('shipkeeperComponents', assemblyId)
       add(`r.id IN (${branch('shipkeeperComponents')})`, assemblyId)
     }
-    const matches = matcher(search)
+    const find = finder(search)
     return this.core.db
       .all(`${COMPONENT_SELECT} WHERE ${conditions.join(' AND ')} ORDER BY ${COMPONENT_ORDER}`, ...values)
       .map(toComponent)
-      .filter((unit) => matches(unit.displayName, unit.manufacturer, unit.modelNumber, unit.variant, unit.serialNumber))
+      .flatMap((unit) => {
+        const foundIn = find([unit.displayName, unit.manufacturer, unit.modelNumber, unit.variant, unit.serialNumber], { notes: unit.notes })
+        return foundIn ? [foundIn.length ? { ...unit, foundIn } : unit] : []
+      })
   }
 }

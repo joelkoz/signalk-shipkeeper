@@ -71,7 +71,10 @@ export function equipmentOverview(services: Services, componentId: string, { lim
         locationId: unit.locationId,
         location: unit.locationId && pathOf(lineOf(services, 'locations', unit.locationId)),
         systemIds: unit.systemIds,
-        systems: systems.map(pathOf)
+        systems: systems.map(pathOf),
+        hasNotes: null,
+        notes: unit.notes,
+        links: unit.links.map((link) => compact({ ...link }))
       }),
       partOf: above.map(other),
       replaced: unit.replacesId && other(unit.replacesId),
@@ -108,7 +111,7 @@ function everywhere(services: Services, search: string, limit: number, contents:
   const page = { pageSize: Math.max(1, limit) }
   const find = finder(search)
   // Retired units after those on board. The history of a boat is often about a unit that is gone.
-  const units = catalog.units({ search }).sort((a, b) => Number(a.status === 'retired') - Number(b.status === 'retired'))
+  const units = catalog.found({ search }).sort((a, b) => Number(a.status === 'retired') - Number(b.status === 'retired'))
   const open = queries.work({ search }, { ...page, view: 'flat' })
   // Work that went back to the forecast is on no list of its own.
   const returned = core.db
