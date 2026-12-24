@@ -116,6 +116,12 @@ export async function startApp({ secure = true, env, scrollBars = false }: { sec
       async open(path = '#/', { as = 'writer', size = 'desktop', dark, plainHttp = false, timezone, locale = 'en-US' } = {}) {
         const context = await browser!.newContext({ viewport: SIZES[size], colorScheme: 'light', storageState: dark === undefined ? undefined : remembers(dark ? 'dark' : 'light'), locale, reducedMotion: 'reduce', timezoneId: timezone, hasTouch: size === 'phone' })
         context.setDefaultTimeout(10_000)
+        // A page that asks for something as it closes would otherwise fail the run, although every test passed.
+        const close = context.close.bind(context)
+        context.close = async (options) => {
+          await Promise.all(context.pages().map((page) => page.unrouteAll({ behavior: 'ignoreErrors' })))
+          await close(options)
+        }
         if (secure) await app.signIn(context, as)
         // The oldest supported browsers have no AbortSignal.any.
         await context.addInitScript(() => void delete (AbortSignal as { any?: unknown }).any)

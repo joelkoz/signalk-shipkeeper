@@ -598,7 +598,7 @@ it('D92: names who is signed in at the foot of the sidebar, and offers to switch
   const account = page.getByRole('dialog', { name: 'Account' })
   await link.waitFor()
   const inside = async () => [await sidebar.getByRole('link').count(), await sidebar.getByRole('button').allInnerTexts()]
-  expect(await inside()).toEqual([9, ['writer']])
+  expect(await inside()).toEqual([10, ['writer']])
   expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
   // Settings has the theme, not the account.
   await region(page, 'Appearance').waitFor()
@@ -635,7 +635,7 @@ it('D92: names who is signed in at the foot of the sidebar, and offers to switch
   await page.goBack()
 
   await page.setViewportSize(SIZES.tablet)
-  await settles(inside).toEqual([9, ['writer', 'Expand']])
+  await settles(inside).toEqual([10, ['writer', 'Expand']])
   await link.click()
   await settles(beside).toBe(true)
   await settles(async () => { const box = (await account.boundingBox())!; return box.y + box.height <= SIZES.tablet.height }).toBe(true)
@@ -644,7 +644,7 @@ it('D92: names who is signed in at the foot of the sidebar, and offers to switch
   await shot(page, 'account-tablet')
   await page.keyboard.press('Escape')
   await sidebar.getByRole('button', { name: 'Expand' }).click()
-  await settles(inside).toEqual([9, ['writer', 'Collapse']])
+  await settles(inside).toEqual([10, ['writer', 'Collapse']])
   // The page makes room for it.
   await settles(async () => (await page.getByRole('heading', { name: 'Settings', level: 1 }).boundingBox())!.x >= (await sidebar.boundingBox())!.width).toBe(true)
   await page.context().close()
@@ -660,7 +660,9 @@ async function signInAs(page: Page, user: string) {
 }
 
 it.each(['desktop', 'phone'] as const)('D92: switches user on the login page of Signal K, and comes back, on a %s', async (size) => {
-  const page = await app.open(size === 'phone' ? '#/more' : '#/people', { size })
+  // Not one with a list, which opens its first record a moment later, and that closes the account.
+  const start = size === 'phone' ? 'more' : 'upcoming'
+  const page = await app.open(`#/${start}`, { size })
   const account = size === 'phone' ? region(page, 'writer') : page.getByRole('dialog', { name: 'Account' })
   if (size === 'desktop') await page.getByRole('button', { name: 'Account: writer' }).click()
   await account.getByText('You can make changes.').waitFor()
@@ -668,7 +670,7 @@ it.each(['desktop', 'phone'] as const)('D92: switches user on the login page of 
   await settles(async () => (await change.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
   await change.click()
   await signInAs(page, 'reader')
-  await page.waitForURL(`**/signalk-shipkeeper/#/${size === 'phone' ? 'more' : 'people'}`)
+  await page.waitForURL(`**/signalk-shipkeeper/#/${start}`)
   if (size === 'desktop') await page.getByRole('button', { name: 'Account: reader' }).waitFor()
   else await region(page, 'reader').getByText('This account can view but not change records.').waitFor()
   await page.context().close()
