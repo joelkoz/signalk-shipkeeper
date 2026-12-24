@@ -3421,7 +3421,7 @@ export interface components {
             };
             /** @description Documents, by what is recorded about them, and text files also by what they say. Those found only by what they say come last. */
             documents: {
-                /** @description Which files the search looked inside, and which it did not. Empty when there are no stored files that hold text. */
+                /** @description Which files the search looked inside, and which it did not. Empty when no files are stored. */
                 about: string;
                 /** @description How many there are in all. */
                 total: number;

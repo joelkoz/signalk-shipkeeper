@@ -256,7 +256,17 @@ describe('text files', () => {
     expect([isText('text/csv; charset=utf-8', null), isText('application/octet-stream', 'notes.MD'), isText('image/png', 'a.txt'), isPdf('application/octet-stream', 'a.PDF')]).toEqual([true, true, false, true])
     expect(splitText('abc', 10)).toEqual(['abc'])
     expect(splitText('x'.repeat(25), 10).join('')).toBe('x'.repeat(25))
+    expect(splitText('one two three\nfour five six', 14)).toEqual(['one two three\n', 'four five six'])
+    expect(splitText('one two three four', 10)).toEqual(['one two ', 'three four'])
     expect(rangesText([1, 2, 3, 7, 9, 10])).toBe('1 to 3, 7, 9, 10')
+  })
+
+  it('cuts a file that is one long line without going back to its start each time', () => {
+    const line = 'x'.repeat(10 * 1024 * 1024)
+    const since = performance.now()
+    expect(splitText(line, 6000)).toHaveLength(Math.ceil(line.length / 6000))
+    // It took 6 seconds.
+    expect(performance.now() - since).toBeLessThan(1000)
   })
 
   it('says why there is no text in anything else', async () => {

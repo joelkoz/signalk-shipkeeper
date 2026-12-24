@@ -135,7 +135,7 @@ it('keeps the answer within what clients take, also for a picture that is all no
 it('says why something else cannot be shown, and what can be done instead', async () => {
   const ftyp = (brand: string) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from(`ftyp${brand}\0\0\0\0mif1`, 'latin1')])
   for (const [bytes, words] of [
-    [ftyp('heic'), 'a HEIC photo'], [ftyp('avif'), 'an AVIF'], [Buffer.from('GIF89a........'), 'a GIF'], [Buffer.from('II*\0........', 'latin1'), 'a TIFF'],
+    [ftyp('heic'), 'a HEIC photo'], [ftyp('heim'), 'a HEIC photo'], [ftyp('M4A '), 'a video or a sound file'], [ftyp('avif'), 'an AVIF'], [Buffer.from('GIF89a........'), 'a GIF'], [Buffer.from('II*\0........', 'latin1'), 'a TIFF'],
     [Buffer.from('<?xml version="1.0"?><svg xmlns="x"/>'), 'an SVG drawing']
   ] as const) {
     const refused = await refusal(await store(bytes as Buffer))
@@ -180,6 +180,53 @@ describe('files that are made to do harm', () => {
     }
   })
 
+  it('is not misled about the size by what only a decoder passes over', async () => {
+    // FF 00 is no segment. A reader that takes it for one lands in the comment, which has the frame header of a small picture.
+    const small = await jpegOf(scene(64, 64))
+    const large = jpegClaiming(small, 9000, 9000)
+    const frame = small.subarray(small.indexOf(Buffer.from([0xff, 0xc2])))
+    for (const stray of [[0xff, 0x00], [0xff, 0x02], [0xff, 0xff, 0x00], [0xff, 0xbf]]) {
+      const segments = large.subarray(2, large.indexOf(Buffer.from([0xff, 0xda])))
+      const comment = Buffer.concat([Buffer.from([0xff, 0xfe, 0, 21]), frame.subarray(0, 19)])
+      const before = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from(stray), Buffer.from([0, 0]), segments, comment])
+      before.writeUInt16BE(segments.length + 6, 2 + stray.length)
+      const id = await store(Buffer.concat([before, large.subarray(large.indexOf(Buffer.from([0xff, 0xda])))]))
+      // By what the file says, and not only once the decoder takes too much.
+      expect((await refusal(id)).message, stray.join()).toContain('damaged')
+    }
+    // A WebP whose outer size is not that of the picture inside.
+    const inner = (await webpOf(scene(2000, 1500))).subarray(12)
+    const outer = Buffer.alloc(30)
+    outer.write('RIFF', 0, 'latin1')
+    outer.writeUInt32LE(22 + inner.length, 4)
+    outer.write('WEBPVP8X', 8, 'latin1')
+    outer.writeUInt32LE(10, 16)
+    outer.writeUIntLE(63, 24, 3)
+    outer.writeUIntLE(63, 27, 3)
+    expect((await refusal(await store(Buffer.concat([outer, inner])))).code).toBe('documentUnreadable')
+  })
+
+  it('stops a decoder that takes more memory than allowed, in its thread and from outside', async () => {
+    const path = join(boat.dir, 'hungry')
+    const all = { left: 0, top: 0, right: 100, bottom: 100 }
+    const reader = new ImageReader({ bytesPerPixel: 0, baseBytes: 30 * 1024 * 1024 })
+    // The decoder for JPEG has to ask, so it stops even while the server is busy and cannot watch.
+    const jpeg = await jpegOf(scene(5000, 3000))
+    writeFileSync(path, jpeg)
+    const refused = reader.show(path, jpeg.length, all).then(() => null, (error) => error)
+    const before = process.memoryUsage.rss()
+    await new Promise((done) => setTimeout(done, 20))
+    for (const until = Date.now() + 1000; Date.now() < until; );
+    // All 15 million pixels take about 180 MB in the end.
+    // It stays near 50, and goes past 100 without the limit in the thread.
+    expect((process.memoryUsage.rss() - before) / 1024 / 1024).toBeLessThan(75)
+    expect(await refused).toMatchObject({ message: expect.stringContaining('more time or memory') })
+    // The one for PNG does not ask, and is stopped by whoever watches.
+    const png = pngClaiming(6000, 4000, Buffer.alloc(24_001 * 4000))
+    writeFileSync(path, png)
+    await expect(reader.show(path, png.length, all)).rejects.toMatchObject({ message: expect.stringContaining('more time or memory') })
+  })
+
   it('refuses one that holds less, or something else, than it says', async () => {
     const small = await jpegOf(scene(64, 64))
     for (const bytes of [
@@ -220,7 +267,7 @@ describe('files that are made to do harm', () => {
 
   it('stops at its time in the middle of unpacking, and leaves the server alone', async () => {
     const path = join(boat.dir, 'large')
-    const bytes = pngOf(scene(5000, 4000))
+    const bytes = pngClaiming(5000, 4000, Buffer.alloc(20_001 * 4000))
     writeFileSync(path, bytes)
     const reader = new ImageReader({ milliseconds: 150 })
     const since = Date.now()

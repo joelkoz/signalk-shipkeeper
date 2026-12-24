@@ -948,7 +948,7 @@ export const SCHEMAS: Record<string, Schema> = {
       schedules: section('ScheduleBrief', 'Schedules of any status.'),
       documents: obj(
         {
-          about: str('Which files the search looked inside, and which it did not. Empty when there are no stored files that hold text.'),
+          about: str('Which files the search looked inside, and which it did not. Empty when no files are stored.'),
           total: int('How many there are in all.', { minimum: 0 }),
           items: list(ref('DocumentBrief'), 'The first of them, in the order shown.')
         },

@@ -5,7 +5,8 @@
 // The file can be made to do harm. What it says about its size is checked before
 // anything is unpacked, because a few hundred bytes can claim to be a picture that
 // fills the memory. The decoders are WebAssembly, which reaches nothing outside its
-// own memory.
+// own memory, and that memory has a limit here as well: the server's thread, which
+// watches how much is taken, can be busy at just the wrong moment.
 //
 // This file is JavaScript and is copied as it is, because a worker starts from a
 // file and not from what the tests compile.
@@ -14,8 +15,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parentPort, workerData } from 'node:worker_threads'
 
-const { file, library, area, maxEdge, maxPixels, maxPixelsNow, maxBytes } = workerData
+const { file, library, area, maxEdge, maxPixels, maxBytesNow, maxBytes, baseBytes, bytesPerPixel } = workerData
 const send = (message, transfer) => parentPort.postMessage(message, transfer)
+/** Of the file itself, in here and in the memory of the decoder. */
+const COPIES = 3
 class Refused extends Error {}
 const refuse = (reason, details = {}) => {
   throw Object.assign(new Refused(reason), { reason, details })
@@ -28,6 +31,18 @@ globalThis.ImageData ??= class ImageData {
   }
 }
 console.log = console.warn = console.error = () => {}
+
+/** The decoders for JPEG and WebP ask for memory here. The one for PNG does not, but takes its size from the one place that is checked. */
+let allowed = baseBytes
+let overLimit = false
+const grow = WebAssembly.Memory.prototype.grow
+WebAssembly.Memory.prototype.grow = function (pages) {
+  if (this.buffer.byteLength + pages * 65536 > allowed) {
+    overLimit = true
+    throw new RangeError('Too much memory')
+  }
+  return grow.call(this, pages)
+}
 
 // What the file says about itself
 
@@ -55,6 +70,8 @@ function jpegHeader(bytes) {
     const marker = bytes[at + 1]
     if (marker === 0xff) at++
     else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) at += 2
+    // What a decoder does not take for a segment must not be passed over like one. The real size of the picture could be hidden in it.
+    else if (marker < 0xc0) refuse('damaged')
     else {
       const length = bytes.readUInt16BE(at + 2)
       if (length < 2 || marker === 0xd9 || marker === 0xda) refuse('damaged')
@@ -117,7 +134,7 @@ function kindOf(bytes) {
   if (text(0, 8) === '\x89PNG\r\n\x1a\n') return 'png'
   if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'webp'
   if (text(0, 4) === 'GIF8') return refuse('kind', { kind: 'a GIF' })
-  if (text(4, 8) === 'ftyp') return refuse('kind', { kind: /^(heic|heix|hevc|mif1|msf1)/.test(text(8, 12)) ? 'a HEIC photo' : /^avi[fs]/.test(text(8, 12)) ? 'an AVIF' : 'a video' })
+  if (text(4, 8) === 'ftyp') return refuse('kind', { kind: /^(hei[cxms]|hev[cxms]|mif1|msf1)/.test(text(8, 12)) ? 'a HEIC photo' : /^avi[fs]/.test(text(8, 12)) ? 'an AVIF' : 'a video or a sound file' })
   if (text(0, 4) === 'II*\0' || text(0, 4) === 'MM\0*') return refuse('kind', { kind: 'a TIFF' })
   if (/<svg[\s>]/i.test(bytes.toString('utf8', 0, 2000))) return refuse('kind', { kind: 'an SVG drawing' })
   return refuse('unknown')
@@ -242,15 +259,17 @@ async function show() {
   const { width, height, orientation } = header
   if (!width || !height) refuse('damaged')
   if (width * height > maxPixels) refuse('pixels', { width, height })
-  if (width * height > maxPixelsNow) refuse('memory', { width, height })
-  send({ kind: 'open', pixels: width * height })
+  const needed = width * height * bytesPerPixel + bytes.length * COPIES
+  if (needed > maxBytesNow) refuse('memory', { width, height })
+  allowed = baseBytes + needed
+  send({ kind: 'open', allowed })
 
   const decode = await DECODERS[kind]()
   let image
   try {
     image = await decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
   } catch {
-    refuse('damaged')
+    refuse(overLimit ? 'limit' : 'damaged')
   }
   // Whatever unpacks to another size than it said is no picture that anyone made.
   if (image.width !== width || image.height !== height || image.data.length !== width * height * 4) refuse('damaged')

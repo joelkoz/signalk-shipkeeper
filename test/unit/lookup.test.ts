@@ -200,7 +200,7 @@ describe('one search over everything (D103)', () => {
   it('D108: says which files it did not look inside', async () => {
     await store('Engine manual', '%PDF-1.4', 'application/pdf', 'engine.pdf')
     await store('Photo', 'x', 'image/jpeg', 'photo.jpg')
-    expect((await askAll('searchEverything', { search: 'pump' })).documents).toMatchObject({ total: 0, about: 'It did not look inside 1 PDF: use findInDocument (find_in_document over MCP) for each one that can matter.' })
+    expect((await askAll('searchEverything', { search: 'pump' })).documents).toMatchObject({ total: 0, about: 'It did not look inside 1 PDF: use findInDocument (find_in_document over MCP) for each one that can matter. It cannot look inside 1 other file, such as photos.' })
     const small = await store('Log', 'The pump ran dry')
     await store('Long log', `pump ${'x'.repeat(100)}`)
     const gone = await store('Lost log', 'pump')
@@ -210,10 +210,18 @@ describe('one search over everything (D103)', () => {
     const { documents } = await askAll('searchEverything', { search: 'pump' })
     expect(documents.items.map((d: any) => d.id)).toEqual([small])
     expect(documents.about).toContain('looked inside 1 text file. It did not look inside 1 PDF')
+    expect(documents.about).toContain('findInDocument can still look in one of up to 10 MB.')
     expect(documents.about).toMatch(/2 text files were left out, as too large or not readable: “Lost log”, “Long log”\./)
     // In all there is a limit too, and the small files come first.
     Object.assign(boat.services, { texts: new DocumentTexts(boat.services, new PdfReader(), { fileBytes: 200, totalBytes: 20 }) })
     expect((await askAll('searchEverything', { search: 'pump' })).documents).toMatchObject({ total: 1, items: [{ id: small }] })
+  })
+
+  it('D108: says that it is stopping when the plugin is stopped during a search', async () => {
+    await store('Log', 'The pump ran dry')
+    const search = askAll('searchEverything', { search: 'pump' }).catch((error) => error)
+    boat.services.texts.stop()
+    expect(await search).toMatchObject({ code: 'documentReaderBusy', message: 'ShipKeeper is stopping' })
   })
 
   it('D108: reads a file once, and forgets it when its document is gone', async () => {

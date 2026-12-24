@@ -30,8 +30,10 @@ export function splitText(text: string, size: number): string[] {
   const parts: string[] = []
   let at = 0
   while (text.length - at > size) {
-    const line = text.lastIndexOf('\n', at + size)
-    const space = text.lastIndexOf(' ', at + size)
+    // Looked for only in this part. In a file that is one long line, a search back to its start would take seconds.
+    const window = text.slice(at, at + size + 1)
+    const line = at + window.lastIndexOf('\n')
+    const space = at + window.lastIndexOf(' ')
     const end = line > at + size / 2 ? line + 1 : space > at + size / 2 ? space + 1 : at + size
     parts.push(text.slice(at, end))
     at = end

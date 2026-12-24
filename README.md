@@ -125,3 +125,5 @@ The REST API is described in [docs/reference/rest.md](docs/reference/rest.md) an
 ## License
 
 Apache-2.0. The PDF export includes the DejaVu fonts, under [their own license](fonts/LICENSE.txt).
+
+The package also has parts of PDF.js (Apache-2.0) to read PDFs, and the picture decoders of Squoosh as packaged by jSquash (Apache-2.0), with libjpeg-turbo and MozJPEG (IJG, BSD and zlib licenses) and libwebp (BSD) inside them. Their licenses are beside them in `dist/files`. This software is based in part on the work of the Independent JPEG Group.

@@ -1298,7 +1298,7 @@ A gives up what a good agent is for: adding a task, and recording work and notes
 
 D101 rejected B because it hides what ShipKeeper can do, and because a client cannot tell a look from a deletion when both go through one tool. C has neither fault. The tools for most sessions are in the list with everything they take. The names of all the others are in the description of `describe_tools`, which every client shows to its agent. Three run tools keep reading, writing and deleting apart.
 
-**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 46 KB for a writer and 19 KB for a reader. (D109 adds one.)
+**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 46 KB for a writer and 19 KB for a reader. (With D109 it is 30 tools, 47 KB and 20 KB.)
 
 - An operation says itself that it is an everyday one, or a destructive one, where it is declared. The generated reference documents every tool, and how each is reached.
 - `describe_tools` gives the description and the arguments of up to 20 tools in one call. A name that is wrong, or that the account may not use, is listed apart and does not cost the others. Without names it gives one line about each.
@@ -1362,8 +1362,9 @@ C only helps someone who already knows which file to look in. A boat's text file
 **Decision.** `searchEverything` looks inside every stored text file that `readDocument` can read, with the same rule: all words have to occur, in the file or in what is recorded about it. The rest:
 
 - The result quotes the text around the words and gives the number of the part, which `readDocument` takes. Documents found only by what they say come after those found by their title.
-- PDFs are not searched. The result says how many there are and that `findInDocument` looks inside one. It must not read as “no paper mentions it”.
+- PDFs are not searched. The result says how many there are and that `findInDocument` looks inside one. It also counts the files that no search can look into, such as photos. It must not read as “no paper mentions it”.
 - A file above 2 MB is left out, and so is whatever would bring the total above 8 MB, the largest first. A file that is missing is left out too. The result names the first five.
+- A text is cut into parts at the ends of lines or between words. Only where it has neither for thousands of characters can a cut go through a word, which is then not found.
 - What was read stays in memory until the next search finds that its document is gone. That is at most the 8 MB, and the same again in the form that is compared.
 - The totals and the numbers for each word count these matches like all others.
 - Lists of documents and the search in the webapp go on looking only at what their rows show (D102).
@@ -1385,8 +1386,8 @@ C would no longer give the file as it is stored, or it would send a photo of 8 M
 - `left`, `top`, `right` and `bottom` choose a part, in percent of the whole picture. An agent sees a picture of another size than the file, so pixels would be ambiguous. The part comes from the original, so a quarter of a phone photo has about twice the detail.
 - The picture comes the right way up, whichever way the camera was held, and clear parts of a drawing are white. Each pixel is the average of all those it stands for, so a thin line fades and never vanishes.
 - JPEG, PNG and WebP are shown, by what is in the file and not by its name. HEIC, GIF, TIFF, AVIF and SVG are refused with their name and the way to download them. HEIC would need a much larger decoder, under a license with more conditions, and the setup skill has photos converted to JPEG anyway.
-- **The decoders are those of Squoosh**, a web app from Google, as the `@jsquash` packages, under the Apache license. They are WebAssembly, so nothing has to be compiled for a Raspberry Pi, and a file that finds a fault in one is still shut in its memory. Photon does the same in one piece, but has twice the size, and was slower. As with PDF.js, the build copies only what is needed. That adds 0.9 MB to the installed plugin and 0.3 MB to its package.
-- **A file cannot take the server down.** The size that a picture claims is read first. Above 50 million pixels it is refused, and also when the server has too little memory free for it at that moment. Unpacking takes about 12 bytes for each pixel, so 150 MB for a usual photo and 600 MB for the largest. It is done in a thread of its own, which is stopped after 20 seconds or when it takes more memory than that. Pictures and PDFs share one queue, so there is never more than one at a time.
+- **The decoders are those of Squoosh**, a web app from Google, as the `@jsquash` packages, under the Apache license. The JPEG and WebP code inside them has the licenses of its makers, which the README names. They are WebAssembly, so nothing has to be compiled for a Raspberry Pi, and a file that finds a fault in one is still shut in its memory. Photon does the same in one piece, but has twice the size, and was slower. As with PDF.js, the build copies only what is needed. That adds 0.9 MB to the installed plugin and 0.3 MB to its package.
+- **A file cannot take the server down.** The size that a picture claims is read first. Above 50 million pixels it is refused, and also when the server has too little memory free for it at that moment. A file in which our reader and the decoder could see different sizes is refused as damaged, because the size could be a lie. Unpacking takes about 12 bytes for each pixel, so 150 MB for a usual photo and 600 MB for the largest. It is done in a thread of its own, which is stopped after 20 seconds or when it takes more memory than that. The decoders for JPEG and WebP have that limit built in as well, so that it holds while the server is too busy to watch. Pictures and PDFs share one queue, so there is never more than one at a time.
 - It is an everyday tool (D105), and REST has the same operation. The webapp goes on showing the stored file itself (D93).
 - Pages of a scanned PDF are not shown this way. That would need a program that draws PDFs.
 

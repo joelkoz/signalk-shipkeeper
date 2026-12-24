@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Document } from '../domain/types.js'
 import { type PdfReader } from '../files/pdf.js'
+import { stopped } from '../files/turns.js'
 import { decodeText, isPdf, isText, splitText } from '../files/text.js'
 import { ServiceError, invalid } from './errors.js'
 import { type Part, excerptOf, fold, wordsOf } from './search.js'
@@ -13,7 +14,7 @@ import type { Services } from './services.js'
 const MAX_PAGES = 50
 const MAX_CHARACTERS = 40_000
 const PART = 6_000
-const MAX_TEXT_BYTES = 10 * 1024 * 1024
+export const MAX_TEXT_BYTES = 10 * 1024 * 1024
 /** One search looks inside text files up to this size each, and up to this much in all. What is folded for it stays in memory. */
 export const SEARCH_LIMITS = { fileBytes: 2 * 1024 * 1024, totalBytes: 8 * 1024 * 1024 }
 /** Pages read ahead without being asked for more. */
@@ -42,6 +43,8 @@ interface Text {
 export interface Contents {
   parts: Map<string, Part[]>
   pdfs: number
+  /** Stored files that are neither, such as photos. */
+  others: number
   skipped: Array<{ document: Document; reason: 'tooLarge' | 'unreadable' }>
 }
 
@@ -92,6 +95,7 @@ const readings = (text: string) => [
 export class DocumentTexts {
   /** The text files of the last search, by digest. A stored file never changes. */
   #searched = new Map<string, Part[]>()
+  #stopped = false
 
   constructor(
     private readonly services: Services,
@@ -100,6 +104,7 @@ export class DocumentTexts {
   ) {}
 
   stop() {
+    this.#stopped = true
     this.#searched.clear()
     this.pdf.stop()
   }
@@ -131,8 +136,10 @@ export class DocumentTexts {
         skipped.push({ document, reason: 'unreadable' })
       }
     }
+    // The database is closed by now.
+    if (this.#stopped) throw stopped()
     this.#searched = kept
-    return { parts, pdfs, skipped }
+    return { parts, pdfs, others: files.length - pdfs - parts.size - skipped.length, skipped }
   }
 
   async #text(documentId: string, wanted: (pageCount: number) => number[]): Promise<Text> {
