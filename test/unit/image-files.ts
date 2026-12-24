@@ -25,7 +25,9 @@ const codec = async (name: string, script: string, wasm: string): Promise<(...ar
   await module.init(await WebAssembly.compile(readFileSync(join(folder, wasm))))
   return module.default
 }
-export const jpegOf = async (image: Pixels, quality = 92): Promise<Buffer> => Buffer.from(await (await codec('jpeg', 'encode.js', 'codec/enc/mozjpeg_enc.wasm'))(image, { quality }))
+/** Packed the quick way, as a camera does. The other way takes several times as long, and has other marks in the file. */
+export const jpegOf = async (image: Pixels, { progressive = false } = {}): Promise<Buffer> =>
+  Buffer.from(await (await codec('jpeg', 'encode.js', 'codec/enc/mozjpeg_enc.wasm'))(image, { quality: 92, progressive, optimize_coding: progressive }))
 export const webpOf = async (image: Pixels): Promise<Buffer> => Buffer.from(await (await codec('webp', 'encode.js', 'codec/enc/webp_enc_simd.wasm'))(image, { quality: 92 }))
 export const pixelsOf = async (jpeg: Buffer): Promise<Pixels> => (await codec('jpeg', 'decode.js', 'codec/dec/mozjpeg_dec.wasm'))(jpeg.buffer.slice(jpeg.byteOffset, jpeg.byteOffset + jpeg.byteLength))
 

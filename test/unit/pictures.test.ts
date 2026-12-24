@@ -11,6 +11,9 @@ import { type Pixels, jpegClaiming, jpegOf, letters, pixelsOf, pngClaiming, pngO
 import { type Agent, startAgent } from './mcp-agent.js'
 import { pdfOf } from './pdf-files.js'
 
+/** The work itself is large in some of these. Nothing here is proved by the time it takes. */
+const SLOW = 90_000
+
 let boat: Boat
 let agent: Agent
 beforeEach(async () => {
@@ -68,7 +71,7 @@ describe('a photo from a phone', () => {
     expect([part.image.width, part.image.height]).toEqual([800, 450])
     expect(part.said.shown).toBe('The part from 60 to 80 percent across and from 70 to 85 percent down, 800 by 450 pixels. That is all the detail that the file has.')
     expect(letters(part.image, PRINT.length, 200, 200, 2)).toBe(PRINT)
-  })
+  }, SLOW)
 
   it('is shown the right way up, whole or in part, however the camera was held', async () => {
     const upright = write(flat(600, 400, [90, 90, 90, 255]), SERIAL, 40, 300, 4)
@@ -94,7 +97,7 @@ describe('a photo from a phone', () => {
       expect([part.width, part.height], `${orientation}`).toEqual([360, 200])
       expect(letters(part, SERIAL.length, 40, 100, 4), `${orientation}`).toBe(SERIAL)
     }
-  })
+  }, SLOW)
 })
 
 it('shows PNG and WebP, by what is in the file and not by its name, and clear parts as white', async () => {
@@ -130,7 +133,7 @@ it('keeps the answer within what clients take, also for a picture that is all no
   for (let i = 0; i < image.data.length; i++) if (i % 4 < 3) image.data[i] = (noise = (noise * 1103515245 + 12345) & 0x7fffffff) >> 16
   const { jpeg } = await look(await store(pngOf(image), 'image/png', 'noise.png'))
   expect(jpeg.length).toBeLessThanOrEqual(IMAGE_LIMITS.bytes)
-})
+}, SLOW)
 
 it('says why something else cannot be shown, and what can be done instead', async () => {
   const ftyp = (brand: string) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from(`ftyp${brand}\0\0\0\0mif1`, 'latin1')])
@@ -182,7 +185,7 @@ describe('files that are made to do harm', () => {
 
   it('is not misled about the size by what only a decoder passes over', async () => {
     // FF 00 is no segment. A reader that takes it for one lands in the comment, which has the frame header of a small picture.
-    const small = await jpegOf(scene(64, 64))
+    const small = await jpegOf(scene(64, 64), { progressive: true })
     const large = jpegClaiming(small, 9000, 9000)
     const frame = small.subarray(small.indexOf(Buffer.from([0xff, 0xc2])))
     for (const stray of [[0xff, 0x00], [0xff, 0x02], [0xff, 0xff, 0x00], [0xff, 0xbf]]) {
@@ -225,7 +228,7 @@ describe('files that are made to do harm', () => {
     const png = pngClaiming(6000, 4000, Buffer.alloc(24_001 * 4000))
     writeFileSync(path, png)
     await expect(reader.show(path, png.length, all)).rejects.toMatchObject({ message: expect.stringContaining('more time or memory') })
-  })
+  }, SLOW)
 
   it('refuses one that holds less, or something else, than it says', async () => {
     const small = await jpegOf(scene(64, 64))
@@ -263,19 +266,30 @@ describe('files that are made to do harm', () => {
     }
     expect(outcomes.shown).toBeGreaterThan(5)
     expect(outcomes.refused).toBeGreaterThan(5)
-  }, 60_000)
+  }, SLOW)
 
   it('stops at its time in the middle of unpacking, and leaves the server alone', async () => {
     const path = join(boat.dir, 'large')
     const bytes = pngClaiming(5000, 4000, Buffer.alloc(20_001 * 4000))
     writeFileSync(path, bytes)
-    const reader = new ImageReader({ milliseconds: 150 })
-    const since = Date.now()
-    await expect(reader.show(path, bytes.length, { left: 0, top: 0, right: 100, bottom: 100 })).rejects.toMatchObject({ code: 'documentUnreadable', message: expect.stringContaining('more time or memory') })
-    expect(Date.now() - since).toBeLessThan(1500)
+    const all = { left: 0, top: 0, right: 100, bottom: 100 }
+    const reader = new ImageReader({ milliseconds: 1_000_000 })
+    // The clock is moved by hand once the thread has grown, which it does only for the pixels. So nothing depends on how fast the computer is.
+    const now = Date.now.bind(Date)
+    const start = process.memoryUsage.rss()
+    let late = false
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + ((late ||= process.memoryUsage.rss() - start > 40 * 1024 * 1024) ? 2_000_000 : 0))
+    try {
+      await expect(reader.show(path, bytes.length, all)).rejects.toMatchObject({ code: 'documentUnreadable', message: expect.stringContaining('more time or memory') })
+      expect(late).toBe(true)
+    } finally {
+      clock.mockRestore()
+    }
+    // The next one gets its turn, and as much time as it takes.
+    expect(await reader.show(path, bytes.length, all)).toMatchObject({ width: 1568, height: 1254 })
     await expect(new ImageReader({ fileBytes: 10 }).show(path, bytes.length, { left: 0, top: 0, right: 100, bottom: 100 })).rejects.toMatchObject({ code: 'documentUnreadable' })
     await expect(new ImageReader({ pixels: 1_000_000 }).show(path, bytes.length, { left: 0, top: 0, right: 100, bottom: 100 })).rejects.toThrow('5000 by 4000')
-  })
+  }, SLOW)
 
   it('does not unpack a large one while the server has little memory free', async () => {
     const id = await store(await jpegOf(scene(3000, 2000)))
@@ -287,7 +301,7 @@ describe('files that are made to do harm', () => {
       free.mockRestore()
     }
     expect((await look(id)).image.width).toBe(1568)
-  })
+  }, SLOW)
 
   it('takes one file at a time with the PDFs, turns the rest away when too many wait, and stops at once', async () => {
     const turns = new Turns(2)
@@ -308,5 +322,5 @@ describe('files that are made to do harm', () => {
     await new Promise((done) => setTimeout(done, 30))
     images.stop()
     expect(await last).toMatchObject({ code: 'documentReaderBusy' })
-  })
+  }, SLOW)
 })

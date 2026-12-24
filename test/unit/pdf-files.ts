@@ -35,16 +35,43 @@ function assemble(objects: Buffer[]): Buffer {
 }
 const FONT = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
 
+const packs = new Map<number, Buffer>()
+/** This many megabytes of drawing instructions, packed. Kept, because packing takes seconds on a slow computer. */
+function packed(megabytes: number): Buffer {
+  const known = packs.get(megabytes) ?? deflateSync(Buffer.alloc(megabytes * 1024 * 1024, 'BT /F1 9 Tf 10 10 Td (x) Tj ET\n'), { level: 9 })
+  packs.set(megabytes, known)
+  return known
+}
+
 /** A small file with one page that unpacks to this many megabytes of drawing instructions. */
 export function bombPdf(megabytes: number): Buffer {
-  const line = Buffer.from('BT /F1 9 Tf 10 10 Td (x) Tj ET\n')
-  const packed = deflateSync(Buffer.alloc(megabytes * 1024 * 1024, line), { level: 9 })
+  const bomb = packed(megabytes)
   return assemble([
     Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
     Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
     Buffer.from('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>'),
-    Buffer.concat([Buffer.from(`<< /Length ${packed.length} /Filter /FlateDecode >>\nstream\n`), packed, Buffer.from('\nendstream')]),
+    Buffer.concat([Buffer.from(`<< /Length ${bomb.length} /Filter /FlateDecode >>\nstream\n`), bomb, Buffer.from('\nendstream')]),
     Buffer.from(FONT)
+  ])
+}
+
+/** Pages with a line of text each, and in place of null one that takes seconds to read, however fast the computer is. */
+export function slowPdf(texts: Array<string | null>, megabytes = 100): Buffer {
+  const bomb = packed(megabytes)
+  const contents = texts.map((text) =>
+    text === null
+      ? Buffer.concat([Buffer.from(`<< /Length ${bomb.length} /Filter /FlateDecode >>\nstream\n`), bomb, Buffer.from('\nendstream')])
+      : Buffer.from(`<< /Length ${text.length + 33} >>\nstream\nBT /F1 9 Tf 10 700 Td (${text}) Tj ET\nendstream`)
+  )
+  const at = (i: number) => 4 + i * 2
+  return assemble([
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
+    Buffer.from(`<< /Type /Pages /Kids [${texts.map((_, i) => `${at(i)} 0 R`).join(' ')}] /Count ${texts.length} >>`),
+    Buffer.from(FONT),
+    ...contents.flatMap((content, i) => [
+      Buffer.from(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents ${at(i) + 1} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`),
+      content
+    ])
   ])
 }
 

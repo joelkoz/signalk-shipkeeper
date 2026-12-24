@@ -10,7 +10,10 @@ import { decodeText, isPdf, isText, splitText } from '../../src/files/text.js'
 import { rangesText } from '../../src/service/reading.js'
 import { Boat, ann } from './acceptance-boat.js'
 import { type Agent, startAgent } from './mcp-agent.js'
-import { bombPdf, forgedPdf, pdfOf } from './pdf-files.js'
+import { bombPdf, forgedPdf, pdfOf, slowPdf } from './pdf-files.js'
+
+/** The work itself is large in some of these. Nothing here is proved by the time it takes. */
+const SLOW = 90_000
 
 let boat: Boat
 beforeEach(() => void (boat = new Boat('2027-01-15T12:00:00Z')))
@@ -178,7 +181,7 @@ describe('the limits on reading a PDF', () => {
     } finally {
       usage.mockRestore()
     }
-  })
+  }, SLOW)
 
   it('stops a file that unpacks to more memory than allowed, and leaves the process alone', async () => {
     const reader = new PdfReader({ bytes: 60 * 1024 * 1024 })
@@ -197,19 +200,31 @@ describe('the limits on reading a PDF', () => {
     expect(longest).toBeLessThan(1000)
     const [good, length] = file(await pdfOf([page(1)]))
     expect((await reader.read('good', good, length, all)).pages.get(1)).toBe(page(1))
-  })
+  }, SLOW)
 
   it('stops at its time, keeps what was read, and goes on from there', async () => {
-    const [path, size] = file(await pdfOf(Array.from({ length: 1500 }, (_, i) => page(i + 1))))
-    const reader = new PdfReader({ milliseconds: 250 })
-    const counts = [0]
-    for (let i = 0; i < 100 && counts.at(-1)! < 1500; i++) {
-      const known = await reader.read('long', path, size, all).then((text) => text.pages.size, () => counts.at(-1)!)
-      expect(known).toBeGreaterThanOrEqual(counts.at(-1)!)
-      counts.push(known)
+    // The clock and the memory are moved by hand, so that nothing here depends on how fast the computer is.
+    const texts = (what: string) => Array.from({ length: 40 }, (_, i) => (i === 20 ? null : `${what} ${i + 1}`))
+    const [path, size] = file(slowPdf(texts('First')))
+    const reader = new PdfReader({ milliseconds: 1_000_000, pageMilliseconds: Infinity, bytes: 60 * 1024 * 1024 })
+    const text = await reader.read('long', path, size, () => [1])
+    expect([text.pageCount, text.pages.size]).toEqual([40, 1])
+    // Its time is up in the middle of page 21.
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + (text.pages.size === 20 ? 2_000_000 : 0))
+    const memory = vi.spyOn(process.memoryUsage, 'rss').mockReturnValue(10 ** 8)
+    try {
+      expect(await reader.read('long', path, size, all)).toBe(text)
+    } finally {
+      clock.mockRestore()
+      memory.mockRestore()
     }
-    expect(counts.at(-1)).toBe(1500)
-  })
+    expect([...text.pages]).toEqual(texts('First').slice(0, 20).map((t, i) => [i + 1, t]))
+    // Only the rest comes from the file now. Page 21 is given up for the memory it takes.
+    writeFileSync(path, slowPdf(texts('Second')))
+    await reader.read('long', path, size, all)
+    expect([...text.pages.values()]).toEqual([...texts('First').slice(0, 20), ...texts('Second').slice(20)])
+  }, SLOW)
 
   it('takes one file at a time, turns the rest away when too many wait, and stops at once', async () => {
     const reader = new PdfReader({ waiting: 1 })
@@ -226,7 +241,7 @@ describe('the limits on reading a PDF', () => {
     for (const error of await Promise.all(last)) expect(error.code).toBe('documentReaderBusy')
     expect(Date.now() - since).toBeLessThan(1000)
     await expect(new PdfReader({ fileBytes: 10 }).read('large', path, size, all)).rejects.toMatchObject({ code: 'documentUnreadable' })
-  })
+  }, SLOW)
 
   it('forgets the text used longest ago when it keeps too much', async () => {
     const reader = new PdfReader({ kept: 1500 })
