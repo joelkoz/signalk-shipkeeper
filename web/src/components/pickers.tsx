@@ -1,9 +1,10 @@
 // Searchable choices for records. Each shows enough to tell similar names apart.
-import { type ComboboxItem, type ComboboxParsedItem, Group, Select, type SelectProps, Stack, Text } from '@mantine/core'
+import { type ComboboxItem, Group, Select, type SelectProps, Stack, Text } from '@mantine/core'
 import { IconCheck } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useRecords } from '../api/queries'
 import type { TaskTarget } from '../api/types'
+import { byWords } from '../lib/search'
 import { uuid } from '../lib/uuid'
 import { parseTarget, targetValue, useTargets } from './names'
 import { toast } from './toast'
@@ -20,11 +21,6 @@ export interface RecordPickerProps extends PickerProps {
   onChange?(value: string | null): void
 }
 
-const matches = (option: Option, words: string[]) => {
-  const text = `${option.label} ${option.detail ?? ''}`.toLocaleLowerCase()
-  return words.every((w) => text.includes(w))
-}
-const LIMIT = 60
 
 /** The base of the pickers: a search box over labels and their details. */
 export function RecordPicker({ options, loading, ...props }: RecordPickerProps & {
@@ -39,19 +35,11 @@ export function RecordPicker({ options, loading, ...props }: RecordPickerProps &
       // Keeps a long name clear of the button and the arrow. Mantine leaves room only for its own smaller button.
       styles={clearable && value ? { input: { paddingInlineEnd: 76, textOverflow: 'ellipsis' } } : undefined}
       nothingFoundMessage="No match"
-      limit={LIMIT}
       maxDropdownHeight={320}
       checkIconPosition="right"
       placeholder={options === undefined || loading ? 'Loading…' : 'Search'}
       data={(options ?? []) as SelectProps['data']}
-      filter={({ options: all, search }) => {
-        const words = search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
-        return all.flatMap((o): ComboboxParsedItem[] => {
-          if (!('group' in o)) return matches(o, words) ? [o] : []
-          const items = o.items.filter((i) => matches(i, words))
-          return items.length ? [{ ...o, items }] : []
-        })
-      }}
+      filter={byWords}
       renderOption={({ option, checked }) => (
         <Group justify="space-between" wrap="nowrap" mih={36} flex={1}>
           <Stack gap={0}>

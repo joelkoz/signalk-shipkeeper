@@ -79,7 +79,7 @@ it('sends every list that can grow in pages, and names the rest (D102)', () => {
   const whole = TOOLS.filter((t) => t.output && !t.pages && holds(t.output)).map((t) => t.name)
   // Lists that cannot grow long, that say how many there are in all, or that a decision has to cover from end to end.
   expect(whole.sort()).toEqual([
-    'find_in_document',    'get_component', 'get_dashboard', 'get_equipment_overview', 'get_forecast', 'get_generation_status', 'get_model', 'get_recommendation', 'get_schedule', 'get_task', 'get_task_item', 'preview_meter_review',
+    'find_equipment_by_link', 'find_in_document', 'get_component', 'get_dashboard', 'get_equipment_overview', 'get_forecast', 'get_generation_status', 'get_model', 'get_recommendation', 'get_schedule', 'get_task', 'get_task_item', 'preview_meter_review',
     'preview_retirement', 'read_document', 'retire_component', 'review_model_change', 'review_recommendation_change', 'review_recommendation_removal',
     'review_retirement', 'review_schedule_change', 'search_everything'
   ])
@@ -98,6 +98,14 @@ it('tells an agent that cannot load skills how to look into a problem, with tool
   const named = instructionsFor(true).match(/\b[a-z]+_[a-z_]+\b/g)!.filter((word) => word !== 'get_')
   expect(named.filter((word) => !names.has(word))).toEqual([])
   expect(named).toEqual(expect.arrayContaining(['search_everything', 'get_equipment_overview', 'get_task']))
+})
+
+it('D111: tells every agent to trace a circuit in signalk-wiring, which is recommended and never required', () => {
+  for (const write of [true, false]) expect(instructionsFor(write)).toMatch(/electrical fault.* signalk-wiring .*if this server has it.*find_equipment_by_link/)
+  const { signalk, dependencies, peerDependencies = {} } = JSON.parse(readFileSync('package.json', 'utf8'))
+  expect(signalk.recommends).toEqual(['signalk-wiring'])
+  expect(signalk).not.toHaveProperty('requires')
+  expect(Object.keys({ ...dependencies, ...peerDependencies })).not.toContain('signalk-wiring')
 })
 
 it('names only tools that exist in the docs', () => {

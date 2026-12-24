@@ -335,7 +335,7 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   ComponentInstance: obj(componentFields, 'One physical unit of equipment. It keeps its ID when it moves. A replacement is a new unit with a new ID.'),
   FoundComponent: obj(
-    { ...componentFields, foundIn: opt(list(ref('Excerpt'), 'Only for a search. Where its words were found in the notes, for those that nothing else has. It is not part of the record, so leave it out when you send that back.')) },
+    { ...componentFields, foundIn: opt(list(ref('Excerpt'), 'Only for a search. Where its words were found in the notes or the links, for those that nothing else has. It is not part of the record, so leave it out when you send that back.')) },
     'One physical unit of equipment, as a search finds it.'
   ),
   ComponentLink: obj(
@@ -736,7 +736,7 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   Excerpt: obj(
     {
-      field: str("The field, such as description, notes or completion.notes, which are the notes on the service. content is what a text file says."),
+      field: str("The field, such as description, notes, links or completion.notes, which are the notes on the service. content is what a text file says."),
       part: opt(int('Only for content: which part of the file. readDocument reads it with this number as from.')),
       text: str('The text around the words, with … where something is left out.')
     },
@@ -801,7 +801,7 @@ export const SCHEMAS: Record<string, Schema> = {
     'A schedule in a short row.'
   ),
   ComponentBrief: obj(
-    { ...componentBrief, foundIn: opt(list(ref('Excerpt'), 'Only for a search. Where its words were found in the notes, for those that this row does not show.')) },
+    { ...componentBrief, foundIn: opt(list(ref('Excerpt'), 'Only for a search. Where its words were found in the notes or the links, for those that this row does not show.')) },
     'A unit in a short row.'
   ),
   DocumentBrief: obj(
@@ -955,6 +955,22 @@ export const SCHEMAS: Record<string, Schema> = {
       documents: section('RelatedDocumentBrief', 'Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest.')
     },
     'Everything about one unit, the first rows of each kind. Totals count all of them.'
+  ),
+  LinkedEquipment: obj(
+    {
+      about: opt(str('What it means that a target has no units. Only when one has none.')),
+      targets: list(
+        obj({
+          target: str('The target, as you sent it.'),
+          units: list(
+            obj({ ...componentBrief, linkLabel: opt(str('What the unit calls this link.')) }),
+            'Every unit with a link to it, retired ones last. Several can share one. Empty when no link is recorded, which says nothing about the history.'
+          )
+        }),
+        'One for each target, in the order you sent them.'
+      )
+    },
+    'The units that link to something else on the Signal K server.'
   ),
   SearchResult: obj(
     {

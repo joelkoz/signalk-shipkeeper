@@ -189,6 +189,25 @@ describe('on a secured server', () => {
     expect((await agent.call('get_task', { id: ids.task })).completion).toMatchObject({ recorderId: 'second' })
   })
 
+  it('D111: finds units by their links from a read-only account, over REST and MCP alike', async () => {
+    const link = { kind: 'signalkResource', target: 'wiringDevices/bus-4', label: 'Port bus' }
+    const { revision } = await agent.call('get_component', { id: ids.port })
+    await agent.call('put_component', { id: ids.port, record: { revision, links: [link] } })
+    const reader = await connect(server, 'reader')
+    const targets = [link.target, 'wiringDevices/none']
+    const answer = await reader.call('find_equipment_by_link', { targets })
+    expect(answer).toMatchObject({ about: expect.stringContaining('no link recorded'), targets: [{ target: link.target, units: [{ id: ids.port, linkLabel: 'Port bus' }] }, { target: 'wiringDevices/none', units: [] }] })
+    const rest = await server.request(`${PLUGIN_BASE}/equipment/by-link`, { as: 'reader', method: 'POST', body: { targets } })
+    expect([rest.status, rest.body]).toEqual([200, answer])
+    for (const wrong of [{ targets: [] }, { targets: Array(51).fill(link.target) }, { targets, kind: 'web' }, {}]) {
+      expect((await reader.refusal('find_equipment_by_link', wrong)).code).toBe('invalidInput')
+      expect((await server.request(`${PLUGIN_BASE}/equipment/by-link`, { as: 'reader', method: 'POST', body: wrong })).status).toBe(400)
+    }
+    // Nothing on this server has wiring records, and nothing here needs them.
+    expect((await reader.call('search_everything', { search: 'wiringDevices/bus-4' })).equipment.items).toMatchObject([{ id: ids.port }])
+    await reader.client.close()
+  })
+
   it('shows REST the same records, and returns files and field errors', async () => {
     const rest = await server.request(`${PLUGIN_BASE}/history`, { as: 'reader' })
     expect(await agent.call('list_service_history', { full: true })).toEqual({ shown: 'All 3.', ...rest.body })

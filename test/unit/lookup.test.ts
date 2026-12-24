@@ -184,6 +184,39 @@ describe('one search over everything (D103)', () => {
     expect(ask('getEquipmentOverview', { componentId: boat.component('Bare unit') }).unit).not.toHaveProperty('links')
   })
 
+  it('D111: finds the units that link to each of several targets, on board or not, and explains an empty answer', async () => {
+    const wiring = (id: string, label: string | null = null) => ({ kind: 'signalkResource' as const, target: `wiringDevices/${id}`, label })
+    const path = { kind: 'signalkPath' as const, target: 'electrical.dcdc.7.current', label: null }
+    const old = boat.component('Air Handler', { links: [wiring('cooler', 'Breaker 4')] })
+    const current = boat.component('Compressor', { links: [path, wiring('cooler')] })
+    const fuse = boat.component('Main Fuse', { links: [wiring('fuse')] })
+    boat.services.lifecycle.retire(fuse, { requestId: randomUUID(), expectedRevision: 1 } as never)
+    boat.services.lifecycle.retire(old, { requestId: randomUUID(), expectedRevision: 1 } as never)
+    const by = (args: object) => ask('findEquipmentByLink', args)
+    const units = (answer: any) => answer.targets.map((t: any) => t.units.map((u: any) => u.id))
+
+    const all = by({ targets: ['wiringDevices/fuse', 'wiringDevices/nowhere', 'wiringDevices/cooler'] })
+    expect(all.targets.map((t: any) => t.target)).toEqual(['wiringDevices/fuse', 'wiringDevices/nowhere', 'wiringDevices/cooler'])
+    expect(units(all)).toEqual([[fuse], [], [current, old]])
+    expect(all.targets[2].units).toMatchObject([{ displayName: 'Compressor', status: 'installed' }, { displayName: 'Air Handler', status: 'retired', linkLabel: 'Breaker 4' }])
+    expect(all.targets[2].units[0]).not.toHaveProperty('linkLabel')
+    expect(all.about).toMatch(/no link recorded.*not mean.*no history.*search_everything/)
+    // Nothing to explain when each has a unit.
+    expect(by({ targets: ['wiringDevices/fuse'] })).not.toHaveProperty('about')
+    // The whole target or nothing.
+    expect(units(by({ targets: ['fuse', 'wiringDevices/FUSE', 'wiringDevices/cool', path.target] }))).toEqual([[], [], [], [current]])
+    expect(units(by({ targets: [path.target, 'wiringDevices/fuse'], kind: 'signalkResource' }))).toEqual([[], [fuse]])
+
+    expect((await askAll('searchEverything', { search: 'wiringDevices/fuse' })).equipment).toMatchObject({ total: 1, items: [{ id: fuse, foundIn: [{ field: 'links', text: 'wiringDevices/fuse' }] }] })
+    expect((await askAll('searchEverything', { search: 'breaker' })).equipment.items).toMatchObject([{ id: old, foundIn: [{ field: 'links', text: 'Breaker 4: wiringDevices/cooler' }] }])
+  })
+
+  it('D111: finds by a name with brackets in it', async () => {
+    const id = boat.component('Kestrel 900', { notes: 'Supply for the pump controls' })
+    expect((await askAll('searchEverything', { search: 'Kestrel 900 (pump supply)' })).equipment.items).toMatchObject([{ id }])
+    expect((await askAll('searchEverything', { search: '(?)' })).total).toBe(0)
+  })
+
   it('D108: finds a word that is only inside a text file, with the part to read', async () => {
     const filler = Array.from({ length: 300 }, (_, i) => `${i}: checked the bilge and the lights`).join('\n')
     const chat = await store('Messages with the yard', `${filler}\nThe gasket weeps at the elbow.\n`)

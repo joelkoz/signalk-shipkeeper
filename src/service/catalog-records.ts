@@ -22,6 +22,7 @@ import {
 } from './catalog-collection.js'
 import { type Core, RESOURCES } from './core.js'
 import { invalid } from './errors.js'
+import { type Field, fold, wordsOf } from './search.js'
 
 export interface CatalogHooks {
   /** A component has its first model. Runs inside the write that assigned it. */
@@ -198,6 +199,23 @@ export function linkList(value: unknown, field: string): ComponentLink[] {
     seen.add(`${kind} ${target}`)
   }
   return links
+}
+
+/**
+ * The links of a unit, for a search (D111). Part of a label is enough, as everywhere.
+ * A target is an address, so it takes all of it, or the whole ID of a resource. The
+ * parts say nothing about the unit: many units share a type of resource, and any
+ * number can occur in an ID by chance. An ID with spaces counts word by word.
+ */
+export function linksField(links: ComponentLink[]): Field | null {
+  if (!links.length) return null
+  const has = ({ kind, target, label }: ComponentLink, word: string) =>
+    fold(label ?? '').includes(word) || wordsOf(target).includes(word) || (kind === 'signalkResource' && wordsOf(target.slice(target.indexOf('/') + 1)).includes(word))
+  return {
+    has: (word) => links.some((link) => has(link, word)),
+    // One link for each word explains the match.
+    quote: (words) => [...new Set(words.map((word) => links.find((link) => has(link, word))!))].map(({ target, label }) => (label ? `${label}: ${target}` : target)).join(', ')
+  }
 }
 
 export const components = (core: Core, hooks: CatalogHooks) =>

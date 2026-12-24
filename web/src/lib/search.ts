@@ -1,8 +1,25 @@
+import type { ComboboxItem, ComboboxParsedItem, OptionsFilter } from '@mantine/core'
+
 const fold = (text: string | null | undefined) => (text ?? '').normalize('NFC').toLocaleLowerCase()
+/** What can stand around a word without being part of it. In “#2” and “50%” the sign is, as symbols such as + and ° are. */
+const PUNCTUATION = /[^\P{P}#%]|[`´]/u
+function bare(word: string): string {
+  const letters = [...word]
+  let [from, to] = [0, letters.length]
+  while (from < to && PUNCTUATION.test(letters[from]!)) from++
+  while (to > from && PUNCTUATION.test(letters[to - 1]!)) to--
+  return letters.slice(from, to).join('')
+}
+/** The words of a search, without the punctuation around them, as src/service/search.ts has it (D111). One of punctuation alone looks for that. */
+export function wordsOf(search: string | undefined): string[] {
+  const typed = fold(search).split(/\s+/).filter(Boolean)
+  const words = typed.map(bare).filter(Boolean)
+  return [...new Set(words.length ? words : typed)]
+}
 /** Whether every word of a search occurs somewhere in these texts, in any order and ignoring case, as the server searches (D100). */
 export function finds(search: string | undefined, ...texts: (string | null | undefined)[]): boolean {
   const folded = texts.map(fold)
-  return fold(search).split(/\s+/).every((word) => folded.some((text) => text.includes(word)))
+  return wordsOf(search).every((word) => folded.some((text) => text.includes(word)))
 }
 
 const AROUND = 50
@@ -12,7 +29,7 @@ const PIECES = 3
 export function excerptOf(search: string, text: string, ...shown: (string | null | undefined)[]): string {
   const plain = text.normalize('NFC').replace(/\s+/g, ' ').trim()
   const folded = fold(plain)
-  const words = fold(search).split(/\s+/).filter((word) => word && !finds(word, ...shown))
+  const words = wordsOf(search).filter((word) => !shown.some((text) => fold(text).includes(word)))
   const pieces: [from: number, to: number][] = []
   for (const [at, length] of words.map((word) => [folded.indexOf(word), word.length] as const).filter(([at]) => at >= 0).sort(([a], [b]) => a - b)) {
     // Starts and ends between words, unless that would cut off what was found.
@@ -26,4 +43,20 @@ export function excerptOf(search: string, text: string, ...shown: (string | null
   }
   if (!pieces.length) return ''
   return `${pieces[0]![0] > 0 ? '… ' : ''}${pieces.map(([from, to]) => plain.slice(from, to)).join(' … ')}${pieces.at(-1)![1] < plain.length ? ' …' : ''}`
+}
+
+/** Finds choices in a list as every other search does (D100), by their label and what is beneath it. A filter has to keep to the limit itself. */
+export const byWords: OptionsFilter = ({ options, search, limit }) => {
+  const fits = (option: ComboboxItem & { detail?: string }) => finds(search, option.label, option.detail)
+  let left = limit
+  const take = (items: ComboboxItem[]) => {
+    const taken = items.filter(fits).slice(0, left)
+    left -= taken.length
+    return taken
+  }
+  return options.flatMap((o): ComboboxParsedItem[] => {
+    if (!('group' in o)) return take([o])
+    const items = take(o.items)
+    return items.length ? [{ ...o, items }] : []
+  })
 }

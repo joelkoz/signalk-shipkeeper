@@ -11,6 +11,7 @@ import { SaveForm } from '../../components/SaveForm'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
+import { byWords } from '../../lib/search'
 import { uuid } from '../../lib/uuid'
 import { useDiscard } from '../records/useDiscard'
 
@@ -79,7 +80,7 @@ export function SystemsPicker({ value, onChange, error, ...props }: { value: str
   }
   return (
     <MultiSelect
-      {...props} searchable clearable limit={60} data={options} value={value} onChange={(v) => void choose(v)} searchValue={search} onSearchChange={setSearch}
+      {...props} searchable filter={byWords} clearable limit={60} data={options} value={value} onChange={(v) => void choose(v)} searchValue={search} onSearchChange={setSearch}
       placeholder={value.length ? undefined : 'Search'} nothingFoundMessage="No match" disabled={save.busy} error={problem(save.error, error)}
     />
   )

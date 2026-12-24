@@ -1,13 +1,13 @@
 // Every ShipKeeper operation, declared once. REST routes, request validation,
 // the OpenAPI document, client types and MCP tools are all generated from here.
 import { open } from 'node:fs/promises'
-import { CATEGORIES, PRIORITIES, SEVERITIES, type WorkStatus } from '../domain/types.js'
+import { CATEGORIES, LINK_KINDS, PRIORITIES, SEVERITIES, type WorkStatus } from '../domain/types.js'
 import { type Caller, RESOURCE_TYPES, type ResourceType } from '../service/core.js'
 import { type Download, exportHistory, previewExport } from '../export/export.js'
 import { fileMissing } from '../files/store.js'
 import { previewMeterReview } from '../service/meter-preview.js'
 import type { BriefName } from '../service/briefs.js'
-import { equipmentOverview, searchEverything } from '../service/lookup.js'
+import { equipmentByLink, equipmentOverview, searchEverything } from '../service/lookup.js'
 import type { Services } from '../service/services.js'
 import { type Property, type Schema, bool, date, inputList, instant, int, list, nullable, num, obj, oneOf, opt, ref, refTo, str, uuid } from './schema.js'
 import { resourceInput } from './validate.js'
@@ -208,7 +208,7 @@ export const OPERATIONS: Operation[] = [
     id: 'searchEverything', method: 'get', path: '/search', access: 'read', tag: 'Overview', everyday: true,
     summary: 'Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.',
     description:
-      'Retired units are included. It looks in names, identities, titles, descriptions and notes, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.',
+      'Retired units are included. It looks in names, identities, titles, descriptions, notes and links, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.',
     query: {
       search: str('Up to eight words that must all occur in one record or its file, in any order and ignoring case.', { minLength: 1, maxLength: 200 }),
       limit: opt(int('Rows of each kind.', { minimum: 1, maximum: 50, default: 10 }))
@@ -229,6 +229,17 @@ export const OPERATIONS: Operation[] = [
     run: ({ services }, a) => equipmentOverview(services, a.componentId, a)
   },
   {
+    id: 'findEquipmentByLink', method: 'post', path: '/equipment/by-link', access: 'read', tag: 'Equipment', everyday: true,
+    summary: 'Find the units that link to devices of signalk-wiring, to other Signal K resources or to Signal K paths. Up to 50 at once.',
+    description: 'It lists retired units too, as a part that failed often is one.',
+    body: {
+      targets: { ...list(str('Such as wiringDevices/3f2a or electrical.batteries.house.voltage.', { minLength: 1, maxLength: 1000 }), 'Whole targets. Part of one finds nothing.'), minItems: 1, maxItems: 50 },
+      kind: opt(oneOf(LINK_KINDS, 'Both when left out.'))
+    },
+    response: ref('LinkedEquipment'),
+    run: ({ services }, a) => equipmentByLink(services, a.targets, a.kind)
+  },
+  {
     id: 'exploreEquipment', method: 'get', path: '/equipment', access: 'read', tag: 'Equipment',
     summary: 'Find equipment by system, location, assembly and text. Filters combine, and each unit appears once.',
     description: 'Only installed units are listed unless you ask for others. hiddenByStatus counts the matches left out for that reason.',
@@ -236,7 +247,7 @@ export const OPERATIONS: Operation[] = [
       systemId: opt(uuid('Includes systems beneath it.')),
       locationId: opt(uuid('Includes locations beneath it.')),
       assemblyId: opt(uuid('A unit and all of its parts.')),
-      search: words('the name, manufacturer, model number, variant, serial number or notes'),
+      search: words('the name, manufacturer, model number, variant, serial number, notes or links'),
       status: opt(oneOf(['installed', 'retired', 'all'], 'Defaults to installed.')),
       ...page
     },

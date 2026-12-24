@@ -435,7 +435,7 @@ export interface paths {
         };
         /**
          * Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.
-         * @description Retired units are included. It looks in names, identities, titles, descriptions and notes, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.
+         * @description Retired units are included. It looks in names, identities, titles, descriptions, notes and links, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.
          */
         get: operations["searchEverything"];
         put?: never;
@@ -460,6 +460,26 @@ export interface paths {
         get: operations["getEquipmentOverview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugins/signalk-shipkeeper/equipment/by-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find the units that link to devices of signalk-wiring, to other Signal K resources or to Signal K paths. Up to 50 at once.
+         * @description It lists retired units too, as a part that failed often is one.
+         */
+        post: operations["findEquipmentByLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1870,7 +1890,7 @@ export interface components {
             notes: string | null;
             /** @description Where else this unit is found, such as its live values. A list replaces the one before. */
             links: components["schemas"]["ComponentLink"][];
-            /** @description Only for a search. Where its words were found in the notes, for those that nothing else has. It is not part of the record, so leave it out when you send that back. */
+            /** @description Only for a search. Where its words were found in the notes or the links, for those that nothing else has. It is not part of the record, so leave it out when you send that back. */
             foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description A link from a unit to something else on the Signal K server. */
@@ -2820,7 +2840,7 @@ export interface components {
         };
         /** @description A piece of a record in which words of a search were found. */
         Excerpt: {
-            /** @description The field, such as description, notes or completion.notes, which are the notes on the service. content is what a text file says. */
+            /** @description The field, such as description, notes, links or completion.notes, which are the notes on the service. content is what a text file says. */
             field: string;
             /** @description Only for content: which part of the file. readDocument reads it with this number as from. */
             part?: number;
@@ -3033,7 +3053,7 @@ export interface components {
             hasNotes?: boolean;
             /** @description How many links it has. */
             links?: number;
-            /** @description Only for a search. Where its words were found in the notes, for those that this row does not show. */
+            /** @description Only for a search. Where its words were found in the notes or the links, for those that this row does not show. */
             foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description A document in a short row. */
@@ -3456,6 +3476,56 @@ export interface components {
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["RelatedDocumentBrief"][];
             };
+        };
+        /** @description The units that link to something else on the Signal K server. */
+        LinkedEquipment: {
+            /** @description What it means that a target has no units. Only when one has none. */
+            about?: string;
+            /** @description One for each target, in the order you sent them. */
+            targets: {
+                /** @description The target, as you sent it. */
+                target: string;
+                /** @description Every unit with a link to it, retired ones last. Several can share one. Empty when no link is recorded, which says nothing about the history. */
+                units: {
+                    /**
+                     * Format: uuid
+                     * @description Stable ID. It never changes.
+                     */
+                    id: string;
+                    /** @description Name that tells this unit apart. */
+                    displayName: string;
+                    /**
+                     * @description Whether it is on board.
+                     * @enum {string}
+                     */
+                    status: "installed" | "retired";
+                    /** @description From the model. */
+                    manufacturer?: string;
+                    /** @description From the model. */
+                    modelNumber?: string;
+                    /** @description From the model. */
+                    variant?: string;
+                    /** @description Serial number. */
+                    serialNumber?: string;
+                    /** @description Name of where it is, or last was. */
+                    location?: string;
+                    /** @description Names of its systems. */
+                    systems?: string[];
+                    /** @description Name of the unit it is part of. */
+                    partOf?: string;
+                    /**
+                     * Format: date
+                     * @description When a retired unit was removed.
+                     */
+                    removedOn?: string;
+                    /** @description It has notes, which the whole record holds. */
+                    hasNotes?: boolean;
+                    /** @description How many links it has. */
+                    links?: number;
+                    /** @description What the unit calls this link. */
+                    linkLabel?: string;
+                }[];
+            }[];
         };
         /** @description What a search finds, by kind. Each kind has its own total, and the first of its matches. */
         SearchResult: {
@@ -6051,6 +6121,81 @@ export interface operations {
             };
         };
     };
+    findEquipmentByLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Whole targets. Part of one finds nothing. */
+                    targets: string[];
+                    /**
+                     * @description Both when left out.
+                     * @enum {string}
+                     */
+                    kind?: "signalkPath" | "signalkResource";
+                };
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedEquipment"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not have permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A record does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request conflicts with the current state. Refresh and review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     exploreEquipment: {
         parameters: {
             query?: {
@@ -6060,7 +6205,7 @@ export interface operations {
                 locationId?: string;
                 /** @description A unit and all of its parts. */
                 assemblyId?: string;
-                /** @description Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number or notes. */
+                /** @description Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number, notes or links. */
                 search?: string;
                 /** @description Defaults to installed. */
                 status?: "installed" | "retired" | "all";

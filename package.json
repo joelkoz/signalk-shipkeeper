@@ -36,6 +36,9 @@
   "signalk": {
     "displayName": "ShipKeeper",
     "appIcon": "assets/icon.svg",
+    "recommends": [
+      "signalk-wiring"
+    ],
     "screenshots": [
       "./docs/screenshots/1_dashboard.png",
       "./docs/screenshots/2_equipment.png",

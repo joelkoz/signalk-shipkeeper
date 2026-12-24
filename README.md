@@ -90,7 +90,7 @@ Don't worry if you have only some of these, or none. The agent asks where else y
 
 ## Asking an AI agent about a problem
 
-An agent that supports MCP can look things up for you: what was done to a pump, by whom, what is still open and which papers there are. Connect it to this address on your own Signal K server:
+An agent that supports MCP can look things up for you: what was done to a pump, by whom, what is still open and which papers there are. For an electrical fault it can also trace the circuit, if you keep your boat's wiring in the [signalk-wiring](https://github.com/BoatHacks/signalk-wiring) plugin and link your equipment to its devices there. Connect it to this address on your own Signal K server:
 
 ```
 http://<your server>:3000/plugins/signalk-shipkeeper/mcp

@@ -125,6 +125,26 @@ it.each(['phone', 'desktop'] as Size[])('D110, D100: finds a unit by its notes a
   await page.context().close()
 })
 
+it('D111, D100: finds units and choices by word, with brackets and other punctuation around them', async () => {
+  const id = await add('Kestrel 900', { notes: 'Supply for the pump controls' })
+  await app.api.create('shipkeeperDocuments', { title: 'Wiring sketch of the bow', type: 'drawing', sourceKind: 'external', locator: 'Binder 3' })
+  const page = await open('#/equipment', 'desktop')
+  await page.getByRole('searchbox', { name: 'Search equipment' }).fill('Kestrel 900 (pump supply)')
+  await page.getByRole('list', { name: 'Equipment', exact: true }).getByRole('link', { name: /^Kestrel 900/ }).waitFor()
+  // One box chooses a single place, and one several systems. They search alike.
+  await page.goto(`${page.url().split('#')[0]}#/equipment/${id}/edit`)
+  await page.getByRole('combobox', { name: 'Location' }).fill('(forward), engine')
+  await page.getByRole('option', { name: 'Engine Room › Forward' }).filter({ visible: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('combobox', { name: 'Systems' }).fill('“electrical”')
+  await page.getByRole('option', { name: 'Electrical', exact: true }).filter({ visible: true }).waitFor()
+  await page.goto(`${page.url().split('#')[0]}#/equipment/models/${ids.model}`)
+  await page.getByRole('button', { name: 'Link a document' }).first().click()
+  await page.getByRole('combobox', { name: 'Document' }).fill('bow (wiring)')
+  await page.getByRole('option', { name: 'Wiring sketch of the bow (drawing)' }).filter({ visible: true }).waitFor()
+  await page.context().close()
+})
+
 it.each([['phone', true], ['desktop', false]] as [Size, boolean][])('D110: offers the links for a replacement, and leaves the notes with the old unit (%s)', async (size, dark) => {
   const id = await add(`Heater ${size}`, { notes: 'Trips above 60 °C', links: LINKS })
   const page = await open(`#/equipment/${id}/replace`, size, dark)

@@ -32,14 +32,40 @@ export interface Part {
   folded: string
 }
 type Text = string | null | undefined
+/** A field that decides itself which words are in it, and what to quote for them. */
+export interface Field {
+  has(word: string): boolean
+  quote(words: string[]): string
+}
+function textField(text: string): Field {
+  const folded = fold(text)
+  return { has: (word) => folded.includes(word), quote: (words) => excerptOf(text, words) }
+}
 
 /** Characters shown on each side of a word that was found. */
 const AROUND = 60
 /** Words far apart in one text each get a piece of their own, up to this many. */
 const PIECES = 3
 
-/** Each different word of a search, folded. None for an empty search, which finds everything. */
-export const wordsOf = (search: string | undefined): string[] => [...new Set(fold(search ?? '').split(/\s+/).filter(Boolean))]
+/** What can stand around a word without being part of it. In “#2” and “50%” the sign is, as symbols such as + and ° are. */
+const PUNCTUATION = /[^\P{P}#%]|[`´]/u
+function bare(word: string): string {
+  const letters = [...word]
+  let [from, to] = [0, letters.length]
+  while (from < to && PUNCTUATION.test(letters[from]!)) from++
+  while (to > from && PUNCTUATION.test(letters[to - 1]!)) to--
+  return letters.slice(from, to).join('')
+}
+/**
+ * Each different word of a search, folded, without the punctuation around it (D111).
+ * None for an empty search, which finds everything. One of punctuation alone looks
+ * for that, because it must not find everything too. web/src/lib/search.ts does the same.
+ */
+export function wordsOf(search: string | undefined): string[] {
+  const typed = fold(search ?? '').split(/\s+/).filter(Boolean)
+  const words = typed.map(bare).filter(Boolean)
+  return [...new Set(words.length ? words : typed)]
+}
 
 /** The text around the first occurrence of each of these words, with … where something is left out. */
 export function excerptOf(original: string, words: string[]): string {
@@ -77,23 +103,23 @@ export function excerptOf(original: string, words: string[]): string {
  * else would look like a mistake without it. `content` is looked at last, for the
  * words that nothing else has, and the excerpt says in which part they are.
  */
-export function finder(search: string | undefined): (shown: Text[], others?: Record<string, Text>, content?: Part[]) => Excerpt[] | null {
+export function finder(search: string | undefined): (shown: Text[], others?: Record<string, Text | Field>, content?: Part[]) => Excerpt[] | null {
   const words = wordsOf(search)
   if (!words.length) return () => []
   return (shown, others = {}, content = []) => {
     const inSight = shown.map((text) => fold(text ?? ''))
-    const hidden = Object.entries(others).flatMap(([field, text]) => (text ? [{ field, text, folded: fold(text), words: [] as string[] }] : []))
+    const hidden = Object.entries(others).flatMap(([field, value]) => (value ? [{ field, ...(typeof value === 'string' ? textField(value) : value), words: [] as string[] }] : []))
     const rest: string[] = []
     for (const word of words) {
       if (inSight.some((text) => text.includes(word))) continue
-      const place = hidden.find((h) => h.folded.includes(word))
+      const place = hidden.find((h) => h.has(word))
       if (place) place.words.push(word)
       else rest.push(word)
     }
     const inside = placesOf(rest, content)
     if (!inside) return null
     return [
-      ...hidden.filter((h) => h.words.length).map(({ field, text, words }) => ({ field, text: excerptOf(text, words) })),
+      ...hidden.filter((h) => h.words.length).map(({ field, quote, words }) => ({ field, text: quote(words) })),
       ...inside.map(({ part, words }) => ({ field: 'content', part: part + 1, text: excerptOf(content[part]!.text, words) }))
     ]
   }

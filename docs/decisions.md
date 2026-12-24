@@ -24,7 +24,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D68–D73 | Nightly processing and failures |
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
-| D100–D104 | Searching, and MCP for agents that look into a problem |
+| D100–D111 | Searching, notes and links on equipment, and MCP for agents |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1298,7 +1298,7 @@ A gives up what a good agent is for: adding a task, and recording work and notes
 
 D101 rejected B because it hides what ShipKeeper can do, and because a client cannot tell a look from a deletion when both go through one tool. C has neither fault. The tools for most sessions are in the list with everything they take. The names of all the others are in the description of `describe_tools`, which every client shows to its agent. Three run tools keep reading, writing and deleting apart.
 
-**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 46 KB for a writer and 19 KB for a reader. (With D109 and D110 it is 30 tools, 49 KB and 20 KB.)
+**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 46 KB for a writer and 19 KB for a reader. (With D109, D110 and D111 it is 31 tools, 50 KB and 21 KB.)
 
 - An operation says itself that it is an everyday one, or a destructive one, where it is declared. The generated reference documents every tool, and how each is reached.
 - `describe_tools` gives the description and the arguments of up to 20 tools in one call. A name that is wrong, or that the account may not use, is listed apart and does not cost the others. Without names it gives one line about each.
@@ -1415,6 +1415,28 @@ A would tie ShipKeeper to one plugin. With C nobody could follow a link without 
 - The setup toolkit carries both like any other value of a unit.
 - **Schema version 6** adds two columns and changes no other value. An older ShipKeeper refuses a database of a newer version, so going back needs a copy from before.
 
+## D111 · From a circuit to the units on it (accepted)
+
+Settled with the owner on December 24, 2026. For an electrical fault an agent should trace the circuit in the wiring records, and look in ShipKeeper for clues and history. With D110 a unit could link to a device in the signalk-wiring plugin. But nobody who had the device could find the unit, and nothing told an agent where to trace a circuit.
+
+**Question.** How does someone who has a device find its unit?
+
+- A. A filter on the list of components, by the target of a link. (rejected)
+- **B. An operation of its own that takes several targets.** (chosen)
+- C. Only the search over everything. (rejected as the only way)
+
+A traced circuit has several devices. With A or C each would take a call of its own. In the answer to a filter nobody could tell which unit belongs to which device, or which device has none. A would also have to list what most of its rows leave out: the link itself.
+
+**Decision.** `findEquipmentByLink` takes up to 50 targets and answers for each in the order given: the units that link to it as short rows, on board or retired, with the label of the link. It is an everyday tool (D105), because an agent needs it in the middle of a search for a fault. It adds 0.8 KB to the tool list. The rest:
+
+- The whole target has to match. Several units can share one. No target is looked up in the plugin that it is from, so an answer does not depend on whether that plugin is there.
+- A target without a unit gives an empty list, and the answer says in words that no link is recorded and that the unit can still be found by name. It must not read as “nothing ever happened to it”.
+- It is a POST that only reads, like a review. A target can hold a comma, which would cut a list in an address in two.
+- **The search over everything and the one for equipment find a unit by its links too,** and quote the link. A word can be part of the label. Of the target it has to be the whole, or the whole ID of a resource. Otherwise “wiring” would find every unit that is linked to a device there, and “12” any unit with those digits in an ID. The equipment list in the webapp does not search the links.
+- **Punctuation around a word of a search does not count,** so “supply)” finds “supply”. Inside a word it stays, as in “Class-T” or “5/16”. This holds for every search on the server and in the webapp, and for its boxes to choose from a list, some of which still looked for the text as one phrase. The signs in “#2” and “50%” are kept, and so are symbols such as + and °. A search for punctuation alone looks for just that, because it must not find everything.
+- **The instructions name signalk-wiring.** The first draft spoke of “wiring records” in general. The owner chose to name the plugin, since it is the only one known that keeps them. An agent is told to trace the circuit there if the server has it, and never from systems or locations, which say what belongs together and not how it is wired. The troubleshooting skill has the steps, and says what to do without the plugin. It asks for a trace in one direction, because one in both can return most of the boat.
+- ShipKeeper lists signalk-wiring under `recommends`, so the App Store suggests it. No code requires or calls it.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, and D110 adds notes and links to equipment. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, and D111 finds units by their links and names signalk-wiring as the place to trace a circuit. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

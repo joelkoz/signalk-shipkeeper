@@ -72,7 +72,7 @@ Returns { evaluatedAt: string (date-time); vesselDate: string (date); outstandin
 
 ### search_everything
 
-Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part. Retired units are included. It looks in names, identities, titles, descriptions and notes, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which read_document reads from that part. It does not look inside PDFs: use find_in_document for those. Try one or two words, and other names for the same thing. Part of a word is enough.
+Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part. Retired units are included. It looks in names, identities, titles, descriptions, notes and links, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which read_document reads from that part. It does not look inside PDFs: use find_in_document for those. Try one or two words, and other names for the same thing. Part of a word is enough.
 
 Access: read. In the tool list. REST operation: searchEverything.
 
@@ -97,6 +97,19 @@ Access: read. In the tool list. REST operation: getEquipmentOverview.
 
 Returns [EquipmentOverview](#equipmentoverview)
 
+### find_equipment_by_link
+
+Find the units that link to devices of signalk-wiring, to other Signal K resources or to Signal K paths. Up to 50 at once. It lists retired units too, as a part that failed often is one.
+
+Access: read. In the tool list. REST operation: findEquipmentByLink.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `targets` | list of string | Yes | Whole targets. Part of one finds nothing. |
+| `kind` | `signalkPath`, `signalkResource` |  | Both when left out. |
+
+Returns [LinkedEquipment](#linkedequipment)
+
 ### explore_equipment
 
 Find equipment by system, location, assembly and text. Filters combine, and each unit appears once. Only installed units are listed unless you ask for others. hiddenByStatus counts the matches left out for that reason.
@@ -108,7 +121,7 @@ Access: read. On demand, with `run_read_tool`. REST operation: exploreEquipment.
 | `systemId` | string (uuid) |  | Includes systems beneath it. |
 | `locationId` | string (uuid) |  | Includes locations beneath it. |
 | `assemblyId` | string (uuid) |  | A unit and all of its parts. |
-| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number or notes. |
+| `search` | string |  | Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number, notes or links. |
 | `status` | `installed`, `retired`, `all` |  | Defaults to installed. |
 | `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
 | `page` | integer |  | From 1. |
@@ -1681,7 +1694,7 @@ One physical unit of equipment, as a search finds it.
 | `variant` | string or null | Yes | Derived from the model. |
 | `notes` | string or null | Yes | What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. |
 | `links` | list of [ComponentLink](#componentlink) | Yes | Where else this unit is found, such as its live values. A list replaces the one before. |
-| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes, for those that nothing else has. It is not part of the record, so leave it out when you send that back. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes or the links, for those that nothing else has. It is not part of the record, so leave it out when you send that back. |
 
 ### ComponentLink
 
@@ -2081,7 +2094,7 @@ A piece of a record in which words of a search were found.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `field` | string | Yes | The field, such as description, notes or completion.notes, which are the notes on the service. content is what a text file says. |
+| `field` | string | Yes | The field, such as description, notes, links or completion.notes, which are the notes on the service. content is what a text file says. |
 | `part` | integer |  | Only for content: which part of the file. readDocument reads it with this number as from. |
 | `text` | string | Yes | The text around the words, with … where something is left out. |
 
@@ -2165,7 +2178,7 @@ A unit in a short row.
 | `removedOn` | string (date) |  | When a retired unit was removed. |
 | `hasNotes` | boolean |  | It has notes, which the whole record holds. |
 | `links` | integer |  | How many links it has. |
-| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes, for those that this row does not show. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes or the links, for those that this row does not show. |
 
 ### DocumentBrief
 
@@ -2335,6 +2348,15 @@ Everything about one unit, the first rows of each kind. Totals count all of them
 | `canceledTasks` | integer | Yes | How many tasks were canceled. listCanceledTasks has them. |
 | `meters` | list of [MeterBrief](#meterbrief) |  | The meters on it, on its parts and on the units it is part of. |
 | `documents` | { total: integer; items: list of [RelatedDocumentBrief](#relateddocumentbrief) } | Yes | Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest. |
+
+### LinkedEquipment
+
+The units that link to something else on the Signal K server.
+
+| Name | Type | Required | Notes |
+|---|---|---|---|
+| `about` | string |  | What it means that a target has no units. Only when one has none. |
+| `targets` | list of { target: string; units: list of { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); hasNotes: boolean; links: integer; linkLabel: string } } | Yes | One for each target, in the order you sent them. |
 
 ### SearchResult
 

@@ -5,7 +5,7 @@
 | Diagram label | Field definitions | Represents |
 |---|---|---|
 | MODEL | [ComponentModel](reference/rest.md#componentmodel) | A manufacturer model or variant |
-| COMPONENT | [ComponentInstance](reference/rest.md#componentinstance) | An individual installed or retired unit, with its notes and its links to Signal K paths and resources (D110) |
+| COMPONENT | [ComponentInstance](reference/rest.md#componentinstance) | An individual installed or retired unit, with its notes and its links to Signal K paths and resources (D110), by which it can be found (D111) |
 | SYSTEM | [System](reference/rest.md#system) · [SystemMembership](storage.md#storage-only-records) | Functional groups and direct memberships |
 | LOCATION | [Location](reference/rest.md#location) | A place in the location tree |
 | TEMPLATE | [ScheduleTemplate](reference/rest.md#scheduletemplate) · [Procedure](reference/rest.md#procedure) | A shared recommendation |

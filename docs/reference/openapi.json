@@ -2592,7 +2592,7 @@
           "Overview"
         ],
         "summary": "Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.",
-        "description": "Retired units are included. It looks in names, identities, titles, descriptions and notes, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.",
+        "description": "Retired units are included. It looks in names, identities, titles, descriptions, notes and links, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.",
         "x-mcp": {
           "name": "search_everything",
           "access": "read",
@@ -2783,6 +2783,113 @@
         }
       }
     },
+    "/plugins/signalk-shipkeeper/equipment/by-link": {
+      "post": {
+        "operationId": "findEquipmentByLink",
+        "tags": [
+          "Equipment"
+        ],
+        "summary": "Find the units that link to devices of signalk-wiring, to other Signal K resources or to Signal K paths. Up to 50 at once.",
+        "description": "It lists retired units too, as a part that failed often is one.",
+        "x-mcp": {
+          "name": "find_equipment_by_link",
+          "access": "read",
+          "everyday": true
+        },
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "Such as wiringDevices/3f2a or electrical.batteries.house.voltage.",
+                      "maxLength": 1000,
+                      "minLength": 1
+                    },
+                    "description": "Whole targets. Part of one finds nothing.",
+                    "minItems": 1,
+                    "maxItems": 50
+                  },
+                  "kind": {
+                    "type": "string",
+                    "description": "Both when left out.",
+                    "enum": [
+                      "signalkPath",
+                      "signalkResource"
+                    ]
+                  }
+                },
+                "required": [
+                  "targets"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedEquipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state. Refresh and review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/plugins/signalk-shipkeeper/equipment": {
       "get": {
         "operationId": "exploreEquipment",
@@ -2835,7 +2942,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number or notes.",
+            "description": "Words that must all occur, in any order and ignoring case, in the name, manufacturer, model number, variant, serial number, notes or links.",
             "schema": {
               "type": "string",
               "maxLength": 20000
@@ -11372,7 +11479,7 @@
             "items": {
               "$ref": "#/components/schemas/Excerpt"
             },
-            "description": "Only for a search. Where its words were found in the notes, for those that nothing else has. It is not part of the record, so leave it out when you send that back."
+            "description": "Only for a search. Where its words were found in the notes or the links, for those that nothing else has. It is not part of the record, so leave it out when you send that back."
           }
         },
         "required": [
@@ -13551,7 +13658,7 @@
         "properties": {
           "field": {
             "type": "string",
-            "description": "The field, such as description, notes or completion.notes, which are the notes on the service. content is what a text file says.",
+            "description": "The field, such as description, notes, links or completion.notes, which are the notes on the service. content is what a text file says.",
             "maxLength": 20000
           },
           "part": {
@@ -13975,7 +14082,7 @@
             "items": {
               "$ref": "#/components/schemas/Excerpt"
             },
-            "description": "Only for a search. Where its words were found in the notes, for those that this row does not show."
+            "description": "Only for a search. Where its words were found in the notes or the links, for those that this row does not show."
           }
         },
         "required": [
@@ -14984,6 +15091,129 @@
           "services",
           "canceledTasks",
           "documents"
+        ],
+        "additionalProperties": false
+      },
+      "LinkedEquipment": {
+        "type": "object",
+        "description": "The units that link to something else on the Signal K server.",
+        "properties": {
+          "about": {
+            "type": "string",
+            "description": "What it means that a target has no units. Only when one has none.",
+            "maxLength": 20000
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string",
+                  "description": "The target, as you sent it.",
+                  "maxLength": 20000
+                },
+                "units": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "Stable ID. It never changes.",
+                        "format": "uuid"
+                      },
+                      "displayName": {
+                        "type": "string",
+                        "description": "Name that tells this unit apart.",
+                        "maxLength": 20000
+                      },
+                      "status": {
+                        "type": "string",
+                        "description": "Whether it is on board.",
+                        "enum": [
+                          "installed",
+                          "retired"
+                        ]
+                      },
+                      "manufacturer": {
+                        "type": "string",
+                        "description": "From the model.",
+                        "maxLength": 20000
+                      },
+                      "modelNumber": {
+                        "type": "string",
+                        "description": "From the model.",
+                        "maxLength": 20000
+                      },
+                      "variant": {
+                        "type": "string",
+                        "description": "From the model.",
+                        "maxLength": 20000
+                      },
+                      "serialNumber": {
+                        "type": "string",
+                        "description": "Serial number.",
+                        "maxLength": 20000
+                      },
+                      "location": {
+                        "type": "string",
+                        "description": "Name of where it is, or last was.",
+                        "maxLength": 20000
+                      },
+                      "systems": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 20000
+                        },
+                        "description": "Names of its systems."
+                      },
+                      "partOf": {
+                        "type": "string",
+                        "description": "Name of the unit it is part of.",
+                        "maxLength": 20000
+                      },
+                      "removedOn": {
+                        "type": "string",
+                        "description": "When a retired unit was removed.",
+                        "format": "date"
+                      },
+                      "hasNotes": {
+                        "type": "boolean",
+                        "description": "It has notes, which the whole record holds."
+                      },
+                      "links": {
+                        "type": "integer",
+                        "description": "How many links it has."
+                      },
+                      "linkLabel": {
+                        "type": "string",
+                        "description": "What the unit calls this link.",
+                        "maxLength": 20000
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "displayName",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Every unit with a link to it, retired ones last. Several can share one. Empty when no link is recorded, which says nothing about the history."
+                }
+              },
+              "required": [
+                "target",
+                "units"
+              ],
+              "additionalProperties": false
+            },
+            "description": "One for each target, in the order you sent them."
+          }
+        },
+        "required": [
+          "targets"
         ],
         "additionalProperties": false
       },

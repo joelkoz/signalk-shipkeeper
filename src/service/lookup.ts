@@ -1,7 +1,7 @@
 // Answers that take a client several calls otherwise: everything about one unit,
 // and one search over every kind of record (D103). Each part of an answer is
 // capped, and says how many there are in all.
-import type { Meter, TaskTarget } from '../domain/types.js'
+import type { ComponentLink, Meter, TaskTarget } from '../domain/types.js'
 import { Briefs, compact } from './briefs.js'
 import { invalid } from './errors.js'
 import { documentFields } from './filters.js'
@@ -89,6 +89,19 @@ export function equipmentOverview(services: Services, componentId: string, { lim
       documents: section(queries.relatedDocuments(target, includeSubcomponents), limit, briefs.relatedDocument)
     })
   })
+}
+
+/** It must not pass for "nothing ever happened to it", and a unit can be on record without a link. */
+const NOT_LINKED =
+  'A target without units has no link recorded. That does not mean that there is no unit or no history: look for it by name with searchEverything (search_everything over MCP).'
+
+/** The units that link to something else on the server, such as the devices on a circuit (D111). */
+export function equipmentByLink(services: Services, targets: string[], kind?: ComponentLink['kind']) {
+  const briefs = new Briefs(services)
+  const found = services.catalog
+    .linkedTo(targets, kind)
+    .map(({ target, units }) => ({ target, units: units.map(({ unit, label }) => compact({ ...briefs.component(unit), linkLabel: label })) }))
+  return compact({ about: found.some(({ units }) => !units.length) && NOT_LINKED, targets: found })
 }
 
 /** One search over everything that is recorded, in any state. */

@@ -823,6 +823,27 @@ describe('equipment explorer', () => {
     expect(catalog.units({ search: 'pump' })).toHaveLength(2)
   })
 
+  it('D111: finds a unit by a link, by part of its label or by its whole target, and quotes that link', () => {
+    const device = randomUUID()
+    const links = [
+      { kind: 'signalkPath', target: 'electrical.dcdc.7.current', label: null },
+      { kind: 'signalkResource', target: `wiringDevices/${device}`, label: 'Charger, DC side' },
+      { kind: 'signalkResource', target: 'wiringPlans/sheet 7/b', label: null }
+    ]
+    const charger = component('Kestrel 900', { links, notes: 'Set to 14.2 V' })
+    component('Kestrel 900 spare', { links: [{ kind: 'signalkResource', target: `wiringDevices/${randomUUID()}`, label: null }] })
+    const quotes = (search: string) => catalog.explore({ search }).items.map((unit) => [unit.id, unit.foundIn])
+    const found = (text: string) => [[charger, [{ field: 'links', text }]]]
+    for (const search of [device, `wiringDevices/${device}`, `kestrel ${device.toUpperCase()},`, 'DC side']) expect(quotes(search), search).toEqual(found(`Charger, DC side: wiringDevices/${device}`))
+    expect(quotes('electrical.dcdc.7.current')).toEqual(found('electrical.dcdc.7.current'))
+    expect(quotes('sheet 7/b')).toEqual(found('wiringPlans/sheet 7/b'))
+    // Of an address only the whole counts. Otherwise "wiring" finds every unit with a device there, and any number an ID by chance.
+    for (const part of ['wiring', 'wiringDevices', device.slice(0, 8), 'dcdc', '7.current']) expect(quotes(part), part).toEqual([])
+    expect(quotes('14.2 side')).toEqual([[charger, [{ field: 'notes', text: 'Set to 14.2 V' }, { field: 'links', text: `Charger, DC side: wiringDevices/${device}` }]]])
+    // The list of units shows no links, so it does not find by them.
+    expect(catalog.units({ search: device })).toEqual([])
+  })
+
   it('D56: takes % and _ literally', () => {
     const percent = component('100% spare')
     const underscore = component('tank_a')

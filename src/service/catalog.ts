@@ -1,5 +1,5 @@
 // Equipment, places, people and documents: the records that work refers to.
-import type { ComponentInstance, DocumentLink, LinkOwnerKind } from '../domain/types.js'
+import type { ComponentInstance, ComponentLink, DocumentLink, LinkOwnerKind } from '../domain/types.js'
 import type { Row } from '../storage/database.js'
 import { asObject, insertRecord, requireNew, requireReference, requiredText, unknownField } from './catalog-collection.js'
 import {
@@ -10,6 +10,7 @@ import {
   branch,
   components,
   documents,
+  linksField,
   locations,
   models,
   parties,
@@ -35,7 +36,7 @@ export interface ExploreQuery {
   systemId?: string
   locationId?: string
   assemblyId?: string
-  /** Every word has to occur in the name, manufacturer, model number, variant, serial number or notes (D100, D110). */
+  /** Every word has to occur in the name, manufacturer, model number, variant, serial number, notes or links (D100, D110, D111). */
   search?: string
   /** Defaults to installed. */
   status?: 'installed' | 'retired' | 'all'
@@ -43,7 +44,7 @@ export interface ExploreQuery {
   page?: number
   pageSize?: number
 }
-/** A unit that a search found. Words that are only in its notes are quoted. */
+/** A unit that a search found. Words that are only in its notes or links are quoted. */
 export type FoundUnit = ComponentInstance & { foundIn?: Excerpt[] }
 export interface ExplorePage {
   items: FoundUnit[]
@@ -353,11 +354,31 @@ export class Catalog {
     }
   }
 
+  /**
+   * The units with a link to each of these targets, those on board first. The whole
+   * target has to match. Whether it exists is not known here, and never asked (D111).
+   */
+  linkedTo(targets: string[], kind?: ComponentLink['kind']): Array<{ target: string; units: Array<{ unit: ComponentInstance; label: string | null }> }> {
+    const units = this.core.db
+      .all(`${COMPONENT_SELECT} WHERE r.links <> '[]' ORDER BY r.status = 'retired', ${COMPONENT_ORDER}`)
+      .map(toComponent)
+    const byTarget = new Map<string, Array<{ unit: ComponentInstance; label: string | null }>>()
+    for (const unit of units) {
+      for (const link of unit.links) {
+        if (kind !== undefined && link.kind !== kind) continue
+        const found = byTarget.get(link.target)
+        if (found) found.push({ unit, label: link.label })
+        else byTarget.set(link.target, [{ unit, label: link.label }])
+      }
+    }
+    return targets.map((target) => ({ target, units: byTarget.get(target.trim()) ?? [] }))
+  }
+
   /** Every unit that matches, whatever its status, by what every list shows of it. */
   units(query: UnitQuery): ComponentInstance[] {
     return this.found(query).filter(({ foundIn }) => !foundIn)
   }
-  /** Those, and the ones that match by their notes. */
+  /** Those, and the ones that match by their notes or links. */
   found({ systemId, locationId, assemblyId, search }: UnitQuery): FoundUnit[] {
     const conditions = ['1']
     const values: string[] = []
@@ -385,7 +406,7 @@ export class Catalog {
       .all(`${COMPONENT_SELECT} WHERE ${conditions.join(' AND ')} ORDER BY ${COMPONENT_ORDER}`, ...values)
       .map(toComponent)
       .flatMap((unit) => {
-        const foundIn = find([unit.displayName, unit.manufacturer, unit.modelNumber, unit.variant, unit.serialNumber], { notes: unit.notes })
+        const foundIn = find([unit.displayName, unit.manufacturer, unit.modelNumber, unit.variant, unit.serialNumber], { notes: unit.notes, links: linksField(unit.links) })
         return foundIn ? [foundIn.length ? { ...unit, foundIn } : unit] : []
       })
   }

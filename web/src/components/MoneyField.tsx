@@ -2,6 +2,7 @@ import { Group, Select, TextInput } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { currencies } from '../lib/money'
 import { unclear } from '../lib/numbers'
+import { byWords } from '../lib/search'
 import { session } from '../session/session'
 
 const key = () => `shipkeeper:currency:${session.get().identity}`
@@ -34,6 +35,7 @@ export function MoneyField(props: {
         w={120}
         label="Currency"
         searchable
+        filter={byWords}
         value={props.currency}
         onChange={props.onCurrency}
         data={currencies()}

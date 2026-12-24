@@ -1,5 +1,6 @@
 import { MultiSelect, type MultiSelectProps } from '@mantine/core'
 import { useRecords } from '../api/queries'
+import { byWords } from '../lib/search'
 
 /** Links documents that are already in the index. */
 export function DocumentPicker(props: Omit<MultiSelectProps, 'data' | 'value' | 'onChange'> & { value?: string[]; onChange?(ids: string[]): void }) {
@@ -7,6 +8,7 @@ export function DocumentPicker(props: Omit<MultiSelectProps, 'data' | 'value' | 
   return (
     <MultiSelect
       searchable
+      filter={byWords}
       clearable
       limit={60}
       nothingFoundMessage={data?.length === 0 ? 'No documents yet' : 'No match'}

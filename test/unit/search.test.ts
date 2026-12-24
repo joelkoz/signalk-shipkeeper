@@ -1,10 +1,43 @@
 import { describe, expect, it } from 'vitest'
 import { excerptOf, finder, matcher, wordsOf } from '../../src/service/search.js'
+import * as webapp from '../../web/src/lib/search'
 
 describe('searching by word (D100)', () => {
   it('takes each different word once, ignoring case and spaces', () => {
     expect(wordsOf('  Oil  oil\tFILTER ')).toEqual(['oil', 'filter'])
     expect(wordsOf(undefined)).toEqual([])
+  })
+
+  it.each([['the server', wordsOf], ['the webapp', webapp.wordsOf]])('D111: leaves out the punctuation around a word and keeps what is inside it, in %s', (_, words) => {
+    for (const [search, expected] of [
+      ['Kestrel 900 (pump supply)', ['kestrel', '900', 'pump', 'supply']],
+      ['“Class-T” 5/16, supply) supply', ['class-t', '5/16', 'supply']],
+      ["'écluse', E\u0301cluse! ¿bomba?", ['écluse', 'bomba']],
+      ['port - starboard', ['port', 'starboard']],
+      ['wiringDevices/3f2a. electrical.dcdc.7.current;', ['wiringdevices/3f2a', 'electrical.dcdc.7.current']],
+      // Symbols are part of what they stand beside.
+      ['60° +5 (#2) 50%, #', ['60°', '+5', '#2', '50%', '#']],
+      // Nothing but punctuation must not find everything, as an empty search does.
+      ['"', ['"']],
+      [' (?) -- (?) ', ['(?)', '--']],
+      ['  ', []]
+    ] as const) {
+      expect(words(search), search).toEqual(expected)
+    }
+    // From the ends inward, and not from every place in it.
+    const long = '('.repeat(200_000)
+    expect(words(`${long}a${long}b`)).toEqual([`a${long}b`])
+  })
+
+  it('D111: lets a list of choices keep to its limit, across its groups too', () => {
+    const items = Array.from({ length: 50 }, (_, i) => ({ value: `${i}`, label: `Pump ${i}`, detail: 'Forward' }))
+    const find = (options: Parameters<typeof webapp.byWords>[0]['options'], search = '', limit = 60) => webapp.byWords({ options, search, limit })
+    expect(find(items, 'forward, pump')).toEqual(items)
+    expect(find(items, '', 20)).toEqual(items.slice(0, 20))
+    const groups = ['Port', 'Starboard', 'Aft'].map((group) => ({ group, items }))
+    expect(find(groups)).toEqual([groups[0], { group: 'Starboard', items: items.slice(0, 10) }])
+    expect(find(groups, '“49”')).toEqual(groups.map(({ group }) => ({ group, items: [items[49]] })))
+    expect(find(groups, 'gremlin')).toEqual([])
   })
 
   it('needs every word, in any order and any field', () => {
