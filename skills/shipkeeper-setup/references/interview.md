@@ -12,7 +12,7 @@ Settle these early, because many records depend on them:
 4. **Replaced counters.** Has any hour meter been changed or reset? Old readings belong to the old counter.
 5. **Service habits.** Who does the work, and what does the owner do on their own schedule, whatever the manual says?
 
-6. **What only the owner knows.** Settings, normal values and quirks of the equipment. Ask as you go through the units, and keep them as notes on the unit. `equipment.md` says what is worth asking.
+Later, as you go through the units, ask what only the owner knows: settings, normal values and quirks. Keep them as notes on the unit. `equipment.md` says what is worth asking.
 
 Record the answers as you get them. Keep a short list of open questions. Ask about safety first, such as a bypassed switch or an expired life raft, then bring up the one that unblocks the most.
 

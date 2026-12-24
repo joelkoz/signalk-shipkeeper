@@ -1,5 +1,6 @@
 // Checks a value the owner typed into decisions.json. A value in the wrong form
 // could otherwise clear the one it was meant to correct.
+import { LINK_KINDS, linkProblems } from './links.mjs'
 import { isDate } from './util.mjs'
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -41,7 +42,13 @@ const recurrence = object(
 )
 /** Only a review aboard can leave a reading without one, so it can't be typed. */
 const total = (v) => (v === null ? 'Give the total, which is the counter reading plus what earlier counters added. To leave the reading as it is aboard, choose vessel' : amount(v))
-const link = object({ kind: oneOf('signalkPath', 'signalkResource'), target: text, label: orNull(text) })
+/** As the server stores them, so that what comes back can be compared with it. */
+const exact = (v) => text(v) ?? (v === v.trim() ? null : 'Leave out the spaces around it')
+const link = object({ kind: oneOf(...LINK_KINDS), target: exact, label: orNull(exact) })
+const links = (v, known) => {
+  if (!Array.isArray(v)) return 'Use a list of links, or [] for none'
+  return v.map((l) => link(l, known)).find(Boolean) ?? linkProblems(v)[0]?.message ?? null
+}
 const terms = { title: text, description: orNull(text), recurrence }
 
 const SHAPES = {
@@ -59,7 +66,7 @@ const SHAPES = {
     serialNumber: orNull(text),
     installedOn: orNull(date),
     notes: orNull(text),
-    links: (v, known) => (Array.isArray(v) ? v.map((l) => link(l, known)).find(Boolean) ?? null : 'Use a list of links, or [] for none')
+    links
   },
   shipkeeperDefinitions: { ...terms, meter: orNull(record('shipkeeperMeters')), calendarLeadDays: whole, usageLead: amount, readMeter: orNull(record('shipkeeperMeters')), category: CATEGORY, severity: SEVERITY, priority: PRIORITY },
   shipkeeperTasks: {

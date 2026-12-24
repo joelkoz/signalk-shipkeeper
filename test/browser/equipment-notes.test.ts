@@ -81,6 +81,35 @@ it('D110: says which link is wrong, and keeps everything else that was typed', a
   await page.context().close()
 })
 
+it('D110: goes on marking the other wrong link, keeps the focus in the list, and undoes nobody\'s link', async () => {
+  const id = await add('Pump', { links: LINKS })
+  const page = await open(`#/equipment/${id}/edit`, 'desktop')
+  await row(page, 1).getByLabel('Path').fill('a/b')
+  await row(page, 2).getByLabel('Type and ID').fill('wiring')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await row(page, 1).getByText('Write the path with dots').waitFor()
+  await row(page, 1).getByLabel('Path').fill('pump.mine')
+  await settles(() => row(page, 1).getByText('Write the path').count()).toBe(0)
+  await row(page, 2).getByText('Write the type and the ID').waitFor()
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent)
+  await page.getByRole('button', { name: 'Remove link 2' }).press('Enter')
+  await settles(focused).toBe('Remove link 1')
+  // Someone adds a link meanwhile. Keeping my edits keeps that one too.
+  const theirs = { kind: 'signalkPath', target: 'pump.theirs', label: null }
+  await app.api.edit('shipkeeperComponents', id, { links: [...LINKS, theirs] })
+  await page.getByRole('button', { name: 'Keep my edits' }).click()
+  await row(page, 2).waitFor()
+  expect(await row(page, 2).getByLabel('Path').inputValue()).toBe('pump.theirs')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await title(page, 'Pump')
+  expect((await read(id)).links).toEqual([{ kind: 'signalkPath', target: 'pump.mine', label: 'House voltage' }, theirs])
+  await page.goto(page.url().replace(/#.*/, `#/equipment/${id}/edit`))
+  await page.getByRole('button', { name: 'Remove link 2' }).press('Enter')
+  await page.getByRole('button', { name: 'Remove link 1' }).press('Enter')
+  await settles(focused).toBe('Add link')
+  await page.context().close()
+})
+
 it.each(['phone', 'desktop'] as Size[])('D110, D100: finds a unit by its notes and quotes them (%s)', async (size) => {
   const id = await add(`Windlass ${size}`, { notes: `${'Grease it every spring. '.repeat(8)}The breaker is behind the ${size} panel.` })
   const page = await open('#/equipment', size, true)

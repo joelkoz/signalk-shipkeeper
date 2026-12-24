@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type LinkEntry, linkEntries, linkErrors, linkProblems, linksOf, newLink } from '../src/lib/links'
+import { type LinkEntry, linkEntries, linkErrors, linkProblems, linksOf, mergeLinks, newLink } from '../src/lib/links'
 import { excerptOf } from '../src/lib/search'
 
 const path = (target: string, label = ''): LinkEntry => ({ kind: 'signalkPath', target, label })
@@ -10,6 +10,16 @@ describe('links in a form (D110)', () => {
     expect(linksOf([newLink(), path(' a.b ', ' Volts '), path(' ', ' ')])).toEqual([{ kind: 'signalkPath', target: 'a.b', label: 'Volts' }])
     const stored = [{ kind: 'signalkResource' as const, target: 'wiring/7', label: null }]
     expect(linksOf(linkEntries(stored))).toEqual(stored)
+  })
+  it('keeps mine without undoing what someone else did to the list meanwhile', () => {
+    const base = [path('a.b', 'Old'), path('c.d'), path('e.f')]
+    // I renamed one, removed one and added one. They added one, removed one and renamed one that I removed.
+    const mine = [path('a.b', 'Mine'), path('e.f'), path('mine.new'), newLink()]
+    const latest = [path('a.b', 'Old'), path('c.d', 'Theirs'), resource('theirs/new')]
+    expect(mergeLinks(base, mine, latest)).toEqual([path('a.b', 'Mine'), path('mine.new'), newLink(), resource('theirs/new')])
+    expect(mergeLinks(base, base, latest)).toEqual(latest)
+    expect(mergeLinks(base, [], base)).toEqual([])
+    expect(mergeLinks([], [path('x.y', 'Mine')], [path('x.y', 'Theirs')])).toEqual([path('x.y', 'Mine')])
   })
   it('says what is wrong with each row', () => {
     const problems = linkProblems([path('a.b'), path('a/b'), path('vessels.self.a'), resource('wiring'), resource('wiring/a b'), path(' a.b'), path('', 'Volts'), newLink()])
@@ -27,6 +37,9 @@ describe('the words around a match', () => {
     expect(quote.length).toBeLessThan(130)
     for (const word of quote.split(' ')) expect(['…', ...text.split(' ')]).toContain(word)
     expect(excerptOf('breaker', 'The\nbreaker')).toBe('The breaker')
+    // Words far apart each get a piece, so that the row explains the whole match.
+    const both = excerptOf('float breaker', `Float at 27.0 V. ${'Check the terminals. '.repeat(10)}Breaker is behind the port panel.`)
+    expect(both).toMatch(/^Float at 27\.0 V\..* … .*Breaker is behind the port panel\.$/)
     expect(excerptOf('45', `${'x'.repeat(200)}45${'y'.repeat(200)}`)).toContain('45')
   })
 })

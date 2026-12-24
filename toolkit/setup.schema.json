@@ -833,68 +833,37 @@
           "maxItems": 50,
           "description": "Where else this unit is found on the Signal K server. Replaces the whole list. Use [] to clear it.",
           "items": {
-            "oneOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "kind",
-                  "target"
-                ],
-                "properties": {
-                  "kind": {
-                    "const": "signalkPath"
-                  },
-                  "target": {
-                    "type": "string",
-                    "pattern": "^(?!vessels\\.)[^\\s/.]+(\\.[^\\s/.]+)*$",
-                    "description": "A Signal K path with dots and without the vessel, such as electrical.batteries.house.voltage."
-                  },
-                  "label": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "pattern": "\\S",
-                        "description": "What it is, for people."
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                }
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "target"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "signalkPath",
+                  "signalkResource"
+                ]
               },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "kind",
-                  "target"
-                ],
-                "properties": {
-                  "kind": {
-                    "const": "signalkResource"
-                  },
-                  "target": {
+              "target": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "For signalkPath, a path with dots and without the vessel, such as electrical.batteries.house.voltage. For signalkResource, the type and the ID with a slash between, such as waypoints/3f2a."
+              },
+              "label": {
+                "anyOf": [
+                  {
                     "type": "string",
-                    "pattern": "^[^\\s/]+/\\S(.*\\S)?$",
-                    "description": "A Signal K resource, as its type and its ID with a slash between, such as waypoints/3f2a."
+                    "pattern": "\\S",
+                    "description": "What it is, for people."
                   },
-                  "label": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "pattern": "\\S",
-                        "description": "What it is, for people."
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                  {
+                    "type": "null"
                   }
-                }
+                ]
               }
-            ]
+            }
           }
         },
         "retired": {

@@ -298,6 +298,13 @@ describe('notes and links of a unit (D110)', () => {
     const both = three(side({ notes: 'Old', links: [path('a.b')] }), side({ notes: 'Aboard', links: [path('a.b', 'Volts')] }), side({ notes: 'Here', links: [] }))
     expect(both.conflicts.map((c: any) => c.id).sort()).toEqual(['shipkeeperComponents/c/links', 'shipkeeperComponents/c/notes'])
   })
+  it('are checked when someone types them into an answer, as the server will check them', async () => {
+    const { shapeProblem } = await load('shapes')
+    const say = (value: unknown) => shapeProblem('shipkeeperComponents', 'links', value, () => true)
+    expect(say([path('a.b', 'Volts'), { kind: 'signalkResource', target: 'wiring/7', label: null }])).toBeNull()
+    expect(say([])).toBeNull()
+    for (const wrong of [null, [path('a/b')], [path('a.b'), path('a.b', 'Again')], [path(' a.b')], [path('a.b', ' Volts')], [{ kind: 'url', target: 'x', label: null }], [{ kind: 'signalkPath', target: 'a.b' }]]) expect(say(wrong), JSON.stringify(wrong)).toBeTruthy()
+  })
   it('left out say nothing, and copies made before there were such values still compare', () => {
     expect(three(side({ notes: 'Old', links: [path('a.b')] }), side({ notes: 'Old', links: [path('a.b')] }), side())).toMatchObject({ changes: [], conflicts: [] })
     expect(three(side(), side({ notes: null, links: [] }), side({ notes: null, links: [] }))).toMatchObject({ changes: [], conflicts: [] })

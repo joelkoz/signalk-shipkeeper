@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { basename, extname, isAbsolute, join } from 'node:path'
 import { Ajv } from 'ajv'
 import formats from 'ajv-formats'
+import { linkProblems } from './links.mjs'
 import { emptyDataset } from './dataset.mjs'
 import { TYPES, fixedDates, inheritedId, recurrenceOf, setUnion } from './model.mjs'
 import { convert, storedQuantity, unitsFor } from './units.mjs'
@@ -291,8 +292,7 @@ export function validateInput(data, workspace) {
     if (old) replaced.set(old.key, c.key)
     notFuture(c, 'retired.on', c.retired?.on)
     if (c.retired?.on && c.installedOn && c.retired.on < c.installedOn) problem(c, 'retired.on', 'Must not be before the unit was installed')
-    const targets = (c.links ?? []).map((l) => `${l.kind} ${String(l.target).trim()}`)
-    if (new Set(targets).size < targets.length) problem(c, 'links', 'Two of them lead to the same thing')
+    for (const { at, message } of linkProblems(Array.isArray(c.links) ? c.links : [])) problem(c, `links.${at}.target`, message)
   }
   // A replaced unit's meters went to its replacement (D17), so a meter names the newest unit.
   for (const m of list('meters')) {

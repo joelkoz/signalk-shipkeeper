@@ -47,8 +47,10 @@ export function useDraft<V extends Values, R = number>(options: {
   revision: R
   validate?: (values: V) => FormErrors
   subject?: Subject
+  /** How to keep mine without undoing what someone else did to the same list. Lists of IDs need nothing here. */
+  merge?: { [K in keyof V]?: (base: V[K], mine: V[K], latest: V[K]) => V[K] }
 }): Draft<V, R> {
-  const { values, revision, validate, subject } = options
+  const { values, revision, validate, subject, merge } = options
   const [base, setBase] = useState({ values, revision })
   const [outdated, setOutdated] = useState(false)
   const form = useForm<V>({ initialValues: base.values, validate: validate as never })
@@ -114,7 +116,8 @@ export function useDraft<V extends Values, R = number>(options: {
       for (const name of Object.keys(merged) as (keyof V)[]) {
         if (!changed(name)) continue
         const [before, mine, now] = [base.values[name], form.getValues()[name], merged[name]]
-        merged[name] = isIdList(before) && isIdList(mine) && isIdList(now) ? (mergeList(before, mine, now) as V[keyof V]) : mine
+        const own = merge?.[name]
+        merged[name] = own ? own(before, mine, now) : isIdList(before) && isIdList(mine) && isIdList(now) ? (mergeList(before, mine, now) as V[keyof V]) : mine
       }
       rebase(merged)
     },

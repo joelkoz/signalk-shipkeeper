@@ -14,7 +14,7 @@ import { QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
-import { linkEntries, linkErrors, linksOf } from '../../lib/links'
+import { linkEntries, linkErrors, linksOf, mergeLinks } from '../../lib/links'
 import { uuid } from '../../lib/uuid'
 import forms from './Form.module.css'
 import { LinksField } from './LinksField'
@@ -72,6 +72,7 @@ function Form({ unit, parent, start, search }: { unit: Component | null; parent?
   const draft = useDraft({
     values: start,
     revision: unit?.revision ?? 0,
+    merge: { links: mergeLinks },
     validate: (v) => ({
       ...(v.displayName.trim() ? {} : { displayName: 'Enter a name' }),
       ...(needed && !v.locationId ? { locationId: 'Choose a location' } : {}),

@@ -41,11 +41,22 @@ describe('validation', () => {
     expect(found).toEqual(expect.arrayContaining(['propulsion nmae', 'engine-port model', 'svc-oil-port-0117 serviceDate', 'svc-oil-starboard-0117 currency', 'meter-port currentReading.unit']))
   })
 
+  it('D110: says one thing about a wrong link, and what it should be', () => {
+    const said = (links: object[]) => {
+      const input = example()
+      find(input, 'components', 'pump-current').links = links
+      return validateInput(input, workspace).map((p: any) => `${p.field}: ${p.message}`)
+    }
+    expect(said([{ kind: 'signalkPath', target: 'propulsion/port' }])).toEqual([expect.stringMatching(/^links\.0\.target: Write a Signal K path with dots/)])
+    expect(said([{ kind: 'url', target: 'https://example.com' }])).toEqual(['links.0.kind: Must be one of signalkPath, signalkResource'])
+    expect(said([{ kind: 'signalkResource', target: 'waypoints' }])).toEqual([expect.stringMatching(/^links\.0\.target: Write a Signal K resource/)])
+  })
+
   it.each<[string, string, (i: any) => void]>([
     ['a key used twice', 'yard key', (i) => (i.systems[0].key = 'yard')],
     ['a link with a path that is none', 'pump-current links.0.target', (i) => (find(i, 'components', 'pump-current').links[0].target = 'propulsion/port')],
     ['a link of an unknown kind', 'pump-current links.0.kind', (i) => (find(i, 'components', 'pump-current').links[0].kind = 'url')],
-    ['two links to the same thing', 'pump-current links', (i) => find(i, 'components', 'pump-current').links.push({ kind: 'signalkPath', target: 'propulsion.port.coolantTemperature' })],
+    ['two links to the same thing', 'pump-current links.1.target', (i) => find(i, 'components', 'pump-current').links.push({ kind: 'signalkPath', target: 'propulsion.port.coolantTemperature' })],
     ['a document from nobody listed', 'doc-invoice-0117 party', (i) => (find(i, 'documents', 'doc-invoice-0117').party = 'engine-room')],
     ['a key of the wrong kind', 'engine-port location', (i) => (find(i, 'components', 'engine-port').location = 'propulsion')],
     ['systems in a circle', 'propulsion parent', (i) => (i.systems[0].parent = 'cooling')],

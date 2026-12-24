@@ -335,7 +335,7 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   ComponentInstance: obj(componentFields, 'One physical unit of equipment. It keeps its ID when it moves. A replacement is a new unit with a new ID.'),
   FoundComponent: obj(
-    { ...componentFields, foundIn: opt(list(ref('Excerpt'), 'Only for a search. Where its words were found in the notes, for those that nothing else has.')) },
+    { ...componentFields, foundIn: opt(list(ref('Excerpt'), 'Only for a search. Where its words were found in the notes, for those that nothing else has. It is not part of the record, so leave it out when you send that back.')) },
     'One physical unit of equipment, as a search finds it.'
   ),
   ComponentLink: obj(
@@ -1140,7 +1140,7 @@ export const SCHEMAS: Record<string, Schema> = {
         obj({ definitionId: uuid('The schedule.'), componentId: uuid('The unit it is for.'), title: str('Name of the work.') }),
         'Schedules of the unit and its parts that would end.'
       ),
-      links: links('The links of the unit. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit.')
+      links: links('The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit.')
     },
     'What to decide before retiring or replacing a unit.'
   ),

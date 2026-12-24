@@ -455,7 +455,7 @@ export interface paths {
         };
         /**
          * Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.
-         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. links lead to where else the unit is found on the Signal K server, such as live values. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own.
+         * @description It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own. The unit comes with its notes and with links to where else it is found on the Signal K server, such as live values.
          */
         get: operations["getEquipmentOverview"];
         put?: never;
@@ -585,7 +585,7 @@ export interface paths {
         put?: never;
         /**
          * Retire a unit, optionally registering its replacement in the same step.
-         * @description The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. Notes stay with the old unit, and so do its links, unless you send those that still hold with the replacement.
+         * @description The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes and links. The new one gets only those that you send with it.
          */
         post: operations["retireComponent"];
         delete?: never;
@@ -1870,7 +1870,7 @@ export interface components {
             notes: string | null;
             /** @description Where else this unit is found, such as its live values. A list replaces the one before. */
             links: components["schemas"]["ComponentLink"][];
-            /** @description Only for a search. Where its words were found in the notes, for those that nothing else has. */
+            /** @description Only for a search. Where its words were found in the notes, for those that nothing else has. It is not part of the record, so leave it out when you send that back. */
             foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description A link from a unit to something else on the Signal K server. */
@@ -3875,7 +3875,7 @@ export interface components {
                 /** @description Name of the work. */
                 title: string;
             }[];
-            /** @description The links of the unit. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit. */
+            /** @description The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit. */
             links: components["schemas"]["ComponentLink"][];
         };
         /** @description The outcome of a retirement, or of its preview. */

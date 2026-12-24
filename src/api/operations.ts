@@ -220,7 +220,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'getEquipmentOverview', method: 'get', path: '/components/{componentId}/overview', access: 'read', tag: 'Equipment', everyday: true,
     summary: 'Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents.',
-    description: 'It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. links lead to where else the unit is found on the Signal K server, such as live values. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own.',
+    description: 'It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask listOutstandingTasks by targetKind and targetId. listSystems gives the IDs of the systems above its own. The unit comes with its notes and with links to where else it is found on the Signal K server, such as live values.',
     query: {
       includeSubcomponents: opt(bool('Count the work and documents of its parts too.', { default: true })),
       limit: opt(int('Rows of each kind.', { minimum: 1, maximum: 50, default: 10 }))
@@ -297,7 +297,7 @@ export const OPERATIONS: Operation[] = [
     id: 'retireComponent', method: 'post', path: '/components/{componentId}/retire', access: 'write', tag: 'Equipment', once: true, destructive: true,
     summary: 'Retire a unit, optionally registering its replacement in the same step.',
     description:
-      'The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. Notes stay with the old unit, and so do its links, unless you send those that still hold with the replacement.',
+      'The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes and links. The new one gets only those that you send with it.',
     body: retirement,
     response: ref('RetirementResult'),
     run: ({ services }, a) => services.lifecycle.retire(a.componentId, a as never)

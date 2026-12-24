@@ -85,7 +85,7 @@ Returns [SearchResult](#searchresult)
 
 ### get_equipment_overview
 
-Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. links lead to where else the unit is found on the Signal K server, such as live values. For more of them raise limit, or ask list_outstanding_tasks by targetKind and targetId. list_systems gives the IDs of the systems above its own.
+Read about one unit in one call: place, parts, open tasks, latest services, meters, what is due next and documents. It works for retired units too, and names the unit that one replaced or was replaced by. Every part of the answer says how many there are in all. relatedOpenTasks are not on the unit itself, but on its systems and on the units it is part of, such as a task to fit its replacement. For more of them raise limit, or ask list_outstanding_tasks by targetKind and targetId. list_systems gives the IDs of the systems above its own. The unit comes with its notes and with links to where else it is found on the Signal K server, such as live values.
 
 Access: read. In the tool list. REST operation: getEquipmentOverview.
 
@@ -192,7 +192,7 @@ Returns [RetirementResult](#retirementresult)
 
 ### retire_component
 
-Retire a unit, optionally registering its replacement in the same step. The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. Notes stay with the old unit, and so do its links, unless you send those that still hold with the replacement.
+Retire a unit, optionally registering its replacement in the same step. The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes and links. The new one gets only those that you send with it.
 
 Access: write. On demand, with `run_destructive_tool`. REST operation: retireComponent.
 
@@ -1681,7 +1681,7 @@ One physical unit of equipment, as a search finds it.
 | `variant` | string or null | Yes | Derived from the model. |
 | `notes` | string or null | Yes | What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. |
 | `links` | list of [ComponentLink](#componentlink) | Yes | Where else this unit is found, such as its live values. A list replaces the one before. |
-| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes, for those that nothing else has. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes, for those that nothing else has. It is not part of the record, so leave it out when you send that back. |
 
 ### ComponentLink
 
@@ -2529,7 +2529,7 @@ What to decide before retiring or replacing a unit.
 | `descendants` | list of [ComponentInstance](#componentinstance) | Yes | Its installed parts, at every level. |
 | `tasks` | list of [OutstandingTask](#outstandingtask) | Yes | Outstanding tasks on the unit and its parts. |
 | `schedules` | list of { definitionId: string (uuid); componentId: string (uuid); title: string } | Yes | Schedules of the unit and its parts that would end. |
-| `links` | list of [ComponentLink](#componentlink) | Yes | The links of the unit. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit. |
+| `links` | list of [ComponentLink](#componentlink) | Yes | The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit. |
 
 ### RetirementResult
 

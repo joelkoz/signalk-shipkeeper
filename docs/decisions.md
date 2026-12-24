@@ -1407,7 +1407,7 @@ A would tie ShipKeeper to one plugin. With C nobody could follow a link without 
 
 - Only the form of a target is checked, and never whether it exists. The plugin that has it can be turned off, or come later. A link that leads nowhere is no error, there or in the webapp.
 - A target is one text for every kind, so another kind needs no new field. That of a resource is its type and its ID with a slash between, as in its address.
-- The list is one value: a write replaces it, and one that leaves it out keeps it.
+- The list is one value: a write replaces it, and one that leaves it out keeps it. In the webapp, someone who keeps their own edits after a change elsewhere keeps the links that were added there too.
 - **When a unit is replaced, the notes stay with the old one.** They are about that unit, and a setting copied to another model could do harm. Its links are offered for the new one. The webapp fills them in, and the owner changes or removes them. Over the API nothing is copied unasked: the review lists the links, the new unit gets those that are sent, and the result names those that were not.
 - The search over everything and the one for equipment find words in the notes, and quote them when nothing else in the row has the word. The list of components goes on finding only by what its rows show (D102).
 - The overview of a unit gives both whole. Agents read the links with tools of their own, because ShipKeeper does not hand out the values of other plugins.

@@ -18,12 +18,26 @@ export const LINK_KINDS: Record<Link['kind'], { name: string; target: string; ex
     help: 'Write the type and the ID with a slash between, such as waypoints/3f2a'
   }
 }
+/** The most that the server takes. */
+export const MAX_LINKS = 50
 export const newLink = (): LinkEntry => ({ kind: 'signalkPath', target: '', label: '' })
 export const linkEntries = (links: Link[]): LinkEntry[] => links.map(({ kind, target, label }) => ({ kind, target, label: label ?? '' }))
 const isEmpty = ({ target, label }: LinkEntry) => !target.trim() && !label.trim()
 /** What to send. A row that was added and never filled in is no link. */
 export const linksOf = (entries: LinkEntry[]): Link[] =>
   entries.filter((e) => !isEmpty(e)).map(({ kind, target, label }) => ({ kind, target: target.trim(), label: label.trim() || null }))
+
+const keyOf = ({ kind, target }: LinkEntry) => `${kind} ${target.trim()}`
+/** Mine, with what someone else added or removed meanwhile. A link that both changed stays as I have it. */
+export function mergeLinks(base: LinkEntry[], mine: LinkEntry[], latest: LinkEntry[]): LinkEntry[] {
+  const [was, now, have] = [base, latest, mine].map((links) => new Map(links.map((link) => [keyOf(link), link]))) as [Map<string, LinkEntry>, Map<string, LinkEntry>, Map<string, LinkEntry>]
+  const kept = mine.flatMap((link) => {
+    const [before, current] = [was.get(keyOf(link)), now.get(keyOf(link))]
+    const untouched = before !== undefined && before.label === link.label
+    return !untouched ? [link] : current ? [current] : []
+  })
+  return [...kept, ...latest.filter((link) => !was.has(keyOf(link)) && !have.has(keyOf(link)))]
+}
 
 /** What is wrong with each row, or null. */
 export const linkProblems = (entries: LinkEntry[]): (string | null)[] =>
