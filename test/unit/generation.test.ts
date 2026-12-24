@@ -93,6 +93,23 @@ const history = () =>
     .runs({ pageSize: 200 })
     .items.reverse()
     .map((r) => `${r.startedAt.slice(11, 16)} ${r.trigger} ${r.outcome}`)
+/**
+ * A timer can fire a millisecond before its time, and the clock runs on while
+ * the scheduler decides. Here the time comes after so many looks at the clock.
+ * The last case must be one that the scheduler never reaches, or some moment
+ * would go untested.
+ */
+const LOOKS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+const ticksAfter = async (looks: number, decide: () => unknown) => {
+  let left = looks
+  const clock = vi.spyOn(core.clock, 'now').mockImplementation(() => {
+    if (left-- === 0) now += 1
+    return new Date(now)
+  })
+  await decide()
+  clock.mockRestore()
+  if (looks === LOOKS.at(-1)) expect(left).toBeGreaterThanOrEqual(0)
+}
 const refusal = (code: string) => expect.objectContaining({ code })
 
 beforeEach(() => {
@@ -803,6 +820,45 @@ describe('reading the meters first (D19, D69)', () => {
     expect(history()).toHaveLength(3)
   })
 
+  it.each(LOOKS)('runs once, with new readings, if a timer fires early and 00:05 comes after %i looks at the clock', async (looks) => {
+    alreadyEnabled()
+    readToday()
+    begin()
+    timers.advanceTo('2027-01-02T00:04:59.999Z')
+    await ticksAfter(looks, () => timers.fireNext())
+    timers.advanceTo('2027-01-02T00:05:01Z')
+    expect(reads).toEqual(['2027-01-02T00:05'])
+    expect(history()).toEqual(['12:00 startup succeeded'])
+    await finishReading()
+    expect(history()).toEqual(['12:00 startup succeeded', '00:05 nightly succeeded'])
+    timers.advanceTo('2027-01-03T00:05:00Z')
+    await finishReading()
+    expect(reads).toHaveLength(2)
+    expect(history()).toHaveLength(3)
+  })
+
+  it.each(LOOKS)('runs once without meters too, if 00:05 comes after %i looks at the clock', async (looks) => {
+    alreadyEnabled()
+    generation.start()
+    timers.advanceTo('2027-01-02T00:04:59.999Z')
+    await ticksAfter(looks, () => timers.fireNext())
+    timers.advanceTo('2027-01-02T23:00:00Z')
+    expect(history()).toEqual(['12:00 startup succeeded', '00:05 nightly succeeded'])
+  })
+
+  it.each(LOOKS)('runs once if a late reading ends just before 00:05, which comes after %i looks at the clock', async (looks) => {
+    now = Date.parse('2027-01-02T00:02:50Z')
+    alreadyEnabled()
+    begin()
+    timers.advanceTo('2027-01-02T00:04:59.999Z')
+    expect(reads).toEqual(['2027-01-02T00:04'])
+    await ticksAfter(looks, finishReading)
+    timers.advanceTo('2027-01-02T00:05:01Z')
+    while (finish.length) await finishReading()
+    timers.advanceTo('2027-01-02T23:00:00Z')
+    expect(history()).toEqual(['00:02 startup succeeded', '00:05 nightly succeeded'])
+  })
+
   it('reads them every night although generation is off (D36)', async () => {
     readToday()
     begin()
@@ -1336,6 +1392,29 @@ describe('a retry reads the meters first (D73, D69)', () => {
     expect(history().at(-1)).toBe('00:20 retry succeeded')
     timers.advanceTo('2027-01-02T12:00:00Z')
     expect(reads).toHaveLength(2)
+  })
+
+  it.each(LOOKS)('also if its timer fires early and its time comes after %i looks at the clock', async (looks) => {
+    timers.advanceTo('2027-01-02T00:19:59.999Z')
+    recover()
+    await ticksAfter(looks, () => timers.fireNext())
+    timers.advanceTo('2027-01-02T00:20:01Z')
+    await finishReading()
+    expect(reads).toEqual(['00:05', '00:20'])
+    expect(history().slice(-2)).toEqual(['00:05 nightly failed', '00:20 retry succeeded'])
+  })
+
+  it.each(LOOKS)('and leaves the next night to run if its reading ends just before 00:05, which comes after %i looks at the clock', async (looks) => {
+    recover()
+    const retry = { ...generation.status().retry, nextAttempt: undefined, nextRetryAt: '2027-01-03T00:04:50.000Z' }
+    core.write(() => db.run('UPDATE scheduler SET retry = ?', JSON.stringify(retry)))
+    timers.advanceTo('2027-01-03T00:04:59.999Z')
+    expect(reads).toEqual(['00:05', '00:04'])
+    await ticksAfter(looks, finishReading)
+    timers.advanceTo('2027-01-03T00:05:01Z')
+    if (reads.length > 2) await finishReading()
+    timers.advanceTo('2027-01-03T23:00:00Z')
+    expect(history().filter((r) => r.includes('nightly'))).toEqual(['00:05 nightly failed', '00:05 nightly succeeded'])
   })
 
   it('but does nothing more if a run succeeded meanwhile', async () => {

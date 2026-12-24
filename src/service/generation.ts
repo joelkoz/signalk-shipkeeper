@@ -302,7 +302,7 @@ export class Generation {
         this.#core.write(() => this.#dropMissingDefinitions())
       }
     })
-    this.#planNightly()
+    this.#planNightly(this.#core.clock.now().getTime())
     try {
       this.#runVessel('startup')
       this.#postponeOverdueRetry()
@@ -340,9 +340,10 @@ export class Generation {
 
   #wake() {
     this.#timer = undefined
+    // Timers can fire a millisecond early. One look at the clock decides everything, or 00:05 could come halfway through.
     const now = this.#core.clock.now().getTime()
     const isReadingOfDay = now >= Math.min(this.#nextNightly, this.#catchUpAt)
-    if (!this.#readMeters || !(isReadingOfDay || this.#isRetryDue(now))) return this.#work()
+    if (!this.#readMeters || !(isReadingOfDay || this.#isRetryDue(now))) return this.#work(now)
     const session = this.#unsubscribe
     const isRunning = () => session !== null && this.#unsubscribe === session
     const read = () => {
@@ -364,7 +365,7 @@ export class Generation {
       })
       // Schedules are checked either way. Nothing may run once the plugin stopped or started again.
       .then(() => {
-        if (isRunning()) this.#work()
+        if (isRunning()) this.#work(this.#core.clock.now().getTime())
       })
   }
 
@@ -430,13 +431,13 @@ export class Generation {
     )
   }
 
-  #work() {
+  /** Does what was due at `now`, and plans the next night from the same moment, so none falls between the two. */
+  #work(now: number) {
     let failed = false
     try {
-      const now = this.#core.clock.now().getTime()
       if (now >= this.#nextNightly) this.#nightly(now)
       else if (this.#isRetryDue(now)) this.#runVessel('retry')
-      this.#planNightly()
+      this.#planNightly(now)
     } catch (error) {
       // Nothing could be saved, so the work is still due. Leave storage time to recover.
       failed = true
@@ -449,12 +450,11 @@ export class Generation {
     return Date.parse(this.#scheduler().retry?.nextRetryAt ?? '') <= now
   }
 
-  #planNightly() {
-    const now = this.#core.clock.now()
+  #planNightly(now: number) {
     const timeZone = this.#core.clock.timeZone()
-    const today = dateAt(now, timeZone)
+    const today = dateAt(new Date(now), timeZone)
     const tonight = nightlyTimeOn(today, timeZone)
-    this.#nextNightly = tonight > now.getTime() ? tonight : nightlyTimeOn(addDays(today, 1), timeZone)
+    this.#nextNightly = tonight > now ? tonight : nightlyTimeOn(addDays(today, 1), timeZone)
   }
 
   #nightly(now: number) {
