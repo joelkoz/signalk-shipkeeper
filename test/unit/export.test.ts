@@ -243,7 +243,7 @@ describe('archives (D75, D76)', () => {
     s.memos.save({ principal: null }, s.catalog.documents.get(log).memoId!, 1, { content: 'Größe 5' })
     service('A', '2027-01-02', [log, await upload('Photo', 'photo.jpg', 'ONE')])
     const files = await unzip(await run({ format: 'csv', scope: 'all', archive: true }))
-    expect(Object.entries(files).filter(([n]) => n.startsWith('documents/')).map(([n, f]) => [n.slice(12), f.toString()])).toEqual([['log.md', 'Größe 5'], ['photo.jpg', 'ONE']])
+    expect(Object.entries(files).filter(([n]) => n.startsWith('documents/')).map(([n, f]) => [n.slice(12), f.toString()]).sort()).toEqual([['log.md', 'Größe 5'], ['photo.jpg', 'ONE']])
   })
 
   it('D77, D98: names who a document is from in the index, unless the people of a service are left out', async () => {
