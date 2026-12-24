@@ -9,11 +9,20 @@
   flex-direction: column;
   max-height: max(18rem, calc(100dvh - 22rem));
   overflow-y: auto;
+}
+/* Twice, to win over the editor's own colors, which load after these. */
+.editor.editor {
   --accentBase: var(--mantine-color-body);
   --accentBgSubtle: var(--page);
-  --accentText: var(--mantine-color-text);
+  --accentText: var(--mantine-color-anchor);
+  --accentBorder: var(--mantine-color-accent-text);
+  --accentSolid: var(--mantine-color-accent-text);
+  --accentSolidHover: var(--mantine-color-accent-text);
+  --baseBorder: var(--mantine-color-default-border);
+  --baseSolidHover: var(--mantine-color-dimmed);
   --baseTextContrast: var(--mantine-color-text);
   --basePageBg: var(--mantine-color-body);
+  --baseBg: var(--page);
   --font-body: inherit;
 }
 .toolbar,
@@ -32,7 +41,7 @@
   color: var(--mantine-color-text);
 }
 .toolbar [role='combobox'] {
-  border: 1px solid var(--line);
+  border: 1px solid var(--mantine-color-default-border);
   background: var(--mantine-color-body);
   color: inherit;
 }
@@ -61,7 +70,7 @@
 .code {
   width: 100%;
   padding: var(--mantine-spacing-xs);
-  border: 1px solid var(--line);
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
   background: var(--page);
   color: inherit;

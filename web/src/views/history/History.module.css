@@ -202,7 +202,7 @@
 .choice {
   min-height: 44px;
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
 }
 .pick {

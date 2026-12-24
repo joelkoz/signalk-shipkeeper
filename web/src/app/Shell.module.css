@@ -20,6 +20,8 @@
   gap: var(--mantine-spacing-sm);
   justify-content: center;
   padding: var(--mantine-spacing-md) var(--mantine-spacing-sm);
+  background: var(--banner);
+  color: var(--banner-text);
 }
 .navbar[data-open] .brand {
   justify-content: flex-start;

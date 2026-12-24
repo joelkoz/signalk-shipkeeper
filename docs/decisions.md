@@ -1076,6 +1076,10 @@ On a phone, which has no sidebar, More shows the account and the theme. The them
 
 Amended by the owner on December 23, 2026: Dark is the default. A browser in which nobody has chosen a theme starts in Dark, whatever the device prefers. It used to start in Auto, which still follows the device but now has to be chosen. A choice made before stays, Auto included, because the browser remembers only what someone chose. Someone who was content with Auto and never touched the setting gets Dark. Paper stays white: a page prints in the light theme, whichever is on the screen.
 
+Amended by the owner on December 24, 2026: the colors of Light follow the signalk-wiring plugin, because both are used side by side. The page is a warm off-white (`#F5F4F1`) instead of a bluish one. The main buttons and what is selected are dark navy (`#212936`) instead of blue, and the name at the top of the menu is on a banner of that color, in white. Links and buttons without a box are blue, or they would look like bold text. Dark keeps its colors, apart from what was hard to see (below). The owner tried its menu in navy too, and preferred it as it was. A phone has no menu at the side, so it has no banner, which would only take room from the page.
+
+In both themes the edges of fields, check boxes and buttons now have a contrast of at least 3:1, and all text that is in use at least 4.5:1. Until then, the edges, errors beside a field in Light, red entries in a menu, links in a notice in Dark and the second line of the chosen entry in a drop-down list were too faint. That entry is now marked like the open one in a list.
+
 ## D93 · Links and images in a document (accepted)
 
 Settled with the owner on December 22, 2026. D29 lets an owner upload Markdown, and until now the viewer fetched nothing that such a document refers to. A record of messages with a yard is hard to follow when it only names its photos.

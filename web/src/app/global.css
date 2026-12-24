@@ -59,3 +59,26 @@ html {
   position: absolute;
   inset: 0;
 }
+
+/* In Dark, Mantine draws the edge of a field or a box fainter than that of a button. */
+[data-mantine-color-scheme='dark'] .mantine-Input-wrapper[data-variant='default']:not([data-error], [data-success]) {
+  --input-bd: var(--mantine-color-default-border);
+}
+:where([data-mantine-color-scheme='dark']) :is(.mantine-Checkbox-input, .mantine-Radio-radio):not(:checked, :disabled, [data-indeterminate], [data-error]) {
+  border-color: var(--mantine-color-default-border);
+}
+/* The entry of a drop-down list that Enter chooses, marked like the open one in any list. On Mantine's solid color, the second line of an entry could not be read. */
+[data-combobox-option][data-combobox-selected] {
+  background: var(--selected);
+  color: var(--mantine-color-text);
+  box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
+}
+/* Mantine draws a switch that is off so faintly in Light that its white knob cannot be seen. */
+[data-mantine-color-scheme='light'] .mantine-Switch-track {
+  --switch-bg: var(--mantine-color-gray-4);
+}
+/* The tinted notices of Dark are lighter than its page, so what is fainter than text has to be lighter too. */
+[data-mantine-color-scheme='dark'] .mantine-Alert-root {
+  --mantine-color-anchor: var(--mantine-color-sea-2);
+  --mantine-color-dimmed: var(--mantine-color-dark-1);
+}

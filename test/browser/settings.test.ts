@@ -7,7 +7,7 @@ import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { PASSWORD } from '../integration/server.js'
 import { type App, SIZES, expectNoSideScroll, startApp } from './app.js'
 import { contrast, settles, shot } from './helpers.js'
-import type { Page } from './playwright.js'
+import type { Locator, Page } from './playwright.js'
 import { ALL, region, question } from './records.js'
 import { at, listed, row, rows, scroller, toEnd } from './scrolling.js'
 
@@ -462,7 +462,7 @@ it.each([
     const root = document.documentElement
     return [getComputedStyle(root).colorScheme, getComputedStyle(root).backgroundColor, getComputedStyle(document.body).backgroundColor]
   })
-  const background = expected === 'dark' ? 'rgb(15, 24, 30)' : 'rgb(243, 246, 247)'
+  const background = expected === 'dark' ? 'rgb(15, 24, 30)' : 'rgb(245, 244, 241)'
   let load = () => {}
   const held = new Promise<void>((done) => (load = done))
   await page.route('**/assets/*.js', async (route) => {
@@ -516,17 +516,74 @@ it('D92: follows what changes while a page is being printed', async () => {
   await page.context().close()
 })
 
-it('D92: can be read in Dark on its buttons and beside a field with an error', async () => {
-  const page = await app.open('#/tasks/new')
+/** How well the edge of a control stands out from what is around it. */
+const edge = (control: Locator) => control.evaluate((el) => {
+  const light = (css: string) => {
+    const [r, g, b] = css.match(/[\d.]+/g)!.slice(0, 3).map((v) => (+v / 255 <= 0.03928 ? +v / 255 / 12.92 : ((+v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  let around = el.parentElement
+  while (around && getComputedStyle(around).backgroundColor === 'rgba(0, 0, 0, 0)') around = around.parentElement
+  const a = light(getComputedStyle(el).borderTopColor)
+  const b = light(getComputedStyle(around!).backgroundColor)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+})
+
+it.each(['Light', 'Dark'])('D92: can be read in %s on its buttons, beside a field with an error, in a drop-down list and in the menu', async (name) => {
+  const dark = name === 'Dark'
+  await app.api.create('shipkeeperParties', { kind: 'person', displayName: `Sam Rivera, ${name}` })
+  const page = await app.open('#/tasks/new', { dark })
   const add = page.getByRole('main').getByRole('button', { name: 'Add task' })
   expect(await contrast(add.locator('span').last())).toBeGreaterThan(4.5)
+  expect(await add.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe(dark ? 'rgb(45, 126, 161)' : 'rgb(33, 41, 54)')
+  // The edge of a field and of an empty box.
+  expect(await edge(page.getByLabel('Notes'))).toBeGreaterThan(3)
   await add.click()
   const error = page.locator('.mantine-InputWrapper-error').first()
   await error.waitFor()
   expect(await contrast(error)).toBeGreaterThan(4.5)
+
+  await page.getByLabel('Assigned to').first().click()
+  const chosen = page.locator('[data-combobox-selected]').filter({ visible: true })
+  await settles(async () => {
+    await page.keyboard.press('ArrowDown')
+    return chosen.count()
+  }).toBe(1)
+  // The name of an entry, and what kind it is below it.
+  const lines = chosen.locator('p, span, div').filter({ hasNot: page.locator('*') })
+  expect(await lines.count()).toBeGreaterThan(1)
+  for (const line of await lines.all()) expect(await contrast(line)).toBeGreaterThan(4.5)
+  await page.keyboard.press('Escape')
+
+  const menu = page.getByRole('navigation', { name: 'Main' })
+  for (const text of [menu.getByText('ShipKeeper'), menu.getByText('Tasks'), menu.getByText('Settings')]) expect(await contrast(text)).toBeGreaterThan(4.5)
+  // In Light the name is on a banner. In Dark it is on the menu itself.
+  const behind = (text: string) => menu.getByText(text).evaluate((e) => {
+    for (let at: Element | null = e; at; at = at.parentElement) {
+      const color = getComputedStyle(at).backgroundColor
+      if (color !== 'rgba(0, 0, 0, 0)') return color
+    }
+    return null
+  })
+  expect([await behind('ShipKeeper'), await behind('Settings')]).toEqual(dark ? ['rgb(23, 34, 42)', 'rgb(23, 34, 42)'] : ['rgb(33, 41, 54)', 'rgb(255, 255, 255)'])
   await page.context().close()
 
-  const schedule = await app.open(`#/schedules/${ids.missing}`)
+  const history = await app.open('#/history', { dark })
+  await history.getByRole('button', { name: 'Export' }).first().click()
+  expect(await edge(history.getByRole('checkbox', { name: /^Include supporting documents/ }))).toBeGreaterThan(3)
+  await history.context().close()
+
+  const locker = await app.open(`#/equipment/locations/${await app.api.create('shipkeeperLocations', { name: `Locker, ${name}` })}`, { dark })
+  await locker.getByRole('button', { name: 'More', exact: true }).click()
+  const last = locker.getByRole('menuitem', { name: 'Remove this location…' })
+  await last.waitFor()
+  await locker.mouse.move(0, 0)
+  expect(await contrast(last.locator('div').last())).toBeGreaterThan(4.5)
+  await last.hover()
+  expect(await contrast(last.locator('div').last())).toBeGreaterThan(4.5)
+  await locker.context().close()
+
+  const schedule = await app.open(`#/schedules/${ids.missing}`, { dark })
   await schedule.getByRole('button', { name: 'Delete this schedule' }).click()
   const remove = question(schedule).getByRole('button', { name: 'Delete schedule' })
   await remove.waitFor()

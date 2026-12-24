@@ -20,7 +20,7 @@ Build a single React webapp with strict TypeScript, Vite and the React plugin fo
 
 ## Component library (D55)
 
-Use Mantine for all three layouts. Share one MantineProvider theme for spacing, typography, focus indicators, action sizes and status colors. Use CSS Modules for application-specific layout. Include the required styles in the production bundle. Keep form and selection state above layout-specific components so a width change preserves edits.
+Use Mantine for all three layouts. Share one MantineProvider theme for spacing, typography, focus indicators, action sizes and status colors. Use CSS Modules for application-specific layout. Take every color from the variables in `web/src/app/theme.ts`, so that it fits both themes (D92): the `accent` color for what can be pressed or is selected, `--line` between things, and `--mantine-color-default-border` around a control, which needs 3:1. Text needs 4.5:1. Include the required styles in the production bundle. Keep form and selection state above layout-specific components so a width change preserves edits.
 
 | Surface | Implementation |
 |---|---|
@@ -78,7 +78,7 @@ Use one application with shared routes, form state and provider operations. Choo
 
 More and its larger-layout equivalents must expose all remaining views, including forecasts, definitions, parties, documents and settings. Meters are reached through their equipment. Use the same record URLs and filter parameters at all widths. Preserve selected IDs, scroll position, form edits and filters when rotating or resizing. A layout change never submits a form or discards work.
 
-Settings starts with the theme: Auto, Light or Dark (D92). It needs nothing from the server's settings, so show it while those load and when they cannot be loaded. The browser remembers what someone chooses, and shows Dark until then. `index.html` sets the theme and the page's background before the app loads, so that the wrong one never flashes. A page prints in the light theme. At the foot of the sidebar is the name of who is signed in, or **Account** when nobody is or Signal K security is off. It opens what that allows, with **Sign in** or **Switch user** when security is on. **Switch user** signs out, then opens the login page of Signal K, in another tab while a form has entries. On the medium layout the button that expands or collapses the sidebar is below it. On a phone, More shows the account and the theme.
+Settings starts with the theme: Auto, Light or Dark (D92). It needs nothing from the server's settings, so show it while those load and when they cannot be loaded. The browser remembers what someone chooses, and shows Dark until then. `index.html` sets the theme and the page's background before the app loads, so that the wrong one never flashes. A page prints in the light theme. In Light the name at the top of the sidebar is on a dark banner. At the foot of the sidebar is the name of who is signed in, or **Account** when nobody is or Signal K security is off. It opens what that allows, with **Sign in** or **Switch user** when security is on. **Switch user** signs out, then opens the login page of Signal K, in another tab while a form has entries. On the medium layout the button that expands or collapses the sidebar is below it. On a phone, More shows the account and the theme.
 
 ### List and details (D82)
 

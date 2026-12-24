@@ -23,7 +23,7 @@
 }
 .choice {
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-  border: 1px solid var(--line);
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
 }
 .choice[data-checked] {
