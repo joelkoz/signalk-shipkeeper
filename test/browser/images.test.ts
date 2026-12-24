@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
-import { settles, shot } from './helpers.js'
+import { addDocument, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, downloaded, png, upload } from './records.js'
 
@@ -448,7 +448,7 @@ it('takes a photo from the camera of a phone, turns it the right way up and give
   // The camera was held on its side: orientation 6 in the picture's Exif data.
   const exif = Buffer.from('ffe1002245786966000049492a00080000000100120103000100000006000000' + '00000000', 'hex')
   const photo = Buffer.concat([Buffer.from(drawn.slice(0, 2)), exif, Buffer.from(drawn.slice(2))])
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   await page.getByRole('dialog').locator('input[capture=environment]').setInputFiles({ name: 'image.jpg', mimeType: 'image/jpeg', buffer: photo })
   await page.getByLabel('Title').fill('Hose clamp')
   await page.getByRole('button', { name: 'Upload', exact: true }).click()
@@ -464,7 +464,7 @@ it('takes a photo from the camera of a phone, turns it the right way up and give
 
 it('explains an iPhone photo in its own format when it is added', async () => {
   const page = await app.open('#/documents')
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   await page.getByRole('dialog').locator('input[type=file]').first().setInputFiles({ name: 'IMG_0002.heic', mimeType: 'application/octet-stream', buffer: Buffer.from('not really') })
   await page.getByRole('dialog').getByText('This browser cannot show HEIC images here.').waitFor()
   expect(await page.getByRole('textbox', { name: 'Type' }).or(page.getByRole('combobox', { name: 'Type' })).first().inputValue()).toBe('Photo')

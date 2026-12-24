@@ -1,7 +1,7 @@
 // Who a document is from, or with (D98).
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { DETAIL, LIST, block, pick, settles, shot } from './helpers.js'
+import { addDocument, DETAIL, LIST, block, pick, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, question, upload } from './records.js'
 
@@ -138,7 +138,7 @@ it.each(ALL)('D98: sets, changes and clears who a document is from, and never hi
   const page = await app.open(`#/documents?person=${ids.diver}`, { size })
   await total(page, '1 document')
   const toList = async () => void (size === 'phone' && (await page.goBack()))
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   const { save } = await reference(page, `Sail letter ${size}`)
   expect(await from(page).inputValue()).toBe('')
   await from(page).scrollIntoViewIfNeeded()
@@ -457,7 +457,7 @@ it('D98: a reader sees who a document is from, and an upload carries it', async 
   await detail(page).getByRole('link', { name: 'Harbor Yard' }).waitFor()
   await page.context().close()
   const writer = await app.open('#/documents')
-  await writer.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(writer)
   const dialog = writer.getByRole('dialog')
   await dialog.locator('input[type=file]').first().setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('A note') })
   await dialog.getByLabel('Title').fill('Stored note')

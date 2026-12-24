@@ -24,6 +24,8 @@ const EMPTY: Values = { kind: 'upload', title: '', type: '', documentRevision: '
 const touch = window.matchMedia('(pointer: coarse)').matches
 
 interface Adding {
+  /** Which of the two it starts with. */
+  kind?: Values['kind']
   /** `chosen` is whether its person was chosen here, rather than filled in from `performerId`. */
   onAdded(id: string, added: Described, chosen: boolean): void
   note?: string
@@ -41,7 +43,7 @@ export function AddDocument({ onClose, ...adding }: Adding & { onClose(): void }
   )
 }
 
-function Form({ onAdded, note, performerId = null, onSending }: Adding & { onSending(sending: boolean): void }) {
+function Form({ kind = 'upload', onAdded, note, performerId = null, onSending }: Adding & { onSending(sending: boolean): void }) {
   const { data: documents } = useRecords('shipkeeperDocuments')
   const save = useSave()
   // Each file gets its own ID, so sending it again after a lost answer adds nothing twice.
@@ -56,7 +58,7 @@ function Form({ onAdded, note, performerId = null, onSending }: Adding & { onSen
   useEffect(() => () => transfer.current?.abort(), [])
   // Once stopped, only an answer is missing, and closing loses nothing.
   useEffect(() => onSending(sent !== null && !stopping), [sent, stopping])
-  const [initial] = useState<Values>({ ...EMPTY, partyId: performerId })
+  const [initial] = useState<Values>({ ...EMPTY, kind, partyId: performerId })
   const [personChosen, setPersonChosen] = useState(false)
   const draft = useDraft<Values>({ values: initial, revision: 0, validate: (v) => checkDescription(v, v.kind === 'external') })
   const { form } = draft

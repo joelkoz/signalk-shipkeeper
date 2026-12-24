@@ -6,6 +6,7 @@ import {
 } from '@mdxeditor/editor'
 import '@mdxeditor/editor/style.css'
 import { useComputedColorScheme } from '@mantine/core'
+import { type LexicalEditor, SKIP_DOM_SELECTION_TAG, getNearestEditorFromDOMNode } from 'lexical'
 import { type ReactNode, type Ref, createContext, use, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { readFile } from '../../../api/files'
 import { readRecord } from '../../../api/client'
@@ -74,14 +75,35 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
   const box = useRef<HTMLDivElement>(null)
   const typing = useRef(onTyping)
   typing.current = onTyping
+  /** The table cell someone is in, which has an editor of its own, and its text as the editor around it knows it. */
+  const cell = useRef<{ editor: LexicalEditor; known: string; stop(): void } | null>(null)
   useEffect(() => {
-    const heard = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest('td, th')) typing.current(true)
+    const entered = ({ target }: FocusEvent) => {
+      const inner = target instanceof HTMLElement && target.closest('td, th') ? getNearestEditorFromDOMNode(target) : null
+      if (!inner || inner === cell.current?.editor) return
+      cell.current?.stop()
+      const watched = { editor: inner, known: JSON.stringify(inner.getEditorState()), stop: () => {} }
+      // Typing, pasting, deleting, undoing and formatting all end up here.
+      watched.stop = inner.registerUpdateListener(({ editorState, tags }) => {
+        const now = JSON.stringify(editorState)
+        // This one put the text of the table into the cell.
+        if (tags.has(SKIP_DOM_SELECTION_TAG)) watched.known = now
+        else if (now !== watched.known) typing.current(true)
+      })
+      cell.current = watched
     }
-    // Before the editor hears of it, because it often stops the event there and changes the text itself.
-    box.current!.addEventListener('beforeinput', heard, true)
-    return () => box.current?.removeEventListener('beforeinput', heard, true)
+    const around = box.current!
+    around.addEventListener('focusin', entered)
+    return () => {
+      around.removeEventListener('focusin', entered)
+      cell.current?.stop()
+    }
   }, [])
+  /** The cell has handed over what it had. */
+  const handedOver = () => {
+    if (cell.current) cell.current.known = JSON.stringify(cell.current.editor.getEditorState())
+    onTyping(false)
+  }
   /** The text was read, and can be edited here. */
   const [ready, setReady] = useState(false)
   /** The editor leaves out what the text ends with. */
@@ -141,8 +163,11 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
   return (
     <div
       ref={box} className={classes.formatted} style={ready ? undefined : { visibility: 'hidden' }}
-      // By then the cell has handed over what was typed.
-      onBlur={() => setTimeout(() => onTyping(false))}
+      // A cell hands over its text when the focus leaves it, but not to a button or dialog of the editor.
+      onBlur={({ target, relatedTarget }) => {
+        const leaving = target.closest('td, th') && !relatedTarget?.closest('[data-toolbar-item], [data-editor-dialog], [data-editor-dropdown]')
+        if (leaving) setTimeout(handedOver)
+      }}
     >
       <div ref={setOverlay} className={dark ? 'dark-theme' : undefined} />
       {overlay && (
@@ -150,7 +175,11 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
           ref={editor} markdown={text} trim={false} suppressHtmlProcessing readOnly={disabled} overlayContainer={overlay}
           className={`${classes.editor} ${dark ? 'dark-theme' : ''}`} contentEditableClassName={classes.text} toMarkdownOptions={MARKDOWN} plugins={plugins}
           translation={(key, normal) => (key === 'contentArea.editableMarkdown' ? label : normal)}
-          onError={() => queueMicrotask(() => settle.current(null))} onChange={(now) => settled.current && onChange(now.trim() + ending)}
+          onError={() => queueMicrotask(() => settle.current(null))} onChange={(now) => {
+            if (!settled.current) return
+            onChange(now.trim() + ending)
+            handedOver()
+          }}
         /></Tools>
       )}
     </div>

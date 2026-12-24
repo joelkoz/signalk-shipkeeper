@@ -3,7 +3,7 @@
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type App, HOUR, type Size, expectNoSideScroll, seedBoat, startApp } from './app.js'
-import { pick, settles } from './helpers.js'
+import { addDocument, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, startPicking, upload } from './records.js'
 
@@ -65,7 +65,7 @@ const SCREENS: [name: string, path: (ids: Record<string, string>) => string, rea
     await p.getByRole('heading', { name: /^Already in your records/ }).waitFor()
   }],
   ['add-document', () => '#/documents', async (p) => {
-    await p.getByRole('button', { name: 'Add document' }).click()
+    await addDocument(p)
     await p.getByRole('dialog').getByLabel('Title').waitFor()
   }, true],
   ['documents', () => '#/documents', (p) => p.getByText('3 documents').waitFor()],

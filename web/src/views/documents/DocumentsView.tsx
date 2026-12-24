@@ -1,5 +1,5 @@
-import { ActionIcon, Button, Tooltip } from '@mantine/core'
-import { IconFilter, IconPencil, IconPlus, IconUser } from '@tabler/icons-react'
+import { Button, Menu } from '@mantine/core'
+import { IconChevronDown, IconFilter, IconLink, IconPencil, IconPlus, IconUpload, IconUser } from '@tabler/icons-react'
 import { type RefObject, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRecords } from '../../api/queries'
@@ -23,12 +23,21 @@ import { TypeFilter, documentsText } from './TypeFilter'
 import { kept } from './types'
 import { WriteDocument } from './WriteDocument'
 
+/** The ways to add a document: a file, a text written here, or where something is kept. */
+type Adding = 'upload' | 'text' | 'external'
+
 /** The document index beside one document. */
 export default function DocumentsView() {
   const route = useRoute('documents', 'document')
   const selected = route.name === 'document' ? route.params.id : null
   // Held here, so that a change of width, which can take the list away, neither closes it nor stops an upload.
-  const [adding, setAdding] = useState<'file' | 'text' | null>(null)
+  const [adding, setAdding] = useState<Adding | null>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  /** Closed without adding: the menu entry that opened the form is gone, so the keyboard goes on from its button. */
+  function cancel() {
+    flushSync(() => setAdding(null))
+    addButton.current?.focus({ preventScroll: true })
+  }
   const filters: Filters = route.search
   function added(id: string, document: Described) {
     setAdding(null)
@@ -39,16 +48,16 @@ export default function DocumentsView() {
   }
   return (
     <>
-      <ListDetail label="Documents" tab="documents" routes={['documents', 'document']} selected={selected} list={<List filters={filters} selected={selected} onAdd={setAdding} />}>
+      <ListDetail label="Documents" tab="documents" routes={['documents', 'document']} selected={selected} list={<List filters={filters} selected={selected} addButton={addButton} onAdd={setAdding} />}>
         {selected !== null && <DocumentDetail id={selected} filters={filters} />}
       </ListDetail>
-      {adding === 'file' && <AddDocument onClose={() => setAdding(null)} onAdded={added} />}
-      {adding === 'text' && <WriteDocument onClose={() => setAdding(null)} onAdded={added} />}
+      {(adding === 'upload' || adding === 'external') && <AddDocument kind={adding} onClose={cancel} onAdded={added} />}
+      {adding === 'text' && <WriteDocument onClose={cancel} onAdded={added} />}
     </>
   )
 }
 
-function List({ filters, selected, onAdd }: { filters: Filters; selected: string | null; onAdd(what: 'file' | 'text'): void }) {
+function List({ filters, selected, addButton, onAdd }: { filters: Filters; selected: string | null; addButton: RefObject<HTMLButtonElement | null>; onAdd(what: Adding): void }) {
   const documents = useRecords('shipkeeperDocuments')
   const { data: parties } = useRecords('shipkeeperParties')
   const { canWrite } = useSession()
@@ -66,12 +75,16 @@ function List({ filters, selected, onAdd }: { filters: Filters; selected: string
   const shown = (documents.data ?? []).filter((d) => isListed(d, filters)).sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1))
   useFirstOpen(documents.data && shown.map((d) => d.id), (id) => link('document', { ...filters, id }))
   const add = canWrite && (
-    <>
-      <Tooltip label="Write a document">
-        <ActionIcon variant="default" size={44} onClick={() => onAdd('text')} aria-label="Write a document"><IconPencil size={20} aria-hidden /></ActionIcon>
-      </Tooltip>
-      <Button onClick={() => onAdd('file')} leftSection={<IconPlus size={18} aria-hidden />}>Add document</Button>
-    </>
+    <Menu position="bottom-end" width={280}>
+      <Menu.Target>
+        <Button ref={addButton} leftSection={<IconPlus size={18} aria-hidden />} rightSection={<IconChevronDown size={18} aria-hidden />}>Add document</Button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Item mih={44} onClick={() => onAdd('upload')} leftSection={<IconUpload size={18} aria-hidden />}>Upload a document</Menu.Item>
+        <Menu.Item mih={44} onClick={() => onAdd('text')} leftSection={<IconPencil size={18} aria-hidden />}>Write a document</Menu.Item>
+        <Menu.Item mih={44} onClick={() => onAdd('external')} leftSection={<IconLink size={18} aria-hidden />}>Add an external reference</Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
   )
   return (
     <>

@@ -28,6 +28,11 @@ export async function changeAccount(app: App, page: Page, user: User) {
   await app.signIn(page.context(), user)
   await Promise.all([told, stream])
 }
+/** Opens one of the ways to add a document, from the menu of that button on the Documents screen. */
+export async function addDocument(page: Page, how: 'Upload a document' | 'Write a document' | 'Add an external reference' = 'Upload a document') {
+  await page.getByRole('button', { name: 'Add document' }).click()
+  await page.getByRole('menuitem', { name: how }).click()
+}
 /** Picks from one of the searchable fields by typing. */
 export async function pick(page: Page, label: string, search: string, option = search) {
   await page.getByRole('combobox', { name: label }).or(page.getByRole('textbox', { name: label })).first().fill(search)

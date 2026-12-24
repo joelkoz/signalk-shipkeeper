@@ -1474,6 +1474,7 @@ Most Markdown on a boat's record is evidence: messages with a yard, or a stateme
 **Decision.** The text of every Markdown document is a memo (D112), with `sourceKind` `memo`. The rest:
 
 - **The caller decides.** An upload takes `readOnly`, which is true if it is left out. A document written in the webapp can be edited from the start. The switch is changed like the title.
+- **Add document** has one menu for an upload, a text written here and an external reference. A second button beside it had confused the owner. The type is a list of the types in use that also takes a new one.
 - Read only protects the text. The title, type and person can be edited either way.
 - Other files never change. Neither does a Markdown file above 1 MB, or one that is not UTF-8. It stays a file, so no byte of any file is changed by taking it in.
 - The digest and size of a document are those of its present text. They change without a new revision of the document, so whoever is editing the title is not interrupted.

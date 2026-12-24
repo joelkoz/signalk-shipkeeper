@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { settles, shot } from './helpers.js'
+import { addDocument, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, downloaded, png, upload } from './records.js'
 
@@ -83,7 +83,7 @@ it('offers to view Markdown wherever a file can be opened, and leaves other docu
 
 it('takes an upload of an unknown type for Markdown by its name', async () => {
   const page = await app.open('#/documents')
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   await page.getByRole('dialog').locator('input[type=file]').first().setInputFiles({ name: 'rig_check.md', mimeType: 'application/octet-stream', buffer: Buffer.from('## Shrouds') })
   await page.getByRole('textbox', { name: 'Type' }).or(page.getByRole('combobox', { name: 'Type' })).first().fill('report')
   await page.getByRole('button', { name: 'Upload', exact: true }).click()

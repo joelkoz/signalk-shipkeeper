@@ -1,7 +1,7 @@
 // Filtering the documents by type (D96).
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { DETAIL, LIST, settles, shot } from './helpers.js'
+import { addDocument, DETAIL, LIST, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, question } from './records.js'
 
@@ -146,7 +146,7 @@ it.each(ALL)('D96: lists a new document, and says when a new type takes one out 
   const page = await app.open('#/documents?type=Invoice', { size })
   await total(page, '2 documents')
   const reference = async (title: string, type: string) => {
-    await page.getByRole('button', { name: 'Add document' }).click()
+    await addDocument(page)
     const dialog = page.getByRole('dialog')
     await dialog.getByText('Kept elsewhere', { exact: true }).click()
     await dialog.getByLabel('Title').fill(title)

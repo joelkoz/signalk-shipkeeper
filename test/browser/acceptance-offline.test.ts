@@ -12,7 +12,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { reach } from '../unit/mcp-agent.js'
 import { type App, HOUR, startApp } from './app.js'
-import { LIST, block, choose, pick, settles } from './helpers.js'
+import { addDocument, LIST, block, choose, pick, settles } from './helpers.js'
 import { csv, downloaded, region, unzip } from './records.js'
 
 /**
@@ -127,7 +127,7 @@ it('has a guard that would notice', async () => {
 it('enters a service, opens its manual and exports it without the server asking anyone else (D01, D29)', async () => {
   const { api } = app
   const page = await app.open('#/documents')
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   await page.getByRole('dialog').locator('input[type=file]').first().setInputFiles({ name: 'pump_manual.txt', mimeType: 'text/plain', buffer: Buffer.from('Grease yearly.') })
   await page.getByRole('textbox', { name: 'Type' }).or(page.getByRole('combobox', { name: 'Type' })).first().fill('Manual')
   await page.getByRole('button', { name: 'Upload', exact: true }).click()

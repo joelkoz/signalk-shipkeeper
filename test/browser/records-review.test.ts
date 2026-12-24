@@ -1,7 +1,7 @@
 // What a review of these views found. Each of these failed before it was fixed.
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, HOUR, expectNoSideScroll, startApp } from './app.js'
-import { changeAccount, choose, pick, settles } from './helpers.js'
+import { addDocument, changeAccount, choose, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { csv, downloaded, question, region, startPicking, upload } from './records.js'
 
@@ -171,7 +171,7 @@ it('4: keeping my edits keeps what each person linked and unlinked', async () =>
 })
 
 const startUpload = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   await page.getByRole('dialog').locator('input[type=file]').first().setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })
   await page.getByRole('textbox', { name: 'Type' }).or(page.getByRole('combobox', { name: 'Type' })).first().fill('report')
   await page.getByRole('button', { name: 'Upload', exact: true }).click()
@@ -227,7 +227,7 @@ it('10: says so when the file had already arrived, and keeps a title changed bef
 
 it('18: a different file brings its own title, but not over one that was typed', async () => {
   const page = await app.open('#/documents')
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   const file = (name: string, mimeType = 'text/plain') => page.getByRole('dialog').locator('input[type=file]').first().setInputFiles({ name, mimeType, buffer: Buffer.from('x') })
   await file('invoice-A.jpg', 'image/jpeg')
   await file('invoice-B.txt')

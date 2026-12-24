@@ -433,6 +433,12 @@ Each document is one row. It names the work it is linked to, with the date and, 
 
 Take a photo of a leak and add it to an open task on the port engine. Find it under **Documents** of the engine. Complete the task with an invoice. Expect both documents in the history and on the engine. Undo the completion and expect only the photo on both.
 
+## Adding a document (D29, D113)
+
+**Add document** on the Documents screen opens a menu: **Upload a document**, **Write a document** and **Add an external reference**. The first and the last open one form, with **Upload a file** or **Kept elsewhere** chosen, and it can still be switched there. Elsewhere, as on a task, a button opens that form at once.
+
+**Type** is a list of the usual types and all that are in use, in every form that describes a document. It shows all of them when it opens, whatever is chosen. Typing narrows it. What the box shows is always what is saved. One that is not in the list is a new type, and the form says so, so that a slip is noticed.
+
 ## Finding a document (D96)
 
 The search box of Documents looks in the title, type, file name, location and edition. **Types** adds a choice of one or more types. A document is listed if it matches the text and has any of the chosen types.
@@ -502,7 +508,7 @@ PDFs (D95):
 
 ### Editing a document (D114)
 
-A Markdown document whose text ShipKeeper keeps (D113) has a **Text** panel on its page. It says when the text was saved last and by whom, or that it is read only. **Edit text** is there only while the document can be edited. **Versions** is there for everyone. The **Read only** switch is in the form for the description, and in the one that adds a Markdown file, where it is on. The pencil beside **Add document** writes a new one, which can be edited.
+A Markdown document whose text ShipKeeper keeps (D113) has a **Text** panel on its page. It says when the text was saved last and by whom, or that it is read only. **Edit text** is there only while the document can be edited. **Versions** is there for everyone. The **Read only** switch is in the form for the description, and in the one that adds a Markdown file, where it is on. **Write a document** under **Add document** starts a new one, which can be edited.
 
 - The editor fills a phone's screen. The text scrolls by itself, so that its buttons and **Save** stay in reach. Every button is at least 44 px high.
 - It opens formatted. **View source** shows the Markdown, and **View formatted** goes back. There are never two panes.

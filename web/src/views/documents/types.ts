@@ -8,6 +8,7 @@ export function knownTypes(documents: Pick<Document, 'type'>[] = []): string[] {
   const extra = used.filter((t, i) => !COMMON.includes(t.toLowerCase()) && used.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === i)
   return [...COMMON, ...extra].map(capitalized).sort((a, b) => a.localeCompare(b))
 }
+export const sameType = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** "Invoice" and "invoice" are one type, so an existing spelling is reused. */
 export function typeToStore(typed: string, documents: Pick<Document, 'type'>[] = []): string {
   const text = typed.trim()

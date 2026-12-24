@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { LIST, choose, settles } from './helpers.js'
+import { addDocument, LIST, choose, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, region, upload, question } from './records.js'
 
@@ -29,7 +29,7 @@ const fileInput = (page: Page) => page.getByRole('dialog').locator('input[type=f
 
 it.each(ALL)('D29: uploads a file, finds it, opens it and edits its description, on a %s', async (size) => {
   const page = await app.open('#/documents', { size })
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   await page.getByRole('button', { name: 'Upload', exact: true }).click()
   await page.getByText('Give it a title').waitFor()
   const content = Buffer.from(`Survey for ${size}`)
@@ -70,7 +70,7 @@ it.each(ALL)('D29: uploads a file, finds it, opens it and edits its description,
 
 it('D29: keeps a reference to a document held elsewhere without opening it', async () => {
   const page = await app.open('#/documents')
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   await choose(page, 'Where the document is', 'Kept elsewhere')
   await page.getByLabel('Title').fill('Rigging certificate')
   await typeField(page).fill('CERTIFICATE')
@@ -141,7 +141,7 @@ it('shows a file that is missing from the server as missing', async () => {
 
 it('stops an upload, and confirms one whose answer was lost without sending it twice', async () => {
   const page = await app.open('#/documents')
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   const buffer = Buffer.alloc(3_000_000, 7)
   await fileInput(page).setInputFiles({ name: 'plans.bin', mimeType: 'application/octet-stream', buffer })
   await typeField(page).fill('Drawing')
@@ -176,7 +176,7 @@ it('stops an upload, and confirms one whose answer was lost without sending it t
 
 it('offers the camera on a phone, and no changes to a read-only account', async () => {
   const page = await app.open('#/documents', { size: 'phone' })
-  await page.getByRole('button', { name: 'Add document' }).click()
+  await addDocument(page)
   await page.getByRole('button', { name: 'Choose a file' }).waitFor()
   const camera = page.getByRole('dialog').locator('input[capture=environment]')
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
