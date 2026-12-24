@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
-import { addDocument, shot } from './helpers.js'
+import { addDocument, chooseType, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { png } from './records.js'
 
@@ -54,8 +54,7 @@ it.each(SIZES)('D113, D114: writes a document, edits it and shows what changed, 
   await page.getByRole('heading', { name: `Engine notes ${size}`, level: 1 }).waitFor()
 
   await page.getByRole('button', { name: 'Edit text' }).click()
-  await editorOf(page).getByText('Idles at 600 rpm').click()
-  await page.keyboard.press('End')
+  await toEnd(page, 'Idles at 600 rpm')
   await page.keyboard.type(' when warm')
   await page.getByLabel('What did you change?').fill('Measured again')
   await save(page).click()
@@ -89,8 +88,7 @@ describe('the two views', () => {
     expect(await editorOf(page).inputValue()).toBe(text)
     await editorOf(page).fill(`${text}- Relay`)
     await page.getByRole('button', { name: 'View formatted' }).click()
-    await editorOf(page).getByText('Relay').click()
-    await page.keyboard.press('End')
+    await toEnd(page, 'Relay')
     await page.keyboard.type(' 7')
     await save(page).click()
     await page.getByText('Text saved.').waitFor()
@@ -100,8 +98,7 @@ describe('the two views', () => {
   it('D114: keeps line breaks, and saves tidied formatting apart from the change', async () => {
     const { id, memoId } = await store('Breaks', '* First line  \n  second line\n* 24 V\n')
     const page = await edit(id)
-    await editorOf(page).getByText('24 V').click()
-    await page.keyboard.press('End')
+    await toEnd(page, '24 V')
     await page.keyboard.type(' DC')
     await save(page).click()
     await page.getByText('Text saved.').waitFor()
@@ -112,8 +109,7 @@ describe('the two views', () => {
   it('D114: saves nothing when nothing changed, or when a change was taken back', async () => {
     const { id, memoId } = await store('Same', '* one\n* two\n')
     const page = await edit(id)
-    await editorOf(page).getByText('two').click()
-    await page.keyboard.press('End')
+    await toEnd(page, 'two')
     await page.keyboard.type('x')
     await page.keyboard.press('Backspace')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
@@ -168,8 +164,7 @@ it('D114: leaves the formatting alone when a text is edited as source', async ()
 it('D114: pastes an image as Markdown, without its size and without fetching it', async () => {
   const { id, memoId } = await store('Paste', 'Start\n')
   const page = await edit(id)
-  await editorOf(page).getByText('Start').click()
-  await page.keyboard.press('End')
+  await toEnd(page, 'Start')
   await editorOf(page).evaluate((box) => {
     const data = new DataTransfer()
     data.setData('text/html', '<p>Pasted <u style="color:red">words</u> <img src="https://outside.example/a.png" width="300" height="200" alt="Pump"></p>')
@@ -246,8 +241,7 @@ it('D93, D114: shows photos that are in ShipKeeper, and never fetches one from o
   const { id, memoId } = await store('Pictures', `![Seal](#/documents/${photo.id})\n\n![Tracker](https://outside.example/pixel.png)\n\nEnd\n`)
   const page = await edit(id)
   await expect.poll(() => editorOf(page).locator('img').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src.slice(0, 5)))).toEqual(['blob:', 'data:'])
-  await editorOf(page).getByText('End').click()
-  await page.keyboard.press('End')
+  await toEnd(page, 'End')
   await page.getByRole('button', { name: 'Photo' }).click()
   await page.getByRole('combobox', { name: 'Photo in ShipKeeper' }).or(page.getByRole('textbox', { name: 'Photo in ShipKeeper' })).first().click()
   await page.getByRole('option', { name: /Seal/ }).click()
@@ -260,8 +254,7 @@ it('D93, D114: shows photos that are in ShipKeeper, and never fetches one from o
 it('D112: shows what someone else saved meanwhile, and keeps both', async () => {
   const { id, memoId } = await store('Shared', 'Tank one\n\nTank two\n')
   const page = await edit(id)
-  await editorOf(page).getByText('Tank two').click()
-  await page.keyboard.press('End')
+  await toEnd(page, 'Tank two')
   await page.keyboard.type(' leaks')
   await app.api.ok('editMemo', { memoId, expectedRevision: 1, edits: [{ oldText: 'one', newText: '1' }] })
   await page.getByText('This was changed elsewhere').waitFor()
@@ -282,8 +275,7 @@ it('D112: takes over the newer version when asked to', async () => {
   await page.keyboard.type('x')
   await app.api.ok('editMemo', { memoId, expectedRevision: 1, content: 'Tank two\n' })
   await page.getByRole('button', { name: 'Use the new version' }).click()
-  await editorOf(page).getByText('Tank two').click()
-  await page.keyboard.press('End')
+  await toEnd(page, 'Tank two')
   await page.keyboard.type(' full')
   await save(page).click()
   await page.getByText('Text saved.').waitFor()
@@ -356,54 +348,85 @@ it.each(SIZES)('D113: offers three ways to add a document in one menu, also from
   await cancel()
 })
 
-it('D96, D113: offers every type when the list opens, and saves what the box shows', async () => {
+it('D96, D113: chooses a type from a list, and names a new one apart from it', async () => {
   const { id } = await store('Typed', 'Text')
-  await store('Other', 'Text', { type: 'Rigging survey' })
+  for (const type of ['Rigging survey', 'Haul-out list', 'Letter', 'Quote', 'Wiring plan', 'Insurance']) await store(type, 'Text', { type })
   const page = await app.open(`#/documents/${id}`)
-  const typeOf = async () => (await app.api.read('shipkeeperDocuments', id)).type
-  const field = page.getByRole('combobox', { name: 'Type' }).or(page.getByRole('textbox', { name: 'Type' })).first()
+  const stored = async () => (await app.api.read('shipkeeperDocuments', id)).type
+  const field = page.getByRole('combobox', { name: 'Type', exact: true }).or(page.getByRole('textbox', { name: 'Type', exact: true })).first()
+  const name = page.getByLabel('Name of the new type')
   const offered = () => page.getByRole('option').filter({ visible: true }).allTextContents()
   const start = () => page.getByRole('button', { name: 'Edit', exact: true }).click()
-  const saved = async (type: string) => {
-    await expect.poll(typeOf).toBe(type)
+  const savedAs = async (type: string) => {
+    await expect.poll(stored).toBe(type)
     await page.getByRole('button', { name: 'Edit', exact: true }).waitFor()
   }
+  const submit = () => page.getByRole('button', { name: 'Save', exact: true }).click()
   await start()
   expect(await field.inputValue()).toBe('Notes')
   await field.click()
-  // All of them, although one is chosen.
+  // All of them, although one is chosen, and the way to a new one at the end.
   await expect.poll(offered).toEqual(expect.arrayContaining(['Certificate', 'Invoice', 'Manual', 'Notes', 'Rigging survey']))
-  await field.fill('survey')
-  await expect.poll(offered).toEqual(['Rigging survey'])
-  // One that is there, whatever its capitals, without choosing it from the list.
-  await field.fill('rigging SURVEY')
-  await page.getByLabel('Title').focus()
-  await expect.poll(() => field.inputValue()).toBe('Rigging survey')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await saved('Rigging survey')
-  // Enter saves too, straight from the box.
+  expect((await offered()).at(-1)).toBe('New type…')
+  // The one that the keyboard is at is never behind it.
+  for (let i = 0; i < 14; i++) {
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(() => page.locator('[data-combobox-selected]').evaluate((e) => {
+      const { left, bottom } = e.getBoundingClientRect()
+      return e.contains(document.elementFromPoint(left + 20, bottom - 4))
+    })).toBe(true)
+  }
+  // In sight without scrolling, also with more types than fit.
+  const last = page.getByRole('option', { name: 'New type…' })
+  await expect.poll(() => last.evaluate((e) => {
+    const { left, top, height } = e.getBoundingClientRect()
+    return e.contains(document.elementFromPoint(left + 20, top + height / 2))
+  })).toBe(true)
+  await shot(page, 'document-types-open')
+  await page.getByRole('option', { name: 'Rigging survey' }).click()
+  await submit()
+  await savedAs('Rigging survey')
+
+  // With the keyboard alone. The box for the name has the focus.
   await start()
-  await field.fill('manual')
-  await field.press('Enter')
-  await saved('manual')
-  // A new one needs nothing more, and it says that it is new.
+  await field.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(offered).toContain('New type…')
+  await expect.poll(async () => (await page.keyboard.press('ArrowDown'), page.locator('[data-combobox-selected]').textContent())).toBe('New type…')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => name.evaluate((e) => e === document.activeElement)).toBe(true)
+  await submit()
+  await page.getByText('Say what kind of document it is').waitFor()
+  await page.keyboard.type('Passage notes')
+  await shot(page, 'document-type-new')
+  await page.keyboard.press('Enter')
+  await savedAs('Passage notes')
+
+  // A name that is there already is that type. Any other spelling is another one.
   await start()
-  await field.fill('Passage notes')
-  await page.getByText('“Passage notes” is a new type.', { exact: false }).waitFor()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await saved('Passage notes')
+  await field.click()
+  await page.getByRole('option', { name: 'New type…' }).click()
+  await name.fill('rigging-survey')
+  await page.getByText('It is in the list from then on.').waitFor()
+  await name.fill('rigging SURVEY')
+  await page.getByText('“Rigging survey” is in the list already, so that one is used.').waitFor()
+  await submit()
+  await savedAs('Rigging survey')
+
   // Leaving with nothing but a type typed asks first.
   await start()
-  await field.fill('Lost?')
+  await field.click()
+  await page.getByRole('option', { name: 'New type…' }).click()
+  await name.fill('Lost?')
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Discard' }).click()
-  await saved('Passage notes')
+  await savedAs('Rigging survey')
 })
 
-it('D113: replaces a type that was filled in, and says so when there is none', async () => {
+it('D113: starts with a type that fits, and says so when there is none', async () => {
   const page = await app.open('#/documents', { size: 'phone' })
   const dialog = page.getByRole('dialog')
-  const field = dialog.getByRole('combobox', { name: 'Type' }).or(dialog.getByRole('textbox', { name: 'Type' })).first()
+  const field = dialog.getByRole('combobox', { name: 'Type', exact: true }).or(dialog.getByRole('textbox', { name: 'Type', exact: true })).first()
   await addDocument(page)
   await dialog.locator('input[type=file]').first().setInputFiles({ name: 'plain.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
   await dialog.getByRole('button', { name: 'Upload', exact: true }).click()
@@ -412,18 +435,22 @@ it('D113: replaces a type that was filled in, and says so when there is none', a
   expect(await page.getByRole('option').filter({ visible: true }).count()).toBe(0)
   await dialog.locator('input[type=file]').first().setInputFiles({ name: 'hull.png', mimeType: 'image/png', buffer: Buffer.from('x') })
   await expect.poll(() => field.inputValue()).toBe('Photo')
-  await field.fill('Hull survey photo')
+  await chooseType(dialog, 'Hull survey photo')
+  await expectNoSideScroll(page)
   await dialog.getByRole('button', { name: 'Upload', exact: true }).click()
-  await dialog.waitFor({ state: 'detached' })
-  await addDocument(page, 'Write a document').catch(async () => (await page.goBack(), addDocument(page, 'Write a document')))
-  await dialog.getByLabel('Title').fill('Off Bimini')
-  await field.fill('Passage log')
-  await editorOf(page).click()
-  await page.keyboard.type('Calm')
-  await save(page).click()
-  await page.getByRole('heading', { name: 'Off Bimini', level: 1 }).waitFor()
+  await page.getByRole('heading', { name: 'hull', level: 1 }).waitFor()
+
+  const writing = await app.open('#/documents')
+  await addDocument(writing, 'Write a document')
+  const start = writing.getByRole('dialog').getByRole('combobox', { name: 'Type', exact: true }).or(writing.getByRole('dialog').getByRole('textbox', { name: 'Type', exact: true })).first()
+  expect(await start.inputValue()).toBe('Owner notes')
+  await writing.getByLabel('Title').fill('Off Bimini')
+  await editorOf(writing).click()
+  await writing.keyboard.type('Calm')
+  await save(writing).click()
+  await writing.getByRole('heading', { name: 'Off Bimini', level: 1 }).waitFor()
   const types = Object.values<any>(await app.api.list('shipkeeperDocuments')).map((d) => d.type)
-  expect(types).toEqual(expect.arrayContaining(['Hull survey photo', 'Passage log']))
+  expect(types).toEqual(expect.arrayContaining(['Hull survey photo', 'Owner notes']))
 })
 
 it.each([
@@ -448,6 +475,92 @@ it.each([
   expect((await memo(memoId)).content).toContain(`| ${now} `)
 })
 
+describe('a change to a table cell that is left by way of a menu', () => {
+  const start = async () => {
+    const { id, memoId } = await store('Table', '| Tank | Level |\n| --- | --- |\n| One | 5 |\n')
+    const page = await edit(id)
+    await toEnd(page, 'One')
+    await page.keyboard.type(' port')
+    await editorOf(page).getByText('One port').waitFor()
+    await page.getByRole('combobox', { name: 'Block type' }).click()
+    // Each says which heading it is.
+    await page.getByRole('option', { name: 'Heading 2' }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('option').first().waitFor({ state: 'detached' })
+    return { page, memoId }
+  }
+  const saved = async (page: Page, memoId: string, text = '| One port |') => {
+    await page.getByText('Text saved.').waitFor()
+    expect((await memo(memoId)).content).toContain(text)
+  }
+  it('D112, D114: is saved', async () => {
+    const { page, memoId } = await start()
+    await save(page).click()
+    await saved(page, memoId)
+  })
+  it('D112, D114: is saved when the form is sent without leaving the menu', async () => {
+    const { page, memoId } = await start()
+    await save(page).evaluate((button) => (button as HTMLButtonElement).form!.requestSubmit())
+    await saved(page, memoId)
+  })
+  it('D112, D114: is in the source, and stays when another cell is edited', async () => {
+    const { page, memoId } = await start()
+    await editorOf(page).getByText('5', { exact: true }).click()
+    await expect.poll(async () => (await page.keyboard.press('End'), page.evaluate(() => getSelection()?.anchorNode?.textContent))).toBe('5')
+    await page.waitForTimeout(150)
+    await page.keyboard.type('0')
+    await page.getByRole('combobox', { name: 'Block type' }).click()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'View source' }).click()
+    await expect.poll(() => editorOf(page).inputValue()).toMatch(/\| One port \| 50 +\|/)
+    await save(page).click()
+    await saved(page, memoId)
+  })
+  it('D112, D114: is kept when a newer version arrives', async () => {
+    const { page, memoId } = await start()
+    await app.api.ok('editMemo', { memoId, expectedRevision: 1, edits: [{ oldText: '| 5 |', newText: '| 6 |' }] })
+    await page.getByText('This was changed elsewhere').waitFor()
+    await page.getByRole('button', { name: 'Keep my edits' }).click()
+    await editorOf(page).getByText('One port').waitFor()
+    await save(page).click()
+    await saved(page, memoId)
+  })
+})
+
+it('D112, D01: leaves what someone else wrote after a try whose answer was lost, and looks again when the server is busy', async () => {
+  const lost = async (title: string) => {
+    const page = await app.open('#/documents')
+    await addDocument(page, 'Write a document')
+    await page.getByLabel('Title').fill(title)
+    await editorOf(page).click()
+    await page.keyboard.type('Body')
+    await page.route('**/documents/*/content?*', async (route) => (await route.fetch(), route.abort()))
+    return page
+  }
+  // One busy answer while it checks is no reason to give up.
+  const busy = await lost('Busy')
+  let looks = 0
+  await busy.route('**/resources/shipkeeperDocuments/*', (route) => (looks++ === 0 ? route.fulfill({ status: 503, json: { code: 'starting', message: 'Starting.' } }) : route.continue()))
+  await save(busy).click()
+  await busy.getByRole('heading', { name: 'Busy', level: 1 }).waitFor({ timeout: 30_000 })
+  expect(looks).toBeGreaterThan(1)
+
+  const page = await lost('Seacock')
+  await page.route('**/resources/shipkeeperDocuments/*', (route) => route.abort())
+  await save(page).click()
+  await page.getByRole('dialog').getByRole('alert').first().waitFor({ timeout: 45_000 })
+  await page.unrouteAll()
+  const found = Object.values<any>(await app.api.list('shipkeeperDocuments')).find((d) => d.title === 'Seacock')
+  await app.api.ok('editMemo', { memoId: found.memoId, expectedRevision: 1, content: 'Body\n\nThe seacock is cracked.' })
+  // With something new to save it says so, and without it the text is there already.
+  await toEnd(page, 'Body')
+  await page.keyboard.type(' two')
+  await save(page).click()
+  await page.getByText(/An earlier try was saved, and someone has changed it since/).waitFor()
+  expect(await page.getByRole('dialog').getByText('Not saved').count()).toBe(0)
+  expect((await memo(found.memoId)).content).toContain('The seacock is cracked.')
+}, 120_000)
+
 it('D112, D01: never says that nothing was saved once the text is there', async () => {
   const page = await app.open('#/documents')
   await addDocument(page, 'Write a document')
@@ -460,11 +573,11 @@ it('D112, D01: never says that nothing was saved once the text is there', async 
   await save(page).click()
   await dialog.getByRole('alert').first().waitFor({ timeout: 45_000 })
   await page.unrouteAll()
-  // The look before the next try fails, and says so.
+  // The look before the next try is refused, and says so.
   await dialog.getByLabel('Title').fill('Bilge pump')
-  await page.route('**/memos/*', (route) => route.fulfill({ status: 503, json: { code: 'unavailable', message: 'Busy right now.' } }))
+  await page.route('**/memos/*', (route) => route.fulfill({ status: 400, json: { code: 'invalidInput', message: 'Refused right now.' } }))
   await save(page).click()
-  await dialog.getByText(/An earlier try was saved, with the text it had then.*Busy right now/).waitFor()
+  await dialog.getByText(/An earlier try was saved, with the text it had then.*Refused right now/).waitFor()
   await page.unrouteAll()
   await page.route('**/resources/shipkeeperDocuments/*', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 400, json: { code: 'invalidInput', message: 'No.' } }) : route.continue()))
   await toEnd(page, 'Body')

@@ -54,3 +54,17 @@
   border: 1px solid var(--line);
   border-radius: var(--mantine-radius-sm);
 }
+/* The way to a new type stays in sight, however many there are, and never covers the one that the keyboard is at. */
+.typesScroll {
+  scroll-padding-bottom: 60px;
+}
+.types [role='option']:last-of-type {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background-color: var(--mantine-color-default);
+}
+.types [role='option']:last-of-type:is(:hover, [data-combobox-selected]) {
+  background-color: var(--mantine-color-default-hover);
+}

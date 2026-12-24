@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { addDocument, LIST, choose, settles } from './helpers.js'
+import { chooseType, addDocument, LIST, choose, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, region, upload, question } from './records.js'
 
@@ -34,7 +34,7 @@ it.each(ALL)('D29: uploads a file, finds it, opens it and edits its description,
   await page.getByText('Give it a title').waitFor()
   const content = Buffer.from(`Survey for ${size}`)
   await fileInput(page).setInputFiles({ name: `survey_${size}.txt`, mimeType: 'text/plain', buffer: content })
-  await typeField(page).fill('report')
+  await chooseType(page, 'report')
   await expectNoSideScroll(page)
   await page.getByRole('button', { name: 'Upload', exact: true }).click()
   await page.getByRole('heading', { name: `survey ${size}`, level: 1 }).waitFor()
@@ -73,7 +73,7 @@ it('D29: keeps a reference to a document held elsewhere without opening it', asy
   await addDocument(page)
   await choose(page, 'Where the document is', 'Kept elsewhere')
   await page.getByLabel('Title').fill('Rigging certificate')
-  await typeField(page).fill('CERTIFICATE')
+  await chooseType(page, 'CERTIFICATE')
   await page.getByRole('button', { name: 'Add reference' }).click()
   await page.getByText('Say where to find it').waitFor()
   await page.getByLabel('Where it is').fill('javascript:alert(1)')
@@ -144,7 +144,7 @@ it('stops an upload, and confirms one whose answer was lost without sending it t
   await addDocument(page)
   const buffer = Buffer.alloc(3_000_000, 7)
   await fileInput(page).setInputFiles({ name: 'plans.bin', mimeType: 'application/octet-stream', buffer })
-  await typeField(page).fill('Drawing')
+  await chooseType(page, 'Drawing')
   let release = () => {}
   const held = new Promise<void>((done) => (release = done))
   await page.route('**/documents/*/content?*', async (route) => {

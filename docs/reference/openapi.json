@@ -1387,7 +1387,7 @@
                   },
                   "type": {
                     "type": "string",
-                    "description": "For example manual, invoice or report.",
+                    "description": "What kind of document it is, such as manual, invoice or report. Reuse a type that is in use if it fits. listDocuments shows those. Capitals make no difference, any other spelling makes another type.",
                     "maxLength": 20000
                   },
                   "documentRevision": {
@@ -9240,7 +9240,7 @@
             "name": "type",
             "in": "query",
             "required": true,
-            "description": "For example manual, invoice or report.",
+            "description": "Such as manual or invoice. Reuse one that listDocuments shows, if it fits.",
             "schema": {
               "type": "string",
               "maxLength": 20000,
@@ -11986,7 +11986,7 @@
           },
           "type": {
             "type": "string",
-            "description": "For example manual, invoice or report.",
+            "description": "What kind of document it is, such as manual, invoice or report. Reuse a type that is in use if it fits. listDocuments shows those. Capitals make no difference, any other spelling makes another type.",
             "maxLength": 20000
           },
           "documentRevision": {

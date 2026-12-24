@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, HOUR, expectNoSideScroll, startApp } from './app.js'
-import { LIST, choose, pick, settles } from './helpers.js'
+import { chooseType, LIST, choose, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, region, question } from './records.js'
 
@@ -255,7 +255,7 @@ it.each(ALL)('D43, D42: starts unknown, finds what is recorded and links evidenc
   const dialog = page.getByRole('dialog', { name: 'Add a document' })
   await dialog.locator('input[type=file]').first().setInputFiles({ name: 'alarm_test.txt', mimeType: 'text/plain', buffer: Buffer.from('Alarm sounded.') })
   expect(await dialog.getByLabel('Title').inputValue()).toBe('alarm test')
-  await dialog.getByRole('textbox', { name: 'Type' }).or(dialog.getByRole('combobox', { name: 'Type' })).first().fill('Report')
+  await chooseType(dialog, 'Report')
   await expectNoSideScroll(page)
   await dialog.getByRole('button', { name: 'Upload' }).click()
   await dialog.waitFor({ state: 'detached' })

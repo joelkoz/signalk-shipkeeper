@@ -1,7 +1,7 @@
 // What a review of these views found. Each of these failed before it was fixed.
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, HOUR, expectNoSideScroll, startApp } from './app.js'
-import { addDocument, changeAccount, choose, pick, settles } from './helpers.js'
+import { chooseType, addDocument, changeAccount, choose, pick, settles } from './helpers.js'
 import type { Page } from './playwright.js'
 import { csv, downloaded, question, region, startPicking, upload } from './records.js'
 
@@ -142,7 +142,7 @@ it('4: adding a document keeps one that someone else linked meanwhile', async ()
   await page.getByRole('button', { name: 'Add a document' }).click()
   const dialog = page.getByRole('dialog', { name: 'Add a document' })
   await dialog.locator('input[type=file]').first().setInputFiles({ name: 'winch photo.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
-  await dialog.getByRole('textbox', { name: 'Type' }).or(dialog.getByRole('combobox', { name: 'Type' })).first().fill('photo')
+  await chooseType(dialog, 'photo')
   await dialog.getByRole('button', { name: 'Upload' }).click()
   await settles(gate.count).toBe(1)
   await app.api.ok('linkDocument', { ownerKind: 'task', ownerId: id, documentId: ids.second }, 'second')
@@ -173,7 +173,7 @@ it('4: keeping my edits keeps what each person linked and unlinked', async () =>
 const startUpload = async (page: Page, name: string) => {
   await addDocument(page)
   await page.getByRole('dialog').locator('input[type=file]').first().setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })
-  await page.getByRole('textbox', { name: 'Type' }).or(page.getByRole('combobox', { name: 'Type' })).first().fill('report')
+  await chooseType(page, 'report')
   await page.getByRole('button', { name: 'Upload', exact: true }).click()
 }
 const titles = async () => Object.values<any>(await app.api.list('shipkeeperDocuments')).map((d) => d.title)
@@ -481,7 +481,7 @@ it('D64: attaches a new document while completing a task, and Escape closes one 
   expect(await question(page).count()).toBe(0)
   await completing.getByRole('button', { name: 'Add a document' }).click()
   await adding.locator('input[type=file]').first().setInputFiles({ name: 'old anode.txt', mimeType: 'text/plain', buffer: Buffer.from('pixels') })
-  await adding.getByRole('textbox', { name: 'Type' }).or(adding.getByRole('combobox', { name: 'Type' })).first().fill('photo')
+  await chooseType(adding, 'photo')
   await adding.getByRole('button', { name: 'Upload' }).click()
   await adding.waitFor({ state: 'detached' })
   await completing.getByRole('button', { name: 'Unlink old anode' }).waitFor()

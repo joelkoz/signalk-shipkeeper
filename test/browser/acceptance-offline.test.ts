@@ -12,7 +12,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { reach } from '../unit/mcp-agent.js'
 import { type App, HOUR, startApp } from './app.js'
-import { addDocument, LIST, block, choose, pick, settles } from './helpers.js'
+import { chooseType, addDocument, LIST, block, choose, pick, settles } from './helpers.js'
 import { csv, downloaded, region, unzip } from './records.js'
 
 /**
@@ -129,7 +129,7 @@ it('enters a service, opens its manual and exports it without the server asking 
   const page = await app.open('#/documents')
   await addDocument(page)
   await page.getByRole('dialog').locator('input[type=file]').first().setInputFiles({ name: 'pump_manual.txt', mimeType: 'text/plain', buffer: Buffer.from('Grease yearly.') })
-  await page.getByRole('textbox', { name: 'Type' }).or(page.getByRole('combobox', { name: 'Type' })).first().fill('Manual')
+  await chooseType(page, 'Manual')
   await page.getByRole('button', { name: 'Upload', exact: true }).click()
   await page.getByRole('heading', { name: 'pump manual', level: 1 }).waitFor()
   const manual = /documents\/([0-9a-f-]{36})/.exec(page.url())![1]!

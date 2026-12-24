@@ -6,7 +6,7 @@ import {
 } from '@mdxeditor/editor'
 import '@mdxeditor/editor/style.css'
 import { useComputedColorScheme } from '@mantine/core'
-import { type LexicalEditor, SKIP_DOM_SELECTION_TAG, getNearestEditorFromDOMNode } from 'lexical'
+import { BLUR_COMMAND, FOCUS_COMMAND, type LexicalEditor, SKIP_DOM_SELECTION_TAG, getNearestEditorFromDOMNode } from 'lexical'
 import { type ReactNode, type Ref, createContext, use, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { readFile } from '../../../api/files'
 import { readRecord } from '../../../api/client'
@@ -19,6 +19,8 @@ import { MARKDOWN, rules } from './rules'
 export interface FormattedEditorHandle {
   insert(markdown: string): void
   focus(): void
+  /** Takes over what was typed in a table cell and not handed over yet. Then `onChange` has told of everything. */
+  flush(): void
 }
 export interface FormattedEditorProps {
   /** Read once. Give another `key` for another text. */
@@ -81,6 +83,7 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
     const entered = ({ target }: FocusEvent) => {
       const inner = target instanceof HTMLElement && target.closest('td, th') ? getNearestEditorFromDOMNode(target) : null
       if (!inner || inner === cell.current?.editor) return
+      if (handOver.current()) inner.dispatchCommand(FOCUS_COMMAND, new FocusEvent('focus'))
       cell.current?.stop()
       const watched = { editor: inner, known: JSON.stringify(inner.getEditorState()), stop: () => {} }
       // Typing, pasting, deleting, undoing and formatting all end up here.
@@ -99,11 +102,30 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
       cell.current?.stop()
     }
   }, [])
+  /**
+   * Makes the cell hand over what it has. By itself it does so only when the focus
+   * goes straight out of the editor, and not by way of a button or menu of it.
+   */
+  const handOver = useRef(() => {
+    const inner = cell.current
+    if (!inner || JSON.stringify(inner.editor.getEditorState()) === inner.known) return false
+    inner.editor.dispatchCommand(BLUR_COMMAND, new FocusEvent('blur'))
+    return true
+  })
   /** The cell has handed over what it had. */
   const handedOver = () => {
     if (cell.current) cell.current.known = JSON.stringify(cell.current.editor.getEditorState())
-    onTyping(false)
+    typing.current(false)
   }
+  useEffect(() => {
+    // Closing a menu of the editor can leave the focus nowhere, and then nothing is ever blurred.
+    const elsewhere = ({ target }: Event) => {
+      if (target instanceof Node && !box.current?.contains(target) && handOver.current()) handedOver()
+    }
+    const events = ['pointerdown', 'focusin'] as const
+    for (const event of events) document.addEventListener(event, elsewhere, true)
+    return () => events.forEach((event) => document.removeEventListener(event, elsewhere, true))
+  }, [])
   /** The text was read, and can be edited here. */
   const [ready, setReady] = useState(false)
   /** The editor leaves out what the text ends with. */
@@ -120,7 +142,8 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
   const pictures = useRef<string[]>([])
   useImperativeHandle(ref, () => ({
     insert: (markdown) => editor.current?.insertMarkdown(markdown),
-    focus: () => editor.current?.focus()
+    focus: () => editor.current?.focus(),
+    flush: () => void handOver.current()
   }), [])
   useEffect(() => () => pictures.current.forEach((address) => URL.revokeObjectURL(address)), [])
 
@@ -163,18 +186,22 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
   return (
     <div
       ref={box} className={classes.formatted} style={ready ? undefined : { visibility: 'hidden' }}
-      // A cell hands over its text when the focus leaves it, but not to a button or dialog of the editor.
-      onBlur={({ target, relatedTarget }) => {
-        const leaving = target.closest('td, th') && !relatedTarget?.closest('[data-toolbar-item], [data-editor-dialog], [data-editor-dropdown]')
-        if (leaving) setTimeout(handedOver)
-      }}
+      onBlur={() =>
+        // Once it is known where the focus went. Back in the cell or in a menu of the editor, there may be more to come.
+        setTimeout(() => {
+          const at = document.activeElement
+          if (cell.current?.editor.getRootElement()?.contains(at) || overlay?.contains(at) || at?.closest('[data-toolbar-item], [data-editor-dialog], [data-editor-dropdown]')) return
+          handOver.current()
+          handedOver()
+        })
+      }
     >
       <div ref={setOverlay} className={dark ? 'dark-theme' : undefined} />
       {overlay && (
         <Tools value={tools}><MDXEditor
           ref={editor} markdown={text} trim={false} suppressHtmlProcessing readOnly={disabled} overlayContainer={overlay}
           className={`${classes.editor} ${dark ? 'dark-theme' : ''}`} contentEditableClassName={classes.text} toMarkdownOptions={MARKDOWN} plugins={plugins}
-          translation={(key, normal) => (key === 'contentArea.editableMarkdown' ? label : normal)}
+          translation={(key, normal, values) => (key === 'contentArea.editableMarkdown' ? label : normal.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? '')))}
           onError={() => queueMicrotask(() => settle.current(null))} onChange={(now) => {
             if (!settled.current) return
             onChange(now.trim() + ending)

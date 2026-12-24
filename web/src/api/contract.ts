@@ -1992,7 +1992,7 @@ export interface components {
             revision: number;
             /** @description Title. Searched by. */
             title: string;
-            /** @description For example manual, invoice or report. */
+            /** @description What kind of document it is, such as manual, invoice or report. Reuse a type that is in use if it fits. listDocuments shows those. Capitals make no difference, any other spelling makes another type. */
             type: string;
             /** @description Edition printed on the document. Not the record revision. */
             documentRevision: string | null;
@@ -5381,7 +5381,7 @@ export interface operations {
                     revision?: number;
                     /** @description Title. Searched by. */
                     title?: string;
-                    /** @description For example manual, invoice or report. */
+                    /** @description What kind of document it is, such as manual, invoice or report. Reuse a type that is in use if it fits. listDocuments shows those. Capitals make no difference, any other spelling makes another type. */
                     type?: string;
                     /** @description Edition printed on the document. Not the record revision. */
                     documentRevision?: string | null;
@@ -10375,7 +10375,7 @@ export interface operations {
             query: {
                 /** @description Name shown in lists. */
                 title: string;
-                /** @description For example manual, invoice or report. */
+                /** @description Such as manual or invoice. Reuse one that listDocuments shows, if it fits. */
                 type: string;
                 /** @description File name, given back on download. */
                 originalFilename: string;

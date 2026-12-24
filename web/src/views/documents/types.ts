@@ -11,9 +11,8 @@ export function knownTypes(documents: Pick<Document, 'type'>[] = []): string[] {
 export const sameType = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** "Invoice" and "invoice" are one type, so an existing spelling is reused. */
 export function typeToStore(typed: string, documents: Pick<Document, 'type'>[] = []): string {
-  const text = typed.trim()
-  const same = (t: string) => t.toLowerCase() === text.toLowerCase()
-  return documents.find((d) => same(d.type))?.type ?? COMMON.find(same) ?? text
+  const same = (t: string) => sameType(t, typed)
+  return documents.find((d) => same(d.type))?.type ?? COMMON.find(same) ?? typed.trim()
 }
 export const kept = (d: Document) =>
   d.sourceKind === 'external' ? 'Kept elsewhere' : `${d.originalFilename} · ${formatBytes(d.byteLength ?? 0)}`

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { addDocument, settles, shot } from './helpers.js'
+import { chooseType, addDocument, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, downloaded, png, upload } from './records.js'
 
@@ -85,7 +85,7 @@ it('takes an upload of an unknown type for Markdown by its name', async () => {
   const page = await app.open('#/documents')
   await addDocument(page)
   await page.getByRole('dialog').locator('input[type=file]').first().setInputFiles({ name: 'rig_check.md', mimeType: 'application/octet-stream', buffer: Buffer.from('## Shrouds') })
-  await page.getByRole('textbox', { name: 'Type' }).or(page.getByRole('combobox', { name: 'Type' })).first().fill('report')
+  await chooseType(page, 'report')
   await page.getByRole('button', { name: 'Upload', exact: true }).click()
   await view(page, 'rig check').click()
   await viewer(page, 'rig check').getByRole('heading', { name: 'Shrouds' }).waitFor()

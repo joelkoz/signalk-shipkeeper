@@ -1,7 +1,7 @@
 // Who a document is from, or with (D98).
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { addDocument, DETAIL, LIST, block, pick, settles, shot } from './helpers.js'
+import { chooseType, addDocument, DETAIL, LIST, block, pick, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, question, upload } from './records.js'
 
@@ -64,7 +64,7 @@ async function reference(page: Page, title: string) {
   const dialog = page.getByRole('dialog', { name: 'Add a document' })
   await dialog.getByText('Kept elsewhere', { exact: true }).click()
   await dialog.getByLabel('Title').fill(title)
-  await dialog.getByRole('textbox', { name: 'Type' }).or(dialog.getByRole('combobox', { name: 'Type' })).first().fill('invoice')
+  await chooseType(dialog, 'invoice')
   await dialog.getByLabel('Where it is').fill('Binder 3')
   return { dialog, save: async () => (await dialog.getByRole('button', { name: 'Add reference' }).click(), await dialog.waitFor({ state: 'detached' })) }
 }
@@ -461,7 +461,7 @@ it('D98: a reader sees who a document is from, and an upload carries it', async 
   const dialog = writer.getByRole('dialog')
   await dialog.locator('input[type=file]').first().setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('A note') })
   await dialog.getByLabel('Title').fill('Stored note')
-  await dialog.getByRole('textbox', { name: 'Type' }).or(dialog.getByRole('combobox', { name: 'Type' })).first().fill('letter')
+  await chooseType(dialog, 'letter')
   await pick(writer, 'From or with', 'Robin')
   await dialog.getByRole('button', { name: 'Upload', exact: true }).click()
   await heading(writer, 'Stored note')

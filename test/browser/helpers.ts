@@ -33,6 +33,18 @@ export async function addDocument(page: Page, how: 'Upload a document' | 'Write 
   await page.getByRole('button', { name: 'Add document' }).click()
   await page.getByRole('menuitem', { name: how }).click()
 }
+const typeField = (scope: Page | Locator) => scope.getByRole('combobox', { name: 'Type', exact: true }).or(scope.getByRole('textbox', { name: 'Type', exact: true })).first()
+/** Chooses the type of a document, or names a new one. */
+export async function chooseType(scope: Page | Locator, type: string) {
+  const page = 'page' in scope ? scope.page() : scope
+  await typeField(scope).click()
+  const option = (name: string | RegExp) => page.getByRole('option', { name }).filter({ visible: true })
+  await option('New type…').waitFor()
+  const there = option(new RegExp(`^${type}$`, 'i'))
+  if (await there.count()) return there.click()
+  await option('New type…').click()
+  await scope.getByLabel('Name of the new type').fill(type)
+}
 /** Picks from one of the searchable fields by typing. */
 export async function pick(page: Page, label: string, search: string, option = search) {
   await page.getByRole('combobox', { name: label }).or(page.getByRole('textbox', { name: label })).first().fill(search)

@@ -2,7 +2,7 @@
 import { Alert, Button, Group, Input, Modal, Stack, Text, Textarea } from '@mantine/core'
 import { IconCode, IconPhoto, IconPlus, IconTextSize } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
-import { Component, type ReactNode, useRef, useState } from 'react'
+import { Component, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useRecords } from '../../../api/queries'
 import { RecordPicker } from '../../../components/pickers'
 import { PendingState } from '../../../components/states'
@@ -46,11 +46,20 @@ export function MarkdownEditor({ label, stored, value, onChange, onTidied, onTyp
     setStart((s) => ({ text: value, turn: s.turn + 1 }))
     setView((v) => (v.source ? v : { source: false, unfit: null }))
   }
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Before the form reads its values. The focus may not have moved, as when Enter sends it.
+    const form = box.current?.closest('form')
+    const flush = () => formatted.current?.flush()
+    form?.addEventListener('submit', flush, true)
+    return () => form?.removeEventListener('submit', flush, true)
+  }, [])
   const changed = (text: string) => {
     latest.current = text
     onChange(text)
   }
   function toSource(unfit: string | null) {
+    formatted.current?.flush()
     onTidied(null)
     setView({ source: true, unfit })
   }
@@ -79,7 +88,7 @@ export function MarkdownEditor({ label, stored, value, onChange, onTidied, onTyp
   )
   const Formatted = loaded.data
   return (
-    <Input.Wrapper label={label} error={error} labelElement="div">
+    <Input.Wrapper ref={box} label={label} error={error} labelElement="div">
       {view.unfit !== null && view.unfit === value && (
         <Alert color="yellow" mb="xs" role="status">
           The formatted view would change how this text reads, for example because it has HTML, footnotes or comments. It can be edited here, as it is written.

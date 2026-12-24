@@ -1,7 +1,7 @@
 // Filtering the documents by type (D96).
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { addDocument, DETAIL, LIST, settles, shot } from './helpers.js'
+import { chooseType, addDocument, DETAIL, LIST, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, question } from './records.js'
 
@@ -150,7 +150,7 @@ it.each(ALL)('D96: lists a new document, and says when a new type takes one out 
     const dialog = page.getByRole('dialog')
     await dialog.getByText('Kept elsewhere', { exact: true }).click()
     await dialog.getByLabel('Title').fill(title)
-    await dialog.getByRole('textbox', { name: 'Type' }).or(dialog.getByRole('combobox', { name: 'Type' })).first().fill(type)
+    await chooseType(dialog, type)
     await dialog.getByLabel('Where it is').fill('Binder 3')
     await dialog.getByRole('button', { name: 'Add reference' }).click()
     await page.locator(DETAIL).getByRole('heading', { name: title, level: 1 }).waitFor()
@@ -170,7 +170,7 @@ it.each(ALL)('D96: lists a new document, and says when a new type takes one out 
   await list(page).locator('li').getByRole('link', { name: new RegExp(`Sail invoice ${size}`) }).click()
   await page.locator(DETAIL).getByRole('heading', { name: `Sail invoice ${size}`, level: 1 }).waitFor()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await page.locator(DETAIL).getByRole('textbox', { name: 'Type' }).or(page.locator(DETAIL).getByRole('combobox', { name: 'Type' })).first().fill('receipt')
+  await chooseType(page.locator(DETAIL), 'receipt')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText('The filters now leave this document out of the list.').waitFor()
   await page.locator(DETAIL).getByRole('heading', { name: `Sail invoice ${size}`, level: 1 }).waitFor()
@@ -194,7 +194,7 @@ it('D96: says when the search text leaves out the open document, and shows every
   const page = await app.open(`#/documents/${id}?search=quotation`)
   await total(page, '1 document')
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await page.locator(DETAIL).getByRole('textbox', { name: 'Type' }).or(page.locator(DETAIL).getByRole('combobox', { name: 'Type' })).first().fill('warranty')
+  await chooseType(page.locator(DETAIL), 'warranty')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText('The filters now leave this document out of the list.').waitFor()
   await list(page).getByText('The open one does not match the search.').waitFor()

@@ -365,7 +365,7 @@ export const SCHEMAS: Record<string, Schema> = {
       id,
       revision,
       title: str('Title. Searched by.'),
-      type: str('For example manual, invoice or report.'),
+      type: str('What kind of document it is, such as manual, invoice or report. Reuse a type that is in use if it fits. listDocuments shows those. Capitals make no difference, any other spelling makes another type.'),
       documentRevision: nStr('Edition printed on the document. Not the record revision.'),
       partyId: nUuid('The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done.'),
       sourceKind: oneOf(['upload', 'external', 'memo'], 'upload for a file ShipKeeper stores, memo for a Markdown text that it keeps with every version, external for one kept elsewhere.'),

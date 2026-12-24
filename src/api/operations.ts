@@ -788,7 +788,7 @@ export const OPERATIONS: Operation[] = [
       'At most 250 MB. Choose a new UUID for the document. Sending the same file to the same ID again is safe. To index something kept elsewhere, use putDocument.',
     query: {
       title: str('Name shown in lists.', { minLength: 1 }),
-      type: str('For example manual, invoice or report.', { minLength: 1 }),
+      type: str('Such as manual or invoice. Reuse one that listDocuments shows, if it fits.', { minLength: 1 }),
       originalFilename: str('File name, given back on download.', { minLength: 1 }),
       mediaType: str('For example application/pdf.', { pattern: '^[\\w.+-]+/[\\w.+-]+$' }),
       documentRevision: opt(str('Edition printed on the document.')),

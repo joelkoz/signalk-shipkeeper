@@ -1474,7 +1474,8 @@ Most Markdown on a boat's record is evidence: messages with a yard, or a stateme
 **Decision.** The text of every Markdown document is a memo (D112), with `sourceKind` `memo`. The rest:
 
 - **The caller decides.** An upload takes `readOnly`, which is true if it is left out. A document written in the webapp can be edited from the start. The switch is changed like the title.
-- **Add document** has one menu for an upload, a text written here and an external reference. A second button beside it had confused the owner. The type is a list of the types in use that also takes a new one.
+- **Add document** has one menu for an upload, a text written here and an external reference. A second button beside it had confused the owner.
+- **The type is chosen from a list** of the usual types and those in use. A new one is made on purpose, with **New type…** at the end, and not by typing in the field, which had looked like plain text. A fixed list that is managed in Settings was rejected. Only capitals make no difference, as before: no spelling or kind of document has a rule of its own. Agents can send any type, and are told to reuse one that is in use.
 - Read only protects the text. The title, type and person can be edited either way.
 - Other files never change. Neither does a Markdown file above 1 MB, or one that is not UTF-8. It stays a file, so no byte of any file is changed by taking it in.
 - The digest and size of a document are those of its present text. They change without a new revision of the document, so whoever is editing the title is not interrupted.
@@ -1497,6 +1498,7 @@ The owner did not want two panes. In B the marks stay in sight, and a table is s
 **Decision.** MDXEditor, under the MIT license, is built into the webapp and loads when someone edits. The rest:
 
 - **It may only be used on a text that it can write without a visible change.** Such an editor converts Markdown to its own form and back. The app compares how the text looks before and after, with the formatter of the viewer. If there is any difference, as with footnotes, comments or front matter, the source opens instead, and the app says why.
+- By itself the editor loses what was typed in a table cell if the focus goes to one of its menus and then to **Save**. The app makes the cell hand over its text (`FormattedEditor.tsx`).
 - By itself the editor drops line breaks and escapes marks in web addresses. Rules of our own correct that (`web/src/views/documents/editor/rules.ts`).
 - What it only writes differently, such as `*` for `-`, is saved as a version of its own that says so. The comparison of the next version then shows only what somebody changed.
 - It never loads anything from outside ShipKeeper, as the viewer does not (D93).

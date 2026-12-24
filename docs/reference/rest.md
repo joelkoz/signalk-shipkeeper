@@ -415,7 +415,7 @@ Body, `application/json`
 | `id` | string (uuid) |  | Stable ID. It never changes. |
 | `revision` | integer |  | Omit or send 0 to create. |
 | `title` | string |  | Title. Searched by. |
-| `type` | string |  | For example manual, invoice or report. |
+| `type` | string |  | What kind of document it is, such as manual, invoice or report. Reuse a type that is in use if it fits. listDocuments shows those. Capitals make no difference, any other spelling makes another type. |
 | `documentRevision` | string or null |  | Edition printed on the document. Not the record revision. |
 | `partyId` | string (uuid) or null |  | The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done. |
 | `sourceKind` | `upload`, `external`, `memo` |  | upload for a file ShipKeeper stores, memo for a Markdown text that it keeps with every version, external for one kept elsewhere. |
@@ -1805,7 +1805,7 @@ Parameters
 |---|---|---|---|
 | `documentId` | string (uuid) | Yes |  |
 | `title` | string | Yes | Name shown in lists. |
-| `type` | string | Yes | For example manual, invoice or report. |
+| `type` | string | Yes | Such as manual or invoice. Reuse one that listDocuments shows, if it fits. |
 | `originalFilename` | string | Yes | File name, given back on download. |
 | `mediaType` | string | Yes | For example application/pdf. |
 | `documentRevision` | string |  | Edition printed on the document. |
@@ -2339,7 +2339,7 @@ An index entry for one document: a file uploaded to ShipKeeper, or a reference t
 | `id` | string (uuid) | Yes | Stable ID. It never changes. |
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
 | `title` | string | Yes | Title. Searched by. |
-| `type` | string | Yes | For example manual, invoice or report. |
+| `type` | string | Yes | What kind of document it is, such as manual, invoice or report. Reuse a type that is in use if it fits. listDocuments shows those. Capitals make no difference, any other spelling makes another type. |
 | `documentRevision` | string or null | Yes | Edition printed on the document. Not the record revision. |
 | `partyId` | string (uuid) or null | Yes | The person or organization it is from, or that a conversation such as emails is with. Null if there is none or it is unknown. Never taken from the work it is linked to, which someone else may have done. |
 | `sourceKind` | `upload`, `external`, `memo` | Yes | upload for a file ShipKeeper stores, memo for a Markdown text that it keeps with every version, external for one kept elsewhere. |

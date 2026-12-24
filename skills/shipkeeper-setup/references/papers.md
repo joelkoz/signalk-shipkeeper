@@ -10,6 +10,8 @@ Sort the papers before you enter anything from them.
 - **Treat lists as leads.** The owner's spreadsheet, or a history that another assistant wrote, helps you find papers. Where it disagrees with one, ask.
 - **Which files hold private details?** Invoices often show a home address. List such files for the owner once and ask what to do with them: upload them, upload a copy with the details covered, or keep them off the boat. For the last, use `put_document` with only a `locator`, or `"private": true` in `setup.json`. A private document can be cited there only under `source`.
 
+Give each document a `type` that is in use, if one fits. `list_documents` shows the type of each, and the usual ones are invoice, manual, report, photo, certificate, drawing and receipt. “Owner notes” and “owner-notes” would be two types, so keep to one spelling.
+
 Keep a list of every file and what became of it: used, duplicate, or left out and why. It shows that nothing was missed, and a later session can continue from it.
 
 ## What a survey found

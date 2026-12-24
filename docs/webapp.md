@@ -437,7 +437,7 @@ Take a photo of a leak and add it to an open task on the port engine. Find it un
 
 **Add document** on the Documents screen opens a menu: **Upload a document**, **Write a document** and **Add an external reference**. The first and the last open one form, with **Upload a file** or **Kept elsewhere** chosen, and it can still be switched there. Elsewhere, as on a task, a button opens that form at once.
 
-**Type** is a list of the usual types and all that are in use, in every form that describes a document. It shows all of them when it opens, whatever is chosen. Typing narrows it. What the box shows is always what is saved. One that is not in the list is a new type, and the form says so, so that a slip is noticed.
+**Type** is a list of the usual types and all that are in use, in every form that describes a document. **New type…** at its end opens a box for the name. If that is in the list already, in any capitals, that type is used. Any other spelling is another type. A text written here starts as **Owner notes**.
 
 ## Finding a document (D96)
 
