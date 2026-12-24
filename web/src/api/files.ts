@@ -134,6 +134,8 @@ export interface Upload {
   type: string
   documentRevision?: string
   partyId?: string | null
+  /** What a file made here says. It tells one try from another, because such a file has no time of its own. */
+  text?: string
   /** False for a Markdown text that can be edited. */
   readOnly?: boolean
 }

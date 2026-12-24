@@ -53,7 +53,7 @@ export = (app: ServerAPI): Plugin => {
     schema: () => ({ type: 'object', properties: {} }),
 
     start() {
-      const db = openDatabase(app.getDataDirPath())
+      const db = openDatabase(app.getDataDirPath(), host.logError)
       try {
         db.onCallbackError = host.logError
         const services: Services = new Services(db, {

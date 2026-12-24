@@ -4,7 +4,8 @@
 //   ['op', operationId, args, 'growing']  a list read so far, a block at a time (growing.ts)
 //   ['records', type, query]    a whole collection
 //   ['record', type, id]        one record
-//   ['file', documentId]        an uploaded file, which never changes
+//   ['file', documentId, digest]  the text of an uploaded document. That of a memo changes, and its digest with it
+//   ['file', documentId, type]  an uploaded image, which never changes
 //   ['file', documentId, 'served']  whether the server sends it right now, asked each time it is opened
 //   ['current', meterId, path, offset, opening]  what Signal K shows for a meter, once for each form
 //   ['code', name]              a part of the app that loads on first use

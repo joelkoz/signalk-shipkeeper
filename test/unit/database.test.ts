@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -189,6 +189,20 @@ describe('migrations', () => {
         expect(uploads()).toEqual([keys.latin, keys.large, keys.zero, keys.changed, keys.other].sort())
         db.close()
       }
+    })
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('starts, and says so, when a file that is no longer needed cannot be deleted', () => {
+      before(good)
+      const errors: unknown[] = []
+      chmodSync(join(dir, 'uploads'), 0o500)
+      try {
+        const db = openDatabase(dir, (error) => errors.push(error))
+        expect(db.get('SELECT count(*) AS n FROM memos')!.n).toBe(3)
+        db.close()
+      } finally {
+        chmodSync(join(dir, 'uploads'), 0o700)
+      }
+      expect(errors).toHaveLength(3)
     })
 
     it('leaves the database and the files as they were when it fails', () => {

@@ -45,7 +45,7 @@ const toRevision = (row: Row): MemoRevision => ({
 export class Memos {
   constructor(private readonly core: Core) {}
 
-  /** Stores the first version, which can be an empty file that somebody uploaded. The caller links the memo to its record in the same write. */
+  /** Stores the first version, which can be an uploaded file with nothing but spaces. The caller links the memo to its record in the same write. */
   create(caller: Caller, content: string): string {
     return this.core.write(() => {
       const id = this.core.newId()

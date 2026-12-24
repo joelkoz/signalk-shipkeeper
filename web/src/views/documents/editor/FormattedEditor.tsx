@@ -29,6 +29,8 @@ export interface FormattedEditorProps {
   /** It would come out different, so it has to be edited as it is written. */
   onUnfit(): void
   onChange(text: string): void
+  /** Something was typed in a table, which the editor hands over only when its cell loses the focus. */
+  onTyping(typing: boolean): void
   /** Buttons that belong to the whole editor. */
   tools: ReactNode
   ref?: Ref<FormattedEditorHandle>
@@ -64,11 +66,22 @@ function Toolbar() {
   )
 }
 
-export default function FormattedEditor({ text, label, disabled, onReady, onUnfit, onChange, tools, ref }: FormattedEditorProps) {
+export default function FormattedEditor({ text, label, disabled, onReady, onUnfit, onChange, onTyping, tools, ref }: FormattedEditorProps) {
   const dark = useComputedColorScheme('dark') === 'dark'
   const editor = useRef<MDXEditorMethods>(null)
   /** Menus and dialogs of the editor. Outside the dialog around it, they could not get the focus. */
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const typing = useRef(onTyping)
+  typing.current = onTyping
+  useEffect(() => {
+    const heard = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('td, th')) typing.current(true)
+    }
+    // Before the editor hears of it, because it often stops the event there and changes the text itself.
+    box.current!.addEventListener('beforeinput', heard, true)
+    return () => box.current?.removeEventListener('beforeinput', heard, true)
+  }, [])
   /** The text was read, and can be edited here. */
   const [ready, setReady] = useState(false)
   /** The editor leaves out what the text ends with. */
@@ -126,7 +139,11 @@ export default function FormattedEditor({ text, label, disabled, onReady, onUnfi
   }, [])
 
   return (
-    <div className={classes.formatted} style={ready ? undefined : { visibility: 'hidden' }}>
+    <div
+      ref={box} className={classes.formatted} style={ready ? undefined : { visibility: 'hidden' }}
+      // By then the cell has handed over what was typed.
+      onBlur={() => setTimeout(() => onTyping(false))}
+    >
       <div ref={setOverlay} className={dark ? 'dark-theme' : undefined} />
       {overlay && (
         <Tools value={tools}><MDXEditor

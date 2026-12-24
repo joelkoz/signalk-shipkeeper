@@ -389,6 +389,10 @@ describe('texts that can be edited (D113)', () => {
     expect(changes).toEqual([])
     expect(conflicts).toMatchObject([{ kind: 'protected', choices: ['vessel'], reason: expect.stringContaining('readOnly') }])
   })
+  it('says nothing about a document that is a text on one side and a file on the other', () => {
+    const file = data(['Documents', 'd', { title: 'Log', documentType: 'notes', edition: null, party: null, locator: null, text: null, readOnly: null }, { digest: 'a', sourceKind: 'upload', length: 1, filename: 'log.md', mediaType: 'text/markdown' }])
+    for (const [vessel, sandbox] of [[file, side('a', true)], [side('a', false), file]] as const) expect(three(vessel, vessel, sandbox)).toMatchObject({ changes: [], conflicts: [] })
+  })
   it('is known from a copy made while it was still a file', () => {
     const old = side(undefined, undefined, 'a')
     expect(three(old, side('a', true), side('a', true))).toMatchObject({ changes: [], conflicts: [] })

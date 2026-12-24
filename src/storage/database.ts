@@ -166,7 +166,7 @@ export class Database {
   }
 }
 
-export function openDatabase(dataDir: string): Database {
+export function openDatabase(dataDir: string, onError: (error: unknown) => void = () => {}): Database {
   mkdirSync(dataDir, { recursive: true })
   const moved: string[] = []
   const db = new Database(join(dataDir, DATABASE_FILE), MIGRATIONS, (key, mediaType, filename, digest) => {
@@ -174,7 +174,13 @@ export function openDatabase(dataDir: string): Database {
     if (text !== null) moved.push(key)
     return text
   })
-  // The migration has committed, so their text is safe. One left behind by a crash here does no harm.
-  for (const key of moved) rmSync(storedPath(dataDir, key), { force: true })
+  // The migration has committed, so their text is safe. A file that stays behind does no harm.
+  for (const key of moved) {
+    try {
+      rmSync(storedPath(dataDir, key), { force: true })
+    } catch (error) {
+      onError(error)
+    }
+  }
   return db
 }

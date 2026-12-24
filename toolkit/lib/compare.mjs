@@ -354,7 +354,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
         else if (isDone(current.values.lifecycle) && wasReopened(values.lifecycle, sourceBase, id)) here = withoutEvidence(actual, current)
       }
       // One is a text and the other a file or a place, which is a question about the whole document below.
-      if (group === 'text' && type === 'shipkeeperDocuments' && (proposed === null) !== (actual === null)) continue
+      if (type === 'shipkeeperDocuments' && ['text', 'readOnly'].includes(group) && Boolean(values.text) !== Boolean(current.values.text)) continue
       const sourceChanged = !same(proposed, s)
       const stopgap = isPassing(recordKey(type, id), group, actual)
       const destChanged = !same(actual, d) && !stopgap

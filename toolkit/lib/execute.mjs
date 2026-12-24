@@ -529,7 +529,9 @@ export class Executor {
       if (latest.contentDigest !== this.record(type, id).values.text) throw changedSince(step, this.client)
       return { expectedRevision: latest.revision, content, comment: 'Written by the setup toolkit' }
     })
-    this.#confirm(step, type, await this.refresh(type, id), values)
+    // The answer names no revision of the document, so nothing else would compare what was stored.
+    const saved = await this.refresh(type, id)
+    if (saved?.values.text !== values.text) throw changedSince(step, this.client)
   }
   link = (step) => this.#relink(step, '')
   unlink = (step) => this.#relink(step, '/remove')

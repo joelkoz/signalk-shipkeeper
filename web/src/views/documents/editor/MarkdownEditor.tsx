@@ -2,7 +2,7 @@
 import { Alert, Button, Group, Input, Modal, Stack, Text, Textarea } from '@mantine/core'
 import { IconCode, IconPhoto, IconPlus, IconTextSize } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { Component, type ReactNode, useRef, useState } from 'react'
 import { useRecords } from '../../../api/queries'
 import { RecordPicker } from '../../../components/pickers'
 import { PendingState } from '../../../components/states'
@@ -19,11 +19,13 @@ export interface MarkdownEditorProps {
   onChange(text: string): void
   /** The stored text as the formatted view writes it, or null while it was not opened there. Save it first if it differs. */
   onTidied(text: string | null): void
+  /** Whether something was typed that `onChange` has not told of yet. It must count as unsaved. */
+  onTyping?(typing: boolean): void
   disabled?: boolean
   error?: string | null
 }
 
-export function MarkdownEditor({ label, stored, value, onChange, onTidied, disabled = false, error }: MarkdownEditorProps) {
+export function MarkdownEditor({ label, stored, value, onChange, onTidied, onTyping = () => {}, disabled = false, error }: MarkdownEditorProps) {
   // Loaded on first use, and as a query so that a failure offers to try again.
   const loaded = useQuery({ queryKey: ['code', 'editor'], queryFn: async () => (await import('./FormattedEditor')).default, staleTime: Infinity })
   /** `unfit` is the text that the formatted view would change. */
@@ -48,6 +50,10 @@ export function MarkdownEditor({ label, stored, value, onChange, onTidied, disab
     latest.current = text
     onChange(text)
   }
+  function toSource(unfit: string | null) {
+    onTidied(null)
+    setView({ source: true, unfit })
+  }
   function toFormatted() {
     untouched.current = null
     setStart((s) => ({ text: value, turn: s.turn + 1 }))
@@ -58,7 +64,8 @@ export function MarkdownEditor({ label, stored, value, onChange, onTidied, disab
     if (!view.source) return formatted.current?.insert(markdown)
     const box = source.current!
     const [from, to] = [box.selectionStart, box.selectionEnd]
-    changed(value.slice(0, from) + markdown + value.slice(to))
+    // The box counts a line end of Windows as one character, unlike `value`.
+    changed(box.value.slice(0, from) + markdown + box.value.slice(to))
   }
   const tools = (
     <>
@@ -66,7 +73,7 @@ export function MarkdownEditor({ label, stored, value, onChange, onTidied, disab
       {view.source ? (
         <Button variant="default" size="compact-md" className={classes.tool} onClick={toFormatted} disabled={disabled} leftSection={<IconTextSize size={18} aria-hidden />}>View formatted</Button>
       ) : (
-        <Button variant="default" size="compact-md" className={classes.tool} onClick={() => setView({ source: true, unfit: null })} disabled={disabled} leftSection={<IconCode size={18} aria-hidden />}>View source</Button>
+        <Button variant="default" size="compact-md" className={classes.tool} onClick={() => toSource(null)} disabled={disabled} leftSection={<IconCode size={18} aria-hidden />}>View source</Button>
       )}
     </>
   )
@@ -89,23 +96,34 @@ export function MarkdownEditor({ label, stored, value, onChange, onTidied, disab
       ) : !Formatted ? (
         <Stack gap="xs">
           <PendingState queries={[loaded]} what="the editor" />
-          {loaded.error && <Button variant="default" onClick={() => setView({ source: true, unfit: null })}>Edit as source</Button>}
+          {loaded.error && <Button variant="default" onClick={() => toSource(null)}>Edit as source</Button>}
         </Stack>
       ) : (
-        <Formatted
-          key={start.turn} ref={formatted} text={start.text} label={label} disabled={disabled} tools={tools}
+        <Guard key={start.turn} onBroken={() => toSource(value)}><Formatted
+          ref={formatted} text={start.text} label={label} disabled={disabled} tools={tools}
           onReady={(tidied) => {
             untouched.current = tidied
             if (start.text === stored) onTidied(tidied)
           }}
-          onUnfit={() => setView({ source: true, unfit: start.text })}
+          onUnfit={() => toSource(start.text)}
+          onTyping={onTyping}
           // Taking a change back leaves the text as this view writes it, and that is no change.
           onChange={(text) => changed(text === untouched.current ? start.text : text)}
-        />
+        /></Guard>
       )}
       {inserting && <InsertPhoto onClose={() => setInserting(false)} onChosen={insert} />}
     </Input.Wrapper>
   )
+}
+
+/** Whatever goes wrong inside the formatted view, the text goes on as source. */
+class Guard extends Component<{ onBroken(): void; children: ReactNode }> {
+  state = { broken: false }
+  static getDerivedStateFromError = () => ({ broken: true })
+  componentDidCatch() {
+    this.props.onBroken()
+  }
+  render = () => (this.state.broken ? null : this.props.children)
 }
 
 /** A photo that is in ShipKeeper, or a new one, which is stored first (D93). */

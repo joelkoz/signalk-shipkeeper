@@ -1,6 +1,6 @@
 // What makes the editor write Markdown that ShipKeeper shows the same way (D114).
 // By itself it drops line breaks, and escapes marks inside web addresses.
-import { type MDXEditorProps, addExportVisitor$, addImportVisitor$, createActiveEditorSubscription$, realmPlugin } from '@mdxeditor/editor'
+import { type ImageNode, type MDXEditorProps, $isImageNode, UnrecognizedMarkdownConstructError, addExportVisitor$, addImportVisitor$, createActiveEditorSubscription$, realmPlugin } from '@mdxeditor/editor'
 import { $createLineBreakNode, $createTextNode, $isLineBreakNode, type ElementNode, type LexicalNode, TextNode } from 'lexical'
 
 const LINE_BREAK = /^<br\s*\/?>$/i
@@ -23,18 +23,28 @@ interface Exported {
 
 export const rules = realmPlugin({
   init(realm) {
-    realm.pub(addExportVisitor$, {
-      priority: 10,
-      testLexicalNode: $isLineBreakNode,
-      visitLexicalNode: ({ mdastParent, actions }: Exported) => actions.appendToParent(mdastParent, { type: 'break' } as never)
-    } as never)
+    realm.pub(addExportVisitor$, [
+      {
+        priority: 10,
+        testLexicalNode: $isLineBreakNode,
+        visitLexicalNode: ({ mdastParent, actions }: Exported) => actions.appendToParent(mdastParent, { type: 'break' } as never)
+      },
+      {
+        // A pasted image has a size, which only HTML could keep.
+        priority: 10,
+        testLexicalNode: $isImageNode,
+        visitLexicalNode: ({ lexicalNode, mdastParent, actions }: Exported & { lexicalNode: ImageNode }) =>
+          actions.appendToParent(mdastParent, { type: 'image', url: lexicalNode.getSrc(), alt: lexicalNode.getAltText(), title: lexicalNode.getTitle() ?? null } as never)
+      }
+    ] as never)
     realm.pub(addImportVisitor$, [
       {
         // A comment is not among them. It is hidden, so nobody could see what they are editing.
+        // Only this kind of error is reported as a text that does not fit. Any other takes the page down.
         priority: 10,
         testNode: (node: { type: string; value?: string }) => node.type === 'html' && !node.value!.startsWith('<!--'),
         visitNode({ mdastNode, mdastParent, lexicalParent, actions }: Imported) {
-          if (!mdastParent || !HOLDS_TEXT.has(mdastParent.type)) throw new Error('A block of HTML')
+          if (!mdastParent || !HOLDS_TEXT.has(mdastParent.type)) throw new UnrecognizedMarkdownConstructError('A block of HTML')
           const node = LINE_BREAK.test(mdastNode.value) ? $createLineBreakNode() : $createTextNode(mdastNode.value)
           if (node instanceof TextNode) node.setFormat(actions.getParentFormatting())
           ;(lexicalParent as ElementNode).append(node)

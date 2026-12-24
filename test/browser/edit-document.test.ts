@@ -115,6 +115,8 @@ describe('the two views', () => {
 
   it.each([
     ['a comment', 'Text\n\n<!-- hidden -->\n'],
+    ['a block of HTML', 'Text\n\n<br>\n\nmore\n'],
+    ['HTML in a list', '- Text\n- <div>x</div>\n'],
     ['a footnote', 'Text[^1]\n\n[^1]: Note\n'],
     ['front matter', '---\ntitle: x\n---\n\nText\n']
   ])('D114: opens a text with %s as it is written, and changes nothing else in it', async (_, text) => {
@@ -127,6 +129,109 @@ describe('the two views', () => {
     await page.getByText('Text saved.').waitFor()
     expect(await memo(memoId)).toMatchObject({ revision: 2, content: text.replace('Text', 'Words') })
   })
+})
+
+/** Everything about the versions but their time. */
+const versions = async (memoId: string) => (await app.api.ok('listMemoRevisions', { memoId })).reverse().map((v: any) => v.formattingOnly)
+
+it('D114: keeps what was written as source when the formatted view cannot show it', async () => {
+  const { id, memoId } = await store('Source', 'Start\n')
+  const page = await edit(id)
+  await page.getByRole('button', { name: 'View source' }).click()
+  await editorOf(page).fill('Start\n\nAn hour of notes\n\n<hr>\n')
+  await page.getByRole('button', { name: 'View formatted' }).click()
+  await page.getByText(/formatted view would change how this text reads/).waitFor()
+  await save(page).click()
+  await page.getByText('Text saved.').waitFor()
+  expect((await memo(memoId)).content).toBe('Start\n\nAn hour of notes\n\n<hr>\n')
+})
+
+it('D114: leaves the formatting alone when a text is edited as source', async () => {
+  const { id, memoId } = await store('Stars', '* one\n* two\n')
+  const page = await edit(id)
+  await page.getByRole('button', { name: 'View source' }).click()
+  await editorOf(page).fill('* one\n* two!\n')
+  await save(page).click()
+  await page.getByText('Text saved.').waitFor()
+  expect((await memo(memoId)).content).toBe('* one\n* two!\n')
+  expect(await versions(memoId)).toEqual([false, false])
+})
+
+it('D114: pastes an image as Markdown, without its size and without fetching it', async () => {
+  const { id, memoId } = await store('Paste', 'Start\n')
+  const page = await edit(id)
+  await editorOf(page).getByText('Start').click()
+  await page.keyboard.press('End')
+  await editorOf(page).evaluate((box) => {
+    const data = new DataTransfer()
+    data.setData('text/html', '<p>Pasted <u style="color:red">words</u> <img src="https://outside.example/a.png" width="300" height="200" alt="Pump"></p>')
+    box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await editorOf(page).getByText('Pasted').waitFor()
+  await save(page).click()
+  await page.getByText('Text saved.').waitFor()
+  const { content } = await memo(memoId)
+  expect(content).toContain('![Pump](https://outside.example/a.png)')
+  expect(content).not.toMatch(/<\w/)
+})
+
+it('D93: puts a photo at the cursor of the source, also in a file from Windows', async () => {
+  const photo = await store('Strainer', await png(40, 30), { originalFilename: 'strainer.png', mediaType: 'image/png', readOnly: 'true' })
+  const { id, memoId } = await store('Windows', 'one\r\ntwo\r\nthree\r\nLine four\r\n')
+  const page = await edit(id)
+  await page.getByRole('button', { name: 'View source' }).click()
+  await editorOf(page).evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(box.value.indexOf('four'), box.value.indexOf('four')))
+  await page.getByRole('button', { name: 'Photo' }).click()
+  await page.getByRole('combobox', { name: 'Photo in ShipKeeper' }).or(page.getByRole('textbox', { name: 'Photo in ShipKeeper' })).first().click()
+  await page.getByRole('option', { name: /Strainer/ }).click()
+  await save(page).click()
+  await page.getByText('Text saved.').waitFor()
+  expect((await memo(memoId)).content).toBe(`one\ntwo\nthree\nLine ![Strainer](#/documents/${photo.id})four\n`)
+})
+
+it('D112: asks before a newer version replaces what is being typed in a table', async () => {
+  const { id, memoId } = await store('Table', '| Tank | Level |\n| --- | --- |\n| One | 5 |\n')
+  const page = await edit(id)
+  await editorOf(page).getByText('One').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' port')
+  await app.api.ok('editMemo', { memoId, expectedRevision: 1, edits: [{ oldText: '| 5 |', newText: '| 6 |' }] })
+  await page.getByText('This was changed elsewhere').waitFor()
+  await editorOf(page).getByText('One port').waitFor()
+  await page.getByRole('button', { name: 'Keep my edits' }).click()
+  await save(page).click()
+  await page.getByText('Text saved.').waitFor()
+  expect((await memo(memoId)).content).toMatch(/One port/)
+})
+
+it('D112, D01: saves the corrected text when the answer to a first try was lost', async () => {
+  const page = await app.open('#/documents')
+  await page.getByRole('button', { name: 'Write a document' }).click()
+  await page.getByLabel('Title').fill('Fuses')
+  await editorOf(page).click()
+  await page.keyboard.type('Fuse 3 A')
+  // Stored, and then neither its answer nor any question about it arrives.
+  await page.route('**/documents/*/content?*', async (route) => (await route.fetch(), route.abort()))
+  await page.route('**/resources/shipkeeperDocuments/*', (route) => route.abort())
+  await save(page).click()
+  await page.getByRole('dialog').getByRole('alert').first().waitFor({ timeout: 45_000 })
+  await page.unrouteAll()
+  await editorOf(page).getByText('Fuse 3 A').click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace')
+  await page.keyboard.type('5 A')
+  await save(page).click()
+  await page.getByRole('heading', { name: 'Fuses', level: 1 }).waitFor({ timeout: 45_000 })
+  const id = /documents\/([0-9a-f-]+)/.exec(page.url())![1]!
+  expect((await memo((await app.api.read('shipkeeperDocuments', id)).memoId)).content).toBe('Fuse 5 A')
+}, 120_000)
+
+it('D112: adds no version for a text that nobody changed, also with a mark at its start', async () => {
+  const { id, memoId } = await store('Marked', '\ufeff# Title\n')
+  const page = await edit(id)
+  await save(page).click()
+  await page.getByText('Nothing changed, so nothing was saved.').waitFor()
+  expect(await versions(memoId)).toEqual([false])
 })
 
 it('D93, D114: shows photos that are in ShipKeeper, and never fetches one from outside', async () => {
@@ -160,6 +265,8 @@ it('D112: shows what someone else saved meanwhile, and keeps both', async () => 
   await page.getByText('Text saved.').waitFor()
   expect((await memo(memoId)).content).toBe('Tank one\n\nTank two leaks\n')
   expect((await memo(memoId, 2)).content).toBe('Tank 1\n\nTank two\n')
+  // No version may claim to be formatting while it takes back what someone else wrote.
+  expect(await versions(memoId)).toEqual([false, false, false])
 })
 
 it('D112: takes over the newer version when asked to', async () => {
