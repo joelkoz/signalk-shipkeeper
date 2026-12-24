@@ -308,6 +308,26 @@ describe('new equipment with history, sent to a vessel that generates tasks', ()
   })
 })
 
+it('D107: counts the schedules and tasks without a severity in one line, as something to ask the owner', async () => {
+  const w = new Workspace(null, { example: true })
+  const sandbox = await sandboxOf(w)
+  await w.ok('populate')
+  const report = async () => (await w.ok('gaps')).gaps.filter((g: any) => g.kind === 'severity')
+  const without = async (type: string, fits: (r: any) => boolean) => Object.values(await sandbox.list(type)).filter((r) => fits(r) && r.severity === null)
+  // The impeller of the pump that was replaced has a schedule too, which is retired, and its services have no severity either.
+  const schedules = await without('Definitions', (d) => d.status === 'active')
+  const [task, ...more] = await without('Tasks', (t) => t.state === 'pending')
+  expect([schedules.length, more]).toEqual([2, []])
+  expect(await report()).toEqual([{ kind: 'severity', type: null, id: null, name: null, message: expect.stringMatching(/^2 active schedules and 1 open task have no severity yet\. Nothing is wrong with that\. Ask the owner/) }])
+  expect(await w.text('gaps')).toMatch(/^Severity, to go through with the owner:\n {2}2 active schedules and 1 open task have/m)
+  await sandbox.call('suspendSchedule', { definitionId: schedules[0].id, expectedRevision: schedules[0].revision })
+  expect((await report())[0].message).toContain('1 active schedule and 1 open task have')
+  await sandbox.edit('Definitions', schedules[1].id, { severity: 'major' })
+  expect((await report())[0].message).toContain('0 active schedules and 1 open task have')
+  await sandbox.edit('Tasks', task.id, { severity: 'minor' })
+  expect(await report()).toEqual([])
+})
+
 describe('missing files', () => {
   it('are reported by gaps and refused by pull', async () => {
     const w = new Workspace(null, { example: true })

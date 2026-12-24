@@ -198,6 +198,13 @@ describe('on a secured server', () => {
     expect((await agent.call('list_tasks', { full: true })).items).toEqual(Object.values(all.body))
     const some = await server.request(`${RESOURCE_BASE}/shipkeeperDocuments?type=Manual`, { as: 'reader' })
     expect(Object.keys(some.body)).toEqual([ids.manual])
+    const unassessed = await server.request(`${RESOURCE_BASE}/shipkeeperDefinitions?severity=none`, { as: 'reader' })
+    expect(Object.keys(unassessed.body).sort()).toEqual((await agent.call('list_schedules', { severity: 'none' })).items.map((i: any) => i.id).sort())
+    expect(await agent.call('list_schedules', { severity: 'critical' })).toMatchObject({ total: 0 })
+    // By system, with everything in it, over both (D106).
+    const system = await server.request(`${PLUGIN_BASE}/history?systemId=${ids.propulsion}`, { as: 'reader' })
+    expect(system.body.total).toBe(3)
+    expect((await agent.call('list_service_history', { systemId: ids.electrical })).total).toBe(0)
     const component = await server.request(`${RESOURCE_BASE}/shipkeeperComponents/${ids.port}`, { as: 'reader' })
     expect(await agent.call('get_component', { id: ids.port })).toEqual(component.body)
     const file: any = await agent.raw('download_document', { documentId: ids.manual })

@@ -507,6 +507,7 @@ Parameters
 | `componentId` | string (uuid) |  | Only those of this unit. |
 | `search` | string |  | Words that must all occur, in any order and ignoring case, in the title or the name of the target. |
 | `status` | `active`, `suspended`, `retired` |  | Only those with this status. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Only those whose tasks get this severity. none is not assessed yet. |
 
 Returns `application/json`: object
 
@@ -1378,7 +1379,7 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. none is not assessed yet. |
 | `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
 | `status` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where the task or schedule stands now. uncertain cannot be told from what is known. undated has nothing to be due by. |
@@ -1408,7 +1409,7 @@ Parameters
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical`, `none` |  | Consequence of leaving it. none is not assessed yet. |
 | `priority` | `low`, `normal`, `high`, `urgent` |  | Order chosen by the owner. |
 | `assigneeId` | string |  | Responsible party. Use none for records without one. |
 | `targetKind` | `component`, `system`, `location`, `vessel` |  | What the work itself is for. A system or location is only that one, without its units: use systemId or locationId to include them. |
@@ -2615,6 +2616,7 @@ A schedule in a short row.
 | `targetId` | string (uuid) |  | What it is for. Left out for the vessel. |
 | `targetName` | string | Yes | Name of what it is for. |
 | `every` | string | Yes | How often, in words. Whichever comes first applies. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` |  | What its tasks get, as the consequence of leaving them. Left out if it is not assessed yet. |
 | `dueStatus` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where it stands now. Left out for a retired schedule. |
 | `dueDate` | string (date) |  | When it is next due. |
 | `dueUsage` | number |  | Cumulative threshold in the meter unit. |

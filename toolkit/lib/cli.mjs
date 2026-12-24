@@ -185,11 +185,11 @@ const COMMANDS = {
 
   async gaps({ workspace }) {
     const result = await findGaps(workspace)
-    const kinds = { identification: 'Incomplete identification', meter: 'Meters', baseline: 'Missing starting points', conflict: 'Conflicts', duplicate: 'Possible duplicates', history: 'Service history', document: 'Document links', file: 'Files', input: 'Problems in setup.json', question: 'Open questions', liveData: 'Expected in a sandbox' }
+    const kinds = { identification: 'Incomplete identification', meter: 'Meters', baseline: 'Missing starting points', conflict: 'Conflicts', duplicate: 'Possible duplicates', history: 'Service history', document: 'Document links', file: 'Files', input: 'Problems in setup.json', question: 'Open questions', severity: 'Severity, to go through with the owner', liveData: 'Expected in a sandbox' }
     const lines = result.gaps.length ? [] : ['Nothing is missing.']
     for (const [kind, title] of Object.entries(kinds)) {
       const some = result.gaps.filter((g) => g.kind === kind)
-      if (some.length) lines.push(`${title}:`, ...some.map((g) => `  ${g.name}: ${g.message}`))
+      if (some.length) lines.push(`${title}:`, ...some.map((g) => `  ${g.name === null ? '' : `${g.name}: `}${g.message}`))
     }
     return { result, lines }
   },

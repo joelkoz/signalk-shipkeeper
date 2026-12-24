@@ -47,7 +47,7 @@ Write the choice in the notes file.
 4. Make the workspace, a new private folder such as `~/<boat name>-shipkeeper`, apart from the documents folder. Copy in the example from the toolkit's `example` folder to start from. Never put the workspace in a shared or public folder or repository.
 5. `shipkeeper-setup sandbox start`, and give the owner the address it prints.
 6. Fill in `setup.json` from the owner's documents, following the shipkeeper-setup skill in `$(npm root -g)/signalk-shipkeeper/skills/shipkeeper-setup/`. Its rules hold here too. Where it names an MCP tool, use the matching part of `setup.json` instead. For tools that only read, use `shipkeeper-setup gaps` or the sandbox's webapp. Mark a document `"private": true` if the owner wants it used as a source but kept off the boat.
-7. After each round of changes run `shipkeeper-setup validate` and `shipkeeper-setup populate`, and fix what they report. Run `shipkeeper-setup gaps` and ask the owner about what is missing, one question at a time.
+7. After each round of changes run `shipkeeper-setup validate` and `shipkeeper-setup populate`, and fix what they report. Run `shipkeeper-setup gaps` and ask the owner about what is missing, one question at a time. Severity comes last, in groups, as in the skill's `references/severity.md`.
 8. Ask the owner to look through the sandbox in the webapp, and to correct anything there. `populate` keeps their corrections.
 9. When they are happy, run `populate` once more. It should change nothing. Then run `shipkeeper-setup plan --to <address> --token-file ~/.config/shipkeeper-token`. Show the owner what the plan will do, in plain words. Run the `apply` command it prints only after the owner says yes to that plan.
 

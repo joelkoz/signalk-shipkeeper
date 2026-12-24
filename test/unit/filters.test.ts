@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { listQuery } from '../../src/api/validate.js'
+import { Briefs } from '../../src/service/briefs.js'
 import { Boat, vessel } from './acceptance-boat.js'
 
 let boat: Boat
@@ -47,6 +48,24 @@ it('D102: narrows the record lists, which stay complete without a filter', () =>
   expect(names('shipkeeperMeters', { componentId: engine })).toEqual(['Engine hours'])
   expect(names('shipkeeperMeters', { componentId: pump })).toEqual([])
   expect(names('shipkeeperDefinitions', { search: 'vessel renew' })).toEqual(['Renew registration'])
+})
+
+it('D107: lists schedules by severity, also those that nobody has assessed yet, and shows it in a short row', () => {
+  const calendar = { kind: 'elapsed' as const, interval: 1, unit: 'year' as const }
+  const [pump, wax] = [boat.schedule({ title: 'Test the bilge pump', calendar }), boat.schedule({ title: 'Wax the hull', calendar })]
+  boat.schedule({ title: 'Grease the winches', calendar })
+  const { schedules } = boat.services
+  const set = (id: string, severity: string) => schedules.put(id, { revision: schedules.get(id).revision, severity } as never)
+  set(pump, 'critical')
+  set(wax, 'cosmetic')
+  expect(names('shipkeeperDefinitions', { severity: 'none' })).toEqual(['Grease the winches'])
+  expect(names('shipkeeperDefinitions', { severity: 'critical', status: 'active' })).toEqual(['Test the bilge pump'])
+  expect(names('shipkeeperDefinitions', { severity: 'major' })).toEqual([])
+  expect(names('shipkeeperDefinitions', { severity: 'none', search: 'hull' })).toEqual([])
+  expect(new Briefs(boat.services).schedule(schedules.get(pump))).toMatchObject({ severity: 'critical' })
+  expect(new Briefs(boat.services).schedule(schedules.list().find((s) => s.severity === null)!)).not.toHaveProperty('severity')
+  expect(listQuery('shipkeeperDefinitions', { severity: 'none' })).toEqual({ severity: 'none' })
+  expect(() => listQuery('shipkeeperDefinitions', { severity: 'awful' })).toThrow(/not valid/)
 })
 
 it('D102: passes over what is no filter in the address of a resource list, and refuses a filter that does not fit', () => {

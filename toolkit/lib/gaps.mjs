@@ -6,7 +6,7 @@ import { allRecords, countRecords, nameOf, readDataset, uploadsIn } from './data
 import { validateInput, loadInput } from './input.mjs'
 import { LABELS } from './model.mjs'
 import { connectSandbox } from './sandbox.mjs'
-import { ToolkitError, eachLimit } from './util.mjs'
+import { ToolkitError, eachLimit, plural } from './util.mjs'
 
 const REASONS = {
   missingCalendarBaseline: 'No service date or starting date',
@@ -52,6 +52,12 @@ export async function findGaps(workspace) {
     if (t.values.serviceDate.quality === 'unknown') add('history', t.type, t.id, 'Unknown service date')
     if (t.values.evidence.length === 0) add('history', t.type, t.id, 'No supporting document')
   }
+
+  // Null is an answer nobody has given yet (D90), and only the owner can give it. One line, because a boat has dozens.
+  const unassessed = (type, open) => all(type).filter((r) => open(r) && r.values.severity === null).length
+  const schedules = unassessed('shipkeeperDefinitions', (d) => !d.info.retired && !d.values.paused)
+  const tasks = unassessed('shipkeeperTasks', (t) => t.values.lifecycle.state === 'pending')
+  if (schedules + tasks) add('severity', null, null, `${plural(schedules, 'active schedule')} and ${plural(tasks, 'open task')} have no severity yet. Nothing is wrong with that. Ask the owner how bad it would be to leave each kind of work undone, schedules first.`)
 
   // Records that look alike. A shared name alone is enough to ask.
   const seen = new Map()

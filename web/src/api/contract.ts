@@ -2853,6 +2853,11 @@ export interface components {
             /** @description How often, in words. Whichever comes first applies. */
             every: string;
             /**
+             * @description What its tasks get, as the consequence of leaving them. Left out if it is not assessed yet.
+             * @enum {string}
+             */
+            severity?: "cosmetic" | "minor" | "major" | "critical";
+            /**
              * @description Where it stands now. Left out for a retired schedule.
              * @enum {string}
              */
@@ -5271,6 +5276,8 @@ export interface operations {
                 search?: string;
                 /** @description Only those with this status. */
                 status?: "active" | "suspended" | "retired";
+                /** @description Only those whose tasks get this severity. none is not assessed yet. */
+                severity?: "cosmetic" | "minor" | "major" | "critical" | "none";
             };
             header?: never;
             path?: never;
@@ -8410,7 +8417,7 @@ export interface operations {
             query?: {
                 /** @description Kind of task. */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | "none";
-                /** @description Consequence of leaving it. */
+                /** @description Consequence of leaving it. none is not assessed yet. */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | "none";
                 /** @description Order chosen by the owner. */
                 priority?: "low" | "normal" | "high" | "urgent";
@@ -8504,7 +8511,7 @@ export interface operations {
             query?: {
                 /** @description Kind of task. */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | "none";
-                /** @description Consequence of leaving it. */
+                /** @description Consequence of leaving it. none is not assessed yet. */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | "none";
                 /** @description Order chosen by the owner. */
                 priority?: "low" | "normal" | "high" | "urgent";

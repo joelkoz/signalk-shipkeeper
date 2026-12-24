@@ -100,7 +100,7 @@ const area = {
 }
 const workCriteria = {
   category: orNone(CATEGORIES, 'Kind of task.'),
-  severity: orNone(SEVERITIES, 'Consequence of leaving it.'),
+  severity: orNone(SEVERITIES, 'Consequence of leaving it. none is not assessed yet.'),
   priority: opt(oneOf(PRIORITIES, 'Order chosen by the owner.')),
   assigneeId: idOrNone('Responsible party.'),
   status: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], STATUSES)),
@@ -994,7 +994,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
     managed: ['templateId', 'procedure', 'status', 'schedule'],
     lists: 'Of any status, with when each is due. listUpcoming has them in the order they are due.',
     brief: 'schedule',
-    query: { componentId: opt(uuid('Only those of this unit.')), search: words('the title or the name of the target'), status: opt(oneOf(['active', 'suspended', 'retired'], 'Only those with this status.')) }
+    query: { componentId: opt(uuid('Only those of this unit.')), search: words('the title or the name of the target'), status: opt(oneOf(['active', 'suspended', 'retired'], 'Only those with this status.')), severity: orNone(SEVERITIES, 'Only those whose tasks get this severity. none is not assessed yet.') }
   },
   shipkeeperTasks: {
     schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Tasks', everyday: ['get', 'put'],

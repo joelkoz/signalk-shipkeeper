@@ -1328,6 +1328,25 @@ A would change what `targetKind` has meant so far, and leave no way to ask for w
 - The overview of a unit has a section of its own for open tasks on its systems, on those above them and on the units it is part of. It says in words that these are not on the unit itself, because an agent is not sent the description of a result (D101). It has a total, the first rows, and what the rest can be listed by.
 - The webapp does not offer these filters yet.
 
+## D107 · Agents help the owner assess severity (accepted)
+
+Settled with the owner on December 24, 2026. An empty severity means that nobody has assessed it yet (D90). After a setup with an agent, all of it was empty: dozens of schedules and tasks, one form at a time. The setup skill did not mention severity.
+
+**Question.** Who fills it in?
+
+- A. The agent, from what the work is. (rejected)
+- **B. The agent suggests a level with a reason, for groups of similar work, and the owner decides.** (chosen)
+- C. Nobody, until the owner comes across it. (rejected)
+
+A would turn a guess into something that reads like the owner's judgment, and a critical task shows on the dashboard. C is how it stayed empty.
+
+**Decision.** The setup skill has a step for it, once the tasks and schedules are in, with the meanings of D90. An agent never sets a severity without the owner's answer, and an owner who doesn't know leaves it empty. The rest:
+
+- Schedules come first, because new tasks take their severity from the schedule. A task that is open already keeps what it has, so it needs its own update.
+- The list of schedules can be filtered by severity as the list of tasks can, also for those without one. A short row of a schedule shows its severity.
+- The same step reviews levels that are already set, but only when the owner asks.
+- The `gaps` report of the toolkit has one line with the number of schedules and tasks without a severity. It is not an error: a boat can go on without it.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, and D106 lists work by system and location. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, and D107 has agents help the owner assess severity. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

@@ -123,6 +123,7 @@ export class Briefs {
       targetId: 'id' in item.target ? item.target.id : null,
       targetName: queries.targetName(item.target),
       every: everyText(item.procedure),
+      severity: row.severity,
       dueStatus: forecast?.status,
       ...(forecast ? this.#due(forecast.due, forecast) : {}),
       missing: forecast?.reasons,

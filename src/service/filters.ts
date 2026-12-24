@@ -41,9 +41,10 @@ const FILTERS: { [T in ResourceType]?: (query: Query, services: Services) => Kee
       return matches(procedure.title, manufacturer, modelNumber, variant)
     }
   },
-  shipkeeperDefinitions: ({ search }, { queries }) => {
+  shipkeeperDefinitions: ({ search, severity }, { queries }) => {
     const matches = matcher(search)
-    return ({ procedure, target }: TaskDefinition) => matches(procedure.title, queries.targetName(target))
+    return (s: TaskDefinition) =>
+      matches(s.procedure.title, queries.targetName(s.target)) && (severity === undefined || s.severity === (severity === 'none' ? null : severity))
   },
   shipkeeperTasks: ({ componentId }) => ({ target }: TaskInstance) => componentId === undefined || (target.kind === 'component' && target.id === componentId)
 }

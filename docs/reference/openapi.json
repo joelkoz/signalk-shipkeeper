@@ -1768,6 +1768,22 @@
                 "retired"
               ]
             }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "description": "Only those whose tasks get this severity. none is not assessed yet.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cosmetic",
+                "minor",
+                "major",
+                "critical",
+                "none"
+              ]
+            }
           }
         ],
         "responses": {
@@ -6531,7 +6547,7 @@
             "name": "severity",
             "in": "query",
             "required": false,
-            "description": "Consequence of leaving it.",
+            "description": "Consequence of leaving it. none is not assessed yet.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6795,7 +6811,7 @@
             "name": "severity",
             "in": "query",
             "required": false,
-            "description": "Consequence of leaving it.",
+            "description": "Consequence of leaving it. none is not assessed yet.",
             "schema": {
               "type": "string",
               "enum": [
@@ -13449,6 +13465,16 @@
             "type": "string",
             "description": "How often, in words. Whichever comes first applies.",
             "maxLength": 20000
+          },
+          "severity": {
+            "type": "string",
+            "description": "What its tasks get, as the consequence of leaving them. Left out if it is not assessed yet.",
+            "enum": [
+              "cosmetic",
+              "minor",
+              "major",
+              "critical"
+            ]
           },
           "dueStatus": {
             "type": "string",

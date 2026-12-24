@@ -764,6 +764,7 @@ export const SCHEMAS: Record<string, Schema> = {
       targetId: opt(uuid('What it is for. Left out for the vessel.')),
       targetName: str('Name of what it is for.'),
       every: str('How often, in words. Whichever comes first applies.'),
+      severity: opt(oneOf(SEVERITIES, 'What its tasks get, as the consequence of leaving them. Left out if it is not assessed yet.')),
       dueStatus: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], 'Where it stands now. Left out for a retired schedule.')),
       dueDate: opt(date('When it is next due.')),
       dueUsage: opt(num('Cumulative threshold in the meter unit.')),

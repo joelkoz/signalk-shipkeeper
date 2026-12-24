@@ -25,8 +25,9 @@ You write ordinary records directly. There is no draft state, so the owner revie
 3. Create systems, locations, models and components. See [equipment](references/equipment.md).
 4. Enter recommendations from manuals, bind meters and add the owner's own schedules. See [manuals](references/manuals.md).
 5. Enter past service, one job at a time. See [history](references/history.md).
-6. Review with the owner. Call `preview_generation` and go through every skipped schedule and its reason. Then go through what is overdue or has no history, to find work that was done without papers.
-7. Report what you entered by system, what is still missing and what you were unsure about.
+6. Go through the schedules and open tasks without a severity: suggest levels for groups of them, with reasons, and let the owner decide. See [severity](references/severity.md).
+7. Review with the owner. Call `preview_generation` and go through every skipped schedule and its reason. Then go through what is overdue or has no history, to find work that was done without papers.
+8. Report what you entered by system, what is still missing and what you were unsure about.
 
 ## Tools to look up first
 
@@ -39,6 +40,7 @@ Your tool list has only the everyday tools. The others, named below, are reached
 | Replaced units and mistakes | `review_retirement`, `retire_component`, `remove_record`, `review_model_change`, `change_component_model` |
 | Manuals and schedules | `list_recommendations`, `put_document`, `put_recommendation`, `put_schedule` |
 | Past service | `put_party`, `put_document`, `correct_service`, `list_meter_offsets`, `set_schedule_baseline`, `resolve_schedule_conflict`, `undo_completion`, `delete_service_entry` |
+| Severity | `put_schedule` |
 | Review | `read_meters`, `preview_generation`, `update_generation_settings` |
 
 If a call fails or the connection drops, read [recovery](references/recovery.md) before you repeat anything.
