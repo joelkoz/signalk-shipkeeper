@@ -208,9 +208,9 @@ export const OPERATIONS: Operation[] = [
     id: 'searchEverything', method: 'get', path: '/search', access: 'read', tag: 'Overview', everyday: true,
     summary: 'Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.',
     description:
-      'Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing. Part of a word is enough.',
+      'Retired units are included. It looks in names, identities, titles, descriptions and notes, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.',
     query: {
-      search: str('Up to eight words that must all occur in one record, in any order and ignoring case.', { minLength: 1, maxLength: 200 }),
+      search: str('Up to eight words that must all occur in one record or its file, in any order and ignoring case.', { minLength: 1, maxLength: 200 }),
       limit: opt(int('Rows of each kind.', { minimum: 1, maximum: 50, default: 10 }))
     },
     response: ref('SearchResult'),

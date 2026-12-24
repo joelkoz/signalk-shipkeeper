@@ -716,7 +716,8 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   Excerpt: obj(
     {
-      field: str("The field, such as description, notes or completion.notes, which are the notes on the service."),
+      field: str("The field, such as description, notes or completion.notes, which are the notes on the service. content is what a text file says."),
+      part: opt(int('Only for content: which part of the file. readDocument reads it with this number as from.')),
       text: str('The text around the words, with … where something is left out.')
     },
     'A piece of a record in which words of a search were found.'
@@ -780,7 +781,10 @@ export const SCHEMAS: Record<string, Schema> = {
     'A schedule in a short row.'
   ),
   ComponentBrief: obj(componentBrief, 'A unit in a short row.'),
-  DocumentBrief: obj(documentBrief, 'A document in a short row.'),
+  DocumentBrief: obj(
+    { ...documentBrief, foundIn: opt(list(ref('Excerpt'), 'Only for a search over everything. Where its words were found, for those that this row does not show.')) },
+    'A document in a short row.'
+  ),
   DocumentLinkBrief: obj({ ...documentBrief, section: opt(str('Page or section, for a recommendation.')) }, 'A linked document in a short row.'),
   RelatedDocumentBrief: obj(
     {
@@ -942,7 +946,14 @@ export const SCHEMAS: Record<string, Schema> = {
       services: section('TaskBrief', 'Completed work, the latest first.'),
       canceledTasks: section('TaskBrief', 'Canceled tasks, the latest first.'),
       schedules: section('ScheduleBrief', 'Schedules of any status.'),
-      documents: section('DocumentBrief', 'Documents, by what is recorded about them and not by what they say.')
+      documents: obj(
+        {
+          about: str('Which files the search looked inside, and which it did not. Empty when there are no stored files that hold text.'),
+          total: int('How many there are in all.', { minimum: 0 }),
+          items: list(ref('DocumentBrief'), 'The first of them, in the order shown.')
+        },
+        'Documents, by what is recorded about them, and text files also by what they say. Those found only by what they say come last.'
+      )
     },
     'What a search finds, by kind. Each kind has its own total, and the first of its matches.'
   ),

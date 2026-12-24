@@ -12,7 +12,7 @@ First version.
 - Work list with jobs, steps and automatic scheduled tasks
 - Service history with jobs and their steps, documents, costs and exports to CSV, PDF and ZIP, of everything, what the filters find or the services you pick. Documents can be found by text, type and who they are from. Markdown documents, images and PDFs can be viewed in the app, and a Markdown document can link to records and show uploaded images
 - People and organizations with the services they did and the documents that are from them
-- One search for everything on record, by words in any order, also in descriptions and notes, and an overview of one unit with its history, work, meters and documents. Over REST and MCP, work and history can be listed by system and by location
+- One search for everything on record, by words in any order, also in descriptions and notes and, over REST and MCP, inside text files, and an overview of one unit with its history, work, meters and documents. Over REST and MCP, work and history can be listed by system and by location
 - The text of stored PDFs and text files over REST and MCP, by page, with a search inside one document
 - REST API, Signal K resources and an MCP endpoint with short, paged results, a skill for setup and one for looking into a problem. Its tool list has the everyday tools, and an agent looks up the others when it needs them
 - Schedules can be listed by severity, also those that have none yet. The setup skill helps the owner to decide on it

@@ -8,6 +8,9 @@ import type { Services } from './services.js'
 type Query = Record<string, string | undefined>
 type Keep<T> = (record: T) => boolean
 
+/** What a row of a document shows, and a search looks at. */
+export const documentFields = (d: Document) => [d.title, d.type, d.originalFilename, d.documentRevision, d.locator]
+
 const FILTERS: { [T in ResourceType]?: (query: Query, services: Services) => Keep<never> } = {
   shipkeeperSystems: named,
   shipkeeperLocations: named,
@@ -24,7 +27,7 @@ const FILTERS: { [T in ResourceType]?: (query: Query, services: Services) => Kee
     const about = componentId === undefined ? null : new Set(queries.relatedDocuments({ kind: 'component', id: componentId }).map((r) => r.document.id))
     const kind = type && fold(type.trim())
     return (d: Document) =>
-      matches(d.title, d.type, d.originalFilename, d.documentRevision, d.locator) &&
+      matches(...documentFields(d)) &&
       (!kind || fold(d.type.trim()) === kind) &&
       (partyId === undefined || d.partyId === (partyId === 'none' ? null : partyId)) &&
       (!about || about.has(d.id))

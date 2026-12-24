@@ -23,6 +23,14 @@ describe('searching by word (D100)', () => {
     expect(finder('')(['x'], { notes: 'y' })).toEqual([])
   })
 
+  it('D108: looks inside a long text last, in the part that has all of the rest if there is one', () => {
+    const parts = ['Zinc is gone', 'A pump leaks', 'Zinc and pump'].map((text) => ({ text, folded: text.toLowerCase() }))
+    expect(finder('pump')(['Pump log'], {}, parts)).toEqual([])
+    expect(finder('pump zinc')(['Log'], {}, parts)).toEqual([{ field: 'content', part: 3, text: 'Zinc and pump' }])
+    expect(finder('leaks zinc')(['Log'], {}, parts)).toEqual([{ field: 'content', part: 1, text: 'Zinc is gone' }, { field: 'content', part: 2, text: 'A pump leaks' }])
+    expect(finder('leaks gremlin')(['Log'], {}, parts)).toBeNull()
+  })
+
   it('cuts the text around the words, between words', () => {
     const filler = 'lorem ipsum dolor sit amet '.repeat(10)
     const text = `${filler}the impeller lost a vane ${filler}and the zinc was gone ${filler}`

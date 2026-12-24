@@ -23,6 +23,13 @@ function placesIn(text: string, folded: string): (at: number) => number {
 export interface Excerpt {
   field: string
   text: string
+  /** Which part of a text file, from 1. Only for the content of a document (D108). */
+  part?: number
+}
+/** A piece of a long text that is searched by itself, with its folded form kept beside it. */
+export interface Part {
+  text: string
+  folded: string
 }
 type Text = string | null | undefined
 
@@ -67,22 +74,43 @@ export function excerptOf(original: string, words: string[]): string {
  * A search for these words. It gives null for a record that lacks any of them.
  * For one that has them all, it gives an excerpt for each word that is not in
  * the `shown` fields, which every list has in sight. A record found by something
- * else would look like a mistake without it.
+ * else would look like a mistake without it. `content` is looked at last, for the
+ * words that nothing else has, and the excerpt says in which part they are.
  */
-export function finder(search: string | undefined): (shown: Text[], others?: Record<string, Text>) => Excerpt[] | null {
+export function finder(search: string | undefined): (shown: Text[], others?: Record<string, Text>, content?: Part[]) => Excerpt[] | null {
   const words = wordsOf(search)
   if (!words.length) return () => []
-  return (shown, others = {}) => {
+  return (shown, others = {}, content = []) => {
     const inSight = shown.map((text) => fold(text ?? ''))
     const hidden = Object.entries(others).flatMap(([field, text]) => (text ? [{ field, text, folded: fold(text), words: [] as string[] }] : []))
+    const rest: string[] = []
     for (const word of words) {
       if (inSight.some((text) => text.includes(word))) continue
       const place = hidden.find((h) => h.folded.includes(word))
-      if (!place) return null
-      place.words.push(word)
+      if (place) place.words.push(word)
+      else rest.push(word)
     }
-    return hidden.filter((h) => h.words.length).map(({ field, text, words }) => ({ field, text: excerptOf(text, words) }))
+    const inside = placesOf(rest, content)
+    if (!inside) return null
+    return [
+      ...hidden.filter((h) => h.words.length).map(({ field, text, words }) => ({ field, text: excerptOf(text, words) })),
+      ...inside.map(({ part, words }) => ({ field: 'content', part: part + 1, text: excerptOf(content[part]!.text, words) }))
+    ]
   }
+}
+
+/** The part that has all of these words, or else the first one with each. Null if one is in none. */
+function placesOf(words: string[], content: Part[]): Array<{ part: number; words: string[] }> | null {
+  if (!words.length) return []
+  const together = content.findIndex(({ folded }) => words.every((word) => folded.includes(word)))
+  if (together >= 0) return [{ part: together, words }]
+  const places = new Map<number, string[]>()
+  for (const word of words) {
+    const part = content.findIndex(({ folded }) => folded.includes(word))
+    if (part < 0) return null
+    places.set(part, [...(places.get(part) ?? []), word])
+  }
+  return [...places].sort(([a], [b]) => a - b).map(([part, words]) => ({ part, words }))
 }
 
 /** Whether any field, or several together, have every word. For lists that show every field they search. */

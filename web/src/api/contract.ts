@@ -435,7 +435,7 @@ export interface paths {
         };
         /**
          * Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.
-         * @description Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing. Part of a word is enough.
+         * @description Retired units are included. It looks in names, identities, titles, descriptions and notes, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.
          */
         get: operations["searchEverything"];
         put?: never;
@@ -2721,8 +2721,10 @@ export interface components {
         };
         /** @description A piece of a record in which words of a search were found. */
         Excerpt: {
-            /** @description The field, such as description, notes or completion.notes, which are the notes on the service. */
+            /** @description The field, such as description, notes or completion.notes, which are the notes on the service. content is what a text file says. */
             field: string;
+            /** @description Only for content: which part of the file. readDocument reads it with this number as from. */
+            part?: number;
             /** @description The text around the words, with … where something is left out. */
             text: string;
         };
@@ -2954,6 +2956,8 @@ export interface components {
             locator?: string;
             /** @description The stored file is missing. */
             fileMissing?: boolean;
+            /** @description Only for a search over everything. Where its words were found, for those that this row does not show. */
+            foundIn?: components["schemas"]["Excerpt"][];
         };
         /** @description A linked document in a short row. */
         DocumentLinkBrief: {
@@ -3395,8 +3399,10 @@ export interface components {
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["ScheduleBrief"][];
             };
-            /** @description Documents, by what is recorded about them and not by what they say. */
+            /** @description Documents, by what is recorded about them, and text files also by what they say. Those found only by what they say come last. */
             documents: {
+                /** @description Which files the search looked inside, and which it did not. Empty when there are no stored files that hold text. */
+                about: string;
                 /** @description How many there are in all. */
                 total: number;
                 /** @description The first of them, in the order shown. */
@@ -5787,7 +5793,7 @@ export interface operations {
     searchEverything: {
         parameters: {
             query: {
-                /** @description Up to eight words that must all occur in one record, in any order and ignoring case. */
+                /** @description Up to eight words that must all occur in one record or its file, in any order and ignoring case. */
                 search: string;
                 /** @description Rows of each kind. */
                 limit?: number;

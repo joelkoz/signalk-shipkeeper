@@ -2578,7 +2578,7 @@
           "Overview"
         ],
         "summary": "Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part.",
-        "description": "Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing. Part of a word is enough.",
+        "description": "Retired units are included. It looks in names, identities, titles, descriptions and notes, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.",
         "x-mcp": {
           "name": "search_everything",
           "access": "read",
@@ -2589,7 +2589,7 @@
             "name": "search",
             "in": "query",
             "required": true,
-            "description": "Up to eight words that must all occur in one record, in any order and ignoring case.",
+            "description": "Up to eight words that must all occur in one record or its file, in any order and ignoring case.",
             "schema": {
               "type": "string",
               "maxLength": 200,
@@ -13221,8 +13221,12 @@
         "properties": {
           "field": {
             "type": "string",
-            "description": "The field, such as description, notes or completion.notes, which are the notes on the service.",
+            "description": "The field, such as description, notes or completion.notes, which are the notes on the service. content is what a text file says.",
             "maxLength": 20000
+          },
+          "part": {
+            "type": "integer",
+            "description": "Only for content: which part of the file. readDocument reads it with this number as from."
           },
           "text": {
             "type": "string",
@@ -13687,6 +13691,13 @@
           "fileMissing": {
             "type": "boolean",
             "description": "The stored file is missing."
+          },
+          "foundIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Excerpt"
+            },
+            "description": "Only for a search over everything. Where its words were found, for those that this row does not show."
           }
         },
         "required": [
@@ -14786,8 +14797,13 @@
           },
           "documents": {
             "type": "object",
-            "description": "Documents, by what is recorded about them and not by what they say.",
+            "description": "Documents, by what is recorded about them, and text files also by what they say. Those found only by what they say come last.",
             "properties": {
+              "about": {
+                "type": "string",
+                "description": "Which files the search looked inside, and which it did not. Empty when there are no stored files that hold text.",
+                "maxLength": 20000
+              },
               "total": {
                 "type": "integer",
                 "description": "How many there are in all.",
@@ -14802,6 +14818,7 @@
               }
             },
             "required": [
+              "about",
               "total",
               "items"
             ],

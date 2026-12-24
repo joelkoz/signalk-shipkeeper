@@ -671,7 +671,7 @@ Returns `application/json`: [Dashboard](#dashboard)
 
 `GET /plugins/signalk-shipkeeper/search`
 
-Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part. Retired units are included. It looks in names, identities, titles, descriptions and notes, and says where it found words that the row does not show. It does not look inside documents. Try one or two words, and other names for the same thing. Part of a word is enough.
+Search equipment, tasks in any state, services, schedules and documents at once. The place to start from a symptom or the name of a part. Retired units are included. It looks in names, identities, titles, descriptions and notes, and inside stored text files, and says where it found words that the row does not show. A foundIn with a part is in the text of a file, which readDocument reads from that part. It does not look inside PDFs: use findInDocument for those. Try one or two words, and other names for the same thing. Part of a word is enough.
 
 Access: read. MCP tool: `search_everything`.
 
@@ -679,7 +679,7 @@ Parameters
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `search` | string | Yes | Up to eight words that must all occur in one record, in any order and ignoring case. |
+| `search` | string | Yes | Up to eight words that must all occur in one record or its file, in any order and ignoring case. |
 | `limit` | integer |  | Rows of each kind. |
 
 Returns `application/json`: [SearchResult](#searchresult)
@@ -2565,7 +2565,8 @@ A piece of a record in which words of a search were found.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `field` | string | Yes | The field, such as description, notes or completion.notes, which are the notes on the service. |
+| `field` | string | Yes | The field, such as description, notes or completion.notes, which are the notes on the service. content is what a text file says. |
+| `part` | integer |  | Only for content: which part of the file. readDocument reads it with this number as from. |
 | `text` | string | Yes | The text around the words, with … where something is left out. |
 
 ### TaskBrief
@@ -2663,6 +2664,7 @@ A document in a short row.
 | `byteLength` | integer |  | Uploads only. Size in bytes. |
 | `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
 | `fileMissing` | boolean |  | The stored file is missing. |
+| `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search over everything. Where its words were found, for those that this row does not show. |
 
 ### DocumentLinkBrief
 
@@ -2829,7 +2831,7 @@ What a search finds, by kind. Each kind has its own total, and the first of its 
 | `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Completed work, the latest first. |
 | `canceledTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Canceled tasks, the latest first. |
 | `schedules` | { total: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | Schedules of any status. |
-| `documents` | { total: integer; items: list of [DocumentBrief](#documentbrief) } | Yes | Documents, by what is recorded about them and not by what they say. |
+| `documents` | { about: string; total: integer; items: list of [DocumentBrief](#documentbrief) } | Yes | Documents, by what is recorded about them, and text files also by what they say. Those found only by what they say come last. |
 
 ### TaskItem
 

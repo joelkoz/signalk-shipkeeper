@@ -1260,7 +1260,7 @@ A client that cannot load skills would never learn the order in A, and C leaves 
 - When no record has all the words, the search says how many have each word alone. Otherwise an agent cannot tell a boat without a problem on record from a word that nobody used.
 - Schedules are searched as well, also in their instructions, because work that was never done yet is only there. Tasks that went back to the forecast have a section of their own, since no list of open tasks shows them.
 - A search takes at most eight words. Every one has to occur, so a whole sentence would find nothing.
-- The search does not look inside documents. That would need an index of all their text, and is a decision of its own.
+- The search does not look inside documents. That would need an index of all their text, and is a decision of its own. (Changed by D108 for text files.)
 
 ## D104 · Reading what a document says (accepted)
 
@@ -1347,6 +1347,27 @@ A would turn a guess into something that reads like the owner's judgment, and a 
 - The same step reviews levels that are already set, but only when the owner asks.
 - The `gaps` report of the toolkit has one line with the number of schedules and tasks without a severity. It is not an error: a boat can go on without it.
 
+## D108 · The search over everything looks inside text files (accepted)
+
+Settled with the owner on December 24, 2026. It changes the last point of D103. Messages with a yard and the owner's own logs are kept as text and Markdown files, and often say what no task does. An agent found them only by their titles.
+
+**Question.** How does a word inside a file get found?
+
+- A. Keep an index of the text of all documents, PDFs too. (rejected in D104)
+- **B. Read the text files while searching, and say what was not searched.** (chosen)
+- C. Leave it to `findInDocument`, one document at a time. (rejected)
+
+C only helps someone who already knows which file to look in. A boat's text files are small: a few dozen, with a few hundred kilobytes in all. Reading them takes milliseconds, so nothing needs to be stored or kept in step.
+
+**Decision.** `searchEverything` looks inside every stored text file that `readDocument` can read, with the same rule: all words have to occur, in the file or in what is recorded about it. The rest:
+
+- The result quotes the text around the words and gives the number of the part, which `readDocument` takes. Documents found only by what they say come after those found by their title.
+- PDFs are not searched. The result says how many there are and that `findInDocument` looks inside one. It must not read as “no paper mentions it”.
+- A file above 2 MB is left out, and so is whatever would bring the total above 8 MB, the largest first. A file that is missing is left out too. The result names the first five.
+- What was read stays in memory until the next search finds that its document is gone. That is at most the 8 MB, and the same again in the form that is compared.
+- The totals and the numbers for each word count these matches like all others.
+- Lists of documents and the search in the webapp go on looking only at what their rows show (D102).
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, and D107 has agents help the owner assess severity. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, and D108 searches inside text files. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

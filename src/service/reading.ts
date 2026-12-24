@@ -6,7 +6,7 @@ import type { Document } from '../domain/types.js'
 import { type PdfReader } from '../files/pdf.js'
 import { decodeText, isPdf, isText, splitText } from '../files/text.js'
 import { ServiceError, invalid } from './errors.js'
-import { excerptOf, fold, wordsOf } from './search.js'
+import { type Part, excerptOf, fold, wordsOf } from './search.js'
 import type { Services } from './services.js'
 
 /** Pages in one answer, and about how many characters. */
@@ -14,6 +14,8 @@ const MAX_PAGES = 50
 const MAX_CHARACTERS = 40_000
 const PART = 6_000
 const MAX_TEXT_BYTES = 10 * 1024 * 1024
+/** One search looks inside text files up to this size each, and up to this much in all. What is folded for it stays in memory. */
+export const SEARCH_LIMITS = { fileBytes: 2 * 1024 * 1024, totalBytes: 8 * 1024 * 1024 }
 /** Pages read ahead without being asked for more. */
 const DEFAULT_PAGES = 20
 const DEFAULT_MATCHES = 20
@@ -34,6 +36,13 @@ interface Text {
   labels: string[] | null
   /** Null for a page that cannot be read. Not there at all when there was no time for it. */
   pages: Map<number, string | null>
+}
+
+/** What the text files say, and which files a search cannot look into. */
+export interface Contents {
+  parts: Map<string, Part[]>
+  pdfs: number
+  skipped: Array<{ document: Document; reason: 'tooLarge' | 'unreadable' }>
 }
 
 const range = (from: number, through: number) => Array.from({ length: Math.max(0, through - from + 1) }, (_, i) => from + i)
@@ -81,13 +90,49 @@ const readings = (text: string) => [
 ]
 
 export class DocumentTexts {
+  /** The text files of the last search, by digest. A stored file never changes. */
+  #searched = new Map<string, Part[]>()
+
   constructor(
     private readonly services: Services,
-    private readonly pdf: PdfReader
+    private readonly pdf: PdfReader,
+    private readonly limits = SEARCH_LIMITS
   ) {}
 
   stop() {
+    this.#searched.clear()
     this.pdf.stop()
+  }
+
+  /** Every text file, cut into the parts that `read` gives, for a search over everything (D108). There is no index, so nothing has to be kept in step. */
+  async contents(): Promise<Contents> {
+    const files = this.services.catalog.documents.list().filter((d) => d.byteLength !== null)
+    const pdfs = files.filter((d) => isPdf(d.mediaType, d.originalFilename)).length
+    const parts: Contents['parts'] = new Map()
+    const skipped: Contents['skipped'] = []
+    const kept = new Map<string, Part[]>()
+    let total = 0
+    // The small ones first, so that a large one is the one left out.
+    for (const document of files.filter((d) => isText(d.mediaType, d.originalFilename)).sort((a, b) => a.byteLength! - b.byteLength!)) {
+      const { id, byteLength, contentDigest } = document
+      if (byteLength! > this.limits.fileBytes || total + byteLength! > this.limits.totalBytes) {
+        skipped.push({ document, reason: 'tooLarge' })
+        continue
+      }
+      const key = contentDigest ?? id
+      const known = kept.get(key) ?? this.#searched.get(key)
+      try {
+        const found = known ?? textParts(await readFile(this.services.storedFile(id).path)).map((text) => ({ text, folded: fold(text) }))
+        if (!kept.has(key)) total += byteLength!
+        kept.set(key, found)
+        parts.set(id, found)
+      } catch {
+        // A file that is gone is no reason to find nothing at all.
+        skipped.push({ document, reason: 'unreadable' })
+      }
+    }
+    this.#searched = kept
+    return { parts, pdfs, skipped }
   }
 
   async #text(documentId: string, wanted: (pageCount: number) => number[]): Promise<Text> {
@@ -101,7 +146,7 @@ export class DocumentTexts {
       throw new ServiceError(409, 'documentHasNoText', 'Only PDFs and text files can be read. Download the document to look at it.', undefined, { mediaType })
     }
     if ((byteLength ?? 0) > MAX_TEXT_BYTES) throw new ServiceError(409, 'documentUnreadable', 'This text file is too large to read here. It can still be downloaded.')
-    const parts = splitText(decodeText(await readFile(path)), PART)
+    const parts = textParts(await readFile(path))
     return { document, unit: 'part', pageCount: parts.length, labels: null, pages: new Map(parts.map((text, i) => [i + 1, text])) }
   }
 
@@ -212,6 +257,9 @@ export class DocumentTexts {
     }
   }
 }
+
+/** A text file has no pages. These are what a caller asks for by number. */
+const textParts = (bytes: Uint8Array) => splitText(decodeText(bytes), PART)
 
 const tooSlow = () => new ServiceError(409, 'documentReaderBusy', 'There was no time to read this. Ask again to go on.')
 const counted = (unit: string, count: number) => `${count} ${unit}${count === 1 ? '' : 's'}`
