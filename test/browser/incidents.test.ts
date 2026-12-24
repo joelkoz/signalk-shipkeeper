@@ -1,7 +1,7 @@
 // Logging what goes wrong, and working it out (D115).
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
-import { DETAIL, LIST, block, pick, shot } from './helpers.js'
+import { DETAIL, LIST, block, contrast, pick, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { png, upload } from './records.js'
 
@@ -272,4 +272,55 @@ it('D115: says that a task was added when only its link fails, and links it agai
   // One step back leaves the incident, instead of showing it again.
   expect((await app.api.read('shipkeeperIncidents', id)).taskIds).toHaveLength(1)
   expect(Object.values<any>(await app.api.list('shipkeeperTasks')).filter((t) => t.title === 'Tighten it')).toHaveLength(1)
+})
+
+it.each(['Light', 'Dark'])('D92, D115: can be read in %s on every part of it', async (name) => {
+  const dark = name === 'Dark'
+  const task = await app.api.create('shipkeeperTasks', { title: `Fit a seal, ${name}`, target: { kind: 'component', id: ids.pump } })
+  const { task: done } = await app.api.ok('recordService', { title: `Hose replaced, ${name}`, target: { kind: 'component', id: ids.pump }, completion: { serviceDate: '2026-05-03', dateQuality: 'actual' } })
+  const targets = [{ kind: 'component', id: ids.pump }, { kind: 'location', id: ids.room }]
+  const id = await add({ title: `Open, ${name}`, summary: 'Water in the bilge.', startedAt: '2026-05-01T10:00:00Z', causeCertainty: 'suspected', cause: 'Worn seal', targets, taskIds: [task, done.id] })
+  for (const status of ['watching', 'closed']) await add({ title: `${status}, ${name}`, status, targets })
+  await app.api.ok('addIncidentNote', { incidentId: id, title: 'What we found', notedOn: '2026-05-02', content: 'Salt on the hose, see [the task](#/tasks/x).' })
+  /** Every piece of text in sight that can be used, and how well it stands out. */
+  const readable = async (scope: ReturnType<Page['locator']>, where: string) => {
+    const texts = scope.locator('p, span, div, a, h1, h2, label, li, button').filter({ hasText: /\S/, visible: true, hasNot: scope.page().locator('*:not(svg, svg *, br)') })
+    expect(await texts.count(), where).toBeGreaterThan(3)
+    const faint: string[] = []
+    for (const text of await texts.all()) {
+      if (await text.evaluate((e) => e.closest(':disabled, [data-disabled], [aria-hidden=true]') !== null)) continue
+      const ratio = await contrast(text)
+      if (ratio < 4.5) faint.push(`${await text.textContent()} ${ratio.toFixed(2)}`)
+    }
+    expect(faint, where).toEqual([])
+  }
+  const page = await app.open(`#/incidents/${id}`, { dark })
+  await heading(page, `Open, ${name}`)
+  await page.getByRole('button', { name: /^What we found/ }).click()
+  await page.getByText('Salt on the hose', { exact: false }).waitFor()
+  await list(page).getByRole('link', { name: `closed, ${name}` }).waitFor()
+  await readable(page.locator('main'), 'the list and an incident')
+  await shot(page, `incident-colors-${name}`, true)
+
+  await page.getByRole('button', { name: 'Title and date of What we found' }).click()
+  await dialog(page, /What we found/).getByRole('button', { name: 'Delete this note…' }).waitFor()
+  await readable(dialog(page, /What we found/), 'the details of a note')
+  await dialog(page, /What we found/).getByRole('button', { name: 'Cancel' }).click()
+
+  await detail(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  await choose(page, 'Status', 'Closed')
+  await choose(page, 'How sure the cause is', 'Unknown')
+  await page.getByText('One task of it is still open.', { exact: false }).waitFor()
+  await page.getByText('Saving this takes away the cause', { exact: false }).waitFor()
+  await readable(detail(page), 'the form with its notices')
+  await shot(page, `incident-form-colors-${name}`, true)
+
+  const start = await app.open('#/', { dark })
+  await block(start, 'Incidents').getByRole('link', { name: `Open, ${name}` }).waitFor()
+  await readable(block(start, 'Incidents'), 'the dashboard')
+  await start.getByRole('button', { name: 'Log incident' }).click()
+  await dialog(start, 'Log incident').getByRole('button', { name: 'Log incident' }).click()
+  await dialog(start, 'Log incident').getByText('Say what happened, in a few words').waitFor()
+  await readable(dialog(start, 'Log incident'), 'the short form with an error')
+  await shot(start, `incident-log-colors-${name}`)
 })
