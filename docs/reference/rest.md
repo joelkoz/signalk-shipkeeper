@@ -2930,7 +2930,7 @@ The overview of outstanding work, upcoming maintenance, recent service and meter
 | `dueWithoutTask` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules due or overdue that have no pending task. Usually automatic generation is off. |
 | `uncertain` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules whose status cannot be told, or that have no date. |
 | `conflicts` | list of string (uuid) | Yes | Schedules waiting for review. |
-| `recent` | { total: integer; items: list of [HistoryItem](#historyitem) } | Yes | Services most recently entered. |
+| `recent` | { total: integer; items: list of [HistoryItem](#historyitem) } | Yes | Services with the latest service dates, in the order of the flat service history. Undated ones come last. |
 | `meters` | list of [Meter](#meter) | Yes | Every meter. |
 | `empty` | boolean | Yes | Nothing has been set up yet. |
 

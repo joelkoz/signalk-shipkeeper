@@ -1005,7 +1005,7 @@ export const SCHEMAS: Record<string, Schema> = {
       dueWithoutTask: section('UpcomingItem', 'Schedules due or overdue that have no pending task. Usually automatic generation is off.'),
       uncertain: section('UpcomingItem', 'Schedules whose status cannot be told, or that have no date.'),
       conflicts: list(uuid(), 'Schedules waiting for review.'),
-      recent: section('HistoryItem', 'Services most recently entered.'),
+      recent: section('HistoryItem', 'Services with the latest service dates, in the order of the flat service history. Undated ones come last.'),
       meters: list(ref('Meter'), 'Every meter.'),
       empty: bool('Nothing has been set up yet.')
     },

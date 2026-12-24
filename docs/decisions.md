@@ -1142,13 +1142,15 @@ The owner asked for this on December 23, 2026. A yearly service with many steps 
 - In the hierarchy, a step is under its job whatever its date is, and the row shows the date. The job is where its own service puts it. A job that is still open or was canceled has no service, so it is where the first of its listed steps is, and is shown for context (D63).
 - A box selects the one service beside it, not the steps of a job. Each is a service with its own cost and documents, and with a filter or a long list the others may not be in sight. A closed job says how many are selected inside it.
 - Exports are in the order of Flat, so there too a job comes before its steps.
-- The API gives Flat unless asked for the hierarchy, because its clients expect only services. The dashboard's **Recent activity** leads to Flat, where the latest entry is on top even if it is a step of an old job.
+- The API gives Flat unless asked for the hierarchy, because its clients expect only services. The dashboard's **Recent activity** leads to Flat, so that the first rows there are the ones on the dashboard.
 
 **Amendment, December 23, 2026.** The owner asked for a job with steps to be closed in History when it is first shown, so that the list reads as one line for each job. Every job there now [starts closed](webapp.md#jobs-with-steps-in-history-d97), at every level. Tasks still starts with its jobs open, because their steps are the work to do (D62). The rest was settled during implementation:
 
 - With a search or a filter, jobs start open. The steps listed then are the ones that were asked for, or lead to one. Closed, a search for a step would show only a job that does not match. What is opened or closed under a filter counts for that filter only, so clearing a search brings back the list as it was left.
 - A job that is open or was canceled starts closed too, and says **Services inside**, because it is no service itself.
 - The service that is open beside the list can be in a closed job. That job is marked and says **Open service inside**. It does not open by itself, because then the list would no longer start closed, and would move whenever a step is opened from its job.
+
+**Amendment, December 24, 2026.** The owner asked for **Recent activity** to follow the date of the service, newest first, and then the time of entry, newest first. Until then the latest entry was on top, whatever its date. Services are often entered later than they were done, especially when records are first loaded, so the list should show what was done lately and not what was typed in lately. It is now the start of Flat by service date, where a step still comes right after a job of the same date and undated services are last. History can still be ordered by **Newest entry first**. Settled during implementation: the rows no longer show when a service was entered, as in History by service date. The time is still in the details of the service.
 
 ## D98 · Who a document is from (accepted)
 

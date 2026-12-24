@@ -395,9 +395,15 @@ it('D97: folds a job and goes on from the keyboard', async () => {
   await page.context().close()
 })
 
-it('D97: goes from recent activity to the services in the order they were entered', async () => {
+it('D97: goes from recent activity to the same services at the top of History', async () => {
   const page = await app.open('#/')
-  await page.getByRole('region', { name: /^Recent activity/ }).getByRole('link', { name: /all|Recent/i }).first().click()
-  await settles(async () => (await listed(page)).slice(0, 5)).toEqual((await all('flat', { sort: 'recorded' })).slice(0, 5))
+  const recent = page.getByRole('region', { name: /^Recent activity/ })
+  // The old surveys were entered last, and the job before its steps.
+  const latest = ['job', 'belts', 'bolt', 'impeller', 'mounts'].map((name) => ids[name]!)
+  const shown = () => recent.getByRole('listitem').getByRole('link').evaluateAll((links) => links.map((a) => a.getAttribute('href')))
+  await settles(shown).toEqual(latest.map((id) => `#/history/${id}`))
+  await recent.getByRole('link', { name: /^Recent activity/ }).click()
+  await settles(async () => (await listed(page)).slice(0, 5)).toEqual(latest)
+  expect(await page.getByRole('combobox', { name: 'Order' }).inputValue()).toBe('service')
   await page.context().close()
 })

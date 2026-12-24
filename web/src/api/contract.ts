@@ -3560,7 +3560,7 @@ export interface components {
             };
             /** @description Schedules waiting for review. */
             conflicts: string[];
-            /** @description Services most recently entered. */
+            /** @description Services with the latest service dates, in the order of the flat service history. Undated ones come last. */
             recent: {
                 /** @description How many there are in all. */
                 total: number;

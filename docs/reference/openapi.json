@@ -15091,7 +15091,7 @@
           },
           "recent": {
             "type": "object",
-            "description": "Services most recently entered.",
+            "description": "Services with the latest service dates, in the order of the flat service history. Undated ones come last.",
             "properties": {
               "total": {
                 "type": "integer",

@@ -327,9 +327,9 @@ export class Queries {
 
   // Service history
 
-  /** IDs of matching services, in the order of the flat view, which exports follow. */
-  historyIds(criteria: HistoryCriteria = {}, sort: HistorySort = 'service'): string[] {
-    return this.#services(criteria, sort).matching.map((r) => r.id)
+  /** IDs of matching services, in the order of the flat view by service date, which exports and the dashboard follow. */
+  historyIds(criteria: HistoryCriteria = {}): string[] {
+    return this.#services(criteria, 'service').matching.map((r) => r.id)
   }
 
   /** Every service, those that match in the order of the flat view, and what explains a match that is not in sight. */
@@ -538,7 +538,7 @@ export class Queries {
     const forecasts = this.#upcoming({}, now)
     const future = forecasts.filter((i) => i.forecast.status === 'upcoming')
     const forecastList = (items: UpcomingItem[]) => ({ total: items.length, items: items.slice(0, limit) })
-    const recent = this.historyIds({}, 'recorded')
+    const recent = this.historyIds()
     const meters: Meter[] = this.meters.list()
     return {
       evaluatedAt: now.instant,

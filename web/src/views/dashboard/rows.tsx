@@ -54,9 +54,8 @@ function ConflictRow({ id }: { id: string }) {
   )
 }
 
-/** A recorded service, with when it was done apart from when it was entered. */
+/** A recorded service, with when it was done. */
 export function RecentRow({ item: { task, targetName } }: { item: HistoryItem }) {
-  const vessel = useVessel()
   const done = task.completion!
   return (
     <a href={link('service', { id: task.id })} className={classes.row}>
@@ -65,7 +64,6 @@ export function RecentRow({ item: { task, targetName } }: { item: HistoryItem })
       <span className={classes.due}>
         {done.serviceDate ? 'Done ' : ''}
         <DateText date={done.serviceDate} quality={done.dateQuality} />
-        {vessel && ` · entered ${formatMoment(done.recordedAt, vessel)}`}
       </span>
     </a>
   )

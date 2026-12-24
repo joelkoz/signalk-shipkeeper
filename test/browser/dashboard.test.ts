@@ -42,15 +42,18 @@ describe('D52: with work outstanding', () => {
     await page.context().close()
   })
 
-  it('shows the original date and entry time of an old service, and marks an undated one', async () => {
+  it('shows when a service was done, whenever it was entered, and an undated one last', async () => {
     const { ok } = app.api
     const past = { target: { kind: 'vessel' } }
     await ok('recordService', { ...past, title: 'Old survey', completion: { serviceDate: '2021-05-04', dateQuality: 'estimated' } })
     await ok('recordService', { ...past, title: 'Undated rewiring', completion: { dateQuality: 'unknown' } })
+    await ok('recordService', { ...past, title: 'Older haul-out', completion: { serviceDate: '2020-03-02', dateQuality: 'actual' } })
     const page = await app.open()
     const recent = block(page, 'Recent activity')
-    await recent.getByRole('link', { name: /Old survey.*Done May 4, 2021\s+Estimated · entered/ }).waitFor()
-    await recent.getByRole('link', { name: /Undated rewiring.*Date unknown · entered/ }).waitFor()
+    await recent.getByRole('link', { name: /Old survey.*Done May 4, 2021\s+Estimated$/ }).waitFor()
+    const rows = await recent.getByRole('listitem').allInnerTexts()
+    expect(rows.map((r) => r.split('\n')[0])).toEqual(['Old survey', 'Older haul-out', 'Undated rewiring'])
+    expect(rows[2]).toMatch(/Date unknown$/)
     await page.context().close()
   })
 

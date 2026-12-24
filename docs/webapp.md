@@ -42,7 +42,7 @@ Open the dashboard at the webapp root. Preserve direct links to records and filt
 | Due now | Pending tasks at a known threshold, excluding those already overdue on another threshold | Task list filtered to due now |
 | Critical issues | Pending tasks with critical severity, including those without a due point | Task list filtered by critical severity |
 | Upcoming maintenance | Next future occurrences, including advance tasks and work returned to forecast | Upcoming view with the same selection |
-| Recent activity | Recently recorded completions, newest entry first. Distinguish service date from entry time. | History ordered by recording time |
+| Recent activity | Completions by service date, newest first, in the order of Flat in History. Undated ones come last. Show the service date | History in Flat, by service date |
 | Meter status | Latest observation per meter with source, time, freshness and unresolved decreases | That meter's page, under its equipment |
 
 ### Navigation and counts
@@ -63,7 +63,7 @@ Show loading, unavailable and empty states separately. A failed query must not d
 
 1. Create a critical overdue repair, a critical undated task, a task due today and a canceled overdue task. Expect one overdue, two critical and one due now. Verify each destination contains exactly the expected IDs.
 2. Generate an advance task, then return it to forecast. Expect a single upcoming row throughout. At its due point, verify it appears once in due work after evaluation.
-3. Backfill an older service today. Verify recent activity shows both the original service date and today's entry time. An undated completion must remain distinguishable.
+3. Backfill an older service today. Verify recent activity shows its original service date, and puts it below a newer service that was entered earlier. An undated completion comes last and must remain distinguishable.
 4. Disable generation with a threshold already reached. Confirm the due forecast and the disabled state are visible without creating work. Disconnect the server and verify the UI does not report a clean bill of health.
 
 ## Adaptive layouts (D53)
@@ -570,7 +570,7 @@ The history has no check boxes while someone reads it, and the entries use that 
 
 ## Service history
 
-List completed instances by service date, newest first, followed by the Undated group. Break ties by recorded time and task ID, with each step after its job (D97). The dashboard’s Recent activity link instead opens Flat and orders the whole result by recording time, so an old invoice entered today remains visible. Keep the service date distinct from the recording timestamp. A row that was found by its description or notes shows that text around the words, because nothing else in the row would say why it is listed (D100). Support searching by title, target, description and notes, filtering by component scope, category, party role and service dates, and opening the original task and evidence.
+List completed instances by service date, newest first, followed by the Undated group. Break ties by recorded time and task ID, with each step after its job (D97). The dashboard’s Recent activity shows the first services of Flat in this order, and its link opens Flat. To find what was entered last, such as an old invoice, order by **Newest entry first**. Keep the service date distinct from the recording timestamp. A row that was found by its description or notes shows that text around the words, because nothing else in the row would say why it is listed (D100). Support searching by title, target, description and notes, filtering by component scope, category, party role and service dates, and opening the original task and evidence.
 
 Offer separate actions for correcting details, undoing a mistaken completion and creating a follow-up. Show the revised due points before resolving a D25 conflict. Correcting a service never creates a second service. A historical entry starts with unknown date and reading, independent of today's completion defaults.
 

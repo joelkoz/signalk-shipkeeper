@@ -153,7 +153,7 @@ describe('history', () => {
     expect(q.history()).toMatchObject({ costs: { EUR: '10.125', USD: '0.00' }, missingCosts: 1 })
   })
 
-  it('orders by service date, or by entry for recent activity', () => {
+  it('orders by service date, or by entry', () => {
     service('new', '2027-01-10')
     s.at('2027-01-16T12:00:00Z')
     service('old invoice', '2020-05-01')
@@ -317,6 +317,24 @@ describe('history of jobs with steps (D97)', () => {
 })
 
 describe('dashboard and forecasts', () => {
+  it('D97: shows recent services by date, then by entry, as the flat history does', () => {
+    const enter = (minute: number, title: string, date: string | null, input: Parameters<typeof service>[2] = {}) => {
+      s.at(`2027-02-01T12:0${minute}:00Z`)
+      return service(title, date, input)
+    }
+    enter(0, 'latest', '2027-01-20')
+    const job = enter(1, 'job', '2027-01-10')
+    enter(2, 'step', '2027-01-10', { parentTaskId: job })
+    enter(3, 'same day, entered later', '2027-01-10')
+    enter(4, 'undated', null)
+    enter(5, 'old invoice, entered last', '2020-05-01')
+    const order = ['latest', 'same day, entered later', 'job', 'step', 'old invoice, entered last', 'undated']
+    expect(titles(q.dashboard(10).recent.items)).toEqual(order)
+    expect(titles(q.history({}, { view: 'flat' }).items)).toEqual(order)
+    expect(q.dashboard()).toMatchObject({ recent: { total: 6 } })
+    expect(titles(q.dashboard().recent.items)).toEqual(order.slice(0, 5))
+  })
+
   it('D52: counts each section by distinct task, matching the work list', () => {
     task('repair', { severity: 'critical', due: past })
     task('worry', { severity: 'critical' })

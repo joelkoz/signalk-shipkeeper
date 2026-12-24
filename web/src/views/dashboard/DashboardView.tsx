@@ -81,7 +81,7 @@ function Sections({ data }: { data: Dashboard }) {
         )}
       </div>
       <div className={classes.column}>
-        <Section title="Recent activity" href={link('history', { sort: 'recorded', view: 'flat' })} none="No service has been recorded." total={recent.total}>
+        <Section title="Recent activity" href={link('history', { view: 'flat' })} none="No service has been recorded." total={recent.total}>
           {recent.items.map((i) => <RecentRow key={i.task.id} item={i} />)}
         </Section>
         <Section title="Meters" total={meters.length} none="No meters.">
