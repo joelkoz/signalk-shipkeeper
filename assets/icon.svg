@@ -4,7 +4,7 @@
     <circle cx="64" cy="29" r="9"/>
     <path d="M64 38v64M46 52h36M26 70c2 20 18 32 38 32s36-12 38-32M26 70l-8 10M26 70l11 7M102 70l8 10M102 70l-11 7"/>
   </g>
-  <g transform="translate(66.9 65.6) rotate(45) scale(0.8)">
+  <g transform="translate(64.7 67.3) rotate(45) scale(0.9)">
     <circle cy="34" r="12" fill="#0b4f6c"/>
     <path d="M7.5-52.4A18 18 0 0 1 6.5-19.2V19.9A15.5 15.5 0 1 1-6.5 19.9V-19.2A18 18 0 0 1-7.5-52.4V-40L0-34.5 7.5-40ZM0 25.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17Z" fill="#f2a33a" fill-rule="evenodd" stroke="#0b4f6c" stroke-width="8" stroke-linejoin="round" paint-order="stroke"/>
   </g>
