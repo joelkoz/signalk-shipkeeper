@@ -30,6 +30,8 @@ export interface App {
   signIn(context: BrowserContext, as: User | null): Promise<void>
   /** Anything that went wrong on the pages so far. `close` fails the file if there is anything, so no test has to look. */
   problems: string[]
+  /** For a file with many tests. A server takes 30 live connections from one address, and a page beyond that hears of no changes. */
+  closePages(): Promise<void>
   close(): Promise<void>
 }
 
@@ -134,6 +136,9 @@ export async function startApp({ secure = true, env, scrollBars = false }: { sec
         })
         await page.goto(`${server.origin}/signalk-shipkeeper/${path}`)
         return page
+      },
+      async closePages() {
+        await Promise.all(browser!.contexts().map((context) => context.close()))
       },
       async close() {
         // Before closing, which breaks connections on purpose.

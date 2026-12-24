@@ -1,6 +1,6 @@
 // Writing and editing Markdown documents, with their versions (D112–D114).
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { PLUGIN_BASE } from '../../src/api/openapi.js'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
 import { addDocument, shot } from './helpers.js'
@@ -9,6 +9,7 @@ import { png } from './records.js'
 
 let app: App
 beforeAll(async () => void (app = await startApp()))
+afterEach(() => app.closePages())
 afterAll(() => app?.close())
 
 const SIZES: Size[] = ['phone', 'tablet', 'desktop']
