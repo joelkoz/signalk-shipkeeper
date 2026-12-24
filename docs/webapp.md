@@ -516,7 +516,7 @@ A Markdown document whose text ShipKeeper keeps (D113) has a **Text** panel on i
 - Before the formatted view is shown, `looksAlike` compares the text with what the editor would write, as the viewer would show both. If they differ, open the source and say why. Do the same when someone returns from the source.
 - Save the text only if somebody changed it. Taking a change back is no change.
 - **Photo** offers the pictures in ShipKeeper and adds a new one. Any other image is a grey box, and nothing is fetched for it.
-- Escape closes a menu of the editor and never the dialog.
+- Escape closes a menu of the editor and never the dialog. A link closed that way stays closed until the caret leaves it, its form is opened or someone presses on the text.
 - The pop-ups of the editor lie over the dialog, and all of each stays on the screen. The ones for a link stay by the part of the selection that can be seen (`popups.tsx`). A `FormDialog` ends its opening without a transform, because one would cut them off at its edges.
 - If someone else saves meanwhile, show what they changed, and let the person keep their own text or take the newer one. Both stay in **Versions**.
 - An optional line says what was changed. It is shown in the list of versions.

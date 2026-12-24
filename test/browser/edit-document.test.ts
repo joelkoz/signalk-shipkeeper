@@ -789,5 +789,69 @@ describe('the pop-ups of the editor', () => {
       await expect.poll(() => editorOf(page).evaluate((e) => e === document.activeElement)).toBe(true)
       expect(await save(page).isVisible()).toBe(true)
     })
+
+    it.each(['a button of it', 'the text'])('D114: keeps a link closed after Escape twice in a row, the second in %s, until it is wanted again', async (where) => {
+      const { id } = await store('Links', 'Before\n\n[Pump](https://example.com)\n')
+      const page = await edit(id, size)
+      await toEnd(page, 'Pump')
+      await linkShown(page).getByRole('button', { name: 'Edit link URL' }).click()
+      await linkForm(page).waitFor()
+      // The second as soon as the link is shown, before the browser tells where the caret is.
+      await page.evaluate((inText) => new Promise<void>((done) => {
+        const escape = (on: Element) => on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }))
+        const watch = new MutationObserver(() => {
+          const button = document.querySelector<HTMLElement>('[aria-label="Edit link URL"]')
+          if (!button) return
+          watch.disconnect()
+          if (!inText) button.focus()
+          escape(document.activeElement!)
+          done()
+        })
+        watch.observe(document.body, { subtree: true, childList: true })
+        escape(document.querySelector('input[name=url]')!)
+      }), where === 'the text')
+      await page.waitForTimeout(300)
+      expect(await linkShown(page).count()).toBe(0)
+      await expect.poll(() => editorOf(page).evaluate((e) => e === document.activeElement)).toBe(true)
+
+      await editorOf(page).getByText('Pump', { exact: true }).click()
+      await linkShown(page).waitFor()
+      await page.keyboard.press('Escape')
+      await linkShown(page).waitFor({ state: 'detached' })
+      await page.keyboard.press('ArrowUp')
+      await expect.poll(() => page.evaluate(() => getSelection()?.anchorNode?.textContent)).toBe('Before')
+      // The editor hears of it a moment later. Before that, the caret was never away.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 100))))
+      await page.keyboard.press('ArrowDown')
+      await linkShown(page).waitFor()
+      await page.keyboard.press('Escape')
+      await linkShown(page).waitFor({ state: 'detached' })
+      await page.keyboard.press('ControlOrMeta+k')
+      await linkForm(page).waitFor()
+      await page.keyboard.press('Escape')
+      await linkShown(page).waitFor()
+    })
+
+    it('D114: keeps a new link closed after Escape right after it was saved', async () => {
+      const { id } = await store('Links', 'Before\n')
+      const page = await edit(id, size)
+      await toEnd(page, 'Before')
+      await page.keyboard.press('ControlOrMeta+k')
+      await linkForm(page).waitFor()
+      await page.keyboard.type('https://example.com')
+      const on = await page.evaluate(() => new Promise<string>((done) => {
+        const watch = new MutationObserver(() => {
+          if (!document.querySelector('[aria-label="Edit link URL"]')) return
+          watch.disconnect()
+          done(document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.tagName)
+          document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }))
+        })
+        watch.observe(document.body, { subtree: true, childList: true })
+        document.querySelector<HTMLElement>('[aria-label="Set URL"]')!.click()
+      }))
+      expect(on).toBe('Text')
+      await page.waitForTimeout(300)
+      expect(await linkShown(page).count()).toBe(0)
+    })
   })
 })

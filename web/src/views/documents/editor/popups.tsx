@@ -56,6 +56,17 @@ function LinkPopupPlace() {
     let found: { selection: RectData; text: DOMRect } | null = null
     /** The last place given to the pop-up, by the editor or here. */
     let given: RectData | undefined
+    /**
+     * The link whose preview was closed by Escape. The browser can tell late where the caret
+     * went before that, and the editor would open the preview again. It stays closed until
+     * the caret leaves the link, its form is opened, or someone presses on the text. Not kept
+     * by its key, which the editor does not know yet for a new link.
+     */
+    let closed: Element | null = null
+    /** While the caret moves, the browser knows where it is before the editor does. */
+    const left = () => {
+      if (!closed?.contains(getSelection()?.anchorNode ?? null)) closed = null
+    }
     const place = () => {
       const state = realm.getValue(linkDialogState$)
       const root = realm.getValue(activeEditor$)?.getRootElement()
@@ -69,6 +80,9 @@ function LinkPopupPlace() {
       realm.pub(linkDialogState$, { ...state, rectangle })
     }
     const stop = realm.sub(linkDialogState$, (state) => {
+      if (state.type === 'edit') closed = null
+      left()
+      if (closed !== null && state.type === 'preview') return queueMicrotask(close)
       // From the link to its form and back, the editor passes on the place it had.
       if (state.type !== 'inactive' && state.rectangle === given) return
       given = state.rectangle
@@ -78,19 +92,38 @@ function LinkPopupPlace() {
       // Not at once, or whoever is told next would get the editor's own place last. It is still before anything is drawn.
       if (found) queueMicrotask(place)
     })
-    // By itself the editor hears Escape only while the focus is in the text.
+    const close = () => {
+      if (closed !== null && realm.getValue(linkDialogState$).type === 'preview') realm.pub(linkDialogState$, { type: 'inactive' })
+    }
     const pressed = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || realm.getValue(linkDialogState$).type !== 'preview') return
-      if (!(event.target instanceof Element && event.target.closest('.mdxeditor-popup-container'))) return
-      realm.getValue(activeEditor$)?.focus(() => realm.pub(linkDialogState$, { type: 'inactive' }))
+      const state = realm.getValue(linkDialogState$)
+      const editor = realm.getValue(activeEditor$)
+      if (event.key !== 'Escape' || event.isComposing || state.type !== 'preview' || !editor || !(event.target instanceof Element)) return
+      // By itself the editor hears Escape only while the focus is in the text. A menu that is open too closes itself.
+      const inPopup = document.querySelector('[data-testid="link-dialog-preview"]')?.parentElement?.contains(event.target) ?? false
+      if (!inPopup && !editor.getRootElement()?.contains(event.target)) return
+      const at = getSelection()?.anchorNode
+      closed = (at instanceof Element ? at : at?.parentElement)?.closest('a') ?? editor.getElementByKey(state.linkNodeKey)
+      if (inPopup) {
+        close()
+        editor.focus()
+      }
+    }
+    const pointed = ({ target }: Event) => {
+      if (target instanceof Node && realm.getValue(activeEditor$)?.getRootElement()?.contains(target)) closed = null
     }
     // The text scrolls, and so does the dialog around it. Neither tells the window.
     document.addEventListener('scroll', place, true)
-    document.addEventListener('keydown', pressed)
+    // Before the editor itself hears of them.
+    document.addEventListener('keydown', pressed, true)
+    document.addEventListener('pointerdown', pointed, true)
+    document.addEventListener('selectionchange', left)
     return () => {
       stop()
       document.removeEventListener('scroll', place, true)
-      document.removeEventListener('keydown', pressed)
+      document.removeEventListener('keydown', pressed, true)
+      document.removeEventListener('pointerdown', pointed, true)
+      document.removeEventListener('selectionchange', left)
     }
   }, [realm])
   return null
