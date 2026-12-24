@@ -1298,7 +1298,7 @@ A gives up what a good agent is for: adding a task, and recording work and notes
 
 D101 rejected B because it hides what ShipKeeper can do, and because a client cannot tell a look from a deletion when both go through one tool. C has neither fault. The tools for most sessions are in the list with everything they take. The names of all the others are in the description of `describe_tools`, which every client shows to its agent. Three run tools keep reading, writing and deleting apart.
 
-**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 44 KB for a writer and 17 KB for a reader.
+**Decision.** 29 tools are in the list: 20 that read and 9 that write. With the four below, the list has 46 KB for a writer and 19 KB for a reader.
 
 - An operation says itself that it is an everyday one, where it is declared. The generated reference documents every tool, and how each is reached.
 - `describe_tools` gives the description and the arguments of up to 20 tools in one call. Without names it gives one line about each.
