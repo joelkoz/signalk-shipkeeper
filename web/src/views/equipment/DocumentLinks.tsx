@@ -3,15 +3,18 @@ import { useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
 import { link } from '../../app/router'
 import { DocumentPicker } from '../../components/DocumentPicker'
+import { Panel } from '../../components/Panel'
 import { SaveNotice } from '../../components/SaveNotice'
-import { QueryState } from '../../components/states'
+import { QueryProblem, QueryState } from '../../components/states'
 import { useSave } from '../../components/useSave'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import classes from './DocumentLinks.module.css'
 
-/** The documents behind a model or recommendation. Changes save at once. */
-export function DocumentLinks({ ownerKind, ownerId, none, sections = false }: {
+/** A section with the documents behind a model or recommendation. Changes save at once. */
+export function DocumentLinks({ title, fold, ownerKind, ownerId, none, sections = false }: {
+  title: string
+  fold: string
   ownerKind: 'model' | 'template'
   ownerId: string
   none: string
@@ -35,51 +38,52 @@ export function DocumentLinks({ ownerKind, ownerId, none, sections = false }: {
     setAdding(false)
   }
   return (
-    <QueryState query={links} what="linked documents" rows={1}>
-      {(list) => (
-        <Stack gap="sm">
-          {list.length === 0 && <Text c="dimmed">{none}</Text>}
-          {list.length > 0 && (
-            <ul className={classes.links}>
-              {list.map((l) => {
-                const title = documents?.find((d) => d.id === l.documentId)?.title ?? '…'
-                return (
-                  <li key={`${l.documentId}${l.section}`}>
-                    <span>
-                      <a href={link('document', { id: l.documentId })}>{title}</a>
-                      {l.section && `, ${l.section}`}
-                    </span>
-                    {canWrite && (
-                      <CloseButton
-                        size={44}
-                        disabled={offline || save.busy}
-                        aria-label={`Unlink ${title}`}
-                        onClick={() => void save.operation('unlinkDocument', { ownerKind, ownerId, documentId: l.documentId, section: l.section })}
-                      />
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-          <SaveNotice save={save} />
-          {canWrite && !adding && (
-            <Button variant="default" onClick={() => setAdding(true)} w="fit-content">
-              Link a document
-            </Button>
-          )}
-          {adding && (
-            <>
-              <DocumentPicker label="Document" value={chosen} onChange={setChosen} description="Add new documents under Documents first." />
-              {sections && <TextInput label="Page or section" value={section} onChange={(event) => setSection(event.currentTarget.value)} />}
-              <div className={classes.buttons}>
-                <Button variant="default" onClick={() => setAdding(false)}>Cancel</Button>
-                <Button onClick={() => void add()} loading={save.busy} disabled={offline || !chosen.length}>Link</Button>
-              </div>
-            </>
-          )}
-        </Stack>
-      )}
-    </QueryState>
+    <Panel title={title} count={links.data?.length} fold={fold} problem={<QueryProblem query={links} what="linked documents" />} notice={<SaveNotice save={save} />}>
+      <QueryState query={links} what="linked documents" rows={1}>
+        {(list) => (
+          <Stack gap="sm">
+            {list.length === 0 && <Text c="dimmed">{none}</Text>}
+            {list.length > 0 && (
+              <ul className={classes.links}>
+                {list.map((l) => {
+                  const title = documents?.find((d) => d.id === l.documentId)?.title ?? '…'
+                  return (
+                    <li key={`${l.documentId}${l.section}`}>
+                      <span>
+                        <a href={link('document', { id: l.documentId })}>{title}</a>
+                        {l.section && `, ${l.section}`}
+                      </span>
+                      {canWrite && (
+                        <CloseButton
+                          size={44}
+                          disabled={offline || save.busy}
+                          aria-label={`Unlink ${title}`}
+                          onClick={() => void save.operation('unlinkDocument', { ownerKind, ownerId, documentId: l.documentId, section: l.section })}
+                        />
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {canWrite && !adding && (
+              <Button variant="default" onClick={() => setAdding(true)} w="fit-content">
+                Link a document
+              </Button>
+            )}
+            {adding && (
+              <>
+                <DocumentPicker label="Document" value={chosen} onChange={setChosen} description="Add new documents under Documents first." />
+                {sections && <TextInput label="Page or section" value={section} onChange={(event) => setSection(event.currentTarget.value)} />}
+                <div className={classes.buttons}>
+                  <Button variant="default" onClick={() => setAdding(false)}>Cancel</Button>
+                  <Button onClick={() => void add()} loading={save.busy} disabled={offline || !chosen.length}>Link</Button>
+                </div>
+              </>
+            )}
+          </Stack>
+        )}
+      </QueryState>
+    </Panel>
   )
 }

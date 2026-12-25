@@ -98,8 +98,8 @@ function Found({ task, gone, back, search, correcting, onCorrecting, onLeave }: 
         </Panel>
         {!correcting && (
           <>
-            <IncidentsPanel query={{ taskId: task.id }} hideEmpty />
-            <TaskDocuments key={task.id} task={task} canEdit={canWrite && !gone} />
+            <IncidentsPanel query={{ taskId: task.id }} hideEmpty fold="service/incidents" />
+            <TaskDocuments key={task.id} task={task} canEdit={canWrite && !gone} fold="service/documents" />
             <Panel title="About the task">
               <About task={task} schedule={schedule.data} />
             </Panel>

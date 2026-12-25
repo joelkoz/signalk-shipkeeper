@@ -111,7 +111,8 @@ it('D89: links a document already there, removes a link, and changes nothing for
   await settles(() => documents(page).getByRole('combobox', { name: 'Document' }).count()).toBe(0)
   const reader = await app.open(`#/tasks/${id}`, { as: 'reader' })
   await row(reader, 'Yard quote').waitFor()
-  expect(await documents(reader).getByRole('button').count()).toBe(0)
+  // Only the arrow that closes the section.
+  expect(await documents(reader).getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).toEqual(['Documents section'])
   await reader.context().close()
   await documents(page).getByRole('button', { name: 'Remove link to Yard quote' }).click()
   await question(page).getByRole('button', { name: 'Remove link' }).click()

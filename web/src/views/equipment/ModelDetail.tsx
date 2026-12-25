@@ -9,7 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
-import { QueryState } from '../../components/states'
+import { QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
 import { useEditInPlace } from '../../components/useEditInPlace'
@@ -81,6 +81,8 @@ function Detail({ model, search }: { model: Model; search?: string }) {
           title="Recommended maintenance"
           count={recommendations.data?.length}
           flush
+          fold="model/recommendations"
+          problem={<QueryProblem query={recommendations} what="recommendations" />}
           actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newRecommendation', { model: model.id, search })} aria-label="Add recommendation">Add</Button>}
         >
           <QueryState query={recommendations} what="recommendations">
@@ -102,10 +104,8 @@ function Detail({ model, search }: { model: Model; search?: string }) {
             }
           </QueryState>
         </Panel>
-        <Panel title="Manuals" count={model.manualIds.length}>
-          <DocumentLinks ownerKind="model" ownerId={model.id} none="No manuals linked." />
-        </Panel>
-        <Panel title="Units" count={uses?.length} flush>
+        <DocumentLinks title="Manuals" fold="model/manuals" ownerKind="model" ownerId={model.id} none="No manuals linked." />
+        <Panel title="Units" count={uses?.length} flush fold="model/units" problem={<QueryProblem query={unitList} what="the units of this model" />}>
           <QueryState query={unitList} what="the units of this model">
           {() => uses?.length ? (
             <ul className={rows.list}>

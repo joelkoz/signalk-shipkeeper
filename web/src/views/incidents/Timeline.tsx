@@ -1,6 +1,7 @@
 // The notes of an incident and what was done about it, by date (D115).
 import { Button, CloseButton, Group, Stack, Text, TextInput } from '@mantine/core'
 import { IconPencil, IconPlus, IconSettings, IconVersions } from '@tabler/icons-react'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
 import type { Incident, IncidentNote, Task } from '../../api/types'
@@ -11,7 +12,7 @@ import { Panel } from '../../components/Panel'
 import { RecordPicker } from '../../components/pickers'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
-import { LoadingState, PendingState } from '../../components/states'
+import { LoadingState, PendingState, QueryProblem } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
@@ -30,7 +31,7 @@ import { useLinkTask } from './useLinkTask'
 type Entry = { day: string | null; key: string } & ({ note: IncidentNote } | { service: Task })
 type Opened = { what: 'add' } | { what: 'edit' | 'versions' | 'details'; note: IncidentNote }
 
-export function Timeline({ incident: i, services, onWriting }: { incident: Incident; services: Task[] | undefined; onWriting(writing: boolean): void }) {
+export function Timeline({ incident: i, services, tasks, onWriting }: { incident: Incident; /** Undefined until `tasks` are there. */ services: Task[] | undefined; tasks: UseQueryResult<Task[], Error>; onWriting(writing: boolean): void }) {
   const { canWrite } = useSession()
   const offline = useOffline()
   const { save, change } = useLinkTask(i.id)
@@ -46,10 +47,11 @@ export function Timeline({ incident: i, services, onWriting }: { incident: Incid
   entries.sort((a, b) => (a.day === b.day ? 0 : a.day === null ? 1 : b.day === null ? -1 : a.day < b.day ? -1 : 1))
   return (
     <Panel
-      title="Notes and repairs" count={entries.length} flush
+      title="Notes and repairs" count={services && entries.length} flush fold="incident/timeline" problem={<QueryProblem query={tasks} what="the repairs" />} notice={<SaveNotice save={save} />}
       actions={canWrite && <Button variant="subtle" onClick={() => setOpen({ what: 'add' })} leftSection={<IconPlus size={18} aria-hidden />}>Add note</Button>}
     >
-      {entries.length === 0 ? (
+      {!services && <PendingState queries={[tasks]} what="the repairs" rows={1} />}
+      {entries.length === 0 ? services && (
         <p className={equipment.none}>Nothing yet. Write down what you found and measured, and keep it up to date as you learn more.</p>
       ) : (
         <ol className={classes.timeline} aria-label="Notes and repairs">
@@ -67,7 +69,6 @@ export function Timeline({ incident: i, services, onWriting }: { incident: Incid
           ))}
         </ol>
       )}
-      <SaveNotice save={save} />
       {open?.what === 'add' && <AddNote incidentId={i.id} onClose={close} />}
       {open?.what === 'edit' && <EditMemo memoId={open.note.memoId} title={open.note.title} onClose={close} />}
       {open?.what === 'versions' && <Versions memoId={open.note.memoId} document={{ id: open.note.id, title: open.note.title }} readOnly={false} onClose={close} />}

@@ -16,7 +16,7 @@ import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
-import { PendingState, QueryState } from '../../components/states'
+import { PendingState, QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { type MeterInfo, useFormMeters, useMeters } from '../../components/useMeters'
@@ -153,8 +153,8 @@ function Task({ item, search }: { item: TaskItem; search: WorkSearch }) {
         <Panel title="Details">
           <Details item={item} schedule={schedule.data} search={search} />
         </Panel>
-        <IncidentsPanel key={`incidents-${task.id}`} query={{ taskId: task.id }} hideEmpty />
-        {(task.state !== 'canceled' || task.documentIds.length > 0) && <TaskDocuments key={task.id} task={task} canEdit={canWrite && task.state !== 'canceled'} />}
+        <IncidentsPanel key={`incidents-${task.id}`} query={{ taskId: task.id }} hideEmpty fold="task/incidents" />
+        {(task.state !== 'canceled' || task.documentIds.length > 0) && <TaskDocuments key={task.id} task={task} canEdit={canWrite && task.state !== 'canceled'} fold="task/documents" />}
         {(task.childCount > 0 || task.state === 'pending') && <Steps item={item} search={search} />}
       </Stack>
       <CompleteDialog opened={dialog === 'complete'} onClose={() => setDialog(null)} item={item} />
@@ -236,6 +236,9 @@ function Steps({ item: { task }, search }: { item: TaskItem; search: WorkSearch 
     <Panel
       title="Steps"
       flush
+      // A job without steps has nothing to close.
+      fold={task.childCount > 0 ? 'task/steps' : undefined}
+      problem={<QueryProblem query={steps} what="the steps" />}
       actions={
         <Group gap="sm">
           <Text c="dimmed">{progressText(task)}</Text>

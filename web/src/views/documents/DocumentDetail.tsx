@@ -87,9 +87,7 @@ function Found({ document: d, filters, back, onRemoved }: { document: Document; 
           )}
         </Panel>
         <PreviewPanel key={d.id} document={d} opener={opener} />
-        <Panel title="Used by" count={links?.length} flush>
-          {problem ? <ErrorState {...problem} what="where this is used" /> : !links ? <LoadingState rows={2} /> : links.length ? <Links document={d} links={links} /> : <Text c="dimmed" p="md" pt={0}>Nothing links to this document.</Text>}
-        </Panel>
+        <UsedBy document={d} links={links} problem={problem && <ErrorState {...problem} what="where this is used" />} />
         {canWrite && !problem && links && <Remove document={d} filters={filters} links={links} onRemoved={onRemoved} />}
       </Stack>
     </>
@@ -168,7 +166,7 @@ function useLinks(id: string): Link[] | undefined {
   ]
 }
 
-function Links({ document: d, links }: { document: Document; links: Link[] }) {
+function UsedBy({ document: d, links, problem }: { document: Document; links: Link[] | undefined; problem: ReactNode }) {
   const { canWrite } = useSession()
   const offline = useOffline()
   const confirm = useConfirm()
@@ -188,19 +186,24 @@ function Links({ document: d, links }: { document: Document; links: Link[] }) {
     </>
   )
   return (
-    <>
-      <ul className={rows.list}>
-        {links.map((l) => (
-          <li key={l.key} className={classes.entry}>
-            {l.href ? <a href={l.href} className={rows.row}>{text(l)}</a> : <div className={rows.row} style={{ background: 'none' }}>{text(l)}</div>}
-            {canWrite && l.owner && (
-              <Button variant="subtle" onClick={() => void unlink(l)} disabled={offline || save.busy} aria-label={`Remove link to ${l.title}`}>Remove link</Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {save.error && <Stack p="md"><SaveNotice save={save} /></Stack>}
-    </>
+    <Panel title="Used by" count={links?.length} flush fold="document/uses" problem={problem} notice={save.error && <SaveNotice save={save} />}>
+      {problem || (!links ? (
+        <LoadingState rows={2} />
+      ) : links.length === 0 ? (
+        <Text c="dimmed" p="md" pt={0}>Nothing links to this document.</Text>
+      ) : (
+        <ul className={rows.list} aria-label="Used by">
+          {links.map((l) => (
+            <li key={l.key} className={classes.entry}>
+              {l.href ? <a href={l.href} className={rows.row}>{text(l)}</a> : <div className={rows.row} style={{ background: 'none' }}>{text(l)}</div>}
+              {canWrite && l.owner && (
+                <Button variant="subtle" onClick={() => void unlink(l)} disabled={offline || save.busy} aria-label={`Remove link to ${l.title}`}>Remove link</Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ))}
+    </Panel>
   )
 }
 

@@ -1,5 +1,6 @@
 import { Alert, Anchor, Button, CloseButton, Group, Menu, Stack, Text } from '@mantine/core'
 import { IconDots, IconEdit, IconLink, IconPlus } from '@tabler/icons-react'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useRecord, useRecords } from '../../api/queries'
 import type { Incident, Task } from '../../api/types'
@@ -14,7 +15,7 @@ import { RecordPicker } from '../../components/pickers'
 import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
-import { LoadingState, QueryState, isShown } from '../../components/states'
+import { LoadingState, PendingState, QueryProblem, QueryState, isShown } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useEditInPlace } from '../../components/useEditInPlace'
@@ -24,7 +25,6 @@ import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { LinkedDocuments } from '../documents/TaskDocuments'
 import documents from '../documents/Documents.module.css'
-import equipment from '../equipment/Equipment.module.css'
 import { useDiscard } from '../records/useDiscard'
 import { type IncidentValues, checkIncident, mergeTargets, recordOf, valuesOf } from './form'
 import { IncidentFields } from './IncidentFields'
@@ -56,7 +56,8 @@ function Found({ incident: i, back, filters, edit, onWriting, onRemoved }: { inc
   const offline = useOffline()
   const confirm = useConfirm()
   const save = useSave()
-  const { data: tasks } = useRecords('shipkeeperTasks')
+  const taskList = useRecords('shipkeeperTasks')
+  const { data: tasks } = taskList
   const involved = useInvolved(i.targets)
   const linked = tasks?.filter((t) => i.taskIds.includes(t.id))
   async function remove() {
@@ -120,9 +121,9 @@ function Found({ incident: i, back, filters, edit, onWriting, onRemoved }: { inc
             <Text c="dimmed">Not known{i.status === 'closed' ? '.' : ' yet.'}</Text>
           )}
         </Panel>
-        <Tasks incident={i} linked={linked} all={tasks} />
-        <Timeline incident={i} services={linked?.filter((t) => t.completion !== null)} onWriting={onWriting} />
-        <LinkedDocuments ownerKind="incident" task={i} canEdit={canWrite} empty="None yet. Add a photo of what went wrong, or anything else that shows it." />
+        <Tasks incident={i} linked={linked} tasks={taskList} />
+        <Timeline incident={i} services={linked?.filter((t) => t.completion !== null)} tasks={taskList} onWriting={onWriting} />
+        <LinkedDocuments ownerKind="incident" task={i} canEdit={canWrite} empty="None yet. Add a photo of what went wrong, or anything else that shows it." fold="incident/documents" />
       </Stack>
     </>
   )
@@ -158,7 +159,8 @@ function Edit({ incident: i, timeZone, open, onDone }: { incident: Incident; tim
 }
 
 /** What is still to be done about it. What was done is in the timeline. */
-function Tasks({ incident: i, linked, all }: { incident: Incident; linked: Task[] | undefined; all: Task[] | undefined }) {
+function Tasks({ incident: i, linked, tasks }: { incident: Incident; linked: Task[] | undefined; tasks: UseQueryResult<Task[], Error> }) {
+  const { data: all } = tasks
   const { canWrite } = useSession()
   const offline = useOffline()
   const targets = useTargets()
@@ -170,7 +172,8 @@ function Tasks({ incident: i, linked, all }: { incident: Incident; linked: Task[
   const usable = i.targets.length === 1 && targets?.find((t) => t.value === targetValue(i.targets[0]!) && !t.retired)
   const only = usable ? usable.value : undefined
   return (
-    <Panel title="Still to do" count={shown?.filter(isOpen).length} flush>
+    <Panel title="Still to do" count={shown?.filter(isOpen).length} flush fold="incident/tasks" problem={<QueryProblem query={tasks} what="the tasks" />} notice={<SaveNotice save={save} />}>
+      {!shown && <PendingState queries={[tasks]} what="the tasks" rows={1} />}
       {shown && shown.length > 0 && (
         <ul className={rows.list} aria-label="Still to do">
           {shown.map((t) => (
@@ -186,7 +189,6 @@ function Tasks({ incident: i, linked, all }: { incident: Incident; linked: Task[
       )}
       <Stack gap="sm" p="md" pt={shown?.length ? 'md' : 0}>
         {shown?.length === 0 && <Text c="dimmed">Nothing on the task list for this.</Text>}
-        <SaveNotice save={save} />
         {canWrite && (
           <>
             {linking && (
@@ -206,7 +208,6 @@ function Tasks({ incident: i, linked, all }: { incident: Incident; linked: Task[
           </>
         )}
       </Stack>
-      {!shown && <p className={equipment.none}>…</p>}
     </Panel>
   )
 }

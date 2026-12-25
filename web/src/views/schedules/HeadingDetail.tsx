@@ -6,13 +6,13 @@ import { ApiError } from '../../api/errors'
 import { useRecord, useRecords } from '../../api/queries'
 import type { Model, Recommendation, Schedule } from '../../api/types'
 import { type Search, link } from '../../app/router'
-import { Lookups } from '../../components/Lookups'
+import { Lookups, LookupsProblem } from '../../components/Lookups'
 import { Tag } from '../../components/labels'
 import { type NamedTarget, modelText, parseTarget, targetHref, targetValue, useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
-import { ErrorState, QueryState } from '../../components/states'
+import { ErrorState, QueryProblem, QueryState } from '../../components/states'
 import type { MeterInfo } from '../../components/useMeters'
 import { termsText } from '../../lib/procedure'
 import { useSession } from '../../session/session'
@@ -60,6 +60,8 @@ function OfModel({ model, search }: { model: Model; search: ListSearch }) {
           title="Recommended maintenance"
           count={recommendations.data?.length}
           flush
+          fold="schedules-model/recommendations"
+          problem={<><QueryProblem query={recommendations} what="recommendations" /><QueryProblem query={query} what="schedules" /></>}
           actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newRecommendation', { model: model.id })} aria-label="Add recommendation">Add</Button>}
         >
           <QueryState query={recommendations} what="recommendations">
@@ -139,19 +141,20 @@ function Rule({ template, search }: { template: Recommendation; search: ListSear
           <Text>{termsText(procedure)}</Text>
           {procedure.description && <Text className={classes.prose} mt="xs">{procedure.description}</Text>}
         </Panel>
-        <Panel title="Units" count={inUse && current.length} flush>
+        <Panel
+          title="Units" count={inUse && current.length} flush
+          fold="schedules-rule/units" problem={<><QueryProblem query={query} what="the units this is for" /><LookupsProblem /></>}
+        >
           <QueryState query={query} what="the units this is for">
             {() => <Lookups names>{() => (current.length ? list('Units', current) : <p className={classes.none}>No unit has a schedule for this.</p>)}</Lookups>}
           </QueryState>
         </Panel>
         {ended.length > 0 && (
-          <Panel title="Retired" count={ended.length} flush>
+          <Panel title="Retired" count={ended.length} flush fold="schedules-rule/retired" problem={<LookupsProblem />}>
             <Lookups names>{() => list('Retired', ended)}</Lookups>
           </Panel>
         )}
-        <Panel title="Where this comes from">
-          <DocumentLinks ownerKind="template" ownerId={template.id} none="No source linked." sections />
-        </Panel>
+        <DocumentLinks title="Where this comes from" fold="schedules-rule/sources" ownerKind="template" ownerId={template.id} none="No source linked." sections />
       </div>
     </>
   )
@@ -216,13 +219,14 @@ function OfTarget({ target, meters, search }: { target: NamedTarget; meters: Map
         <Unknown states={states} />
         <Panel
           title="Schedules" count={inUse && current.length} flush
+          fold="schedules-target/in-use" problem={<QueryProblem query={query} what="its schedules" />}
           actions={canWrite && !target.retired && <Button variant="subtle" px="xs" component="a" href={link('newSchedule', { ...search, target: target.value })} aria-label="Add schedule">Add</Button>}
         >
           <QueryState query={query} what="its schedules">
             {() => (current.length ? list('Its schedules', current) : <p className={classes.none}>No schedules in use.</p>)}
           </QueryState>
         </Panel>
-        {ended.length > 0 && <Panel title="Retired" count={ended.length} flush>{list('Retired', ended)}</Panel>}
+        {ended.length > 0 && <Panel title="Retired" count={ended.length} flush fold="schedules-target/retired">{list('Retired', ended)}</Panel>}
       </div>
   )
 }

@@ -15,7 +15,7 @@ import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
-import { EmptyState, ErrorState, QueryState, isShown } from '../../components/states'
+import { EmptyState, ErrorState, QueryProblem, QueryState, isShown } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
@@ -151,7 +151,7 @@ function Found({ party, back, uses, loaded, edit }: { party: Party; back: { labe
         actions={canWrite && <Button variant="default" ref={edit.button} onClick={edit.start} leftSection={<IconEdit size={18} aria-hidden />}>Edit</Button>}
       />
       <Stack>
-        <Panel title="Assigned tasks" count={work.data?.total} href={work.data?.total ? link('work', { assignee: id }) : undefined} flush>
+        <Panel title="Assigned tasks" count={work.data?.total} href={work.data?.total ? link('work', { assignee: id }) : undefined} flush fold="person/tasks" problem={<QueryProblem query={work} what="assigned tasks" />}>
           <QueryState query={work} what="assigned tasks">
             {(page) => (
               <>
@@ -164,7 +164,7 @@ function Found({ party, back, uses, loaded, edit }: { party: Party; back: { labe
             )}
           </QueryState>
         </Panel>
-        <Panel title="Services done" count={history.data?.total} href={history.data?.total ? link('history', { performer: id }) : undefined} flush>
+        <Panel title="Services done" count={history.data?.total} href={history.data?.total ? link('history', { performer: id }) : undefined} flush fold="person/services" problem={<QueryProblem query={history} what="the services they did" />}>
           <QueryState query={history} what="the services they did">
             {(page) => (
               <>
@@ -191,7 +191,7 @@ function Documents({ id }: { id: string }) {
   const all = documents.data?.filter((d) => d.partyId === id).sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1))
   const href = link('documents', { person: id })
   return (
-    <Panel title="Documents" count={all?.length} href={all?.length ? href : undefined} flush>
+    <Panel title="Documents" count={all?.length} href={all?.length ? href : undefined} flush fold="person/documents" problem={<QueryProblem query={documents} what="their documents" />}>
       <QueryState query={documents} what="their documents">
         {() => (
           <>

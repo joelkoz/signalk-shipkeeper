@@ -99,7 +99,7 @@ export function ReminderForm({ meter, started, onSaved, onCancel }: {
 export function ReminderPanel({ reminders, onAdd }: { reminders: Schedule[]; onAdd?(): void }) {
   if (!reminders.length && !onAdd) return null
   return (
-    <Panel title="Reminder to read it" flush={reminders.length > 0}>
+    <Panel title="Reminder to read it" count={reminders.length || undefined} flush={reminders.length > 0} fold={reminders.length > 0 ? 'meter/reminders' : undefined}>
       {reminders.length ? (
         <ul className={rows.list}>
           {reminders.map((s) => (

@@ -1,6 +1,6 @@
 import { ActionIcon, Title } from '@mantine/core'
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, createContext, useContext, useId, useLayoutEffect } from 'react'
 import { closedSections, setClosed } from '../lib/closed-sections'
 import { useStore } from '../lib/store'
 import classes from './Panel.module.css'
@@ -21,15 +21,25 @@ export interface PanelProps {
   fill?: boolean
   /**
    * Lets people close the section, whose title is then plain text. This browser remembers it by
-   * this name (D118). The content goes away with it, so keep a dialog that an action opens
-   * outside the panel.
+   * this name, which starts with the kind of page (D118). The content is only hidden, so what
+   * someone typed or opened in it is still there afterwards, and an upload goes on.
    */
   fold?: string
   /** What could not be loaded, if anything. Shown while the section is closed, as its content says so while it is open. */
   problem?: ReactNode
-  /** What became of a change made here, above the content. It stays when the section is closed. */
+  /** What became of a change made here, and what is left to do about it, below the content. It stays when the section is closed. */
   notice?: ReactNode
   children?: ReactNode
+}
+
+/** The name of the section around this, if that can be closed. */
+const Section = createContext<string | undefined>(undefined)
+/** Opens the section around this when something in it is needed, such as a document that Back opens again. */
+export function useOpenSection(needed: boolean) {
+  const fold = useContext(Section)
+  useLayoutEffect(() => {
+    if (needed && fold !== undefined) setClosed(fold, false)
+  }, [needed, fold])
 }
 
 /** A titled block of related content. */
@@ -73,12 +83,13 @@ export function Panel({ title, count, href, option, actions, flush, fill, fold, 
           {actions}
         </div>
       )}
-      {(children || closed) && (
-        <div className={closed ? undefined : flush ? (fill ? classes.fill : undefined) : classes.body}>
-          {notice}
-          {closed ? problem : children}
+      {children && (
+        <div className={flush ? (fill ? classes.fill : undefined) : classes.body} hidden={closed}>
+          <Section value={fold}>{children}</Section>
         </div>
       )}
+      {notice && <div className={classes.notice}>{notice}</div>}
+      {closed && <div className={classes.problem}>{problem}</div>}
     </section>
   )
 }

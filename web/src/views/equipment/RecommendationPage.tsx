@@ -125,9 +125,7 @@ function Existing({ model, template, from }: { model: Model; template: Recommend
               </>
             )}
           </Panel>
-          <Panel title="Where this comes from">
-            <DocumentLinks ownerKind="template" ownerId={template.id} none="No source linked." sections />
-          </Panel>
+          <DocumentLinks title="Where this comes from" fold="recommendation/sources" ownerKind="template" ownerId={template.id} none="No source linked." sections />
           {canWrite && (
             <Panel title="Remove this recommendation">
               <Text mb="sm">You will see which schedules and tasks this ends before anything is removed.</Text>

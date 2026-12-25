@@ -34,6 +34,22 @@
 .folding > button {
   flex: none;
 }
+/* Also a list that fills its panel */
+.panel > [hidden] {
+  display: none;
+}
+/* What stays in sight when a section is closed */
+.notice {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+}
+.notice:not(:empty) {
+  padding: var(--mantine-spacing-md);
+}
+[hidden] ~ .notice:not(:empty),
+[hidden] ~ .problem:not(:empty) {
+  border-top: 1px solid var(--line);
+}
 /* A choice stands between the count and the action. Where these don't fit beside each
    other, it goes beneath them, so that the action is where it is in every section.
    The keyboard still reaches the choice first, as it does where they are beside each other. */

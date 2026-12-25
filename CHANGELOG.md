@@ -5,7 +5,7 @@
 First version.
 
 - Equipment with models, assemblies, systems and locations in one tree, including retirement and replacement
-- Sections on the page of a unit that can be closed, which the browser remembers, and its retired subcomponents when asked for
+- Sections that list records can be closed on the page of any record, which the browser remembers. The retired subcomponents of a unit are listed when asked for
 - Notes on equipment, for settings, normal values and quirks, and links to Signal K paths and resources. When a unit is replaced, the notes stay with the old one and the links are offered for the new one
 - Maintenance schedules by date, usage or both, inherited from models or your own
 - Meters read from Signal K or by hand, kept on the equipment they measure, with support for replaced counters. Schedules find their equipment's meter themselves, and a replaced unit's meters move to its replacement

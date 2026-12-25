@@ -10,7 +10,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
-import { ErrorState, QueryState } from '../../components/states'
+import { ErrorState, QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
 import { useEditInPlace } from '../../components/useEditInPlace'
@@ -107,6 +107,7 @@ function Detail({ kind, place, places, back, edit }: { kind: View; place: Editab
         <Panel
           title="Outstanding tasks" count={work.data?.total} flush
           href={work.data?.total ? link('work', { target }) : undefined}
+          fold="place/tasks" problem={<QueryProblem query={work} what="tasks" />}
           actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newTask', { for: target })} aria-label="Add task">Add</Button>}
         >
           <QueryState query={work} what="tasks">
@@ -125,8 +126,8 @@ function Detail({ kind, place, places, back, edit }: { kind: View; place: Editab
           </QueryState>
         </Panel>
         <Units kind={kind} id={id} />
-        <IncidentsPanel query={kind === 'system' ? { systemId: id } : { locationId: id }} target={{ kind, id }} none={`Nothing went wrong here, as far as is recorded.`} all={link('incidents', { [kind]: id })} />
-        <RelatedDocuments target={{ kind, id }} />
+        <IncidentsPanel query={kind === 'system' ? { systemId: id } : { locationId: id }} target={{ kind, id }} none={`Nothing went wrong here, as far as is recorded.`} all={link('incidents', { [kind]: id })} fold="place/incidents" />
+        <RelatedDocuments target={{ kind, id }} fold="place/documents" />
       </div>
     </>
   )
@@ -147,7 +148,11 @@ function Units({ kind, id }: { kind: View; id: string }) {
   const paths = locations && pathNames(locations, (l) => l.parentLocationId)
   return (
     <Panel
-      title="Equipment" count={found.data?.total} flush
+      title="Equipment" count={found.data?.total} flush fold="place/equipment"
+      problem={<>
+        <QueryProblem query={found} what="its equipment" />
+        {summaries.error && <ErrorState error={summaries.error} what="what needs attention" retry={summaries.retry} />}
+      </>}
       actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newComponent', { view: kind, [kind]: id })} aria-label="Add a component here">Add</Button>}
     >
       <QueryState query={found} what="its equipment">

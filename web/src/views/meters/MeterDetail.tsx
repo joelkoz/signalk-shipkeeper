@@ -20,7 +20,7 @@ import { Panel } from '../../components/Panel'
 import { ReadingText } from '../../components/ReadingField'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
-import { ErrorState, LoadingState, PendingState, QueryState } from '../../components/states'
+import { ErrorState, LoadingState, PendingState, QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { type MeterInfo, useMeters } from '../../components/useMeters'
 import { useSave } from '../../components/useSave'
@@ -216,7 +216,7 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
           {!manual && <Text c="dimmed" mt="xs">This meter is read only from Signal K. If its total is wrong, adjust the offset.</Text>}
         </Panel>
         {reminders && <ReminderPanel reminders={reminders} onAdd={canWrite && meter.sourceMode === 'manual' ? () => setDialog('remind') : undefined} />}
-        <Panel title="Schedules that use it" count={uses?.length} flush>
+        <Panel title="Schedules that use it" count={uses?.length} flush fold="meter/schedules" problem={<QueryProblem query={scheduleList} what="its schedules" />}>
           <QueryState query={scheduleList} what="its schedules">
           {() => uses?.length ? (
             <ul className={rows.list}>
@@ -235,7 +235,7 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
           </QueryState>
         </Panel>
         {!!asking?.length && (
-          <Panel title="Schedules that ask for a reading" count={asking.length} flush>
+          <Panel title="Schedules that ask for a reading" count={asking.length} flush fold="meter/asking">
             <ul className={rows.list}>
               {asking.map((s) => (
                 <li key={s.id}>
@@ -262,7 +262,7 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
             ]}
           />
         </Panel>
-        <Panel title="Recent readings" flush>
+        <Panel title="Recent readings" flush fold="meter/readings" problem={<QueryProblem query={readings} what="readings" />}>
           <QueryState query={readings} what="readings">
             {(list) => {
               const shown = list.filter((r) => r.status !== 'held').slice(0, 10)
@@ -283,23 +283,22 @@ function Detail({ info, vessel }: { info: MeterInfo; vessel: Vessel }) {
             }}
           </QueryState>
         </Panel>
-        {offsets.error && !offsets.data && (
-          <Panel title="Counter changes" flush>
-            <ErrorState error={offsets.error} what="counter changes" retry={() => void offsets.refetch()} />
-          </Panel>
-        )}
-        {offsets.data && offsets.data.length > 0 && (
-          <Panel title="Counter changes" flush>
-            <ul className={rows.list} aria-label="Counter changes">
-              {[...offsets.data].reverse().map((o) => (
-                <li key={o.id} className={classes.entry}>
-                  <span>{{ adjustment: 'Offset adjusted', reset: 'Counter reset', replacement: 'Counter replaced' }[o.kind]}</span>
-                  <span>
-                    {formatInstant(o.effectiveAt, vessel.timeZone)}. Offset {formatAmount(o.previousOffset, unit)} → {formatAmount(o.offset, unit)}. {o.reason}
-                  </span>
-                </li>
-              ))}
-            </ul>
+        {(offsets.data ? offsets.data.length > 0 : offsets.error) && (
+          <Panel title="Counter changes" count={offsets.data?.length} flush fold="meter/changes" problem={<QueryProblem query={offsets} what="counter changes" />}>
+            <QueryState query={offsets} what="counter changes">
+              {(changes) => (
+                <ul className={rows.list} aria-label="Counter changes">
+                  {[...changes].reverse().map((o) => (
+                    <li key={o.id} className={classes.entry}>
+                      <span>{{ adjustment: 'Offset adjusted', reset: 'Counter reset', replacement: 'Counter replaced' }[o.kind]}</span>
+                      <span>
+                        {formatInstant(o.effectiveAt, vessel.timeZone)}. Offset {formatAmount(o.previousOffset, unit)} → {formatAmount(o.offset, unit)}. {o.reason}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </QueryState>
           </Panel>
         )}
       </div>

@@ -95,6 +95,34 @@ Tasks, Canceled tasks, Schedules, History, Documents, People, Models and Equipme
 - Show the last three pages, or the last one on a compact layout, on one line. A button shows the earlier ones. On a compact layout the list an entry was chosen from is one of them. Without a breadcrumb, as from a bookmark, show a link to the list there.
 - The breadcrumb belongs to each entry of the browser history, so it survives a reload and agrees with the browser's own Back and Forward.
 
+### Sections that can be closed (D118)
+
+On the page of a record, every section that can list any number of records can be closed with the arrow before its heading:
+
+| Page | Sections |
+|---|---|
+| Unit | All below **Details** |
+| System or location | Outstanding tasks, Equipment, Incidents, Documents |
+| Equipment type | Recommended maintenance, Manuals, Units |
+| Recommendation, also under Schedules | Where this comes from, and under Schedules also Units and Retired |
+| Meter | Reminder to read it, Schedules that use it, Schedules that ask for a reading, Recent readings, Counter changes |
+| Task, also a canceled one | Incidents, Documents, Steps |
+| Service | Incidents, Documents |
+| Schedule | Past services |
+| Schedules of a model, or of a unit or place | Recommended maintenance, or Schedules and Retired |
+| Incident | Still to do, Notes and repairs, Documents |
+| Document | Used by |
+| Person or organization | Assigned tasks, Services done, Documents |
+
+- All start open. The browser remembers which are closed, for each kind of page: closing **Documents** on a task closes it on every task, and not on a unit. A system and a location count as one kind.
+- A closed section keeps its heading, its count, the link in its heading and the action beside it. It still says what could not be loaded, and how a change made in it ended.
+- Closing a section loses nothing. An entry that was begun, a note that was opened and a choice of what to list are there when it is opened again, and an upload goes on.
+- Coming back to a document that was open over the page opens the section it is listed in.
+- The heading does not move when its section opens or closes, unless the page becomes too short for that.
+- An empty section can be closed too. **Steps** and **Reminder to read it** have an arrow only if there are any.
+
+Facts, descriptions, previews, forms and the ways to change or remove a record always stay open. So does a lower reading that waits for a decision.
+
 ### A list that loads as it is scrolled (D94)
 
 No list has pages. History, Tasks, Canceled tasks and the past runs in Settings can grow long, so they load as they are scrolled. The next 50 entries load when the end of the list is less than 800 px away, whether the entries scroll or the whole page does, as on a phone.
@@ -159,7 +187,7 @@ A **Meters** panel lists the meters that measure the unit (D17), with their curr
 
 Place one **Include subcomponents** toggle above the related views. Default it on when the detail URL has no explicit scope. Preserve the selection across tabs, pagination, back navigation and resizing. Send the same `includeSubcomponents` boolean to every scoped query. The provider computes counts and costs over the complete filtered result before pagination.
 
-Every section below **Details** can be closed with the arrow before its heading (D118). All start open. A closed one keeps its heading, count and action, and still shows what could not be loaded or saved in it. The browser remembers which are closed, for every unit alike. The heading does not move when its section opens or closes, unless the page becomes too short for that. Coming back to a document that was open over the page opens the section it is listed in. The **Include subcomponents** toggle always stays.
+Every section below **Details** [can be closed](#sections-that-can-be-closed-d118), also **Costs**. The **Include subcomponents** toggle always stays.
 
 **Subcomponents** lists the installed units that are part of this one. If some were retired, **Show removed/retired** after the count lists those too, marked as retired. Where the heading is too narrow for it, it goes on a line beneath, and **Add component** is shortened to **Add**, also while the section is closed. Without that choice, it is shortened only where it does not fit beside the name. A screen reader always says it in full. On the smallest phones and in large text the button can go beneath the name. A closed section leaves the choice out. The count is that of the units listed. If all of them are hidden, say how many there are, and not that no subcomponents are recorded. The choice is in the address, like that of the toggle, so Back from a retired one finds it as it was. Another unit starts without them.
 

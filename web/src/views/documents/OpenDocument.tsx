@@ -4,6 +4,7 @@ import { type RefObject, useLayoutEffect, useRef } from 'react'
 import { fileUrl } from '../../api/files'
 import type { Document } from '../../api/types'
 import { read, useReading } from '../../app/router'
+import { useOpenSection } from '../../components/Panel'
 import { imageType, isMarkdown, isPdf, rareFormat, webAddress } from '../../lib/files'
 import { DocumentViewer } from './DocumentViewer'
 import classes from './Documents.module.css'
@@ -40,6 +41,8 @@ export function OpenDocument({ document, variant = 'default', opener }: { docume
 function View({ document, image, pdf, variant, opener }: { document: Document; image: string | null; pdf: boolean; variant: string; opener?: RefObject<HTMLButtonElement | null> }) {
   const Icon = pdf ? IconFileTypePdf : image ? IconPhoto : IconFileText
   const wanted = useReading()?.id === document.id
+  // Its section too, as after Back. The focus goes to the button there once this is closed.
+  useOpenSection(wanted)
   const button = useRef<HTMLButtonElement>(null)
   const opened = useRef(false)
   // The dialog would give the focus back to what had it before. That is not this

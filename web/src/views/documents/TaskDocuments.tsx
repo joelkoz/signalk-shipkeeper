@@ -7,6 +7,7 @@ import { useConfirm } from '../../components/confirm'
 import { Panel } from '../../components/Panel'
 import { RecordPicker } from '../../components/pickers'
 import { SaveNotice } from '../../components/SaveNotice'
+import { QueryProblem } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
 import { capitalized } from '../../lib/files'
@@ -16,23 +17,25 @@ import { DocumentList } from './DocumentList'
 import { kept } from './types'
 
 /** The documents of a task or service, from a photo of the problem to the invoice (D89). Changes save at once. */
-export const TaskDocuments = ({ task, canEdit }: { task: Pick<Task, 'id' | 'title' | 'state' | 'documentIds' | 'completion'>; canEdit: boolean }) => (
+export const TaskDocuments = ({ task, canEdit, fold }: { task: Pick<Task, 'id' | 'title' | 'state' | 'documentIds' | 'completion'>; canEdit: boolean; fold: string }) => (
   <LinkedDocuments
-    ownerKind="task" task={task} canEdit={canEdit} performerId={task.completion?.performerId}
+    ownerKind="task" task={task} canEdit={canEdit} performerId={task.completion?.performerId} fold={fold}
     empty={task.state === 'completed' ? 'None linked.' : 'None yet. Add a photo of the problem, a quote or instructions. They stay with the work once it is done.'}
   />
 )
 
 /** Documents linked to a task or an incident. `empty` is for someone who can add one. */
-export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId }: {
+export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId, fold }: {
   ownerKind: 'task' | 'incident'
   task: { id: string; title: string; documentIds: string[] }
   canEdit: boolean
   empty: string
   performerId?: string | null
+  fold: string
 }) {
   const { documentIds: ids } = task
-  const { data: documents } = useRecords('shipkeeperDocuments')
+  const list = useRecords('shipkeeperDocuments')
+  const { data: documents } = list
   const offline = useOffline()
   const confirm = useConfirm()
   const save = useSave()
@@ -62,21 +65,13 @@ export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId }
   const options = documents?.filter((d) => !ids.includes(d.id)).sort((a, b) => a.title.localeCompare(b.title))
     .map((d) => ({ value: d.id, label: d.title, detail: `${capitalized(d.type)} · ${kept(d)}` }))
   const unlinked = save.busy ? [] : waiting.filter((id) => !ids.includes(id))
-  // What went wrong stays in view, even if the reason is that this can no longer be edited.
-  const telling = save.error !== null || save.busy || unlinked.length > 0
   return (
-    <Panel title="Documents" count={ids.length} flush>
-      {ids.length > 0 && (
-        <DocumentList
-          ids={ids}
-          action={canEdit ? (d) => <CloseButton size={44} disabled={blocked} aria-label={`Remove link to ${d.title}`} onClick={() => void detach(d.id)} /> : undefined}
-        />
-      )}
-      {(canEdit || ids.length === 0 || telling) && (
-        <Stack gap="sm" p="md" pt={ids.length ? 'md' : 0}>
-          {ids.length === 0 && (
-            <Text c="dimmed">{canEdit ? empty : 'None linked.'}</Text>
-          )}
+    <Panel
+      title="Documents" count={ids.length} flush fold={fold}
+      problem={ids.length > 0 && <QueryProblem query={list} what="the documents" />}
+      // What went wrong stays in view, even if the reason is that this can no longer be edited.
+      notice={
+        <>
           {(save.error || save.busy) && <SaveNotice save={save} />}
           {unlinked.map((id) => (
             <Stack key={id} gap="xs">
@@ -89,6 +84,20 @@ export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId }
               )}
             </Stack>
           ))}
+        </>
+      }
+    >
+      {ids.length > 0 && (
+        <DocumentList
+          ids={ids}
+          action={canEdit ? (d) => <CloseButton size={44} disabled={blocked} aria-label={`Remove link to ${d.title}`} onClick={() => void detach(d.id)} /> : undefined}
+        />
+      )}
+      {(canEdit || ids.length === 0) && (
+        <Stack gap="sm" p="md" pt={ids.length ? 'md' : 0}>
+          {ids.length === 0 && (
+            <Text c="dimmed">{canEdit ? empty : 'None linked.'}</Text>
+          )}
           {canEdit && (
             <>
               {open === 'link' && (

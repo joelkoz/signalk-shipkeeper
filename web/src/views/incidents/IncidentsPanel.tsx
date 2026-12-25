@@ -22,8 +22,7 @@ export function IncidentsPanel({ query, none, all, target, hideEmpty = false, fo
   /** What a new one is about. Without it, none can be logged here. */
   target?: Incident['targets'][number]
   hideEmpty?: boolean
-  /** Lets people close it, as in `Panel`. */
-  fold?: string
+  fold: string
 }) {
   const incidents = useRecords('shipkeeperIncidents', query)
   const { canWrite } = useSession()

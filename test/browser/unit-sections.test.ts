@@ -169,11 +169,13 @@ it('D118: remembers a closed section for every unit, and the heading still leads
   await block(page, 'Service history').getByRole('link', { name: /Service history/ }).click()
   await settles(() => page.url()).toContain(`#/history?component=${genset}`)
 
-  // The same section on the page of a place is another one, which can't be closed.
+  // The same section on the page of a place is another one.
+  await page.evaluate(() => localStorage.setItem('shipkeeper:closed-sections', '["unit/documents"]'))
   await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/systems/${e.systems.dc}`)
   await page.getByRole('heading', { name: 'DC', level: 1 }).waitFor()
+  await page.reload()
   await block(page, 'Documents').getByText('None yet.', { exact: false }).waitFor()
-  expect(await page.locator(DETAIL).getByRole('button', { name: / section$/ }).count()).toBe(0)
+  expect(await isOpen(page, 'Documents')).toBe('true')
 })
 
 it('D118: closes and opens with the keyboard, and stays where it is', async () => {
@@ -215,7 +217,11 @@ const goTo = async (page: Page, id: string, name: string) => {
 }
 it('D118: does not jump after Back to a page that has become shorter', async () => {
   const page = await openUnit(genset)
-  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  // The place is noted once the browser has told of it, in the next frame.
+  await page.evaluate(() => new Promise<void>((done) => {
+    addEventListener('scroll', () => requestAnimationFrame(() => done()), { capture: true, once: true })
+    scrollTo(0, document.documentElement.scrollHeight)
+  }))
   const left = await page.evaluate(() => scrollY)
   await goTo(page, e.port, 'Port engine')
   await fold(page, 'Service history').click()
