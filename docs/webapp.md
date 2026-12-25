@@ -159,6 +159,10 @@ A **Meters** panel lists the meters that measure the unit (D17), with their curr
 
 Place one **Include subcomponents** toggle above the related views. Default it on when the detail URL has no explicit scope. Preserve the selection across tabs, pagination, back navigation and resizing. Send the same `includeSubcomponents` boolean to every scoped query. The provider computes counts and costs over the complete filtered result before pagination.
 
+Every section below **Details** can be closed with the arrow before its heading (D118). All start open. A closed one keeps its heading, count and action, and still shows what could not be loaded or saved in it. The browser remembers which are closed, for every unit alike. The heading does not move when its section opens or closes, unless the page becomes too short for that. Coming back to a document that was open over the page opens the section it is listed in. The **Include subcomponents** toggle always stays.
+
+**Parts** lists the installed parts. If some were retired, **Show removed/retired** lists those too, marked as retired. The count is that of the parts listed. If all of them are hidden, say how many there are, and not that no parts are recorded. The choice is in the address, like that of the toggle, so Back from a retired part finds it as it was. Another unit starts without them.
+
 | View | Scope behavior |
 |---|---|
 | Outstanding tasks | Show pending tasks targeted to the selected unit and, when enabled, its physical descendants. |

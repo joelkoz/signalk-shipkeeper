@@ -59,6 +59,11 @@ export function PendingState({ queries, what, rows }: { queries: UseQueryResult<
 /** Whether QueryState shows the data. What was loaded before a record was deleted is not shown any more. */
 export const isShown = (query: UseQueryResult<unknown, Error>) => query.data !== undefined && !(query.error instanceof ApiError && query.error.code === 'notFound')
 
+/** Says so if there is nothing to show because loading failed. Also for a section that is closed, which otherwise hides it. */
+export function QueryProblem({ query, what }: { query: UseQueryResult<unknown, Error>; what: string }) {
+  return query.error && !isShown(query) ? <ErrorState error={query.error} what={what} retry={() => void query.refetch()} /> : null
+}
+
 /**
  * Shows a query's data, or its loading or error state. Data that was already
  * loaded stays visible when a refresh fails, and the connection notice explains
@@ -78,7 +83,7 @@ export function QueryState<T>(props: {
   return (
     <>
       <StandIn value={true}>{header}</StandIn>
-      {query.error ? <ErrorState error={query.error} what={what} retry={() => void query.refetch()} /> : <LoadingState label={`Loading ${what}`} rows={rows} />}
+      {query.error ? <QueryProblem query={query} what={what} /> : <LoadingState label={`Loading ${what}`} rows={rows} />}
     </>
   )
 }

@@ -1,0 +1,391 @@
+// The sections of a unit's page, which can be closed, and its retired parts (D118).
+// Set SHOTS_DIR to keep pictures.
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
+import { equip, meter, openAt } from './boat.js'
+import { DETAIL, block, settles, shot } from './helpers.js'
+import type { Page } from './playwright.js'
+import { upload } from './records.js'
+
+const SECTIONS = ['Meters', 'Parts', 'Outstanding tasks', 'Upcoming maintenance', 'Service history', 'Incidents', 'Documents', 'Costs']
+
+let app: App
+let e: Awaited<ReturnType<typeof equip>>
+let genset: string
+let cooler: string
+const old: string[] = []
+beforeAll(async () => {
+  app = await startApp()
+  const { create, ok, edit, read, day } = app.api
+  e = await equip(app.api)
+  const at = { locationId: e.locations.engineRoom, systemIds: [e.systems.dc] }
+  const part = (displayName: string, parentComponentId: string | null, more: object = {}) => create('shipkeeperComponents', { displayName, parentComponentId, ...at, ...more })
+  const retire = async (componentId: string) => ok('retireComponent', { componentId, expectedRevision: (await read('shipkeeperComponents', componentId)).revision })
+  genset = await part('Genset', null)
+  await meter(app.api, 'Genset hours', 640, { componentId: genset })
+  await part('Coolant pump', genset, { serialNumber: 'CP-2' })
+  await part('Exhaust elbow', genset)
+  old.push(await part('Coolant pump, first', genset, { serialNumber: 'CP-1' }), await part('Exhaust elbow, first', genset))
+  // Everything that this one was made of is gone.
+  cooler = await part('Oil cooler', null)
+  old.push(await part('Cooler core', cooler), await part('Cooler cap', cooler))
+  for (const id of old) await retire(id)
+  const target = { kind: 'component', id: genset }
+  for (const [n, title] of ['Fix the weeping seal', 'Tighten the mounts', 'Clean the sea strainer'].entries()) await create('shipkeeperTasks', { title, target, due: { date: day(n * 5 - 4) } })
+  for (let n = 1; n <= 9; n++) await ok('recordService', { title: `Change the oil (${n})`, target, completion: { dateQuality: 'actual', serviceDate: day(-90 * n), cost: '45.00', currency: 'USD' } })
+  const manual = await create('shipkeeperDocuments', { title: 'Genset wiring notes', type: 'manual', sourceKind: 'external', locator: 'Binder 3' })
+  const task = await create('shipkeeperTasks', { title: 'Check the wiring', target })
+  await ok('linkDocument', { ownerKind: 'task', ownerId: task, documentId: manual })
+  await create('shipkeeperIncidents', { title: 'Stopped under load', targets: [target] })
+  await edit('shipkeeperComponents', genset, { notes: 'Runs at 1,800 rpm.' })
+})
+afterEach(() => app.closePages())
+afterAll(() => app?.close())
+
+const fold = (page: Page, title: string) => page.getByRole('button', { name: `${title} section`, exact: true })
+const isOpen = (page: Page, title: string) => fold(page, title).getAttribute('aria-expanded')
+const heading = (page: Page, title: string) => block(page, title).getByRole('heading', { level: 2 })
+const showRetired = (page: Page) => page.getByRole('checkbox', { name: 'Show removed/retired', exact: true })
+const parts = (page: Page) => block(page, 'Parts').getByRole('listitem').locator('a > span:first-child').allTextContents()
+const openUnit = async (id: string, size: Size | 'narrow' = 'desktop', dark?: boolean) => {
+  const page = await openAt(app, `#/equipment/${id}`, size, dark)
+  await loaded(page)
+  return page
+}
+/** The whole page from its top, with the focus nowhere. */
+const picture = async (page: Page, name: string) => {
+  await page.evaluate(() => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    scrollTo(0, 0)
+  })
+  await page.mouse.move(0, 0)
+  await shot(page, name, true)
+}
+/** Nothing on the page is still loading. */
+const loaded = async (page: Page) => {
+  await page.locator(DETAIL).getByRole('switch', { name: 'Include subcomponents' }).waitFor()
+  await settles(() => page.locator(`${DETAIL} [role=status][aria-label^="Loading"]`).count()).toBe(0)
+}
+
+it.each((['narrow', 'phone', 'tablet', 'desktop'] as const).flatMap((size) => [[size, 'Light'], [size, 'Dark']] as const))('D118: starts with every section open, and closes any of them, on a %s in %s', async (size, theme) => {
+  const page = await openUnit(genset, size, theme === 'Dark')
+  const name = (what: string) => `sections-${what}-${size}-${theme.toLowerCase()}`
+  for (const title of SECTIONS) expect(await isOpen(page, title), title).toBe('true')
+  expect(await fold(page, 'Details').count()).toBe(0)
+  await expectNoSideScroll(page)
+  await picture(page, name('open'))
+
+  for (const title of SECTIONS) {
+    const before = await heading(page, title).textContent()
+    const box = (await fold(page, title).boundingBox())!
+    expect(Math.min(box.width, box.height), title).toBeGreaterThanOrEqual(44)
+    await fold(page, title).click()
+    expect(await isOpen(page, title), title).toBe('false')
+    // What is left is its heading, with the count, and its action.
+    expect(await heading(page, title).textContent()).toBe(before)
+    expect(await block(page, title).getByRole('list').count(), title).toBe(0)
+    expect((await block(page, title).boundingBox())!.height, title).toBeLessThan(100)
+  }
+  for (const action of ['Add part', 'Add task', 'Add schedule', 'Record past service']) expect(await page.getByRole('link', { name: action, exact: true }).isVisible(), action).toBe(true)
+  for (const action of ['Add meter', 'Log incident']) expect(await page.getByRole('button', { name: action, exact: true }).isVisible(), action).toBe(true)
+  expect(await page.getByRole('switch', { name: 'Include subcomponents' }).isVisible()).toBe(true)
+  expect(await showRetired(page).count()).toBe(0)
+  expect(await block(page, 'Details').getByText('Runs at 1,800 rpm.').isVisible()).toBe(true)
+  await expectNoSideScroll(page)
+  await picture(page, name('closed'))
+
+  for (const title of ['Meters', 'Parts', 'Outstanding tasks', 'Documents', 'Costs']) await fold(page, title).click()
+  await block(page, 'Costs').getByText('$405.00').waitFor()
+  await picture(page, name('some'))
+
+  // In large text too.
+  const fontSize = () => heading(page, 'Costs').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  const normal = await fontSize()
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'))
+  await settles(fontSize).toBe(normal * 2)
+  // On a desktop the list beside it takes the room of two in text this large, on every screen with a list.
+  if (size !== 'desktop') await expectNoSideScroll(page)
+  for (const title of SECTIONS) {
+    const box = (await fold(page, title).boundingBox())!
+    expect(Math.min(box.width, box.height), title).toBeGreaterThanOrEqual(44)
+    // The button and the heading are beside each other, both within the section.
+    const [name, panel] = [(await heading(page, title).boundingBox())!, (await block(page, title).boundingBox())!]
+    expect(name.x, title).toBeGreaterThanOrEqual(box.x + box.width)
+    expect(name.x + name.width, title).toBeLessThanOrEqual(panel.x + panel.width)
+  }
+  await picture(page, name('large'))
+})
+
+it('D118: remembers a closed section for every unit, and the heading still leads to its list', async () => {
+  const page = await openUnit(genset)
+  await fold(page, 'Service history').click()
+  await fold(page, 'Costs').click()
+  await page.reload()
+  await loaded(page)
+  for (const title of SECTIONS) expect(await isOpen(page, title), title).toBe(String(!['Service history', 'Costs'].includes(title)))
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${e.port}`)
+  await page.getByRole('heading', { name: 'Port engine', level: 1 }).waitFor()
+  await loaded(page)
+  expect(await isOpen(page, 'Costs')).toBe('false')
+  await page.goBack()
+  await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
+  await loaded(page)
+  expect(await isOpen(page, 'Service history')).toBe('false')
+  await block(page, 'Service history').getByRole('link', { name: /Service history/ }).click()
+  await settles(() => page.url()).toContain(`#/history?component=${genset}`)
+
+  // The same section on the page of a place is another one, which can't be closed.
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/systems/${e.systems.dc}`)
+  await page.getByRole('heading', { name: 'DC', level: 1 }).waitFor()
+  await block(page, 'Documents').getByText('None yet.', { exact: false }).waitFor()
+  expect(await page.locator(DETAIL).getByRole('button', { name: / section$/ }).count()).toBe(0)
+})
+
+it('D118: closes and opens with the keyboard, and stays where it is', async () => {
+  const page = await openUnit(genset)
+  const button = fold(page, 'Service history')
+  await button.focus()
+  // The heading is in the middle of the screen, with more than a screen of page beneath it.
+  await button.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const top = async () => Math.round((await button.boundingBox())!.y)
+  const [start, scrolled] = [await top(), await page.evaluate(() => scrollY)]
+  expect(scrolled).toBeGreaterThan(0)
+  const press = async (key: string, expanded: string) => {
+    await page.keyboard.press(key)
+    await settles(() => isOpen(page, 'Service history')).toBe(expanded)
+    expect(await button.evaluate((el) => el === document.activeElement)).toBe(true)
+  }
+  await press('Enter', 'false')
+  // Near the end the page can become too short to stay. The button is then lower, and still in view.
+  const closedAt = await top()
+  expect(closedAt).toBeGreaterThanOrEqual(start)
+  expect(closedAt).toBeLessThan(900 - 44)
+  await press('Space', 'true')
+  expect(await top()).toBe(closedAt)
+
+  // One with a full screen beneath it does not move at all.
+  const meters = fold(page, 'Meters')
+  await meters.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const before = (await meters.boundingBox())!.y
+  for (const _ of [1, 2]) {
+    await meters.click()
+    expect((await meters.boundingBox())!.y).toBeCloseTo(before, 0)
+  }
+})
+
+const goTo = async (page: Page, id: string, name: string) => {
+  await page.evaluate((to) => void (location.hash = to), `#/equipment/${id}`)
+  await page.getByRole('heading', { name, level: 1 }).waitFor()
+  await loaded(page)
+}
+it('D118: does not jump after Back to a page that has become shorter', async () => {
+  const page = await openUnit(genset)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  const left = await page.evaluate(() => scrollY)
+  await goTo(page, e.port, 'Port engine')
+  await fold(page, 'Service history').click()
+  await fold(page, 'Outstanding tasks').click()
+  await page.goBack()
+  await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
+  await loaded(page)
+  // The place it was left at is not there any more.
+  await settles(() => page.evaluate(() => Math.round(scrollY + innerHeight - document.documentElement.scrollHeight))).toBe(0)
+  expect(await page.evaluate(() => scrollY)).toBeLessThan(left - 100)
+  // With the mouse alone, as the wheel or a key ends the search for that place.
+  const button = (await fold(page, 'Service history').boundingBox())!
+  await page.mouse.click(button.x + 22, button.y + 22)
+  await settles(() => isOpen(page, 'Service history')).toBe('true')
+  await page.waitForTimeout(200)
+  expect((await fold(page, 'Service history').boundingBox())!.y).toBeCloseTo(button.y, 0)
+})
+
+it('D93, D118: Back opens the section of the text that was being read', async () => {
+  const text = await upload(app, 'Pump notes', 'pump.md', `See [the genset](#/equipment/${genset}).`, 'manual', 'text/markdown')
+  const task = await app.api.create('shipkeeperTasks', { title: 'Look at the pump', target: { kind: 'component', id: e.starboard } })
+  await app.api.ok('linkDocument', { ownerKind: 'task', ownerId: task, documentId: text })
+  const page = await openUnit(e.starboard)
+  await page.getByRole('button', { name: 'View Document: Pump notes' }).click()
+  await page.getByRole('dialog', { name: 'Pump notes' }).getByRole('link', { name: 'the genset' }).click()
+  await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
+  await loaded(page)
+  await fold(page, 'Documents').click()
+  await page.goBack()
+  await page.getByRole('dialog', { name: 'Pump notes' }).getByRole('link', { name: 'the genset' }).waitFor()
+  await page.keyboard.press('Escape')
+  await settles(() => page.getByRole('dialog').count()).toBe(0)
+  expect(await isOpen(page, 'Documents')).toBe('true')
+  await settles(() => page.getByRole('button', { name: 'View Document: Pump notes' }).evaluate((el) => el === document.activeElement)).toBe(true)
+})
+
+it.each(['blocked', 'nonsense'])('D118: works when the storage is %s', async (how) => {
+  const page = await openUnit(genset)
+  await page.context().addInitScript((blocked) => {
+    if (!blocked) return localStorage.setItem('shipkeeper:closed-sections', '{"unit/costs":[')
+    Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('Blocked', 'SecurityError') } })
+  }, how === 'blocked')
+  await page.reload()
+  await loaded(page)
+  for (const title of SECTIONS) expect(await isOpen(page, title), title).toBe('true')
+  await fold(page, 'Costs').click()
+  expect(await isOpen(page, 'Costs')).toBe('false')
+  await fold(page, 'Costs').click()
+  await block(page, 'Costs').getByText('$405.00').waitFor()
+})
+
+it('D118: shows in a closed section that it could not be loaded, and loads it again', async () => {
+  const page = await openUnit(genset)
+  for (const title of SECTIONS) await fold(page, title).click()
+  const REFUSED = ['**/history?*', '**/tasks/outstanding*', '**/upcoming*', '**/documents/related*', '**/resources/shipkeeperIncidents*', '**/resources/shipkeeperMeters*']
+  let failing = true
+  let refused = new Set<string>()
+  for (const path of REFUSED) await page.route(path, (route) => (failing ? (refused.add(path), route.fulfill({ status: 400, json: { code: 'refused', message: 'Refused for this test.' } })) : route.continue()))
+  await page.reload()
+  await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
+  for (const [title, what] of [
+    ['Meters', 'its meters'], ['Outstanding tasks', 'tasks'], ['Upcoming maintenance', 'upcoming maintenance'],
+    ['Service history', 'service history'], ['Incidents', 'the incidents'], ['Documents', 'documents'], ['Costs', 'costs']
+  ] as const) {
+    await block(page, title).getByRole('alert').getByText(`Could not load ${what}`, { exact: true }).waitFor()
+    expect(await isOpen(page, title), title).toBe('false')
+  }
+  expect([...refused].sort()).toEqual([...REFUSED].sort())
+  await picture(page, 'sections-failed-desktop')
+  failing = false
+  await block(page, 'Costs').getByRole('button', { name: 'Try again' }).click()
+  await settles(() => heading(page, 'Service history').textContent()).toBe('Service history9')
+  expect(await block(page, 'Costs').getByRole('alert').count()).toBe(0)
+  expect(await isOpen(page, 'Costs')).toBe('false')
+})
+
+it('D118: an action works in a closed section, and one that failed can still be seen', async () => {
+  const page = await openUnit(genset)
+  await page.route('**/records/meters/*/remove', (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Refused for this test.' } }))
+  await page.getByRole('button', { name: 'Actions for Genset hours' }).click()
+  await page.getByRole('menuitem', { name: 'Delete…' }).click()
+  await page.getByRole('button', { name: 'Delete meter' }).click()
+  const failure = block(page, 'Meters').getByRole('alert').getByText('Refused for this test.')
+  await failure.waitFor()
+  await fold(page, 'Meters').click()
+  expect(await failure.isVisible()).toBe(true)
+  expect(await page.getByRole('button', { name: 'Actions for Genset hours' }).count()).toBe(0)
+  // Near the foot of the screen, where showing the failure anew would scroll to it.
+  await page.setViewportSize({ width: 1440, height: 360 })
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.waitForTimeout(200)
+  const top = async () => Math.round((await fold(page, 'Meters').boundingBox())!.y)
+  const before = await top()
+  await page.evaluate(() => {
+    const scroll = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (how) {
+      document.body.dataset.scrolled = 'yes'
+      scroll.call(this, how)
+    }
+  })
+  for (const expanded of ['true', 'false']) {
+    // Not click(), which scrolls by itself.
+    const button = (await fold(page, 'Meters').boundingBox())!
+    await page.mouse.click(button.x + 22, button.y + 22)
+    expect(await isOpen(page, 'Meters')).toBe(expanded)
+    await page.waitForTimeout(100)
+    expect(await top()).toBe(before)
+    expect(await failure.count()).toBe(1)
+    expect(await page.evaluate(() => document.body.dataset.scrolled)).toBeUndefined()
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  await page.getByRole('button', { name: 'Add meter' }).click()
+  await page.getByRole('dialog', { name: 'Add a meter to Genset' }).getByRole('button', { name: 'Cancel' }).click()
+  await settles(() => page.getByRole('dialog').count()).toBe(0)
+  await fold(page, 'Incidents').click()
+  await page.getByRole('button', { name: 'Log incident' }).click()
+  await page.getByRole('dialog', { name: 'Log incident' }).getByRole('button', { name: 'Cancel' }).click()
+  await settles(() => page.getByRole('dialog').count()).toBe(0)
+  for (const title of ['Meters', 'Incidents']) expect(await isOpen(page, title), title).toBe('false')
+})
+
+it.each(['phone', 'tablet', 'desktop'] as Size[])('D118: lists retired parts only when asked, and counts what it lists, on a %s', async (size) => {
+  const page = await openUnit(genset, size)
+  expect(await showRetired(page).isChecked()).toBe(false)
+  expect(await parts(page)).toEqual(['Coolant pump', 'Exhaust elbow'])
+  expect(await heading(page, 'Parts').textContent()).toBe('Parts2')
+  await showRetired(page).scrollIntoViewIfNeeded()
+  await shot(page, `parts-off-${size}`)
+  const before = (await showRetired(page).boundingBox())!.y
+  await showRetired(page).check()
+  await settles(() => parts(page)).toEqual(['Coolant pump', 'Coolant pump, first', 'Exhaust elbow', 'Exhaust elbow, first'])
+  expect(await heading(page, 'Parts').textContent()).toBe('Parts4')
+  expect(await block(page, 'Parts').getByText('Retired', { exact: true }).count()).toBe(2)
+  expect((await showRetired(page).boundingBox())!.y).toBeCloseTo(before, 0)
+  await expectNoSideScroll(page)
+  await shot(page, `parts-on-${size}`)
+
+  // Back from one of them, for a look at the next.
+  await block(page, 'Parts').getByRole('link', { name: /^Coolant pump, first/ }).click()
+  await page.getByRole('heading', { name: 'Coolant pump, first', level: 1 }).waitFor()
+  await page.goBack()
+  await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
+  await loaded(page)
+  expect(await showRetired(page).isChecked()).toBe(true)
+  // With either of the two choices, the other stays.
+  await page.getByRole('switch', { name: 'Include subcomponents' }).click()
+  await settles(() => page.url()).toContain('exact=true')
+  expect(await showRetired(page).isChecked()).toBe(true)
+
+  // Another unit starts without them, and so does this one when it is opened again.
+  await block(page, 'Parts').getByRole('link', { name: /^Exhaust elbow, first/ }).click()
+  await page.getByRole('heading', { name: 'Exhaust elbow, first', level: 1 }).waitFor()
+  await block(page, 'Details').getByRole('link', { name: 'Genset', exact: true }).click()
+  await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
+  await loaded(page)
+  expect(await showRetired(page).isChecked()).toBe(false)
+  expect(await parts(page)).toHaveLength(2)
+})
+
+it('D118: starts without them for a unit chosen in the tree', async () => {
+  const page = await openUnit(genset)
+  await showRetired(page).check()
+  await settles(() => heading(page, 'Parts').textContent()).toBe('Parts4')
+  await page.getByRole('list', { name: 'Equipment', exact: true }).getByRole('link', { name: /^Oil cooler/ }).click()
+  await page.getByRole('heading', { name: 'Oil cooler', level: 1 }).waitFor()
+  expect(page.url()).not.toContain('retiredParts')
+  expect(await showRetired(page).isChecked()).toBe(false)
+})
+
+it('D118: says that parts are hidden when all of them are retired, also for a retired unit', async () => {
+  const page = await openUnit(cooler, 'phone')
+  await block(page, 'Parts').getByText('2 retired parts are hidden.').waitFor()
+  expect(await heading(page, 'Parts').textContent()).toBe('Parts0')
+  await shot(page, 'parts-all-retired-phone')
+  await showRetired(page).check()
+  await settles(() => parts(page)).toEqual(['Cooler cap', 'Cooler core'])
+  expect(await page.getByText('are hidden').count()).toBe(0)
+
+  // One that is retired together with its only part.
+  const { create, ok } = app.api
+  const at = { locationId: e.locations.salon, systemIds: [e.systems.ac] }
+  const fan = await create('shipkeeperComponents', { displayName: 'Cabin fan', ...at })
+  const motor = await create('shipkeeperComponents', { displayName: 'Fan motor', parentComponentId: fan, ...at })
+  for (const componentId of [motor, fan]) await ok('retireComponent', { componentId, expectedRevision: 1 })
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${fan}`)
+  await block(page, 'Parts').getByText('1 retired part is hidden.').waitFor()
+  await showRetired(page).check()
+  await settles(() => parts(page)).toEqual(['Fan motor'])
+
+  // No choice where there is nothing to choose.
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${motor}`)
+  await block(page, 'Parts').getByText('No parts recorded.').waitFor()
+  expect(await showRetired(page).count()).toBe(0)
+})
+
+it('D118: works for an account that can only read', async () => {
+  const page = await app.open(`#/equipment/${genset}`, { as: 'reader', size: 'phone' })
+  await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
+  await loaded(page)
+  await showRetired(page).check()
+  await settles(() => heading(page, 'Parts').textContent()).toBe('Parts4')
+  for (const title of SECTIONS) await fold(page, title).click()
+  for (const title of SECTIONS) expect(await isOpen(page, title), title).toBe('false')
+  for (const action of ['Add part', 'Add task', 'Add schedule', 'Record past service']) expect(await page.getByRole('link', { name: action }).count(), action).toBe(0)
+  await expectNoSideScroll(page)
+  await picture(page, 'sections-reader-phone')
+})

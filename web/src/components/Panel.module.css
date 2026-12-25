@@ -23,6 +23,17 @@
   min-height: 48px;
   padding-inline: var(--mantine-spacing-md);
 }
+/* The arrow of a section that can be closed, in line with the edge of its content. */
+.folding {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-inline-start: -12px;
+}
+.folding > button {
+  flex: none;
+}
 .link {
   display: inline-flex;
   align-items: center;
@@ -50,6 +61,6 @@
 .head + .body {
   padding-top: 0.25rem;
 }
-.head + div:not(.body) {
+.head + div:not(.body):not(:empty) {
   border-top: 1px solid var(--line);
 }

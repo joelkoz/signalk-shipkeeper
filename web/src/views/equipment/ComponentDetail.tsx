@@ -1,9 +1,9 @@
-import { Button, Menu, Switch, Text } from '@mantine/core'
+import { Button, Checkbox, Menu, Switch, Text } from '@mantine/core'
 import { IconChevronDown } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { useOperation, useRecord, useRecords } from '../../api/queries'
 import type { Component } from '../../api/types'
-import { type Search, link, navigate } from '../../app/router'
+import { type Search, link, listPart, navigate } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { Facts } from '../../components/Facts'
 import { Tag } from '../../components/labels'
@@ -12,7 +12,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
-import { QueryState } from '../../components/states'
+import { QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
 import { WorkRow } from '../../components/WorkRow'
@@ -34,7 +34,7 @@ type DetailSearch = Search<'component'>
 
 export function ComponentDetail({ id, search }: { id: string; search: DetailSearch }) {
   const component = useRecord('shipkeeperComponents', id)
-  const { exact: _, ...filters } = search
+  const filters = listPart('component', search)
   return (
     <QueryState query={component} what="this equipment" header={<PageHeader title="Equipment" back={{ label: 'Equipment', href: link('equipment', filters) }} />}>
       {(unit) => <Detail unit={unit} search={search} />}
@@ -44,12 +44,12 @@ export function ComponentDetail({ id, search }: { id: string; search: DetailSear
 
 function Detail({ unit, search }: { unit: Component; search: DetailSearch }) {
   const { canWrite } = useSession()
-  const { exact, ...filters } = search
+  const { exact } = search
+  const filters = listPart('component', search)
   const unitList = useRecords('shipkeeperComponents')
   const units = unitList.data
   const save = useSave()
   const identity = modelText(unit)
-  const parts = units?.filter((u) => u.parentComponentId === unit.id).sort((a, b) => a.displayName.localeCompare(b.displayName))
   return (
     <>
       <PageHeader
@@ -66,37 +66,7 @@ function Detail({ unit, search }: { unit: Component; search: DetailSearch }) {
         <SaveNotice save={save} />
         <Identity unit={unit} units={units} />
         <UnitMeters unit={unit} units={units} />
-        <Panel
-          title="Parts"
-          count={parts?.length}
-          flush
-          actions={
-            canWrite && unit.status === 'installed' && (
-              <Button variant="subtle" px="xs" component="a" href={link('newComponent', { parent: unit.id })}>
-                Add part
-              </Button>
-            )
-          }
-        >
-          <QueryState query={unitList} what="its parts">
-          {() => parts?.length ? (
-            <ul className={rows.list}>
-              {parts.map((p) => (
-                <li key={p.id}>
-                  <a className={rows.row} href={link('component', { id: p.id })}>
-                    <span className={rows.title}>{p.displayName}</span>
-                    <span className={rows.target}>
-                      {p.status === 'retired' && <Tag>Retired</Tag>} {[modelText(p), p.serialNumber && `S/N ${p.serialNumber}`].filter(Boolean).join(' · ')}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={classes.none}>No parts recorded.</p>
-          )}
-          </QueryState>
-        </Panel>
+        <Parts unit={unit} search={search} list={unitList} />
         <div className={classes.scope}>
           <Switch
             size="md"
@@ -112,6 +82,62 @@ function Detail({ unit, search }: { unit: Component; search: DetailSearch }) {
         <Related unit={unit} exact={exact === true} />
       </div>
     </>
+  )
+}
+
+/** The units it is made of. Those that were retired are there when someone asks (D118). */
+function Parts({ unit, search, list }: { unit: Component; search: DetailSearch; list: ReturnType<typeof useRecords<'shipkeeperComponents'>> }) {
+  const { canWrite } = useSession()
+  const all = list.data?.filter((u) => u.parentComponentId === unit.id).sort((a, b) => a.displayName.localeCompare(b.displayName))
+  const retired = all?.filter((p) => p.status === 'retired').length ?? 0
+  const parts = search.retiredParts ? all : all?.filter((p) => p.status !== 'retired')
+  return (
+    <Panel
+      title="Parts"
+      count={parts?.length}
+      flush
+      fold="unit/parts"
+      problem={<QueryProblem query={list} what="its parts" />}
+      actions={
+        canWrite && unit.status === 'installed' && (
+          <Button variant="subtle" px="xs" component="a" href={link('newComponent', { parent: unit.id })}>
+            Add part
+          </Button>
+        )
+      }
+    >
+      <QueryState query={list} what="its parts">
+        {() => (
+          <>
+            {retired > 0 && (
+              // Kept in the address, so that coming back from one of them finds the list as it was.
+              <Checkbox
+                className={classes.retired}
+                label="Show removed/retired"
+                checked={search.retiredParts ?? false}
+                onChange={(event) => navigate(link('component', { ...search, id: unit.id, retiredParts: event.currentTarget.checked || undefined }), { replace: true })}
+              />
+            )}
+            {parts!.length > 0 ? (
+              <ul className={rows.list} aria-label="Parts">
+                {parts!.map((p) => (
+                  <li key={p.id}>
+                    <a className={rows.row} href={link('component', { id: p.id })}>
+                      <span className={rows.title}>{p.displayName}</span>
+                      <span className={rows.target}>
+                        {p.status === 'retired' && <Tag>Retired</Tag>} {[modelText(p), p.serialNumber && `S/N ${p.serialNumber}`].filter(Boolean).join(' · ')}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={classes.none}>{retired === 0 ? 'No parts recorded.' : retired === 1 ? '1 retired part is hidden.' : `${retired} retired parts are hidden.`}</p>
+            )}
+          </>
+        )}
+      </QueryState>
+    </Panel>
   )
 }
 
@@ -165,14 +191,14 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
   return (
     <>
       <Listing
-        title="Outstanding tasks" query={work} what="tasks" total={work.data?.total} none="Nothing outstanding."
+        title="Outstanding tasks" fold="unit/tasks" query={work} what="tasks" total={work.data?.total} none="Nothing outstanding."
         all={link('work', { target, exact: onlyThis })}
         action={canWrite && installed && { short: 'Add', label: 'Add task', href: link('newTask', { for: target }) }}
       >
         {work.data?.items.map((item) => <WorkRow key={item.task.id} item={item} href={link('task', { id: item.task.id })} />)}
       </Listing>
       <Listing
-        title="Upcoming maintenance" query={upcoming} what="upcoming maintenance" total={upcoming.data?.length} none="Nothing coming up."
+        title="Upcoming maintenance" fold="unit/upcoming" query={upcoming} what="upcoming maintenance" total={upcoming.data?.length} none="Nothing coming up."
         all={link('upcoming', { show: 'all', component: unit.id, exact: onlyThis })}
         also={{ label: 'All schedules of this unit itself', href: link('schedules', { component: unit.id }) }}
         action={canWrite && installed && { short: 'Add', label: 'Add schedule', href: link('newSchedule', { target }) }}
@@ -180,7 +206,7 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
         {upcoming.data?.slice(0, SHOWN).map((item) => <ForecastRow key={item.forecast.definitionId} item={item} />)}
       </Listing>
       <Listing
-        title="Service history" query={history} what="service history" total={history.data?.total} none="No service has been recorded."
+        title="Service history" fold="unit/history" query={history} what="service history" total={history.data?.total} none="No service has been recorded."
         all={link('history', { component: unit.id, exact: onlyThis })}
         action={canWrite && { short: 'Record', label: 'Record past service', href: link('newService', { target }) }}
       >
@@ -189,9 +215,10 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
       <IncidentsPanel
         query={exact ? { componentId: unit.id } : { assemblyId: unit.id }} target={{ kind: 'component', id: unit.id }}
         none="Nothing went wrong with it, as far as is recorded." all={link('incidents', { component: unit.id, exact: onlyThis })}
+        fold="unit/incidents"
       />
-      <RelatedDocuments target={{ kind: 'component', id: unit.id }} exact={exact} />
-      <Panel title="Costs">
+      <RelatedDocuments target={{ kind: 'component', id: unit.id }} exact={exact} fold="unit/documents" />
+      <Panel title="Costs" fold="unit/costs" problem={<QueryProblem query={history} what="costs" />}>
         <QueryState query={history} what="costs" rows={1}>
           {({ costs, missingCosts, total }) => (
             <>
@@ -216,8 +243,9 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
   )
 }
 
-function Listing({ title, query, what, total, none, all, also, action, children }: {
+function Listing({ title, fold, query, what, total, none, all, also, action, children }: {
   title: string
+  fold: string
   query: Parameters<typeof QueryState<unknown>>[0]['query']
   what: string
   total: number | undefined
@@ -234,6 +262,8 @@ function Listing({ title, query, what, total, none, all, also, action, children 
       count={total}
       href={total ? all : undefined}
       flush
+      fold={fold}
+      problem={<QueryProblem query={query} what={what} />}
       actions={
         action && (
           <Button variant="subtle" px="xs" component="a" href={action.href} aria-label={action.label}>

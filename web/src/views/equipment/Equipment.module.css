@@ -193,6 +193,11 @@
 .meterActions {
   margin-inline-end: var(--mantine-spacing-xs);
 }
+/* Above the list of parts */
+.retired {
+  padding-inline: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--line);
+}
 /* The choice of Equipment or Models that is shown, marked like a tab in either theme */
 .shown {
   font-weight: 700;

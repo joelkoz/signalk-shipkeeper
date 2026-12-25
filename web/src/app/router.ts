@@ -61,6 +61,13 @@ export const equipmentSearch = {
   /** Installed units when left out. */
   status: oneOf(['retired', 'all'])
 }
+/** What the page of a unit shows. Another unit starts without them. */
+const unitSearch = {
+  /** Leaves out its parts. */
+  exact: flag,
+  /** Lists its retired parts too (D118). */
+  retiredParts: flag
+}
 const modelSearch = { search: text }
 const peopleSearch = { search: text }
 const documentSearch = {
@@ -119,11 +126,11 @@ export const ROUTES = {
   model: route('/equipment/models/:id', modelSearch),
   /** A meter belongs to a piece of equipment (D17), so its page is in Equipment. */
   meter: route('/equipment/meters/:id', equipmentSearch),
-  editComponent: route('/equipment/:id/edit', { exact: flag, ...equipmentSearch }),
+  editComponent: route('/equipment/:id/edit', { ...unitSearch, ...equipmentSearch }),
   changeModel: route('/equipment/:id/model'),
   retire: route('/equipment/:id/retire'),
   replace: route('/equipment/:id/replace'),
-  component: route('/equipment/:id', { exact: flag, ...equipmentSearch }),
+  component: route('/equipment/:id', { ...unitSearch, ...equipmentSearch }),
   schedules: route('/schedules', scheduleSearch),
   newSchedule: route('/schedules/new', { target: text, ...scheduleSearch }),
   reviewConflict: route('/schedules/:id/review'),
@@ -159,7 +166,7 @@ const PREFILL: Partial<Record<RouteName, string[]>> = {
   newService: ['schedule', 'target']
 }
 /** The filters of a page that belong to it, not to the list beside it. */
-const OWN: Partial<Record<RouteName, string[]>> = { ...PREFILL, component: ['exact'], editComponent: ['exact'] }
+const OWN: Partial<Record<RouteName, string[]>> = { ...PREFILL, component: Object.keys(unitSearch), editComponent: Object.keys(unitSearch) }
 const pick = (search: object, keys: string[] | undefined) => Object.fromEntries((keys ?? []).map((k) => [k, (search as Record<string, unknown>)[k]]))
 /** The values an add form starts with, which tell one add form from another. Empty for any other page. */
 export const prefillOf = (m: Match) => (PREFILL[m.name] ? JSON.stringify(pick(m.search, PREFILL[m.name])) : '')
@@ -428,7 +435,7 @@ function moved(previous: string, returning: boolean) {
 }
 const pathOf = (h: string) => h.split('?', 1)[0]
 
-/** Scrolls once the page is tall enough, unless the user scrolls first. */
+/** Scrolls once the page is tall enough, unless the user scrolls or presses something first. */
 function restoreScroll(top: number): () => void {
   const attempt = () => {
     scroller().scrollTop = top
@@ -437,12 +444,14 @@ function restoreScroll(top: number): () => void {
   const observer = new ResizeObserver(attempt)
   // A list that scrolls by itself can fill without changing the height of the page.
   const filled = new MutationObserver(attempt)
+  // A press can open or close something, which must not move what was pressed.
+  const USED = ['wheel', 'touchstart', 'pointerdown', 'keydown']
   const stop = () => {
     observer.disconnect()
     filled.disconnect()
-    for (const type of ['wheel', 'touchstart', 'keydown']) window.removeEventListener(type, stop)
+    for (const type of USED) window.removeEventListener(type, stop)
   }
-  for (const type of ['wheel', 'touchstart', 'keydown']) window.addEventListener(type, stop, { passive: true })
+  for (const type of USED) window.addEventListener(type, stop, { passive: true })
   observer.observe(document.body)
   filled.observe(document.body, { childList: true, subtree: true })
   return stop

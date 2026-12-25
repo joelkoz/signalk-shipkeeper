@@ -5,7 +5,8 @@ import type { RelatedDocument } from '../../api/types'
 import { link, useReading } from '../../app/router'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
-import { QueryState } from '../../components/states'
+import { QueryProblem, QueryState } from '../../components/states'
+import { setClosed } from '../../lib/closed-sections'
 import { capitalized } from '../../lib/files'
 import equipment from '../equipment/Equipment.module.css'
 import { dateWords } from '../history/ServiceText'
@@ -18,7 +19,7 @@ const NAMED = 3
 const LEADS = { pending: 'Open task', returned: 'Back in the forecast', canceled: 'Canceled task' }
 
 /** What there is to read about a unit or place: its manuals, and the documents of the work on it (D89). */
-export function RelatedDocuments({ target, exact = false }: { target: { kind: 'component' | 'system' | 'location'; id: string }; exact?: boolean }) {
+export function RelatedDocuments({ target, exact = false, fold }: { target: { kind: 'component' | 'system' | 'location'; id: string }; exact?: boolean; fold?: string }) {
   const { kind, id } = target
   const query = useOperation('listRelatedDocuments', { targetKind: kind, targetId: id, includeSubcomponents: !exact })
   const { data: units } = useRecords('shipkeeperComponents')
@@ -26,10 +27,11 @@ export function RelatedDocuments({ target, exact = false }: { target: { kind: 'c
   const [all, setAll] = useState<string | null>(null)
   // Going back to one that is open brings back the list it was opened from.
   const open = useReading()?.id
-  const beyond = query.data?.slice(SHOWN).some((r) => r.document.id === open)
+  const place = query.data?.findIndex((r) => r.document.id === open) ?? -1
   useEffect(() => {
-    if (beyond) setAll(id)
-  }, [beyond, id])
+    if (place >= SHOWN) setAll(id)
+    if (place >= 0 && fold) setClosed(fold, false)
+  }, [place, id, fold])
   const nameOf = (componentId: string) => units?.find((u) => u.id === componentId)?.displayName ?? '…'
   const uses = ({ manualFor, tasks }: RelatedDocument) => {
     const own = manualFor.some((m) => m.componentIds.includes(id))
@@ -45,7 +47,7 @@ export function RelatedDocuments({ target, exact = false }: { target: { kind: 'c
     return [...named.slice(0, NAMED), ...(named.length > NAMED ? [`and ${named.length - NAMED} more`] : [])]
   }
   return (
-    <Panel title="Documents" count={query.data?.length} flush>
+    <Panel title="Documents" count={query.data?.length} flush fold={fold} problem={<QueryProblem query={query} what="documents" />}>
       <QueryState query={query} what="documents">
         {(list) =>
           list.length === 0 ? (
