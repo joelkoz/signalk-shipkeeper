@@ -92,52 +92,55 @@ function Subcomponents({ unit, search, list }: { unit: Component; search: Detail
   const retired = all?.filter((p) => p.status === 'retired').length ?? 0
   const parts = search.retiredParts ? all : all?.filter((p) => p.status !== 'retired')
   return (
-    <Panel
-      title="Subcomponents"
-      count={parts?.length}
-      flush
-      // Its first name, "Parts", stays in what browsers and addresses hold.
-      fold="unit/parts"
-      problem={<QueryProblem query={list} what="its subcomponents" />}
-      option={
-        retired > 0 && (
-          // Kept in the address, so that coming back from one of them finds the list as it was.
-          <Checkbox
-            label="Show removed/retired"
-            checked={search.retiredParts ?? false}
-            onChange={(event) => navigate(link('component', { ...search, id: unit.id, retiredParts: event.currentTarget.checked || undefined }), { replace: true })}
-          />
-        )
-      }
-      actions={
-        canWrite && unit.status === 'installed' && (
-          <Button variant="subtle" px="xs" component="a" href={link('newComponent', { parent: unit.id })}>
-            Add component
-          </Button>
-        )
-      }
-    >
-      <QueryState query={list} what="its subcomponents">
-        {() =>
-          parts!.length > 0 ? (
-            <ul className={rows.list} aria-label="Subcomponents">
-              {parts!.map((p) => (
-                <li key={p.id}>
-                  <a className={rows.row} href={link('component', { id: p.id })}>
-                    <span className={rows.title}>{p.displayName}</span>
-                    <span className={rows.target}>
-                      {p.status === 'retired' && <Tag>Retired</Tag>} {[modelText(p), p.serialNumber && `S/N ${p.serialNumber}`].filter(Boolean).join(' · ')}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={classes.none}>{retired === 0 ? 'No subcomponents recorded.' : retired === 1 ? '1 retired subcomponent is hidden.' : `${retired} retired subcomponents are hidden.`}</p>
+    <div className={classes.subcomponents} data-choice={retired > 0 || undefined}>
+      <Panel
+        title="Subcomponents"
+        count={parts?.length}
+        flush
+        // Its first name, "Parts", stays in what browsers and addresses hold.
+        fold="unit/parts"
+        problem={<QueryProblem query={list} what="its subcomponents" />}
+        option={
+          retired > 0 && (
+            // Kept in the address, so that coming back from one of them finds the list as it was.
+            <Checkbox
+              label="Show removed/retired"
+              checked={search.retiredParts ?? false}
+              onChange={(event) => navigate(link('component', { ...search, id: unit.id, retiredParts: event.currentTarget.checked || undefined }), { replace: true })}
+            />
           )
         }
-      </QueryState>
-    </Panel>
+        actions={
+          canWrite && unit.status === 'installed' && (
+            <Button variant="subtle" px="xs" component="a" href={link('newComponent', { parent: unit.id })} aria-label="Add component">
+              <span className={classes.whole}>Add component</span>
+              <span className={classes.short}>Add</span>
+            </Button>
+          )
+        }
+      >
+        <QueryState query={list} what="its subcomponents">
+          {() =>
+            parts!.length > 0 ? (
+              <ul className={rows.list} aria-label="Subcomponents">
+                {parts!.map((p) => (
+                  <li key={p.id}>
+                    <a className={rows.row} href={link('component', { id: p.id })}>
+                      <span className={rows.title}>{p.displayName}</span>
+                      <span className={rows.target}>
+                        {p.status === 'retired' && <Tag>Retired</Tag>} {[modelText(p), p.serialNumber && `S/N ${p.serialNumber}`].filter(Boolean).join(' · ')}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={classes.none}>{retired === 0 ? 'No subcomponents recorded.' : retired === 1 ? '1 retired subcomponent is hidden.' : `${retired} retired subcomponents are hidden.`}</p>
+            )
+          }
+        </QueryState>
+      </Panel>
+    </div>
   )
 }
 

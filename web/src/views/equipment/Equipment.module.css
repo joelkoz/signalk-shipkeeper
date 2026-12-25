@@ -193,6 +193,33 @@
 .meterActions {
   margin-inline-end: var(--mantine-spacing-xs);
 }
+/* The button in the heading is shorter where the whole text has no room beside the name and,
+   if some were retired, the choice to show those. That goes beneath them at the same width,
+   less the borders (.option in Panel.module.css). Closing the section takes the choice away
+   but leaves the button as it was, so that nothing changes under the pointer. */
+.subcomponents {
+  container: subcomponents / inline-size;
+  min-width: 0;
+}
+.short {
+  display: none;
+}
+@container subcomponents (max-width: 37.6rem) {
+  [data-choice] .whole {
+    display: none;
+  }
+  [data-choice] .short {
+    display: inline;
+  }
+}
+@container subcomponents (max-width: 24.5rem) {
+  .whole {
+    display: none;
+  }
+  .short {
+    display: inline;
+  }
+}
 /* The choice of Equipment or Models that is shown, marked like a tab in either theme */
 .shown {
   font-weight: 700;
