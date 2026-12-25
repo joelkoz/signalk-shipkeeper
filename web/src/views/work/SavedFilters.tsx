@@ -5,7 +5,7 @@ import { useConfirm } from '../../components/confirm'
 import { FormDialog, useFormDialog, useUnsavedInDialog } from '../../components/FormDialog'
 import { Tag } from '../../components/labels'
 import { uuid } from '../../lib/uuid'
-import { type WorkSearch, filtersOf, fromCriteria, hasFilters, sameFilters, toCriteria } from './criteria'
+import { type WorkSearch, applied, comparable, filtersOf, fromCriteria, hasFilters, narrowingOf, sameFilters, toCriteria } from './criteria'
 import type { PreferencesState, SavedFilter } from './preferences'
 import classes from './SavedFilters.module.css'
 
@@ -21,15 +21,18 @@ export function SavedFilters({ search, preferences, onApply }: {
   const [naming, setNaming] = useState<SavedFilter | 'new' | null>(null)
   const { savedFilters, defaultFilterId } = preferences.value
   const { update } = preferences
-  const current = filtersOf(search)
+  const current = narrowingOf(search)
   const active = savedFilters.find((f) => f.id === search.saved)
-  const changed = active !== undefined && !sameFilters(current, fromCriteria(active.criteria))
+  const stored = fromCriteria(active?.criteria ?? {})
+  /** What Update would save. */
+  const updated = comparable(current, stored)
+  const changed = active !== undefined && !sameFilters(updated, stored)
   const edit = (id: string, change: Partial<SavedFilter>) =>
     update((p) => ({ ...p, savedFilters: p.savedFilters.map((f) => (f.id === id ? { ...f, ...change } : f)) }))
 
-  async function name(text: string, asDefault: boolean) {
+  async function name(text: string, { asDefault, withSearch }: Choices) {
     if (naming !== 'new') return await edit(naming!.id, { name: text })
-    const filter: SavedFilter = { id: uuid(), name: text, criteria: toCriteria(current) }
+    const filter: SavedFilter = { id: uuid(), name: text, criteria: toCriteria(withSearch ? current : filtersOf(current)) }
     const saved = await update((p) => ({
       ...p,
       savedFilters: [...p.savedFilters, filter],
@@ -68,7 +71,7 @@ export function SavedFilters({ search, preferences, onApply }: {
             <Menu.Item
               key={f.id}
               className={classes.item}
-              onClick={() => onApply({ ...fromCriteria(f.criteria), saved: f.id })}
+              onClick={() => onApply({ ...applied(fromCriteria(f.criteria), current, stored), saved: f.id })}
               leftSection={f.id === active?.id && !changed ? <IconCheck size={18} aria-hidden /> : <span className={classes.gap} />}
               rightSection={f.id === defaultFilterId && <Tag>Default</Tag>}
             >
@@ -77,7 +80,7 @@ export function SavedFilters({ search, preferences, onApply }: {
           ))}
           <Menu.Divider />
           {changed && (
-            <Menu.Item className={classes.item} onClick={() => void edit(active.id, { criteria: toCriteria(current) })}>
+            <Menu.Item className={classes.item} disabled={!hasFilters(updated)} onClick={() => void edit(active.id, { criteria: toCriteria(updated) })}>
               Update “{active.name}”
             </Menu.Item>
           )}
@@ -117,21 +120,32 @@ export function SavedFilters({ search, preferences, onApply }: {
         ))}
       </Modal>
       <FormDialog opened={naming !== null} onClose={() => setNaming(null)} title={naming === 'new' ? 'Save these filters' : 'Rename filter'}>
-        {naming && <NameForm initial={naming === 'new' ? null : naming.name} onSave={name} onClose={() => setNaming(null)} />}
+        {naming && <NameForm initial={naming === 'new' ? null : naming.name} search={current.search} searchOnly={!hasFilters(filtersOf(current))} onSave={name} onClose={() => setNaming(null)} />}
       </FormDialog>
     </>
   )
 }
 
-function NameForm({ initial, onSave, onClose }: {
+interface Choices {
+  asDefault: boolean
+  /** Saves the search text with the filters. */
+  withSearch: boolean
+}
+
+function NameForm({ initial, search, searchOnly, onSave, onClose }: {
   /** Null for a new filter. */
   initial: string | null
+  /** The text searched for now. */
+  search?: string
+  /** No filter is set besides the text, so there is nothing to save without it. */
+  searchOnly: boolean
   /** False if it could not be saved. */
-  onSave(name: string, asDefault: boolean): Promise<boolean>
+  onSave(name: string, choices: Choices): Promise<boolean>
   onClose(): void
 }) {
   const [name, setName] = useState(initial ?? '')
   const [asDefault, setAsDefault] = useState(false)
+  const [withSearch, setWithSearch] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const dialog = useFormDialog()
@@ -143,7 +157,7 @@ function NameForm({ initial, onSave, onClose }: {
         event.preventDefault()
         if (!name.trim()) return setError('Enter a name')
         setBusy(true)
-        void onSave(name.trim(), asDefault).then((saved) => {
+        void onSave(name.trim(), { asDefault, withSearch }).then((saved) => {
           if (saved) return onClose()
           setBusy(false)
           setError('This could not be saved. Try again.')
@@ -152,6 +166,16 @@ function NameForm({ initial, onSave, onClose }: {
     >
       <Stack>
         <TextInput label="Name" value={name} error={error} onChange={(event) => setName(event.currentTarget.value)} data-autofocus />
+        {initial === null && search !== undefined && (
+          <Checkbox
+            className={classes.text}
+            label={`Include the search text “${search}”`}
+            description={searchOnly && 'No filter is set, so the text is all there is to save.'}
+            checked={withSearch}
+            disabled={searchOnly}
+            onChange={(event) => setWithSearch(event.currentTarget.checked)}
+          />
+        )}
         {initial === null && (
           <Checkbox label="Use when opening Tasks" checked={asDefault} onChange={(event) => setAsDefault(event.currentTarget.checked)} />
         )}

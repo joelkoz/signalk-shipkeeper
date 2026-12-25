@@ -2,6 +2,7 @@ import { type ReactNode, memo } from 'react'
 import type { TaskItem } from '../api/types'
 import { progressText } from '../lib/words'
 import { DueText } from './DueText'
+import { FoundIn } from './FoundIn'
 import { PriorityLabel, SeverityLabel, StatusLabel, Tag } from './labels'
 import classes from './Row.module.css'
 
@@ -33,6 +34,7 @@ export const WorkRow = memo(function WorkRow({ item, href, selected, hideStatus,
           <DueText due={task.due} evaluation={evaluation} />
         </span>
       )}
+      <FoundIn excerpts={item.foundIn} />
     </a>
   )
 })

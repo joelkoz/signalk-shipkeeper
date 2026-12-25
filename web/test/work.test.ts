@@ -44,6 +44,40 @@ describe('saved filters (D60)', () => {
   it('keeps the view out of the criteria', () => {
     expect(criteria.filtersOf({ status: 'due', view: 'flat', saved: 'x' })).toEqual({ status: 'due' })
   })
+
+  describe('with search text', () => {
+    const { applied, comparable, fromCriteria, hasFilters, narrowingOf, sameFilters, toCriteria } = criteria
+    const same = (current: object, saved: object) => sameFilters(comparable(current, saved), saved)
+    it('counts text as something that narrows the list, but not spaces', () => {
+      expect([hasFilters({ search: 'oil' }), hasFilters({ search: '  ' }), hasFilters({ view: 'flat', saved: 'x', all: true })]).toEqual([true, false, false])
+      expect(narrowingOf({ search: ' oil filter ', status: 'due', saved: 'x' })).toEqual({ status: 'due', search: 'oil filter' })
+    })
+    it('stores the text only when it is given, and reads what was stored before', () => {
+      expect(toCriteria({ status: 'due', search: 'oil' })).toEqual({ status: 'due', search: 'oil' })
+      expect(toCriteria({ status: 'due' })).toEqual({ status: 'due' })
+      expect(fromCriteria({ status: 'due', search: 'oil' })).toEqual({ status: 'due', search: 'oil' })
+      expect(fromCriteria({ status: 'due' })).toEqual({ status: 'due' })
+    })
+    it('ignores stored text that is unusable, and keeps the rest of the filter', () => {
+      for (const search of [null, 3, '', ' ', {}]) {
+        const [filter] = parsePreferences({ savedFilters: [{ id: 'a', name: 'Due', criteria: { status: 'due', search } }] }).savedFilters
+        expect(fromCriteria(filter!.criteria)).toEqual({ status: 'due' })
+      }
+    })
+    it('compares the text only with a filter that has one, and never adds it to another', () => {
+      expect(same({ status: 'due', search: 'oil' }, { status: 'due' })).toBe(true)
+      expect(same({ status: 'due', search: 'oil' }, { status: 'due', search: 'oil' })).toBe(true)
+      expect(same({ status: 'due', search: 'belt' }, { status: 'due', search: 'oil' })).toBe(false)
+      expect(same({ status: 'due' }, { status: 'due', search: 'oil' })).toBe(false)
+      expect(comparable({ status: 'overdue', search: 'oil' }, { status: 'due' })).toEqual({ status: 'overdue' })
+    })
+    it('keeps text that was typed when a filter without any is applied, but not text of the filter before', () => {
+      expect(applied({ status: 'due' }, { search: 'oil' }, {})).toEqual({ status: 'due', search: 'oil' })
+      expect(applied({ status: 'due' }, { search: 'belt' }, { search: 'oil' })).toEqual({ status: 'due', search: 'belt' })
+      expect(applied({ status: 'due' }, { search: 'oil' }, { search: 'oil' }).search).toBeUndefined()
+      expect(applied({ status: 'due', search: 'zinc' }, { search: 'oil' }, {})).toEqual({ status: 'due', search: 'zinc' })
+    })
+  })
 })
 
 describe('preferences (D61)', () => {

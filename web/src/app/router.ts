@@ -44,7 +44,7 @@ export const workSearch = {
   exact: flag,
   /** Lists canceled work instead of outstanding work. */
   state: oneOf(['canceled']),
-  /** Canceled work only. */
+  /** Words to look for, on top of the filters. */
   search: text,
   /** Every task, even when a saved filter is the default. */
   all: flag,

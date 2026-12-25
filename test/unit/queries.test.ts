@@ -114,6 +114,22 @@ describe('work list', () => {
     const all = q.work({ status: 'overdue' })
     expect([all.total, all.items.filter((i) => i.matches).length, all.items.length]).toEqual([3, 3, 4])
   })
+
+  it('D100, D63: a search adds the job of a match for context, without counting or explaining it', () => {
+    const job = task('Annual service', { notes: 'Order early' })
+    task('Impeller', { parentTaskId: job, notes: 'Grease it' })
+    task('Belts', { parentTaskId: job, description: 'Grease the tensioner' })
+    task('Zincs', { parentTaskId: job })
+    task('Grease the winches')
+    const pages = [1, 2, 3].map((page) => q.work({ search: 'grease' }, { page, pageSize: 1 }))
+    expect(pages.map((p) => p.total)).toEqual([3, 3, 3])
+    const rows = pages.flatMap((p) => p.items.map((i) => [i.task.title, i.matches, i.foundIn?.map((f) => f.field)]))
+    expect(rows.filter(([, matches]) => !matches)).toEqual([['Annual service', false, undefined], ['Annual service', false, undefined]])
+    expect(rows.filter(([, matches]) => matches).sort()).toEqual([['Belts', true, ['description']], ['Grease the winches', true, undefined], ['Impeller', true, ['notes']]])
+    // On top of a filter, and with the job itself found.
+    expect(q.work({ search: 'grease', status: 'overdue' }).total).toBe(0)
+    expect(q.work({ search: 'annual early' })).toMatchObject({ total: 1, items: [{ matches: true, foundIn: [{ field: 'notes' }] }] })
+  })
 })
 
 describe('history', () => {

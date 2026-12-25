@@ -15,7 +15,7 @@ export interface SavedFilter {
   /** Unique among this account's filters. */
   id: string
   name: string
-  /** Filters only. The sort is kept apart. */
+  /** The filters, and the search text if that was saved too. The sort is kept apart. */
   criteria: Criteria
 }
 /** One set for each account, or for each browser and server without one. They never grant access or change shared work. */

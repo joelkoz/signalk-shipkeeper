@@ -178,9 +178,9 @@ it('D94: returns to its place beside a task that was opened by a link in another
   const page = await open('desktop')
   await toEnd(page, COUNT)
   const steps = (await all()).filter((i) => i.task.parentTaskId === section)
-  await row(page, steps[3].task.id).evaluate((e) => e.scrollIntoView({ block: 'center' }))
-  await row(page, steps[3].task.id).getByRole('link').first().click()
-  await page.getByRole('heading', { level: 1, name: steps[3].task.title }).waitFor()
+  await row(page, steps[2].task.id).evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await row(page, steps[2].task.id).getByRole('link').first().click()
+  await page.getByRole('heading', { level: 1, name: steps[2].task.title }).waitFor()
   // The job is in sight as well, so the list does not move.
   const place = await scroller(page, 'place')
   await page.locator(`[data-detail-pane] a[href*="${section}"]`).first().click()

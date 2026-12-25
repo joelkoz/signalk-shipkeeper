@@ -6,6 +6,7 @@ import { useRecords } from '../../api/queries'
 import type { TaskItem } from '../../api/types'
 import { here, link, listPlace, navigate } from '../../app/router'
 import { GrowingList } from '../../components/GrowingList'
+import { LateInput } from '../../components/LateInput'
 import { ListBody } from '../../components/ListBody'
 import { useFirstOpen } from '../../components/ListDetail'
 import { ActiveFilters } from '../../components/ListTools'
@@ -15,7 +16,7 @@ import { Panel } from '../../components/Panel'
 import { EmptyState, LoadingState, QueryState } from '../../components/states'
 import { ViewControl } from '../../components/useNodes'
 import { useSession } from '../../session/session'
-import { type Filters, type WorkSearch, describe, filtersOf, hasFilters, toArguments } from './criteria'
+import { type Narrowing, type WorkSearch, describe, filtersOf, hasFilters, narrowingOf, toArguments } from './criteria'
 import { FilterPanel } from './Filters'
 import type { PreferencesState, WorkSort } from './preferences'
 import { SavedFilters } from './SavedFilters'
@@ -48,7 +49,8 @@ export function WorkList({ search, preferences, selected, waiting }: {
   const growing = useGrowing('listOutstandingTasks', args, idOf, () => listPlace(listed)?.count, { enabled: !waiting, keepPrevious: true })
   const work = growing.query
   const filters = filtersOf(search)
-  const active = describe(filters, { parties, targets })
+  const narrowing = narrowingOf(search)
+  const active = describe(narrowing, { parties, targets })
   // The task viewed last can be further down than was read.
   const last = useLastTask(
     waiting || work.isPlaceholderData ? undefined : work.data?.items.filter((i) => i.matches).map(idOf),
@@ -59,8 +61,10 @@ export function WorkList({ search, preferences, selected, waiting }: {
 
   /** Stays on the open task, so changing filters beside it does not close it. */
   const to = (next: WorkSearch) => here({ ...next, all: hasFilters(next) ? undefined : true })
-  const go = (next: WorkSearch) => navigate(to({ view: search.view, saved: search.saved, ...next }), { replace: true })
-  const without = (key: keyof Filters) => {
+  /** Filters are replaced as a whole. The search text stays unless `next` names it. */
+  const go = (next: WorkSearch) => navigate(to({ view: search.view, saved: search.saved, search: narrowing.search, ...next }), { replace: true })
+  const clear = () => go({ saved: undefined, search: undefined })
+  const without = (key: keyof Narrowing) => {
     go({ ...filters, [key]: undefined, ...(key === 'target' ? { exact: undefined } : {}) })
   }
   const setSort = (next: WorkSort) => void preferences.update((p) => ({ ...p, sort: next }))
@@ -68,9 +72,12 @@ export function WorkList({ search, preferences, selected, waiting }: {
   const list = (
     <Panel flush fill>
       <div className={classes.tools}>
-        <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
-          Filters{active.length ? ` (${active.length})` : ''}
-        </Button>
+        <div className={classes.find}>
+          <LateInput type="search" className={classes.search} aria-label="Search tasks" placeholder="Search titles, equipment and notes" value={narrowing.search ?? ''} onCommit={(text) => go({ ...filters, search: text || undefined })} />
+          <Button variant="default" onClick={() => setFiltering(true)} leftSection={<IconFilter size={18} aria-hidden />}>
+            Filters{active.length ? ` (${active.length})` : ''}
+          </Button>
+        </div>
         <SavedFilters search={search} preferences={preferences} onApply={go} />
         <NativeSelect
           aria-label="Sort"
@@ -81,7 +88,7 @@ export function WorkList({ search, preferences, selected, waiting }: {
         />
         <ViewControl view={search.view} onChange={(view) => navigate(to({ ...search, view }), { replace: true })} />
       </div>
-      <ActiveFilters filters={active.map(({ key, text }) => ({ key, text, remove: () => without(key) }))} onClear={() => go({ saved: undefined })} />
+      <ActiveFilters filters={active.map(({ key, text }) => ({ key, text, remove: () => without(key) }))} onClear={clear} />
       {waiting ? (
         <LoadingState label="Loading tasks" rows={6} />
       ) : (
@@ -96,7 +103,7 @@ export function WorkList({ search, preferences, selected, waiting }: {
               </Text>
               <ListBody listed={listed}>
                 {page.items.length === 0 ? (
-                  <NoTasks filtered={active.length > 0} onClear={() => go({ saved: undefined })} />
+                  <NoTasks filtered={active.length > 0} onClear={clear} />
                 ) : (
                   <GrowingList list={growing} listed={listed} what="tasks">
                     <WorkRows page={page} search={search} selected={selected} />
@@ -141,5 +148,5 @@ export function WorkList({ search, preferences, selected, waiting }: {
 
 function NoTasks({ filtered, onClear }: { filtered: boolean; onClear(): void }) {
   if (!filtered) return <EmptyState title="No outstanding tasks" />
-  return <EmptyState title="No tasks match these filters" action={<Button variant="default" onClick={onClear}>Show all outstanding tasks</Button>} />
+  return <EmptyState title="No tasks match" action={<Button variant="default" onClick={onClear}>Show all outstanding tasks</Button>} />
 }

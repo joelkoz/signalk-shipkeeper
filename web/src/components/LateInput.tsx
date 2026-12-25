@@ -12,6 +12,7 @@ const PAUSE_MS = 350
 export function LateInput({ value, onCommit, ...props }: Omit<TextInputProps, 'value' | 'onChange' | 'onBlur'> & { value: string; onCommit(value: string): void }) {
   const [text, setText] = useState(value)
   const committed = useRef(value)
+  /** Set only while something typed has not been reported yet. */
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const commit = useRef(onCommit)
   commit.current = onCommit
@@ -20,13 +21,15 @@ export function LateInput({ value, onCommit, ...props }: Omit<TextInputProps, 'v
     // comes back trimmed, and replacing it would swallow a space while someone types.
     if (value.trim() === committed.current.trim()) return
     committed.current = value
-    setText(value)
+    // Someone is typing, as when a default filter arrives late. Their text is reported in a moment, and takes its place.
+    if (timer.current === undefined) setText(value)
   }, [value])
   useEffect(() => () => clearTimeout(timer.current), [])
   const search = props.type === 'search'
   const send = (typed: string) => {
     const next = search ? typed.trim() : typed
     clearTimeout(timer.current)
+    timer.current = undefined
     if (next === committed.current) return
     committed.current = next
     commit.current(next)

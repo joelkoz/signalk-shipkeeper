@@ -18,7 +18,7 @@ import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { EmptyState, QueryState } from '../../components/states'
 import { formatInstant } from '../../lib/dates'
-import { type Filters, type WorkSearch, describe, filtersOf, toCanceledArguments } from './criteria'
+import { type Filters, type WorkSearch, describe, filtersOf, hasFilters, toCanceledArguments } from './criteria'
 import { FilterPanel } from './Filters'
 import { CANCELED } from './TaskDetail'
 import { useLastTask } from './useLastTask'
@@ -37,17 +37,18 @@ export function CanceledList({ search, selected }: { search: WorkSearch; selecte
   const canceled = growing.query
   const { status: _status, ...filters } = filtersOf(search)
   const text = search.search
-  const last = useLastTask(canceled.data?.items.map(idOf), !text && describe(filters, {}).length === 0, (task) => task.state === 'canceled')
+  const narrowing = { ...filters, search: text }
+  const last = useLastTask(canceled.data?.items.map(idOf), !hasFilters(narrowing), (task) => task.state === 'canceled')
   useFirstOpen(last.listed, (id) => link('task', { ...search, id }), last.elsewhere)
 
   /** Stays on the open task, so changing the list beside it does not close it. */
   const to = (next: WorkSearch) => here({ ...next, state: 'canceled' as const })
   const go = (next: WorkSearch) => navigate(to(next), { replace: true })
   const change = (next: Filters) => go({ ...next, search: text })
-  const active = [
-    ...(text ? [{ key: 'search', text: `“${text}”`, remove: () => go(filters) }] : []),
-    ...describe(filters, { parties, targets }).map((f) => ({ ...f, remove: () => change({ ...filters, [f.key]: undefined, ...(f.key === 'target' ? { exact: undefined } : {}) }) }))
-  ]
+  const active = describe(narrowing, { parties, targets }).map((f) => ({
+    ...f,
+    remove: () => go({ ...narrowing, [f.key]: undefined, ...(f.key === 'target' ? { exact: undefined } : {}) })
+  }))
   const list = (
     <Panel flush fill>
       <Tools>

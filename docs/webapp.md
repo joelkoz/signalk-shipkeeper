@@ -233,15 +233,24 @@ Priority asks "How soon do you want to do it?" It is the owner's choice, whateve
 
 ## Saved task filters (D60)
 
-Let users save the current filter combination under a name, apply it, rename it, update its criteria or delete it. Store filter criteria only. Show the active filters and make temporary changes without overwriting the saved view. Require an explicit save to update it.
+Let users save the current filter combination under a name, apply it, rename it, update its criteria or delete it. Store the filters, and the search text only if asked to. Show the active filters and make temporary changes without overwriting the saved view. Require an explicit save to update it.
 
 - Opening Tasks from the main navigation applies the designated default, or shows all outstanding tasks if none is set. Choosing a new default replaces the previous one. Clearing the designation or deleting the default leaves no default.
 - Dashboard links and other explicitly filtered links use exactly the requested filters. Back navigation restores the previous view. Neither action changes the default.
-- Provide **Clear filters** to see all outstanding tasks immediately while leaving the default intact. Keep the D59 sort when switching views.
+- Provide **Clear filters** to see all outstanding tasks immediately while leaving the default intact. It clears the search text too. Keep the D59 sort when switching views.
+
+The search box looks for its words in the title, the target, the description and the notes (D100), on top of the filters. A row says where the words were found if it does not show them. The text is one of the active filters, with a label that removes it. Changing the filters, the sort or the view keeps it, and so does opening a task and coming back.
+
+- With text in the box, the dialog that saves a filter offers **Include the search text**, checked at first. Text can be saved without any filter. It is then all there is to save, so the box stays checked.
+- Applying a filter that has text fills the search box. Applying one without leaves text that someone typed, and removes text that came with the filter applied before.
+- The text counts for **(changed)** and **Update** only if the saved filter has text itself. Updating another one never adds it. Nothing can be saved or updated to an empty filter.
+- An address with only search text is explicitly filtered, so the default does not replace it. Emptying the box does not bring the default back.
 
 ### Saved filter acceptance
 
 Save Critical Repairs with category repair and severity critical. Make it the default, switch to due status first and reopen Tasks. Verify both criteria and the sort. Clear filters and verify all outstanding tasks appears. Add a new critical repair and reopen Tasks. Verify the new task appears in the default view. Delete that view and reopen Tasks. Verify all outstanding tasks appear, still sorted by due status first.
+
+Search for a word on top of a filter. Save it once without the text and once with it. Change the text and verify that only the second is called changed. Apply each and check the search box. Save text alone, make it the default and reopen Tasks. Empty the box and verify all outstanding tasks appear.
 
 ## Task list preferences (D61)
 

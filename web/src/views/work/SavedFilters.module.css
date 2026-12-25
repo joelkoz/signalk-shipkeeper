@@ -2,6 +2,10 @@
   min-height: 44px;
   font-size: 1rem;
 }
+/* The search text can be one long word. */
+.text {
+  overflow-wrap: anywhere;
+}
 .gap {
   display: inline-block;
   width: 18px;

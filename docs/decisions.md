@@ -723,6 +723,8 @@ The owner identified the original purchase survey as an initial equipment source
 
 **Decision.** The owner selected C. Save named combinations of task filters and allow one optional default. Keep the remembered sort independent under D59. See [saved task filters](webapp.md#saved-task-filters-d60).
 
+Amended by the owner on December 24, 2026: Tasks has a search box like the other lists, and its text works on top of the filters. A saved filter can include the text, by a check box when it is saved. This was settled during implementation: a filter saved without it leaves alone what someone typed, but text that came with one saved filter goes when another is applied.
+
 ## D61 · Task list preferences by Signal K account (accepted)
 
 **Question.** Where should ShipKeeper keep saved filters, default views and sort preferences?
@@ -1205,7 +1207,7 @@ A keeps missing what is written in another order. C always finds something, but 
 
 **Decision.** Every search takes its text as words. Each must occur, as a word or as part of a longer one, in any order and in any of the fields searched, ignoring case. One word can be in the title and another in the notes. An accent is found whether it is part of its letter or a character of its own. The rest:
 
-- The history searches the title, the name of the target, the description, the task's notes and the notes on the service. Tasks that are open or canceled are searched the same way, canceled ones also by their reason. Exports by filter hold what the filter finds, so they follow.
+- The history searches the title, the name of the target, the description, the task's notes and the notes on the service. Tasks that are open or canceled are searched the same way, canceled ones also by their reason. The webapp has offered this for open tasks since December 24, 2026. Exports by filter hold what the filter finds, so they follow.
 - A match in a field that the list does not show would look like a mistake. The result names the field and gives the text around the words, and the webapp shows that in the row. A match in the title or the name of the target needs none.
 - People are not searched. Who did the work and who it is assigned to are filters of their own.
 - Finding equipment still leaves out retired units unless asked, because most questions are about what is on board. The result now says how many matches it left out, by status, so that a unit that was replaced is not taken for one that never existed.
