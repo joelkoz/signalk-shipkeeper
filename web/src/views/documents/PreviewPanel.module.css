@@ -15,6 +15,7 @@
   object-fit: contain;
   background: #fff;
   border-radius: var(--mantine-radius-sm);
+  cursor: pointer;
 }
 .image img[data-vector] {
   height: 125px;

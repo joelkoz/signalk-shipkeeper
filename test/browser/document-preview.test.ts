@@ -180,6 +180,43 @@ it.each(ALL.flatMap((size) => [[size, 'Light'], [size, 'Dark']] as const))('D117
   await page.getByRole('dialog', { name: title }).getByText('2400 × 1600 pixels').waitFor()
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await hasFocus(view(page, title))
+
+  // The thumbnail opens it too, but not the empty space beside it, and it is no second stop for the keyboard.
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  expect(await image.evaluate((e) => [getComputedStyle(e).cursor, getComputedStyle(e.parentElement!).cursor, (e as HTMLElement).tabIndex])).toEqual(['pointer', 'auto', -1])
+  expect(await preview(page).getByRole('button').count()).toBe(1)
+  const { x, y, width } = await box(image)
+  const press = (at: number) => (size === 'phone' ? page.touchscreen.tap(at, y + 60) : page.mouse.click(at, y + 60))
+  await press(x + width + 20)
+  // Long enough for a dialog that should not be there.
+  await page.waitForTimeout(200)
+  expect(await page.getByRole('dialog').count()).toBe(0)
+  await press(x + width / 2)
+  await page.getByRole('dialog', { name: title }).getByText('2400 × 1600 pixels').waitFor()
+  expect(await page.getByRole('dialog').count()).toBe(1)
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await hasFocus(view(page, title))
+})
+
+it.each(['desktop', 'phone'] as const)('D117: opens the viewer once for a double click on the thumbnail, on a %s', async (size) => {
+  const title = `Twice ${size}`
+  const page = await app.open(`#/documents/${await photo(title, png(4000, 3000))}`, { size })
+  const image = preview(page).getByRole('img', { name: title })
+  const shown = page.getByRole('dialog', { name: title }).getByRole('group', { name: 'Image' }).getByRole('img')
+  for (const pause of [50, 200, 350]) {
+    await image.waitFor()
+    const { x, y, width, height } = await box(image)
+    await page.mouse.click(x + width / 2, y + height / 2)
+    await page.waitForTimeout(pause)
+    await page.mouse.click(x + width / 2, y + height / 2)
+    await shown.waitFor()
+    await page.waitForTimeout(300)
+    // Neither closed again nor enlarged.
+    expect([pause, await shown.getAttribute('data-click')]).toEqual([pause, 'enlarge'])
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+  }
 })
 
 it('D117: keeps the proportions of any image, within the panel, and enlarges only a drawing', async () => {

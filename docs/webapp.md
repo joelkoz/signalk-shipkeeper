@@ -519,7 +519,7 @@ PDFs (D95):
 
 ### Previews (D117)
 
-The page of a document starts with its description. A Markdown document, an image or any other text file has a **Preview** panel next. **View** at the lower right opens the viewer, as **View Document** at the top does. There is one viewer, and closing it gives the focus back to the button that was used. PDFs, videos, all other files and external references have no such panel.
+The page of a document starts with its description. A Markdown document, an image or any other text file has a **Preview** panel next. **View** at the lower right opens the viewer, as **View Document** at the top does. There is one viewer, and closing it gives the focus back to the button that was used, which is **View** after a click on a thumbnail. PDFs, videos, all other files and external references have no such panel.
 
 Markdown (`MarkdownStart`):
 
@@ -538,7 +538,7 @@ Other text files (`isPlainText` and `textStart` in `lib/files.ts`):
 - Read UTF-8, UTF-16 with its mark, or else the encoding of old Windows programs, as the server does. If the file turns out to hold no text, say so.
 - These files have no viewer. The button at the lower right is **Open file**, the same as at the top.
 
-Images: a thumbnail at most 125 px high and never wider than the panel, in its own proportions. Only a drawing is enlarged. It is the stored file, so it is downloaded as for the viewer, which then has it already. One above 30 MB or 50 megapixels, or a drawing above 2 MB, is shown only in the viewer, and the panel says so. Opening a page must not take that much memory by itself.
+Images: a thumbnail at most 125 px high and never wider than the panel, in its own proportions. Only a drawing is enlarged. It is the stored file, so it is downloaded as for the viewer, which then has it already. One above 30 MB or 50 megapixels, or a drawing above 2 MB, is shown only in the viewer, and the panel says so. Opening a page must not take that much memory by itself. A click or tap on the thumbnail presses **View**, and the second click of a double click does nothing. The thumbnail is no button of its own, because **View** is right below it for the keyboard and screen readers.
 
 Both keep their place free while they load, so that the page does not move. How many lines a short text needs is only known once it is here, so below one the page can still move a little.
 

@@ -35,14 +35,14 @@ export function PreviewPanel({ document: d, opener }: Shown) {
 }
 
 /** Below what is shown, with the way to all of it on the right. */
-function Foot({ document: d, opener, viewable, children }: Shown & { viewable: boolean; children?: ReactNode }) {
+function Foot({ document: d, opener, viewable, button, children }: Shown & { viewable: boolean; button?: RefObject<HTMLButtonElement | null>; children?: ReactNode }) {
   if (!viewable && !children) return null
   return (
     <Group gap="sm">
       {children}
       {viewable && (
         <Button
-          variant="default" ml="auto" aria-haspopup="dialog" aria-label={`View: ${d.title}`}
+          ref={button} variant="default" ml="auto" aria-haspopup="dialog" aria-label={`View: ${d.title}`}
           onClick={(event) => {
             opener.current = event.currentTarget
             read({ id: d.id })
@@ -160,11 +160,24 @@ const MAX_UNASKED_BYTES = 30_000_000
 /** What a drawing takes depends on what is drawn, which its size only hints at. */
 const MAX_UNASKED_DRAWING_BYTES = 2_000_000
 
+/** Ignores the second click of a double click, which would enlarge the image in the viewer that the first one opened, or close it. */
+function ignoreSecondClick() {
+  const ignore = (event: MouseEvent) => event.stopPropagation()
+  window.addEventListener('click', ignore, true)
+  setTimeout(() => window.removeEventListener('click', ignore, true), 500)
+}
+
 function ImagePreview({ document: d, type, opener }: Shown & { type: string }) {
   const bytes = d.byteLength ?? 0
   const large = bytes > (type === 'image/svg+xml' ? MAX_UNASKED_DRAWING_BYTES : MAX_UNASKED_BYTES)
   const file = useFile(large ? null : d.id, type)
   const image = useImage(file.data, true)
+  const button = useRef<HTMLButtonElement>(null)
+  /** The button gets the focus back. The keyboard and screen readers have it too, so the image is no second one. */
+  function press() {
+    button.current?.click()
+    ignoreSecondClick()
+  }
   const again = <Button variant="default" onClick={() => void file.refetch()}>Try again</Button>
   let content: ReactNode
   let viewable = false
@@ -186,7 +199,7 @@ function ImagePreview({ document: d, type, opener }: Shown & { type: string }) {
     content = (
       <>
         <div className={classes.image}>
-          {shown ? <img src={shown.address} alt={d.title} decoding="async" data-vector={shown.vector || undefined} /> : <div role="status" aria-label="Loading this image" className={classes.unknown}><Skeleton height="100%" /></div>}
+          {shown ? <img src={shown.address} alt={d.title} decoding="async" data-vector={shown.vector || undefined} onClick={press} /> : <div role="status" aria-label="Loading this image" className={classes.unknown}><Skeleton height="100%" /></div>}
         </div>
         {shown?.damaged && <Text c="dimmed">This file seems to be damaged. Part of the image may be missing.</Text>}
       </>
@@ -196,7 +209,7 @@ function ImagePreview({ document: d, type, opener }: Shown & { type: string }) {
     <Panel title="Preview">
       <Stack>
         {content}
-        <Foot document={d} opener={opener} viewable={viewable} />
+        <Foot document={d} opener={opener} viewable={viewable} button={button} />
       </Stack>
     </Panel>
   )
