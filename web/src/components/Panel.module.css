@@ -15,6 +15,7 @@
   min-height: 0;
 }
 .head {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -53,23 +54,44 @@
 /* A choice stands between the count and the action. Where these don't fit beside each
    other, it goes beneath them, so that the action is where it is in every section.
    The keyboard still reaches the choice first, as it does where they are beside each other. */
-.optional {
-  container-type: inline-size;
-}
 .option {
   min-width: 0;
-  margin-inline-end: auto;
+  margin-inline: var(--mantine-spacing-xs) auto;
+  /* What changes here is measured at once. */
+  transition-property: none;
 }
-@container (min-width: 37.5rem) {
-  .option {
-    margin-inline-start: var(--mantine-spacing-xs);
-  }
+.option[hidden],
+.short {
+  display: none;
 }
-@container (max-width: 37.49rem) {
-  .option:not(:last-child) {
-    flex-basis: 100%;
-    order: 1;
-  }
+.head[data-short]:not([data-measuring]) .whole {
+  display: none;
+}
+.head[data-short]:not([data-measuring]) .short {
+  display: inline;
+}
+.head[data-short]:not([data-measuring]) .option {
+  margin-inline-start: 0;
+}
+.head[data-short]:not([data-measuring]) .option:not(:last-child) {
+  flex-basis: 100%;
+  order: 1;
+}
+/* As it would be with room for everything. See useFits. */
+.head[data-measuring] {
+  white-space: nowrap;
+}
+.head[data-measuring] > :not(.ruler) {
+  min-width: max-content;
+}
+.head[data-measuring] .option {
+  display: block;
+}
+.ruler {
+  position: absolute;
+  inset-inline: 0;
+  height: 1ex;
+  visibility: hidden;
 }
 .link {
   display: inline-flex;

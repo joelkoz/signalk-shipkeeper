@@ -1,9 +1,10 @@
 import { ActionIcon, Title } from '@mantine/core'
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
-import { type ReactNode, createContext, useContext, useId, useLayoutEffect } from 'react'
+import { type ReactNode, createContext, useContext, useId, useLayoutEffect, useRef } from 'react'
 import { closedSections, setClosed } from '../lib/closed-sections'
 import { useStore } from '../lib/store'
 import classes from './Panel.module.css'
+import { useFits } from './useFits'
 
 export interface PanelProps {
   /** Omit only when the content names itself. */
@@ -15,6 +16,8 @@ export interface PanelProps {
   /** A choice of what is listed, after the count. Hidden while the section is closed. */
   option?: ReactNode
   actions?: ReactNode
+  /** Uses the short text of a `Shortened` action, and puts the option beneath the title, where the heading has no room for all of it. */
+  shorten?: boolean
   /** For lists of rows that run to the edges. */
   flush?: boolean
   /** For a list whose ListBody scrolls by itself. */
@@ -42,11 +45,22 @@ export function useOpenSection(needed: boolean) {
   }, [needed, fold])
 }
 
+/** The text of an action in a heading that shortens. The action needs an `aria-label`, as only one of the two is seen. */
+export const Shortened = ({ short, children }: { short: string; children: string }) => (
+  <>
+    <span className={classes.whole}>{children}</span>
+    <span className={classes.short}>{short}</span>
+  </>
+)
+
 /** A titled block of related content. */
-export function Panel({ title, count, href, option, actions, flush, fill, fold, problem, notice, children }: PanelProps) {
+export function Panel({ title, count, href, option, actions, shorten = false, flush, fill, fold, problem, notice, children }: PanelProps) {
   const id = useId()
   const names = useStore(closedSections)
   const closed = fold !== undefined && names.has(fold)
+  const head = useRef<HTMLDivElement>(null)
+  const ruler = useRef<HTMLSpanElement>(null)
+  const fits = useFits(head, ruler, shorten)
   const heading = (
     <>
       {title}
@@ -64,11 +78,11 @@ export function Panel({ title, count, href, option, actions, flush, fill, fold, 
       )}
     </Title>
   )
-  const look = [classes.panel, fill && classes.fill, option && classes.optional].filter(Boolean).join(' ')
   return (
-    <section className={look} aria-labelledby={title ? id : undefined}>
+    <section className={fill ? `${classes.panel} ${classes.fill}` : classes.panel} aria-labelledby={title ? id : undefined}>
       {(title || actions) && (
-        <div className={classes.head}>
+        <div ref={head} className={classes.head} data-short={!fits || undefined}>
+          {shorten && <span ref={ruler} className={classes.ruler} aria-hidden />}
           {fold ? (
             <div className={classes.folding}>
               <ActionIcon color="gray" aria-expanded={!closed} aria-label={`${title} section`} onClick={() => setClosed(fold, !closed)}>
@@ -79,7 +93,8 @@ export function Panel({ title, count, href, option, actions, flush, fill, fold, 
           ) : (
             name
           )}
-          {!closed && option && <div className={classes.option}>{option}</div>}
+          {/* It still takes part in measuring while the section is closed, so that nothing beside it changes then. */}
+          {option && <div className={classes.option} hidden={closed}>{option}</div>}
           {actions}
         </div>
       )}

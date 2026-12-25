@@ -61,10 +61,15 @@ const picture = async (page: Page, name: string) => {
   await page.mouse.move(0, 0)
   await shot(page, name, true)
 }
+/** The room between two things in the heading, and at its end with the border. Both grow with the text. */
+const spaces = (page: Page) => block(page, 'Subcomponents').evaluate((section) => {
+  const style = getComputedStyle(section.firstElementChild!)
+  return { gap: parseFloat(style.columnGap), edge: parseFloat(style.paddingRight) + 1 }
+})
 /** Its name is the same however much of it is shown. */
 const addButton = (page: Page) => block(page, 'Subcomponents').getByRole('link', { name: 'Add component', exact: true })
 /** The checkbox follows the count, or goes beneath it where there is no room. Nothing overlaps or is cut off. */
-const headed = async (page: Page, room: boolean, large = false) => {
+const headed = async (page: Page, room: boolean) => {
   const panel = (await block(page, 'Subcomponents').boundingBox())!
   const [arrow, name, choice, label, add] = await Promise.all([
     fold(page, 'Subcomponents'), heading(page, 'Subcomponents'), showRetired(page), block(page, 'Subcomponents').getByText('Show removed/retired', { exact: true }), addButton(page)
@@ -83,10 +88,11 @@ const headed = async (page: Page, room: boolean, large = false) => {
     for (const part of [choice, add]) expect(Math.abs(middle(part) - middle(name))).toBeLessThan(4)
   } else {
     expect(choice.y).toBeGreaterThanOrEqual(add.y + add.height - 1)
-    // The action is beside the name. On the smallest phones and in large text it can go beneath it, as in every section.
-    if (!large && panel.width >= 328) {
+    // The action is beside the name if there is room, and beneath it if not, as in every section.
+    const { gap, edge } = await spaces(page)
+    if (name.x - panel.x + name.width + gap + add.width + edge <= panel.width) {
       expect(Math.abs(middle(add) - middle(name))).toBeLessThan(4)
-      expect(add.x + add.width).toBeGreaterThan(panel.x + panel.width - 24)
+      expect(add.x + add.width).toBeGreaterThan(panel.x + panel.width - edge - 8)
     }
   }
   expect(await addButton(page).innerText()).toBe(room ? 'Add component' : 'Add')
@@ -147,7 +153,7 @@ it.each((['narrow', 'phone', 'tablet', 'desktop'] as const).flatMap((size) => [[
     expect(name.x, title).toBeGreaterThanOrEqual(box.x + box.width)
     expect(name.x + name.width, title).toBeLessThanOrEqual(panel.x + panel.width)
   }
-  await headed(page, false, true)
+  await headed(page, false)
   await picture(page, name('large'))
 })
 
@@ -384,49 +390,121 @@ it.each(['phone', 'tablet', 'desktop'] as Size[])('D118: lists retired subcompon
   expect(await parts(page)).toHaveLength(2)
 })
 
-/** The layout has followed a new width, which takes a few steps. Some of them look like the last one. */
-const still = async (page: Page) => {
-  const places = async () => JSON.stringify([await heading(page, 'Subcomponents').boundingBox(), await block(page, 'Subcomponents').boundingBox(), await addButton(page).boundingBox()])
+/** Every device has a font of its own, and some are a fifth wider than others. */
+const FONTS = [
+  ['the font of the system', ''],
+  ['a wide font', '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }'],
+  ['a very wide font', '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; letter-spacing: 0.5px !important }'],
+  ['larger text', 'html { font-size: 125% }']
+] as const
+/** What the heading needs for one line, by its own text. The page is wide enough for that. */
+const needed = async (page: Page) => {
+  let need = 0
+  // A font that was just chosen can be a frame or two late.
   await settles(async () => {
-    const before = await places()
-    await page.waitForTimeout(150)
-    return before === (await places())
+    const before = need
+    await page.waitForTimeout(100)
+    need = await measured(page)
+    return need === before
   }).toBe(true)
+  return need
 }
-it('D118: keeps the heading of the subcomponents tidy at any width', async () => {
-  const page = await openUnit(genset)
-  for (const [width, room] of [[1920, true], [1440, true], [1200, false], [1024, false], [820, false], [680, true], [600, false], [430, false], [390, false], [360, false], [320, false]] as const) {
-    await page.setViewportSize({ width, height: 900 })
-    await still(page)
-    const choice = async () => Math.abs((await showRetired(page).boundingBox())!.y - (await heading(page, 'Subcomponents').boundingBox())!.y) < 20
-    await settles(choice).toBe(room)
-    await headed(page, room)
-    await expectNoSideScroll(page)
+const measured = (page: Page) => block(page, 'Subcomponents').evaluate((section) => {
+  const [head, whole, box] = [section.firstElementChild!, section.querySelector('a[aria-label="Add component"]')!, section.querySelector('input[type=checkbox]')]
+  const style = getComputedStyle(head)
+  const last = box ? box.closest('[class*=option]')! : section.querySelector('h2')!
+  if ((whole as HTMLElement).innerText === 'Add' || Math.abs(whole.getBoundingClientRect().top - last.getBoundingClientRect().top) > 20) throw new Error('This is not one line')
+  return last.getBoundingClientRect().right - section.getBoundingClientRect().left + parseFloat(style.columnGap) + whole.getBoundingClientRect().width + parseFloat(style.paddingRight) + 1
+})
+/** Goes through some widths of the window, and then those of the section around what one line needs, down to a part of a pixel. */
+async function throughWidths(page: Page, need: number, check: (oneLine: boolean) => Promise<unknown>) {
+  const section = block(page, 'Subcomponents')
+  // Repeated until it holds, as the layout follows a new width in a few steps.
+  const holds = async () => {
+    await settles(() => section.boundingBox().then((box) => check(box!.width >= need)).then(() => 'yes', (error: Error) => error.message)).toBe('yes')
   }
+  for (const width of [1920, 1440, 1340, 1300, 1280, 1270, 1200, 1024, 820, 680, 600, 440, 430, 420, 390, 360, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await holds()
+  }
+  await page.setViewportSize({ width: 1920, height: 900 })
+  for (const by of [12, 2, 0.25, -0.25, -2, -12, 0.25]) {
+    await section.evaluate((el, width) => void (el.style.width = `${width}px`), need + by)
+    await holds()
+  }
+  await section.evaluate((el) => void (el.style.width = ''))
+}
+
+it.each(FONTS)('D118: has the heading of the subcomponents on one line where all of it fits, in %s', async (_, css) => {
+  const page = await openUnit(genset)
+  await page.setViewportSize({ width: 1920, height: 900 })
+  if (css) await page.addStyleTag({ content: css })
+  const need = await needed(page)
+  await throughWidths(page, need, async (oneLine) => {
+    await headed(page, oneLine)
+    await expectNoSideScroll(page)
+  })
   // The text stays when the section is closed, though there is room for more of it then.
-  await page.setViewportSize({ width: 430, height: 900 })
-  await still(page)
+  await page.setViewportSize({ width: 440, height: 900 })
+  await settles(() => addButton(page).innerText()).toBe('Add')
   await fold(page, 'Subcomponents').click()
   expect(await showRetired(page).count()).toBe(0)
   expect(await addButton(page).innerText()).toBe('Add')
 })
 
-it('D118: shortens the button of the subcomponents only where the whole text does not fit', async () => {
+it.each(FONTS)('D118: shortens the button of the subcomponents only where the whole text does not fit, in %s', async (_, css) => {
   // No checkbox takes room here.
   const page = await openUnit(e.port)
   expect(await showRetired(page).count()).toBe(0)
-  for (const [width, text] of [[1440, 'Add component'], [1200, 'Add component'], [430, 'Add component'], [820, 'Add'], [390, 'Add'], [360, 'Add'], [320, 'Add']] as const) {
-    await page.setViewportSize({ width, height: 900 })
-    await still(page)
-    await settles(() => addButton(page).innerText()).toBe(text)
-    // Beside the name, or beneath it on the smallest phones.
-    await settles(async () => {
-      const [name, add] = [(await heading(page, 'Subcomponents').boundingBox())!, (await addButton(page).boundingBox())!]
-      const beside = Math.abs(name.y + name.height / 2 - add.y - add.height / 2) < 4 && add.x >= name.x + name.width
-      return beside || (width < 360 && add.y >= name.y + name.height)
-    }).toBe(true)
+  await page.setViewportSize({ width: 1920, height: 900 })
+  if (css) await page.addStyleTag({ content: css })
+  const need = await needed(page)
+  await throughWidths(page, need, async (oneLine) => {
+    const [panel, name, add] = (await Promise.all([block(page, 'Subcomponents'), heading(page, 'Subcomponents'), addButton(page)].map((part) => part.boundingBox()))) as [Box, Box, Box]
+    expect(await addButton(page).innerText()).toBe(oneLine ? 'Add component' : 'Add')
+    expect(add.x + add.width).toBeLessThanOrEqual(panel.x + panel.width)
+    // Beside the name, unless even the short text has no room there.
+    const beside = Math.abs(name.y + name.height / 2 - add.y - add.height / 2) < 4 && add.x >= name.x + name.width
+    const { gap, edge } = await spaces(page)
+    const fits = name.x - panel.x + name.width + gap + add.width + edge <= panel.width
+    expect(beside || (!fits && add.y >= name.y + name.height)).toBe(true)
     await expectNoSideScroll(page)
+  })
+})
+
+it('D118: follows a change of the size of the text, and never moves the page by measuring', async () => {
+  const page = await openUnit(genset)
+  await page.setViewportSize({ width: 1920, height: 900 })
+  const section = block(page, 'Subcomponents')
+  const need = await needed(page)
+  await section.evaluate((el, width) => void (el.style.width = `${width}px`), need + 6)
+  await settles(() => addButton(page).innerText()).toBe('Add component')
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '110%'))
+  await settles(() => addButton(page).innerText()).toBe('Add')
+
+  // At the end of the page, where a heading that is lower for a moment would pull it down.
+  for (const [window, widths] of [[1920, [need + 5, need + 4, need + 3]], [390, [357, 356, 355]]] as const) {
+    await page.setViewportSize({ width: window, height: 700 })
+    await section.evaluate((el, width) => void (el.style.width = `${width}px`), widths[0] + 1)
+    const end = () => page.evaluate(() => (scrollTo(0, document.documentElement.scrollHeight), scrollY))
+    // Until the page has followed the width of the window.
+    let place = -1
+    await settles(async () => {
+      const before = place
+      await page.waitForTimeout(150)
+      return (place = await end()) === before
+    }).toBe(true)
+    expect(place).toBeGreaterThan(100)
+    for (const width of widths) {
+      await section.evaluate((el, width) => void (el.style.width = `${width}px`), width)
+      await page.waitForTimeout(100)
+      expect(await page.evaluate(() => scrollY)).toBe(place)
+    }
   }
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await section.evaluate((el, width) => void (el.style.width = `${width}px`), need + 6)
+  await page.evaluate(() => void (document.documentElement.style.fontSize = ''))
+  await settles(() => addButton(page).innerText()).toBe('Add component')
 })
 
 it('D118: starts without them for a unit chosen in the tree', async () => {
