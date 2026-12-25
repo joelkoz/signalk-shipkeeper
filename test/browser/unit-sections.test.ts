@@ -1,4 +1,4 @@
-// The sections of a unit's page, which can be closed, and its retired parts (D118).
+// The sections of a unit's page, which can be closed, and its retired subcomponents (D118).
 // Set SHOTS_DIR to keep pictures.
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
@@ -7,7 +7,7 @@ import { DETAIL, block, settles, shot } from './helpers.js'
 import type { Locator, Page } from './playwright.js'
 import { upload } from './records.js'
 
-const SECTIONS = ['Meters', 'Parts', 'Outstanding tasks', 'Upcoming maintenance', 'Service history', 'Incidents', 'Documents', 'Costs']
+const SECTIONS = ['Meters', 'Subcomponents', 'Outstanding tasks', 'Upcoming maintenance', 'Service history', 'Incidents', 'Documents', 'Costs']
 
 let app: App
 let e: Awaited<ReturnType<typeof equip>>
@@ -46,7 +46,7 @@ const fold = (page: Page, title: string) => page.getByRole('button', { name: `${
 const isOpen = (page: Page, title: string) => fold(page, title).getAttribute('aria-expanded')
 const heading = (page: Page, title: string) => block(page, title).getByRole('heading', { level: 2 })
 const showRetired = (page: Page) => page.getByRole('checkbox', { name: 'Show removed/retired', exact: true })
-const parts = (page: Page) => block(page, 'Parts').getByRole('listitem').locator('a > span:first-child').allTextContents()
+const parts = (page: Page) => block(page, 'Subcomponents').getByRole('listitem').locator('a > span:first-child').allTextContents()
 const openUnit = async (id: string, size: Size | 'narrow' = 'desktop', dark?: boolean) => {
   const page = await openAt(app, `#/equipment/${id}`, size, dark)
   await loaded(page)
@@ -62,10 +62,10 @@ const picture = async (page: Page, name: string) => {
   await shot(page, name, true)
 }
 /** The checkbox follows the count, or goes beneath it where there is no room. Nothing overlaps or is cut off. */
-const headed = async (page: Page, room: boolean, large = false) => {
-  const panel = (await block(page, 'Parts').boundingBox())!
+const headed = async (page: Page, room: boolean) => {
+  const panel = (await block(page, 'Subcomponents').boundingBox())!
   const [arrow, name, choice, label, add] = await Promise.all([
-    fold(page, 'Parts'), heading(page, 'Parts'), showRetired(page), block(page, 'Parts').getByText('Show removed/retired', { exact: true }), page.getByRole('link', { name: 'Add part' })
+    fold(page, 'Subcomponents'), heading(page, 'Subcomponents'), showRetired(page), block(page, 'Subcomponents').getByText('Show removed/retired', { exact: true }), page.getByRole('link', { name: 'Add component' })
   ].map(async (part) => (await part.boundingBox())!)) as [Box, Box, Box, Box, Box]
   const all = [arrow, name, choice, label, add]
   for (const [i, a] of all.entries()) {
@@ -81,11 +81,12 @@ const headed = async (page: Page, room: boolean, large = false) => {
     for (const part of [choice, add]) expect(Math.abs(middle(part) - middle(name))).toBeLessThan(4)
   } else {
     expect(choice.y).toBeGreaterThanOrEqual(add.y + add.height - 1)
-    // In large text the action can go beneath the name too, as in every section.
-    if (!large) expect(Math.abs(middle(add) - middle(name))).toBeLessThan(4)
+    // The action is beside the name if it fits there, and beneath it as in every section if not.
+    const beside = arrow.width + name.width + add.width + 60 < panel.width
+    if (beside) expect(Math.abs(middle(add) - middle(name))).toBeLessThan(4)
   }
   // The list follows at once.
-  expect((await block(page, 'Parts').getByRole('list').boundingBox())!.y - Math.max(label.y + label.height, add.y + add.height)).toBeLessThan(8)
+  expect((await block(page, 'Subcomponents').getByRole('list').boundingBox())!.y - Math.max(label.y + label.height, add.y + add.height)).toBeLessThan(8)
 }
 type Box = { x: number; y: number; width: number; height: number }
 /** Nothing on the page is still loading. */
@@ -114,7 +115,7 @@ it.each((['narrow', 'phone', 'tablet', 'desktop'] as const).flatMap((size) => [[
     expect(await block(page, title).getByRole('list').count(), title).toBe(0)
     expect((await block(page, title).boundingBox())!.height, title).toBeLessThan(100)
   }
-  for (const action of ['Add part', 'Add task', 'Add schedule', 'Record past service']) expect(await page.getByRole('link', { name: action, exact: true }).isVisible(), action).toBe(true)
+  for (const action of ['Add component', 'Add task', 'Add schedule', 'Record past service']) expect(await page.getByRole('link', { name: action, exact: true }).isVisible(), action).toBe(true)
   for (const action of ['Add meter', 'Log incident']) expect(await page.getByRole('button', { name: action, exact: true }).isVisible(), action).toBe(true)
   expect(await page.getByRole('switch', { name: 'Include subcomponents' }).isVisible()).toBe(true)
   expect(await showRetired(page).count()).toBe(0)
@@ -122,7 +123,7 @@ it.each((['narrow', 'phone', 'tablet', 'desktop'] as const).flatMap((size) => [[
   await expectNoSideScroll(page)
   await picture(page, name('closed'))
 
-  for (const title of ['Meters', 'Parts', 'Outstanding tasks', 'Documents', 'Costs']) await fold(page, title).click()
+  for (const title of ['Meters', 'Subcomponents', 'Outstanding tasks', 'Documents', 'Costs']) await fold(page, title).click()
   await block(page, 'Costs').getByText('$405.00').waitFor()
   await picture(page, name('some'))
 
@@ -141,7 +142,7 @@ it.each((['narrow', 'phone', 'tablet', 'desktop'] as const).flatMap((size) => [[
     expect(name.x, title).toBeGreaterThanOrEqual(box.x + box.width)
     expect(name.x + name.width, title).toBeLessThanOrEqual(panel.x + panel.width)
   }
-  await headed(page, false, true)
+  await headed(page, false)
   await picture(page, name('large'))
 })
 
@@ -332,24 +333,26 @@ it('D118: an action works in a closed section, and one that failed can still be 
   for (const title of ['Meters', 'Incidents']) expect(await isOpen(page, title), title).toBe('false')
 })
 
-it.each(['phone', 'tablet', 'desktop'] as Size[])('D118: lists retired parts only when asked, and counts what it lists, on a %s', async (size) => {
+it.each(['phone', 'tablet', 'desktop'] as Size[])('D118: lists retired subcomponents only when asked, and counts what it lists, on a %s', async (size) => {
   const page = await openUnit(genset, size)
   expect(await showRetired(page).isChecked()).toBe(false)
   expect(await parts(page)).toEqual(['Coolant pump', 'Exhaust elbow'])
-  expect(await heading(page, 'Parts').textContent()).toBe('Parts2')
+  expect(await heading(page, 'Subcomponents').textContent()).toBe('Subcomponents2')
   await showRetired(page).scrollIntoViewIfNeeded()
   await shot(page, `parts-off-${size}`)
   const before = (await showRetired(page).boundingBox())!.y
   await showRetired(page).check()
   await settles(() => parts(page)).toEqual(['Coolant pump', 'Coolant pump, first', 'Exhaust elbow', 'Exhaust elbow, first'])
-  expect(await heading(page, 'Parts').textContent()).toBe('Parts4')
-  expect(await block(page, 'Parts').getByText('Retired', { exact: true }).count()).toBe(2)
+  expect(await heading(page, 'Subcomponents').textContent()).toBe('Subcomponents4')
+  expect(await block(page, 'Subcomponents').getByText('Retired', { exact: true }).count()).toBe(2)
   expect((await showRetired(page).boundingBox())!.y).toBeCloseTo(before, 0)
   await expectNoSideScroll(page)
+  // The tick fades in.
+  await settles(() => showRetired(page).evaluate((el) => getComputedStyle(el.parentElement!.querySelector('svg')!).opacity)).toBe('1')
   await shot(page, `parts-on-${size}`)
 
   // Back from one of them, for a look at the next.
-  await block(page, 'Parts').getByRole('link', { name: /^Coolant pump, first/ }).click()
+  await block(page, 'Subcomponents').getByRole('link', { name: /^Coolant pump, first/ }).click()
   await page.getByRole('heading', { name: 'Coolant pump, first', level: 1 }).waitFor()
   await page.goBack()
   await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
@@ -361,7 +364,7 @@ it.each(['phone', 'tablet', 'desktop'] as Size[])('D118: lists retired parts onl
   expect(await showRetired(page).isChecked()).toBe(true)
 
   // Another unit starts without them, and so does this one when it is opened again.
-  await block(page, 'Parts').getByRole('link', { name: /^Exhaust elbow, first/ }).click()
+  await block(page, 'Subcomponents').getByRole('link', { name: /^Exhaust elbow, first/ }).click()
   await page.getByRole('heading', { name: 'Exhaust elbow, first', level: 1 }).waitFor()
   await block(page, 'Details').getByRole('link', { name: 'Genset', exact: true }).click()
   await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
@@ -370,20 +373,37 @@ it.each(['phone', 'tablet', 'desktop'] as Size[])('D118: lists retired parts onl
   expect(await parts(page)).toHaveLength(2)
 })
 
+it('D118: keeps the heading of the subcomponents tidy at any width', async () => {
+  const page = await openUnit(genset)
+  for (const [width, room] of [[1920, true], [1440, true], [1200, false], [1024, false], [820, false], [680, true], [600, false], [430, false], [390, false], [360, false], [320, false]] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    // The layout follows the new width in a few steps, some of which look alike.
+    const places = async () => [await showRetired(page).boundingBox(), await heading(page, 'Subcomponents').boundingBox(), await block(page, 'Subcomponents').boundingBox()]
+    await settles(async () => {
+      const before = await places()
+      await page.waitForTimeout(150)
+      const after = await places()
+      return JSON.stringify(before) === JSON.stringify(after) ? Math.abs(after[0]!.y - after[1]!.y) < 20 : 'moving'
+    }).toBe(room)
+    await headed(page, room)
+    await expectNoSideScroll(page)
+  }
+})
+
 it('D118: starts without them for a unit chosen in the tree', async () => {
   const page = await openUnit(genset)
   await showRetired(page).check()
-  await settles(() => heading(page, 'Parts').textContent()).toBe('Parts4')
+  await settles(() => heading(page, 'Subcomponents').textContent()).toBe('Subcomponents4')
   await page.getByRole('list', { name: 'Equipment', exact: true }).getByRole('link', { name: /^Oil cooler/ }).click()
   await page.getByRole('heading', { name: 'Oil cooler', level: 1 }).waitFor()
   expect(page.url()).not.toContain('retiredParts')
   expect(await showRetired(page).isChecked()).toBe(false)
 })
 
-it('D118: says that parts are hidden when all of them are retired, also for a retired unit', async () => {
+it('D118: says that subcomponents are hidden when all of them are retired, also for a retired unit', async () => {
   const page = await openUnit(cooler, 'phone')
-  await block(page, 'Parts').getByText('2 retired parts are hidden.').waitFor()
-  expect(await heading(page, 'Parts').textContent()).toBe('Parts0')
+  await block(page, 'Subcomponents').getByText('2 retired subcomponents are hidden.').waitFor()
+  expect(await heading(page, 'Subcomponents').textContent()).toBe('Subcomponents0')
   await shot(page, 'parts-all-retired-phone')
   await showRetired(page).check()
   await settles(() => parts(page)).toEqual(['Cooler cap', 'Cooler core'])
@@ -396,13 +416,13 @@ it('D118: says that parts are hidden when all of them are retired, also for a re
   const motor = await create('shipkeeperComponents', { displayName: 'Fan motor', parentComponentId: fan, ...at })
   for (const componentId of [motor, fan]) await ok('retireComponent', { componentId, expectedRevision: 1 })
   await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${fan}`)
-  await block(page, 'Parts').getByText('1 retired part is hidden.').waitFor()
+  await block(page, 'Subcomponents').getByText('1 retired subcomponent is hidden.').waitFor()
   await showRetired(page).check()
   await settles(() => parts(page)).toEqual(['Fan motor'])
 
   // No choice where there is nothing to choose.
   await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/equipment/${motor}`)
-  await block(page, 'Parts').getByText('No parts recorded.').waitFor()
+  await block(page, 'Subcomponents').getByText('No subcomponents recorded.').waitFor()
   expect(await showRetired(page).count()).toBe(0)
 })
 
@@ -411,18 +431,18 @@ it('D118: works for an account that can only read', async () => {
   await page.getByRole('heading', { name: 'Genset', level: 1 }).waitFor()
   await loaded(page)
   await showRetired(page).check()
-  await settles(() => heading(page, 'Parts').textContent()).toBe('Parts4')
+  await settles(() => heading(page, 'Subcomponents').textContent()).toBe('Subcomponents4')
   // Without an action beside it, the checkbox follows the count wherever it fits.
-  await page.setViewportSize({ width: 460, height: 844 })
+  await page.setViewportSize({ width: 540, height: 844 })
   const middle = async (part: Locator) => {
     const { y, height } = (await part.boundingBox())!
     return y + height / 2
   }
-  expect(Math.abs((await middle(showRetired(page))) - (await middle(heading(page, 'Parts'))))).toBeLessThan(4)
+  expect(Math.abs((await middle(showRetired(page))) - (await middle(heading(page, 'Subcomponents'))))).toBeLessThan(4)
   await page.setViewportSize({ width: 390, height: 844 })
   for (const title of SECTIONS) await fold(page, title).click()
   for (const title of SECTIONS) expect(await isOpen(page, title), title).toBe('false')
-  for (const action of ['Add part', 'Add task', 'Add schedule', 'Record past service']) expect(await page.getByRole('link', { name: action }).count(), action).toBe(0)
+  for (const action of ['Add component', 'Add task', 'Add schedule', 'Record past service']) expect(await page.getByRole('link', { name: action }).count(), action).toBe(0)
   await expectNoSideScroll(page)
   await picture(page, 'sections-reader-phone')
 })

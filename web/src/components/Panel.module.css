@@ -35,7 +35,7 @@
   flex: none;
 }
 /* A choice stands between the count and the action. Where these don't fit beside each
-   other, it goes beneath them, so that the action stays where it is in every section.
+   other, it goes beneath them, so that the action is where it is in every section.
    The keyboard still reaches the choice first, as it does where they are beside each other. */
 .optional {
   container-type: inline-size;
@@ -44,12 +44,12 @@
   min-width: 0;
   margin-inline-end: auto;
 }
-@container (min-width: 29rem) {
+@container (min-width: 37.5rem) {
   .option {
     margin-inline-start: var(--mantine-spacing-xs);
   }
 }
-@container (max-width: 28.99rem) {
+@container (max-width: 37.49rem) {
   .option:not(:last-child) {
     flex-basis: 100%;
     order: 1;

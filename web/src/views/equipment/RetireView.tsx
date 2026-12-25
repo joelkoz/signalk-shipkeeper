@@ -163,7 +163,7 @@ function Guide({ review: latest, replacing, query }: { review: Review; replacing
       />
       <ViewOnly />
       <div ref={panel}>
-      <StepPanel key={here} title={{ unit: replacing ? 'The new unit' : 'The unit being retired', parts: 'Its parts', tasks: 'Open tasks', preview: 'Check the result' }[here]}>
+      <StepPanel key={here} title={{ unit: replacing ? 'The new unit' : 'The unit being retired', parts: 'Its subcomponents', tasks: 'Open tasks', preview: 'Check the result' }[here]}>
         {here === 'unit' && (
           <Stack>
             {replacing && (
@@ -310,19 +310,19 @@ function Parts({ roots, childrenOf, chosen, replacing, unit, asked, onChoose }: 
         </Radio.Group>
         {below.length > 0 && choice === 'retire' && (
           <>
-            <Text c="dimmed" mt="xs">Parts of {part.displayName}:</Text>
+            <Text c="dimmed" mt="xs">Subcomponents of {part.displayName}:</Text>
             <ul className={classes.choices}>{below.map(item)}</ul>
           </>
         )}
         {below.length > 0 && choice && choice !== 'retire' && (
-          <Text c="dimmed">Keeps its own {below.length === 1 ? `part, ${below[0]!.displayName}` : `parts: ${below.map((b) => b.displayName).join(', ')}`}.</Text>
+          <Text c="dimmed">Keeps its own {below.length === 1 ? `subcomponent, ${below[0]!.displayName}` : `subcomponents: ${below.map((b) => b.displayName).join(', ')}`}.</Text>
         )}
       </li>
     )
   }
   return (
     <>
-      <Text>Choose what happens to each part attached to {unit.displayName}.</Text>
+      <Text>Choose what happens to each subcomponent of {unit.displayName}.</Text>
       {roots.length > 1 && (
         <div className={classes.quick}>
           <Text>For all:</Text>

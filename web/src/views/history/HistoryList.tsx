@@ -157,7 +157,7 @@ function Summary({ page, assembly }: { page: Result<'listServiceHistory'>; assem
       {Object.keys(page.costs).length > 0 && <strong className="numbers">{totalText(page.costs)}</strong>}
       {page.missingCosts > 0 && <span>{missingText(page.missingCosts)}</span>}
       {page.undated > 0 && <span>{page.undated} undated</span>}
-      {assembly && <span>Covers this unit and the parts on it now</span>}
+      {assembly && <span>Covers this unit and the subcomponents on it now</span>}
     </div>
   )
 }

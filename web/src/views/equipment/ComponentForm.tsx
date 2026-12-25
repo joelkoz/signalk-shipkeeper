@@ -86,7 +86,7 @@ function Form({ unit, parent, start, search }: { unit: Component | null; parent?
   return (
     <div className={forms.form}>
       <PageHeader
-        title={unit ? `Edit ${unit.displayName}` : parent ? `Add a part of ${parent.displayName}` : 'New component'}
+        title={unit ? `Edit ${unit.displayName}` : parent ? `Add a component to ${parent.displayName}` : 'New component'}
         back={unit ? { label: unit.displayName, href: home } : { label: 'Equipment', href: link('equipment') }}
       />
       <ViewOnly />

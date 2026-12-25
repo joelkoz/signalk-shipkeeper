@@ -33,7 +33,7 @@ export function FilterFields({ value, onChange, errors = {} }: FilterProps) {
       <PartyPicker label="Done by" placeholder="Anyone" none="Nobody recorded" value={value.performer ?? null} onChange={(v) => set({ performer: v ?? undefined })} />
       <PartyPicker label="Assigned to" placeholder="Anyone" none={UNASSIGNED} value={value.assignee ?? null} onChange={(v) => set({ assignee: v ?? undefined })} />
       {dated && <Checkbox className={controls.row} label="Include undated records" checked={value.undated ?? false} onChange={(e) => set({ undated: e.currentTarget.checked || undefined })} />}
-      {value.component && <Checkbox className={controls.row} label="Include its parts" checked={!value.exact} onChange={(e) => set({ exact: e.currentTarget.checked ? undefined : true })} />}
+      {value.component && <Checkbox className={controls.row} label="Include its subcomponents" checked={!value.exact} onChange={(e) => set({ exact: e.currentTarget.checked ? undefined : true })} />}
     </>
   )
 }

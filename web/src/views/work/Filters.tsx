@@ -28,7 +28,7 @@ function FilterFields({ value, onChange, canceled = false }: FilterProps) {
       <PartyPicker {...named('Assigned to')} none={UNASSIGNED} value={value.assignee ?? null} onChange={(v) => set({ assignee: v ?? undefined })} />
       <TargetPicker {...named('For')} value={parseTarget(value.target)} onChange={(t) => set({ target: t ? targetValue(t) : undefined, exact: undefined })} />
       {value.target?.startsWith('component:') && (
-        <Checkbox label="Include its parts" checked={!value.exact} onChange={(event) => set({ exact: event.currentTarget.checked ? undefined : true })} />
+        <Checkbox label="Include its subcomponents" checked={!value.exact} onChange={(event) => set({ exact: event.currentTarget.checked ? undefined : true })} />
       )}
     </>
   )

@@ -113,6 +113,6 @@ export function describe(f: Narrowing, names: { parties?: Party[]; targets?: { v
     out.push({ key: 'assignee', text: f.assignee === 'none' ? UNASSIGNED : `Assigned to ${name}` })
   }
   if (f.target) out.push({ key: 'target', text: names.targets?.find((t) => t.value === f.target)?.name ?? '…' })
-  if (f.exact) out.push({ key: 'exact', text: 'Without its parts' })
+  if (f.exact) out.push({ key: 'exact', text: 'Without its subcomponents' })
   return out
 }

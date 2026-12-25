@@ -140,7 +140,7 @@ function Form({ meter, component, onSaved, onCancel }: { meter: Meter | null; co
             label="Equipment it measures"
             readOnly
             value={units.data?.find((u) => u.id === v.componentId)?.displayName ?? ''}
-            description="Its schedules, and those of its parts, use this meter. A meter stays with its equipment: to put it on another unit, delete it and add it there."
+            description="Its schedules, and those of its subcomponents, use this meter. A meter stays with its equipment: to put it on another unit, delete it and add it there."
           />
           <Select
             label="Counts"

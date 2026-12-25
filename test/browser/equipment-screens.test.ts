@@ -50,7 +50,7 @@ const SCREENS: [name: string, path: () => string, ready: (page: Page) => Promise
   ['system', () => `#/equipment/systems/${e.systems.electrical}`, (p) => p.getByRole('link', { name: /^Inverter/ }).first().waitFor()],
   ['search', () => '#/equipment?view=location&search=pump', (p) => p.getByText('1 unit', { exact: true }).waitFor()],
   ['component', () => `#/equipment/${e.port}`, (p) => p.getByText('$340.00').waitFor()],
-  ['component-new', () => `#/equipment/new?parent=${e.port}`, (p) => heading(p, 'Add a part of Port engine')],
+  ['component-new', () => `#/equipment/new?parent=${e.port}`, (p) => heading(p, 'Add a component to Port engine')],
   ['component-edit', () => `#/equipment/${e.port}/edit`, (p) => p.getByRole('button', { name: 'Save changes' }).waitFor()],
   ['location', () => `#/equipment/locations/${e.locations.forward}`, (p) => p.getByRole('heading', { name: 'Forward', level: 1 }).waitFor()],
   ['models', () => '#/equipment/models', (p) => p.getByText('2 units aboard').waitFor()],

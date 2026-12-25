@@ -743,7 +743,7 @@ export class Lifecycle {
         if (!choice || choice.revision !== child.revision) undecided.push(child.id)
         else if (choice.action === 'retire') retiring.push(child.id)
         else if (choice.action === 'transfer' && !input.replacement) {
-          throw invalid('children', 'Parts can only be transferred to a replacement')
+          throw invalid('children', 'Subcomponents can only be transferred to a replacement')
         } else moving.push(choice)
       }
     }
@@ -751,8 +751,8 @@ export class Lifecycle {
       throw new ServiceError(
         409,
         'reviewOutdated',
-        'Decide what happens to each part attached to the units being retired',
-        { children: 'Review the attached parts again' },
+        'Decide what happens to each subcomponent of the units being retired',
+        { children: 'Review the subcomponents again' },
         { undecided, unexpected: [...given.keys()] }
       )
     }

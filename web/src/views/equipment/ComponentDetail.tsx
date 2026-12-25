@@ -66,7 +66,7 @@ function Detail({ unit, search }: { unit: Component; search: DetailSearch }) {
         <SaveNotice save={save} />
         <Identity unit={unit} units={units} />
         <UnitMeters unit={unit} units={units} />
-        <Parts unit={unit} search={search} list={unitList} />
+        <Subcomponents unit={unit} search={search} list={unitList} />
         <div className={classes.scope}>
           <Switch
             size="md"
@@ -86,18 +86,19 @@ function Detail({ unit, search }: { unit: Component; search: DetailSearch }) {
 }
 
 /** The units it is made of. Those that were retired are there when someone asks (D118). */
-function Parts({ unit, search, list }: { unit: Component; search: DetailSearch; list: ReturnType<typeof useRecords<'shipkeeperComponents'>> }) {
+function Subcomponents({ unit, search, list }: { unit: Component; search: DetailSearch; list: ReturnType<typeof useRecords<'shipkeeperComponents'>> }) {
   const { canWrite } = useSession()
   const all = list.data?.filter((u) => u.parentComponentId === unit.id).sort((a, b) => a.displayName.localeCompare(b.displayName))
   const retired = all?.filter((p) => p.status === 'retired').length ?? 0
   const parts = search.retiredParts ? all : all?.filter((p) => p.status !== 'retired')
   return (
     <Panel
-      title="Parts"
+      title="Subcomponents"
       count={parts?.length}
       flush
+      // Its first name, "Parts", stays in what browsers and addresses hold.
       fold="unit/parts"
-      problem={<QueryProblem query={list} what="its parts" />}
+      problem={<QueryProblem query={list} what="its subcomponents" />}
       option={
         retired > 0 && (
           // Kept in the address, so that coming back from one of them finds the list as it was.
@@ -111,15 +112,15 @@ function Parts({ unit, search, list }: { unit: Component; search: DetailSearch; 
       actions={
         canWrite && unit.status === 'installed' && (
           <Button variant="subtle" px="xs" component="a" href={link('newComponent', { parent: unit.id })}>
-            Add part
+            Add component
           </Button>
         )
       }
     >
-      <QueryState query={list} what="its parts">
+      <QueryState query={list} what="its subcomponents">
         {() =>
           parts!.length > 0 ? (
-            <ul className={rows.list} aria-label="Parts">
+            <ul className={rows.list} aria-label="Subcomponents">
               {parts!.map((p) => (
                 <li key={p.id}>
                   <a className={rows.row} href={link('component', { id: p.id })}>
@@ -132,7 +133,7 @@ function Parts({ unit, search, list }: { unit: Component; search: DetailSearch; 
               ))}
             </ul>
           ) : (
-            <p className={classes.none}>{retired === 0 ? 'No parts recorded.' : retired === 1 ? '1 retired part is hidden.' : `${retired} retired parts are hidden.`}</p>
+            <p className={classes.none}>{retired === 0 ? 'No subcomponents recorded.' : retired === 1 ? '1 retired subcomponent is hidden.' : `${retired} retired subcomponents are hidden.`}</p>
           )
         }
       </QueryState>

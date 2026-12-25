@@ -8,7 +8,7 @@ Everything works aboard without internet access. Your records stay on your serve
 
 ## What it does
 
-- **Equipment.** Record each unit with its model, serial number, location and systems. Nest parts inside assemblies, and keep the history of a unit after you replace it. Each unit's page shows where it is, its parts, its meters and its maintenance. It also has room for notes, such as settings and normal values, and for links to its data in Signal K.
+- **Equipment.** Record each unit with its model, serial number, location and systems. Nest subcomponents inside assemblies, and keep the history of a unit after you replace it. Each unit's page shows where it is, its subcomponents, its meters and its maintenance. It also has room for notes, such as settings and normal values, and for links to its data in Signal K.
 - **Schedules.** Enter a manufacturer's recommendations once per equipment type, and every unit of that type gets its own schedule. Add your own for anything else. A task can be due by date, by hours or other usage, or whichever comes first. The schedules list groups them by type and recommendation, so you can fold away what you don't need to see.
 - **Meters.** Each meter belongs to the unit it measures, with one meter of each kind per unit. Read engine hours from Signal K, enter them by hand, or both. A schedule that runs on hours uses its unit's meter by itself, and finishing a task asks for the reading, starting from the meter's current value. A task can also ask for the reading of any other meter, and a meter you read by hand can remind you to read it. Usage carries on when a counter is reset or replaced, and a replacement unit takes over the old one's meters.
 - **Tasks.** Keep a list of repairs and jobs with steps, priorities and people. Scheduled tasks appear on it by themselves once you turn that on. Add a photo of a problem to its task, and it stays with the work and the equipment's documents once the job is done.
@@ -47,10 +47,10 @@ These terms build on each other, so read them in order.
 **Location.** A named place on your boat. It is a second way to find equipment: by where it is, rather than what it does.
 *Example:* "Engine room."
 
-**Component.** One real piece of equipment aboard, the one with a serial number. The **Equipment list** is a list of components. Each one can have a model, a location and systems. A component can also be a part of another component.
+**Component.** One real piece of equipment aboard, the one with a serial number. The **Equipment list** is a list of components. Each one can have a model, a location and systems. A component can also be part of another component, and is then its subcomponent.
 *Example:* The port engine, a Caterpillar 3406E, serial 8TJ01234, in the engine room, in Propulsion. Its raw-water pump is a component that is part of it.
 
-**Meter.** A counter that measures how much a component has been used, such as running hours. Each meter belongs to one component, with at most one meter for each type of measurement. Its readings can come from Signal K, from you, or both. ShipKeeper reads Signal K once a day, just after midnight, when you turn on automatic tasks or choose **Run now** under **Settings**, **Automatic tasks**, and when you complete work or enter a reading. It takes the last value in your server's history if you have a history plugin, or else the last value received. If you have more than one history plugin, make the one that records your engines the default in Signal K. A part without its own meter uses the meter of the component it is part of.
+**Meter.** A counter that measures how much a component has been used, such as running hours. Each meter belongs to one component, with at most one meter for each type of measurement. Its readings can come from Signal K, from you, or both. ShipKeeper reads Signal K once a day, just after midnight, when you turn on automatic tasks or choose **Run now** under **Settings**, **Automatic tasks**, and when you complete work or enter a reading. It takes the last value in your server's history if you have a history plugin, or else the last value received. If you have more than one history plugin, make the one that records your engines the default in Signal K. A subcomponent without its own meter uses the meter of the component it is part of.
 *Example:* "Port engine hours," read from Signal K. The raw-water pump uses it too.
 
 **Schedule.** Keeps track of when a job is next due on one component. When a component has a model, it gets a schedule for each of the model's recommendations by itself. You can also make your own schedule for one component, a system, a location or the whole boat. A schedule works out the next due date or meter reading from the last time the job was done.
@@ -67,7 +67,7 @@ Set up in this order, since each step uses what the one before it made:
 
 1. **Models**, on the **Equipment -> Equipment types** tab. Attach each manual, and add the maintenance recommendations it gives.
 2. **Systems and locations**, on the **Equipment -> Equipment list** tab under **Add**.
-3. **Components**, with **Equipment -> Equipment list -> Add -> New component**. Give each its model, location and systems. Add parts from the component's own page.
+3. **Components**, with **Equipment -> Equipment list -> Add -> New component**. Give each its model, location and systems. Add its subcomponents from the component's own page, with **Add component**.
 4. **Meters**, on each component's page under **Meters -> Add meter**. Schedules that count use find them by themselves.
 5. **Your own schedules**, for anything no manual covers under **Schedules -> Add**
 6. **Past service**, using **History -> Record past service**. It tells each schedule when the job was last done, so the next due point is right. If you have no record, a schedule asks you for a starting point.

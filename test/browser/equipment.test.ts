@@ -280,8 +280,8 @@ describe('D05 and D08: adding and editing equipment', () => {
   it('offers no changes to an account that can only read', async () => {
     const page = await app.open(`#/equipment/${e.port}`, { as: 'reader', size: 'phone' })
     await page.getByRole('heading', { name: 'Port engine' }).waitFor()
-    await block(page, 'Parts').getByRole('link', { name: /Alternator/ }).waitFor()
-    for (const name of ['Edit', 'Add part', 'Add task']) expect(await page.getByRole('link', { name }).count()).toBe(0)
+    await block(page, 'Subcomponents').getByRole('link', { name: /Alternator/ }).waitFor()
+    for (const name of ['Edit', 'Add component', 'Add task']) expect(await page.getByRole('link', { name }).count()).toBe(0)
     expect(await page.getByRole('button', { name: 'More' }).count()).toBe(0)
     await page.context().close()
   })
@@ -458,13 +458,13 @@ describe('D06 and D07: replacing and retiring', () => {
     await page.getByLabel('Serial number').fill(`NEW-${n}`)
     await page.getByRole('button', { name: 'Next' }).click()
 
-    await page.getByRole('heading', { name: 'Its parts' }).waitFor()
+    await page.getByRole('heading', { name: 'Its subcomponents' }).waitFor()
     await page.getByRole('button', { name: 'Next' }).click()
     await page.getByText(`Choose what happens to ${n} alternator`).waitFor()
     await choose(page, `${n} alternator`, 'Move to the new unit')
     await choose(page, `${n} starter`, 'Retire with it')
     await choose(page, `${n} pump`, 'Keep aboard, separate')
-    await page.getByText(`Keeps its own part, ${n} impeller.`).waitFor()
+    await page.getByText(`Keeps its own subcomponent, ${n} impeller.`).waitFor()
     await expectNoSideScroll(page)
     await page.getByRole('button', { name: 'Next' }).click()
 
@@ -522,7 +522,7 @@ describe('D06 and D07: replacing and retiring', () => {
     }
     await reach('Next')
     await page.keyboard.press('Enter')
-    await page.getByRole('heading', { name: 'Its parts' }).waitFor()
+    await page.getByRole('heading', { name: 'Its subcomponents' }).waitFor()
     // Keep aboard comes first, and retiring with it second.
     await decide('K alternator', 0)
     await decide('K pump', 1)

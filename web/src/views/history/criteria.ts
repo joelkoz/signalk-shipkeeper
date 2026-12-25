@@ -61,7 +61,7 @@ export function describe(f: Filters, names: { parties?: Party[]; targets?: { val
   if (f.through) out.push({ key: 'through', text: `Through ${day(f.through)}` })
   if (f.undated) out.push({ key: 'undated', text: 'With undated records' })
   if (f.component) out.push({ key: 'component', text: names.targets?.find((t) => t.value === `component:${f.component}`)?.name ?? '…' })
-  if (f.exact) out.push({ key: 'exact', text: 'Without its parts' })
+  if (f.exact) out.push({ key: 'exact', text: 'Without its subcomponents' })
   if (f.category) out.push({ key: 'category', text: f.category === 'none' ? UNCLASSIFIED : CATEGORY[f.category] })
   if (f.performer) out.push({ key: 'performer', text: f.performer === 'none' ? 'Nobody recorded as doing it' : `Done by ${party(f.performer)}` })
   if (f.assignee) out.push({ key: 'assignee', text: f.assignee === 'none' ? UNASSIGNED : `Assigned to ${party(f.assignee)}` })

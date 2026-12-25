@@ -50,7 +50,7 @@ export default function UpcomingView() {
             ]}
           />
           <ActiveFilters
-            filters={component ? [{ key: 'component', text: `For: ${unit ? unit.name : '…'}${exact ? '' : ' and its parts'}`, remove: () => navigate(link('upcoming', { show: search.show })) }] : []}
+            filters={component ? [{ key: 'component', text: `For: ${unit ? unit.name : '…'}${exact ? '' : ' and its subcomponents'}`, remove: () => navigate(link('upcoming', { show: search.show })) }] : []}
           />
         </div>
       </PageTop>

@@ -81,7 +81,7 @@ function List({ filters, selected, onLog }: { filters: Filters; selected: string
         <ActiveFilters
           filters={[
             ...(status ? [{ key: 'status', text: INCIDENT_STATUS[status], remove: () => (button.current?.focus(), filter({ ...filters, status: undefined })) }] : []),
-            ...(about ? [{ key: 'place', text: exact ? `${about}, without its parts` : about, remove: () => (button.current?.focus(), filter({ status, search })) }] : [])
+            ...(about ? [{ key: 'place', text: exact ? `${about}, without its subcomponents` : about, remove: () => (button.current?.focus(), filter({ status, search })) }] : [])
           ]}
           onClear={() => (button.current?.focus(), filter({}))}
         />

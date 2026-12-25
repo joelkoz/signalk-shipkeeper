@@ -62,7 +62,7 @@ it.each(ALL)('D79, D42: filters by service date with undated work apart, on a %s
   await withFilters(page, async () => {
     expect(await page.getByLabel('Include undated records').count()).toBe(0)
     await pick(page, 'Equipment', 'Port Engine')
-    await page.getByLabel('Include its parts').uncheck()
+    await page.getByLabel('Include its subcomponents').uncheck()
     await page.getByLabel('From').fill('2026-01-01')
     await page.getByLabel('Through').fill('2026-01-31')
     await page.getByLabel('Include undated records').waitFor()
@@ -93,8 +93,8 @@ it.each(ALL)('D79, D42: filters by service date with undated work apart, on a %s
 it('D57: totals cover the parts on a unit until they are left out', async () => {
   const page = await app.open(`#/history?component=${ids.port}`)
   await page.getByText('€40.00 and $340.00').waitFor()
-  await page.getByText('Covers this unit and the parts on it now').waitFor()
-  await withFilters(page, () => page.getByLabel('Include its parts').uncheck())
+  await page.getByText('Covers this unit and the subcomponents on it now').waitFor()
+  await withFilters(page, () => page.getByLabel('Include its subcomponents').uncheck())
   await page.getByText('€40.00 and $300.00').waitFor()
   expect(await shown(page)).not.toContain(ids.part)
   await page.context().close()

@@ -592,7 +592,7 @@ describe('retiring and replacing', () => {
     await reach(page.getByLabel('Serial number'))
     await page.keyboard.type('KEY-9')
     await press('Next')
-    await page.getByRole('heading', { name: 'Its parts' }).waitFor()
+    await page.getByRole('heading', { name: 'Its subcomponents' }).waitFor()
     await decide('Keyed pump', 0)
     await decide('Keyed starter', 2)
     await press('Next')
