@@ -9,8 +9,25 @@
   flex-direction: column;
   max-height: max(18rem, calc(100dvh - 22rem));
   overflow-y: auto;
+  /* Room for the bar over the text, or the caret would move up behind it. It has four rows of buttons on the smallest screens. */
+  scroll-padding-top: 13rem;
   /* The mark on the text a link is for lies below the text, and has to stay above the dialog. */
   isolation: isolate;
+}
+@media (min-width: 26em) {
+  .editor {
+    scroll-padding-top: 10rem;
+  }
+}
+@media (min-width: 40em) {
+  .editor {
+    scroll-padding-top: 7rem;
+  }
+}
+@media (min-width: 68em) {
+  .editor {
+    scroll-padding-top: 4rem;
+  }
 }
 /* The pop-ups get the class above too. They lie over everything in the dialog, also its heading (1000). */
 .popups > .editor {
@@ -51,6 +68,10 @@
   border-radius: 0;
   background: var(--page);
   color: var(--mantine-color-text);
+}
+/* A long text would press it flat, since the editor lets it scroll. */
+.toolbar {
+  flex: none;
 }
 .toolbar [role='combobox'] {
   border: 1px solid var(--mantine-color-default-border);

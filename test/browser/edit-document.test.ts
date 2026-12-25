@@ -592,6 +592,66 @@ it('D112, D01: never says that nothing was saved once the text is there', async 
   expect((await memo((await app.api.read('shipkeeperDocuments', id)).memoId)).content).toBe('Body two')
 }, 120_000)
 
+it.each(SIZES)('D114: keeps every button in reach while a long text scrolls, formatted and as source, on a %s', async (size) => {
+  const { id } = await store('Long', Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`).join('\n\n'))
+  const page = await edit(id, size)
+  /** Of the bar that has the button to change the view: how tall it is, on how many rows its buttons are, and what is wrong with them. */
+  const bar = (name: string) => page.getByRole('button', { name }).evaluate((button) => {
+    const el = button.closest('[role=toolbar]') ?? button.parentElement!
+    const { top, bottom, left, right, height } = el.getBoundingClientRect()
+    const wrong: string[] = []
+    const rows = new Set<number>()
+    for (const tool of el.querySelectorAll('button, [role=combobox]')) {
+      const box = tool.getBoundingClientRect()
+      const what = tool.getAttribute('aria-label') || tool.textContent
+      rows.add(Math.round(box.top + box.height / 2))
+      if (box.height < 44 || (el.role && box.width < 44)) wrong.push(`${what} is ${box.width} by ${box.height}`)
+      if (box.top < top || box.bottom > bottom || box.left < left || box.right > right) wrong.push(`${what} is cut off`)
+      // One that is off lets the pointer through to the bar.
+      const hit = tool.matches(':disabled') ? el : tool
+      for (const y of [box.top + 3, box.bottom - 3]) if (!hit.contains(document.elementFromPoint(box.left + box.width / 2, y))) wrong.push(`${what} is covered`)
+    }
+    return { top: Math.round(top), height: Math.round(height), rows: rows.size, wrong }
+  })
+  const formatted = await bar('View source')
+  expect(formatted.wrong).toEqual([])
+  if (size === 'phone') expect(formatted.rows).toBeGreaterThan(1)
+  await shot(page, `toolbar-${size}`)
+  const last = editorOf(page).getByText('Line 60', { exact: true })
+  await last.scrollIntoViewIfNeeded()
+  await expect.poll(() => last.evaluate((e) => e.contains(document.elementFromPoint(e.getBoundingClientRect().left + 5, e.getBoundingClientRect().top + 5)))).toBe(true)
+  expect(await bar('View source')).toEqual(formatted)
+  await shot(page, `toolbar-scrolled-${size}`)
+
+  await page.getByRole('button', { name: 'View source' }).click()
+  const source = await bar('View formatted')
+  expect(source.wrong).toEqual([])
+  await editorOf(page).evaluate((e) => void (e.scrollTop = e.scrollHeight))
+  expect(await editorOf(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  expect(await bar('View formatted')).toEqual(source)
+  await shot(page, `toolbar-source-${size}`)
+})
+
+it.each([...Object.entries(ON), ['narrow phone', { width: 320, height: 640 }], ['small tablet', { width: 600, height: 960 }], ['small laptop', { width: 1000, height: 700 }]] as const)('D114: keeps the caret out from behind the buttons, on a %s', async (_, viewport) => {
+  const { id } = await store('Caret', Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`).join('\n\n'))
+  const page = await edit(id)
+  await page.setViewportSize(viewport)
+  /** How far the line with the caret is below the buttons. */
+  const below = () => page.evaluate(() => Math.round(getSelection()!.anchorNode!.parentElement!.getBoundingClientRect().top - document.querySelector('.mdxeditor [role=toolbar]')!.getBoundingClientRect().bottom))
+  const line = () => page.evaluate(() => Number(/^Line (\d+)/.exec(getSelection()!.anchorNode!.textContent!)?.[1]))
+  await toEnd(page, 'Line 50')
+  for (let at = 49; at >= 25; at--) {
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(line).toBe(at)
+    expect(await below()).toBeGreaterThanOrEqual(0)
+  }
+  // Scrolled behind them by hand, it comes back when something is typed.
+  await editorOf(page).evaluate((e, by) => void (e.closest('.mdxeditor')!.scrollTop += by), (await below()) + 30)
+  expect(await below()).toBeLessThan(0)
+  await page.keyboard.type('x')
+  await expect.poll(below).toBeGreaterThanOrEqual(0)
+})
+
 describe('the pop-ups of the editor', () => {
   const linkForm = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Set URL' }) }).last()
   const linkShown = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Edit link URL' }) }).last()
