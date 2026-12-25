@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
 import { equip, meter, openAt } from './boat.js'
 import { DETAIL, block, settles, shot } from './helpers.js'
-import type { Page } from './playwright.js'
+import type { Locator, Page } from './playwright.js'
 import { upload } from './records.js'
 
 const SECTIONS = ['Meters', 'Parts', 'Outstanding tasks', 'Upcoming maintenance', 'Service history', 'Incidents', 'Documents', 'Costs']
@@ -61,6 +61,33 @@ const picture = async (page: Page, name: string) => {
   await page.mouse.move(0, 0)
   await shot(page, name, true)
 }
+/** The checkbox follows the count, or goes beneath it where there is no room. Nothing overlaps or is cut off. */
+const headed = async (page: Page, room: boolean, large = false) => {
+  const panel = (await block(page, 'Parts').boundingBox())!
+  const [arrow, name, choice, label, add] = await Promise.all([
+    fold(page, 'Parts'), heading(page, 'Parts'), showRetired(page), block(page, 'Parts').getByText('Show removed/retired', { exact: true }), page.getByRole('link', { name: 'Add part' })
+  ].map(async (part) => (await part.boundingBox())!)) as [Box, Box, Box, Box, Box]
+  const all = [arrow, name, choice, label, add]
+  for (const [i, a] of all.entries()) {
+    expect(a.x).toBeGreaterThanOrEqual(panel.x)
+    expect(a.x + a.width).toBeLessThanOrEqual(panel.x + panel.width)
+    for (const b of all.slice(i + 1)) expect(a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1).toBe(true)
+  }
+  expect(label.height).toBeGreaterThanOrEqual(44)
+  const middle = (b: Box) => b.y + b.height / 2
+  if (room) {
+    expect(choice.x).toBeGreaterThan(name.x + name.width)
+    expect(add.x).toBeGreaterThan(label.x + label.width)
+    for (const part of [choice, add]) expect(Math.abs(middle(part) - middle(name))).toBeLessThan(4)
+  } else {
+    expect(choice.y).toBeGreaterThanOrEqual(add.y + add.height - 1)
+    // In large text the action can go beneath the name too, as in every section.
+    if (!large) expect(Math.abs(middle(add) - middle(name))).toBeLessThan(4)
+  }
+  // The list follows at once.
+  expect((await block(page, 'Parts').getByRole('list').boundingBox())!.y - Math.max(label.y + label.height, add.y + add.height)).toBeLessThan(8)
+}
+type Box = { x: number; y: number; width: number; height: number }
 /** Nothing on the page is still loading. */
 const loaded = async (page: Page) => {
   await page.locator(DETAIL).getByRole('switch', { name: 'Include subcomponents' }).waitFor()
@@ -73,6 +100,7 @@ it.each((['narrow', 'phone', 'tablet', 'desktop'] as const).flatMap((size) => [[
   for (const title of SECTIONS) expect(await isOpen(page, title), title).toBe('true')
   expect(await fold(page, 'Details').count()).toBe(0)
   await expectNoSideScroll(page)
+  await headed(page, size === 'desktop')
   await picture(page, name('open'))
 
   for (const title of SECTIONS) {
@@ -113,6 +141,7 @@ it.each((['narrow', 'phone', 'tablet', 'desktop'] as const).flatMap((size) => [[
     expect(name.x, title).toBeGreaterThanOrEqual(box.x + box.width)
     expect(name.x + name.width, title).toBeLessThanOrEqual(panel.x + panel.width)
   }
+  await headed(page, false, true)
   await picture(page, name('large'))
 })
 
@@ -383,6 +412,14 @@ it('D118: works for an account that can only read', async () => {
   await loaded(page)
   await showRetired(page).check()
   await settles(() => heading(page, 'Parts').textContent()).toBe('Parts4')
+  // Without an action beside it, the checkbox follows the count wherever it fits.
+  await page.setViewportSize({ width: 460, height: 844 })
+  const middle = async (part: Locator) => {
+    const { y, height } = (await part.boundingBox())!
+    return y + height / 2
+  }
+  expect(Math.abs((await middle(showRetired(page))) - (await middle(heading(page, 'Parts'))))).toBeLessThan(4)
+  await page.setViewportSize({ width: 390, height: 844 })
   for (const title of SECTIONS) await fold(page, title).click()
   for (const title of SECTIONS) expect(await isOpen(page, title), title).toBe('false')
   for (const action of ['Add part', 'Add task', 'Add schedule', 'Record past service']) expect(await page.getByRole('link', { name: action }).count(), action).toBe(0)

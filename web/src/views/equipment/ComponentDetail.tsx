@@ -98,6 +98,16 @@ function Parts({ unit, search, list }: { unit: Component; search: DetailSearch; 
       flush
       fold="unit/parts"
       problem={<QueryProblem query={list} what="its parts" />}
+      option={
+        retired > 0 && (
+          // Kept in the address, so that coming back from one of them finds the list as it was.
+          <Checkbox
+            label="Show removed/retired"
+            checked={search.retiredParts ?? false}
+            onChange={(event) => navigate(link('component', { ...search, id: unit.id, retiredParts: event.currentTarget.checked || undefined }), { replace: true })}
+          />
+        )
+      }
       actions={
         canWrite && unit.status === 'installed' && (
           <Button variant="subtle" px="xs" component="a" href={link('newComponent', { parent: unit.id })}>
@@ -107,35 +117,24 @@ function Parts({ unit, search, list }: { unit: Component; search: DetailSearch; 
       }
     >
       <QueryState query={list} what="its parts">
-        {() => (
-          <>
-            {retired > 0 && (
-              // Kept in the address, so that coming back from one of them finds the list as it was.
-              <Checkbox
-                className={classes.retired}
-                label="Show removed/retired"
-                checked={search.retiredParts ?? false}
-                onChange={(event) => navigate(link('component', { ...search, id: unit.id, retiredParts: event.currentTarget.checked || undefined }), { replace: true })}
-              />
-            )}
-            {parts!.length > 0 ? (
-              <ul className={rows.list} aria-label="Parts">
-                {parts!.map((p) => (
-                  <li key={p.id}>
-                    <a className={rows.row} href={link('component', { id: p.id })}>
-                      <span className={rows.title}>{p.displayName}</span>
-                      <span className={rows.target}>
-                        {p.status === 'retired' && <Tag>Retired</Tag>} {[modelText(p), p.serialNumber && `S/N ${p.serialNumber}`].filter(Boolean).join(' · ')}
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={classes.none}>{retired === 0 ? 'No parts recorded.' : retired === 1 ? '1 retired part is hidden.' : `${retired} retired parts are hidden.`}</p>
-            )}
-          </>
-        )}
+        {() =>
+          parts!.length > 0 ? (
+            <ul className={rows.list} aria-label="Parts">
+              {parts!.map((p) => (
+                <li key={p.id}>
+                  <a className={rows.row} href={link('component', { id: p.id })}>
+                    <span className={rows.title}>{p.displayName}</span>
+                    <span className={rows.target}>
+                      {p.status === 'retired' && <Tag>Retired</Tag>} {[modelText(p), p.serialNumber && `S/N ${p.serialNumber}`].filter(Boolean).join(' · ')}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={classes.none}>{retired === 0 ? 'No parts recorded.' : retired === 1 ? '1 retired part is hidden.' : `${retired} retired parts are hidden.`}</p>
+          )
+        }
       </QueryState>
     </Panel>
   )

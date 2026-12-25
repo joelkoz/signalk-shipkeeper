@@ -12,6 +12,8 @@ export interface PanelProps {
   count?: number
   /** Where the heading leads, such as the filtered list behind a summary. */
   href?: string
+  /** A choice of what is listed, after the count. Hidden while the section is closed. */
+  option?: ReactNode
   actions?: ReactNode
   /** For lists of rows that run to the edges. */
   flush?: boolean
@@ -31,7 +33,7 @@ export interface PanelProps {
 }
 
 /** A titled block of related content. */
-export function Panel({ title, count, href, actions, flush, fill, fold, problem, notice, children }: PanelProps) {
+export function Panel({ title, count, href, option, actions, flush, fill, fold, problem, notice, children }: PanelProps) {
   const id = useId()
   const names = useStore(closedSections)
   const closed = fold !== undefined && names.has(fold)
@@ -52,8 +54,9 @@ export function Panel({ title, count, href, actions, flush, fill, fold, problem,
       )}
     </Title>
   )
+  const look = [classes.panel, fill && classes.fill, option && classes.optional].filter(Boolean).join(' ')
   return (
-    <section className={fill ? `${classes.panel} ${classes.fill}` : classes.panel} aria-labelledby={title ? id : undefined}>
+    <section className={look} aria-labelledby={title ? id : undefined}>
       {(title || actions) && (
         <div className={classes.head}>
           {fold ? (
@@ -66,6 +69,7 @@ export function Panel({ title, count, href, actions, flush, fill, fold, problem,
           ) : (
             name
           )}
+          {!closed && option && <div className={classes.option}>{option}</div>}
           {actions}
         </div>
       )}
