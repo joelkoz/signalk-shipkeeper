@@ -132,7 +132,8 @@ it('D117: loads and leads to nothing from the preview, and follows an edit', asy
   await app.api.ok('editMemo', { memoId, expectedRevision: 1, content: 'Now short' })
   await start(page).getByText('Now short').waitFor()
   await preview(page).getByRole('button', { name: 'Versions (2)' }).waitFor()
-  expect(await start(page).getAttribute('data-more')).toBeNull()
+  // The size of the text is measured again after it has changed.
+  await settles(() => start(page).getAttribute('data-more')).toBeNull()
   expect((await box(start(page))).height).toBe(24)
 })
 
@@ -201,21 +202,35 @@ it.each(ALL.flatMap((size) => [[size, 'Light'], [size, 'Dark']] as const))('D117
 
 it.each(['desktop', 'phone'] as const)('D117: opens the viewer once for a double click on the thumbnail, on a %s', async (size) => {
   const title = `Twice ${size}`
-  const page = await app.open(`#/documents/${await photo(title, png(4000, 3000))}`, { size })
-  const image = preview(page).getByRole('img', { name: title })
-  const shown = page.getByRole('dialog', { name: title }).getByRole('group', { name: 'Image' }).getByRole('img')
+  const id = await photo(title, png(4000, 3000))
   for (const pause of [50, 200, 350]) {
-    await image.waitFor()
-    const { x, y, width, height } = await box(image)
-    await page.mouse.click(x + width / 2, y + height / 2)
-    await page.waitForTimeout(pause)
-    await page.mouse.click(x + width / 2, y + height / 2)
+    let page: Page
+    let gap = Infinity
+    // Two clicks half a second apart are no double click. On a busy computer the second one can come that late, and then this tries again.
+    for (let tries = 0; gap >= 500; tries++) {
+      expect(tries).toBeLessThan(5)
+      page = await app.open(`#/documents/${id}`, { size })
+      const image = preview(page).getByRole('img', { name: title })
+      await image.waitFor()
+      await page.evaluate(() => {
+        const clicks: number[] = ((window as { clicks?: number[] }).clicks = [])
+        // Not the click on the button that the app makes itself.
+        window.addEventListener('click', (event) => void (event.isTrusted && clicks.push(performance.now())), true)
+      })
+      const { x, y, width, height } = await box(image)
+      await page.mouse.click(x + width / 2, y + height / 2)
+      await page.waitForTimeout(pause)
+      await page.mouse.click(x + width / 2, y + height / 2)
+      const clicks = () => page.evaluate(() => (window as { clicks?: number[] }).clicks!)
+      await settles(async () => (await clicks()).length).toBe(2)
+      const [first, second] = await clicks()
+      gap = second! - first!
+    }
+    const shown = page!.getByRole('dialog', { name: title }).getByRole('group', { name: 'Image' }).getByRole('img')
     await shown.waitFor()
-    await page.waitForTimeout(300)
+    await page!.waitForTimeout(300)
     // Neither closed again nor enlarged.
     expect([pause, await shown.getAttribute('data-click')]).toEqual([pause, 'enlarge'])
-    await page.keyboard.press('Escape')
-    await page.getByRole('dialog').waitFor({ state: 'detached' })
   }
 })
 
@@ -288,15 +303,22 @@ it('D117: reads only the start of a large text file, however long its lines are,
   const page = await app.open('#/documents')
   await page.evaluate(() => {
     const seen: number[] = ((window as { read?: number[] }).read = [])
+    const slow = window as { wait?: number }
     const { read } = ReadableStreamDefaultReader.prototype
     ReadableStreamDefaultReader.prototype.read = async function (this: ReadableStreamDefaultReader) {
+      await new Promise((done) => setTimeout(done, slow.wait))
       const part = await read.call(this)
       if (part.value) seen.push(part.value.length)
       return part
     } as typeof read
   })
-  for (const [title, content] of [['Many lines', 'a,b,c\n'.repeat(5_000_000)], ['One line', 'x'.repeat(30_000_000)]] as const) {
-    await page.evaluate(() => ((window as { read?: number[] }).read!.length = 0))
+  // A page that is slow to read finds more waiting for it.
+  for (const [title, content, wait] of [['Many lines', 'a,b,c\n'.repeat(5_000_000), 0], ['One line', 'x'.repeat(30_000_000), 200]] as const) {
+    await page.evaluate((ms) => {
+      const w = window as { read?: number[]; wait?: number }
+      w.read!.length = 0
+      w.wait = ms
+    }, wait)
     const id = await upload(app, title, `${title}.csv`, content, 'log', 'text/csv')
     const ended = page.waitForEvent('requestfailed', (r) => r.url().endsWith(`/documents/${id}/content`))
     await go(page, id)
@@ -304,9 +326,11 @@ it('D117: reads only the start of a large text file, however long its lines are,
     await start(page).waitFor()
     expect((await box(start(page))).height).toBe(7 * 24)
     expect(await start(page).getAttribute('data-more')).not.toBeNull()
-    const read = await page.evaluate(() => (window as { read?: number[] }).read!.reduce((sum, n) => sum + n, 0))
-    expect(read).toBeGreaterThan(16_384)
-    expect(read).toBeLessThan(1_000_000)
+    // It stops at the first part that brings enough. How large that is depends on what the browser has at hand, up to 2 MiB in Chrome.
+    const parts = await page.evaluate(() => (window as { read?: number[] }).read!)
+    const total = (of: number[]) => of.reduce((sum, n) => sum + n, 0)
+    expect(total(parts)).toBeGreaterThan(16_384)
+    expect(total(parts.slice(0, -1))).toBeLessThanOrEqual(16_384)
     // The browser stops the download, and does not only leave the rest unread.
     await ended
     await expectNoSideScroll(page)
