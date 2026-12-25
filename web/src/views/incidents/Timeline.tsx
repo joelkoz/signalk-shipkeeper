@@ -1,7 +1,6 @@
 // The notes of an incident and what was done about it, by date (D115).
 import { Button, CloseButton, Group, Stack, Text, TextInput } from '@mantine/core'
 import { IconPencil, IconPlus, IconSettings, IconVersions } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
 import type { Incident, IncidentNote, Task } from '../../api/types'
@@ -22,6 +21,7 @@ import { useSession } from '../../session/session'
 import { EditMemo } from '../documents/editor/EditMemo'
 import { MarkdownEditor } from '../documents/editor/MarkdownEditor'
 import { Versions } from '../documents/editor/Versions'
+import { useMarkdown } from '../documents/markdown-code'
 import equipment from '../equipment/Equipment.module.css'
 import { ServiceRow } from '../equipment/ServiceRow'
 import classes from './Incidents.module.css'
@@ -109,9 +109,9 @@ function Note({ note: n, onOpen }: { note: IncidentNote; onOpen(open: Opened): v
 
 function Content({ memoId, document }: { memoId: string; document: { id: string; title: string } }) {
   const text = useOperation('readMemo', { memoId })
-  const formatter = useQuery({ queryKey: ['code', 'markdown'], queryFn: async () => (await import('../documents/MarkdownText')).MarkdownText, staleTime: Infinity })
+  const formatter = useMarkdown()
   if (!text.data || !formatter.data) return <PendingState queries={[text, formatter]} what="this note" />
-  const Formatted = formatter.data
+  const Formatted = formatter.data.MarkdownText
   return <Formatted text={text.data.content} document={document} />
 }
 

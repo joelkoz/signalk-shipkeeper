@@ -88,7 +88,7 @@
 .wide th {
   background: var(--page);
 }
-.text .task {
+.task {
   list-style: none;
 }
 /* Floats, because the text of an item may be a paragraph of its own. */

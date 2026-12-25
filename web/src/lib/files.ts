@@ -61,6 +61,48 @@ export const isMarkdown = (file: { mediaType: string | null; originalFilename: s
  * sandbox, and most of it as a download.
  */
 export const isPdf = (file: { mediaType: string | null }) => file.mediaType === 'application/pdf'
+const TEXT_TYPE = /^(text\/|application\/(json|xml|yaml|x-yaml|toml|csv|sql|x-sh|javascript|x-ndjson)\b|[\w.+-]+\/[\w.-]+\+(json|xml)\b)/i
+const TEXT_NAME = /\.(txt|text|csv|tsv|log|json|jsonl|geojson|ya?ml|toml|xml|gpx|kml|html?|css|js|py|sh|sql|ini|cfg|conf|properties|eml|nmea)$/i
+/** Media that a name like the above does not make a text, and formatted text that needs a program of its own. */
+const NO_TEXT = /^((image|audio|video|font)\/|(text|application)\/(x-)?rtf\b)/i
+/**
+ * Whether a file is meant to be plain text, by its type or its name: Windows calls a CSV
+ * an Excel file. Not for Markdown, images and PDFs. What is in it can still turn out to be
+ * something else, which `textStart` finds out.
+ */
+export function isPlainText(file: { mediaType: string | null; originalFilename: string | null }): boolean {
+  const type = file.mediaType ?? ''
+  if (isMarkdown(file) || isPdf(file) || imageType(file) || NO_TEXT.test(type)) return false
+  return TEXT_TYPE.test(type) || TEXT_NAME.test(file.originalFilename ?? '')
+}
+/** How much of a text file is read for a look at how it begins. */
+export const TEXT_START_BYTES = 16_384
+const utf16Of = (bytes: Uint8Array) => (bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : null)
+/**
+ * Text in UTF-8, or in UTF-16 if it says so, or else in the encoding of old Windows
+ * programs. src/files/text.ts does the same. With `cut`, the last character may be incomplete.
+ */
+export function decodeText(bytes: Uint8Array, cut = false): string {
+  const decode = (encoding: string, fatal = false) => new TextDecoder(encoding, { fatal }).decode(bytes, { stream: cut })
+  const utf16 = utf16Of(bytes)
+  if (utf16) return decode(utf16)
+  try {
+    return decode('utf-8', true)
+  } catch {
+    return decode('windows-1252')
+  }
+}
+/** How a text file begins, from its first bytes. `cut` says that these are not all of it. Null if this is no text. */
+export function textStart(bytes: Uint8Array, cut: boolean): { text: string; cut: boolean } | null {
+  if (!utf16Of(bytes) && bytes.includes(0)) return null
+  const text = decodeText(bytes, cut)
+  // Log files can have some, for colors.
+  const strange = text.match(/[\u0000-\u0008\u000e-\u001a\u001c-\u001f\ufffd]/g)?.length ?? 0
+  if (strange > 3 && strange > text.length * 0.03) return null
+  const lines = text.replace(/\r\n?/g, '\n')
+  // Seven lines hold much less, at any width.
+  return { text: lines.slice(0, 4000), cut: cut || lines.length > 4000 }
+}
 const IMAGE_NAMES: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
   avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff'

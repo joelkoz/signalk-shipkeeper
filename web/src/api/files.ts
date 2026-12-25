@@ -101,6 +101,38 @@ export async function readFile(documentId: string, type: string, signal?: AbortS
   }
 }
 
+/** The first bytes of an uploaded file, and whether there are more. The rest of it is not downloaded, however large it is. */
+export async function readStart(documentId: string, size: number, signal?: AbortSignal): Promise<{ bytes: Uint8Array; cut: boolean }> {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  let timer = setTimeout(abort, STALLED_MS)
+  if (signal?.aborted) abort()
+  signal?.addEventListener('abort', abort)
+  try {
+    const response = await fetched(fileUrl(documentId), controller.signal)
+    const reader = response.body!.getReader()
+    const bytes = new Uint8Array(size)
+    let length = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return { bytes: bytes.subarray(0, length), cut: false }
+      clearTimeout(timer)
+      timer = setTimeout(abort, STALLED_MS)
+      bytes.set(value.subarray(0, size - length), length)
+      length += value.length
+      if (length > size) return { bytes, cut: true }
+    }
+  } catch (error) {
+    if (signal?.aborted || error instanceof ApiError || error instanceof ConnectionError) throw error
+    throw new ConnectionError(error)
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+    // Stops the download.
+    abort()
+  }
+}
+
 /**
  * Whether the server sends a file as a PDF right now. Says why not, because a frame
  * would show the server's bare answer. Reads no more than the start of the file.

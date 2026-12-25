@@ -38,7 +38,7 @@ it.each(ALL)('D29: uploads a file, finds it, opens it and edits its description,
   await expectNoSideScroll(page)
   await page.getByRole('button', { name: 'Upload', exact: true }).click()
   await page.getByRole('heading', { name: `survey ${size}`, level: 1 }).waitFor()
-  const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: /^Open file/ }).click()])
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: /^Open file/ }).first().click()])
   await popup.waitForLoadState()
   expect(await popup.locator('body').textContent()).toBe(content.toString())
   await popup.close()

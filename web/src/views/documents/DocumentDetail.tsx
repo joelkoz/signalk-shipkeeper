@@ -1,10 +1,9 @@
-import { Alert, Anchor, Button, Group, Stack, Text } from '@mantine/core'
-import { IconEdit, IconPencil, IconTrash, IconVersions } from '@tabler/icons-react'
-import { type ReactNode, useState } from 'react'
-import { useOperation, useRecord, useRecords } from '../../api/queries'
+import { Alert, Anchor, Button, Stack, Text } from '@mantine/core'
+import { IconEdit, IconTrash } from '@tabler/icons-react'
+import { type ReactNode, useRef, useState } from 'react'
+import { useRecord, useRecords } from '../../api/queries'
 import type { Document, Task } from '../../api/types'
 import { link, navigate } from '../../app/router'
-import { useVessel } from '../../app/vessel-day'
 import { useConfirm } from '../../components/confirm'
 import { Facts } from '../../components/Facts'
 import { modelText, targetValue, usePartyName, useTargets } from '../../components/names'
@@ -27,10 +26,9 @@ import { useDiscard } from '../records/useDiscard'
 import { CopyLink } from './CopyLink'
 import { DescriptionFields, type Description, checkDescription } from './DescriptionFields'
 import classes from './Documents.module.css'
-import { EditMemo } from './editor/EditMemo'
-import { Versions, savedText } from './editor/Versions'
 import { type Filters, isListed } from './filters'
 import { NotShownHere, OpenDocument } from './OpenDocument'
+import { PreviewPanel } from './PreviewPanel'
 import { typeToStore } from './types'
 
 const USERS = [...NAMES, 'shipkeeperTasks', 'shipkeeperModels', 'shipkeeperTemplates', 'shipkeeperDefinitions', 'shipkeeperIncidents'] as const
@@ -50,6 +48,7 @@ export function DocumentDetail({ id, filters }: { id: string; filters: Filters }
 function Found({ document: d, filters, back, onRemoved }: { document: Document; filters: Filters; back: { label: string; href: string }; onRemoved(): void }) {
   const { canWrite } = useSession()
   const [editing, setEditing] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
   const links = useLinks(d.id)
   const person = usePartyName(d.partyId)
   const problem = useLoadProblem(USERS)
@@ -57,7 +56,7 @@ function Found({ document: d, filters, back, onRemoved }: { document: Document; 
   const external = d.sourceKind === 'external'
   return (
     <>
-      <PageHeader title={d.title} subtitle={capitalized(d.type)} back={back} actions={<><CopyLink document={d} />{!missing && <OpenDocument document={d} variant="filled" />}</>} />
+      <PageHeader title={d.title} subtitle={capitalized(d.type)} back={back} actions={<><CopyLink document={d} />{!missing && <OpenDocument document={d} variant="filled" opener={opener} />}</>} />
       <Stack>
         {missing && (
           <Alert color="red" title="The file is missing from the server" role="alert">
@@ -65,7 +64,6 @@ function Found({ document: d, filters, back, onRemoved }: { document: Document; 
             file again as a new document.
           </Alert>
         )}
-        {d.memoId !== null && <TextPanel document={d} memoId={d.memoId} />}
         <Panel
           title={editing ? 'Edit description' : 'Description'}
           actions={canWrite && !editing && <Button variant="subtle" onClick={() => setEditing(true)} leftSection={<IconEdit size={18} aria-hidden />}>Edit</Button>}
@@ -88,39 +86,13 @@ function Found({ document: d, filters, back, onRemoved }: { document: Document; 
             </Stack>
           )}
         </Panel>
+        <PreviewPanel key={d.id} document={d} opener={opener} />
         <Panel title="Used by" count={links?.length} flush>
           {problem ? <ErrorState {...problem} what="where this is used" /> : !links ? <LoadingState rows={2} /> : links.length ? <Links document={d} links={links} /> : <Text c="dimmed" p="md" pt={0}>Nothing links to this document.</Text>}
         </Panel>
         {canWrite && !problem && links && <Remove document={d} filters={filters} links={links} onRemoved={onRemoved} />}
       </Stack>
     </>
-  )
-}
-
-/** Who changed the text last, and the way to change it (D113). */
-function TextPanel({ document: d, memoId }: { document: Document; memoId: string }) {
-  const { canWrite } = useSession()
-  const versions = useOperation('listMemoRevisions', { memoId })
-  const vessel = useVessel()
-  const [open, setOpen] = useState<'edit' | 'versions' | null>(null)
-  const latest = versions.data?.[0]
-  return (
-    <Panel title="Text">
-      <Stack>
-        {latest && (
-          <Text c="dimmed">
-            {latest.revision === 1 ? savedText(latest, vessel?.timeZone ?? 'UTC') : `Version ${latest.revision}, saved ${savedText(latest, vessel?.timeZone ?? 'UTC')}`}.
-            {d.readOnly && ' Read only. To edit the text, turn that off under Description.'}
-          </Text>
-        )}
-        <Group>
-          {canWrite && !d.readOnly && <Button variant="default" onClick={() => setOpen('edit')} leftSection={<IconPencil size={18} aria-hidden />}>Edit text</Button>}
-          <Button variant="default" onClick={() => setOpen('versions')} leftSection={<IconVersions size={18} aria-hidden />}>Versions{versions.data ? ` (${versions.data.length})` : ''}</Button>
-        </Group>
-      </Stack>
-      {open === 'edit' && <EditMemo memoId={memoId} title={d.title} onClose={() => setOpen(null)} />}
-      {open === 'versions' && <Versions memoId={memoId} document={d} readOnly={d.readOnly !== false} onClose={() => setOpen(null)} />}
-    </Panel>
   )
 }
 

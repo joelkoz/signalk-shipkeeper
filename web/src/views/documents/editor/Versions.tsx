@@ -1,7 +1,6 @@
 // The versions of a text: who saved each, what it said and what it changed (D112).
 import { Button, Group, Modal, SegmentedControl, Stack, Text } from '@mantine/core'
 import { IconRestore } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useOperation } from '../../../api/queries'
 import type { Document, MemoRevision } from '../../../api/types'
@@ -16,6 +15,7 @@ import { formatInstant } from '../../../lib/dates'
 import { useOffline } from '../../../session/live'
 import { useSession } from '../../../session/session'
 import { useVessel } from '../../../app/vessel-day'
+import { useMarkdown } from '../markdown-code'
 import { Changes } from './Changes'
 
 /** "Mar 3, 2027, 2:05 PM by ann, an agent" */
@@ -64,7 +64,7 @@ function Version({ memoId, document, version: v, latest, readOnly, onBack, onRes
   const [show, setShow] = useState<'text' | 'changes'>(v.revision > 1 ? 'changes' : 'text')
   const text = useOperation('readMemo', { memoId, revision: v.revision })
   const before = useOperation('readMemo', { memoId, revision: Math.max(1, v.revision - 1) })
-  const formatter = useQuery({ queryKey: ['code', 'markdown'], queryFn: async () => (await import('../MarkdownText')).MarkdownText, staleTime: Infinity })
+  const formatter = useMarkdown()
   async function restore() {
     const agreed = await confirm({ title: `Restore version ${v.revision}?`, body: 'Its text becomes a new version. The present one stays in the list.', action: 'Restore' })
     if (!agreed) return
@@ -72,7 +72,7 @@ function Version({ memoId, document, version: v, latest, readOnly, onBack, onRes
     toast.success(`Version ${v.revision} restored.`)
     onRestored()
   }
-  const Formatted = formatter.data
+  const Formatted = formatter.data?.MarkdownText
   return (
     <Stack>
       <Group justify="space-between">

@@ -10,6 +10,8 @@ import { linkAddress, ownAddress } from '../../lib/files'
 import { headingName, withoutComments } from '../../lib/markdown'
 import { AppLink, InLink, Source, leadsTo, mayOpenForm, scrollerOf } from './AppLink'
 import classes from './DocumentViewer.module.css'
+import { FirstLines } from './FirstLines'
+import start from './FirstLines.module.css'
 import { Picture } from './Picture'
 
 /** Keeps the IDs of headings and footnotes apart from the app's own. */
@@ -59,6 +61,15 @@ const overrides = {
   h1: heading(1), h2: heading(2), h3: heading(3), h4: heading(4), h5: heading(5), h6: heading(6)
 }
 
+/** For the start of a text beside other things: nothing to follow, load or reach with the keyboard. */
+const plain: typeof overrides = {
+  ...overrides,
+  a: ({ children }) => <>{children}</>,
+  img: ({ alt }) => <span className={start.picture}>{alt ? `Image: ${alt}` : 'Image'}</span>,
+  table: ({ children }) => <div className={start.table}><table>{children}</table></div>,
+  pre: ({ children }) => <pre>{children}</pre>
+}
+
 /** The only way to have a line break in a table, so it is common in Markdown. */
 const withBreaks = (text: string): ReactNode =>
   text.split(/<br\s*\/?>/i).map((part, i) => <Fragment key={i}>{i > 0 && <br />}{part}</Fragment>)
@@ -70,15 +81,15 @@ const withBreaks = (text: string): ReactNode =>
  */
 const HTML: readonly RuleType[] = [RuleType.htmlBlock, RuleType.htmlSelfClosing, RuleType.htmlComment]
 
-function format(text: string): ReactNode {
+function format(text: string, parts = overrides, prefix = PREFIX): ReactNode {
   try {
     return compiler(withoutComments(text), {
       wrapper: Fragment,
       forceBlock: true,
       disableParsingRawHTML: true,
       preserveFrontmatter: true,
-      slugify: (title) => PREFIX + headingName(title),
-      overrides,
+      slugify: (title) => prefix + headingName(title),
+      overrides: parts,
       renderRule(next, node, renderChildren, state) {
         if (HTML.includes(node.type)) {
           const inside = 'children' in node && Array.isArray(node.children) && node.children.length > 0 ? renderChildren(node.children, state) : 'text' in node ? node.text : null
@@ -148,4 +159,11 @@ export const MarkdownText = memo(({ text, document }: { text: string; document: 
     link.focus({ preventScroll: true })
   }, [])
   return <Source value={source}><div ref={root} className={classes.text} data-markdown>{content}</div></Source>
+})
+
+/** How a Markdown text begins. `cut` says that `text` is not all of it. */
+export const MarkdownStart = memo(({ text, cut }: { text: string; cut: boolean }) => {
+  // The viewer can show the same text at the same time, with names of its own for the headings.
+  const content = useMemo(() => format(text, plain, 'document-start-'), [text])
+  return <FirstLines cut={cut}>{content}</FirstLines>
 })

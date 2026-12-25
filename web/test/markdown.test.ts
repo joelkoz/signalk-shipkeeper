@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { headingName, withoutComments } from '../src/lib/markdown'
+import { headingName, startOf, withoutComments } from '../src/lib/markdown'
 
 describe('comments in Markdown', () => {
   it.each([
@@ -29,6 +29,34 @@ describe('comments in Markdown', () => {
     const start = performance.now()
     withoutComments(text)
     expect(performance.now() - start).toBeLessThan(2000)
+  })
+})
+
+describe('the start of a text', () => {
+  it.each([
+    ['A\n\nB', 'A\n\nB'],
+    ['<!-- a -->\r\n \n    code', '    code'],
+    [' \n\n', ''],
+    ['<!-- a -->', ''],
+    ['[a]: https://a.example\n', ''],
+    ['![Pump](data:image/png;base64,AAAA) on', '![Pump](data:) on']
+  ])('is all of a short one, as in %j', (text, start) => expect(startOf(text)).toEqual({ start, cut: false }))
+  it('takes the start of a long text at the end of a line, with where its links lead', () => {
+    const { start, cut } = startOf(`${'line [a][b]\n'.repeat(1000)}[b]: https://a.example\n[^1]: A note\n`)
+    expect(cut).toBe(true)
+    expect(start.length).toBeLessThan(4100)
+    expect(start.endsWith('line [a][b]\n\n[b]: https://a.example')).toBe(true)
+  })
+  it.each([
+    ['one line', 'a'.repeat(1_000_000)],
+    ['pictures without an end', '](data:'.repeat(140_000)],
+    ['open brackets', '['.repeat(1_000_000)],
+    ['empty lines', ' \n'.repeat(500_000)],
+    ['link definitions', '[a]: b\n'.repeat(140_000)]
+  ])('takes no longer for a megabyte of %s', (_, text) => {
+    const start = performance.now()
+    startOf(text)
+    expect(performance.now() - start).toBeLessThan(500)
   })
 })
 

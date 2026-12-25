@@ -6,16 +6,18 @@
 //   ['record', type, id]        one record
 //   ['file', documentId, digest]  the text of an uploaded document. That of a memo changes, and its digest with it
 //   ['file', documentId, type]  an uploaded image, which never changes
+//   ['file', documentId, 'start']  how a plain text file begins, which never changes
 //   ['file', documentId, 'served']  whether the server sends it right now, asked each time it is opened
 //   ['current', meterId, path, offset, opening]  what Signal K shows for a meter, once for each form
 //   ['code', name]              a part of the app that loads on first use
 import { type Query, type QueryClient, type UseQueryOptions, type UseQueryResult, keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
+import { TEXT_START_BYTES, textStart } from '../lib/files'
 import { useStore } from '../lib/store'
 import { type Changes, live } from '../session/live'
 import { useSession } from '../session/session'
 import { call, listRecords, readRecord } from './client'
 import { ApiError } from './errors'
-import { checkPdf, readFile, readText } from './files'
+import { checkPdf, readFile, readStart, readText } from './files'
 import type { Args, Collection, QueryFor, ReadId, Records, Result } from './types'
 
 type Extra<T> = Pick<UseQueryOptions<T, Error>, 'enabled'> & {
@@ -82,6 +84,19 @@ export function useFileText(documentId: string, digest: string | null): UseQuery
     // The text of a memo changes, and its digest with it.
     queryKey: ['file', documentId, digest],
     queryFn: ({ signal }) => readText(documentId, signal),
+    staleTime: Infinity,
+    ...settings({}, canRead)
+  })
+}
+/** How an uploaded text file begins. Null if it holds no text after all. Never reads all of a large one. */
+export function useFileStart(documentId: string): UseQueryResult<ReturnType<typeof textStart>, Error> {
+  const canRead = useCanRead()
+  return useQuery<ReturnType<typeof textStart>, Error>({
+    queryKey: ['file', documentId, 'start'],
+    queryFn: async ({ signal }) => {
+      const { bytes, cut } = await readStart(documentId, TEXT_START_BYTES, signal)
+      return textStart(bytes, cut)
+    },
     staleTime: Infinity,
     ...settings({}, canRead)
   })

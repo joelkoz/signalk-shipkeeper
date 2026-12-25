@@ -1,7 +1,7 @@
 import { compiler } from 'markdown-to-jsx'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { imageType, isMarkdown, isPdf, linkAddress, markdownLink, ownAddress } from '../src/lib/files'
+import { imageType, isMarkdown, isPdf, isPlainText, linkAddress, markdownLink, ownAddress, textStart } from '../src/lib/files'
 
 it.each([
   ['text/markdown', 'survey.md', true],
@@ -95,3 +95,43 @@ it.each(['Seal [port] *leak*', 'a](https://evil.example) b', 'back\\slash \\] `c
     }
   }
 )
+
+it.each([
+  ['text/plain', 'survey', true],
+  ['text/csv', 'log.csv', true],
+  ['application/vnd.ms-excel', 'log.csv', true],
+  ['application/octet-stream', 'ENGINE.LOG', true],
+  [null, 'config.yaml', true],
+  ['application/json', 'data', true],
+  ['application/gpx+xml', 'track.gpx', true],
+  ['text/html', 'page.html', true],
+  ['text/markdown', 'notes.txt', false],
+  ['image/svg+xml', 'drawing.svg', false],
+  ['application/pdf', 'manual.txt', false],
+  ['video/mp4', 'clip.txt', false],
+  ['image/vnd.dwg', 'plan.txt', false],
+  ['text/rtf', 'letter.rtf', false],
+  ['application/vnd.ms-excel', 'costs.xls', false],
+  ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'costs.xlsx', false],
+  ['application/zip', 'all.zip', false],
+  ['application/octet-stream', 'firmware.bin', false],
+  [null, null, false]
+])('takes %s named %s for plain text: %s', (mediaType, originalFilename, expected) => expect(isPlainText({ mediaType, originalFilename })).toBe(expected))
+
+const bytes = (text: string) => new TextEncoder().encode(text)
+it.each([
+  ['UTF-8', bytes('Größe\r\n5 m'), 'Größe\n5 m'],
+  ['UTF-8 with a mark at the start', bytes('\ufeffa'), 'a'],
+  ['UTF-16', new Uint8Array([0xff, 0xfe, 0x47, 0, 0xfc, 0]), 'Gü'],
+  ['the encoding of old Windows programs', new Uint8Array([0x47, 0xfc, 0x80]), 'Gü€'],
+  ['colors in a log', bytes('\u001b[31mfail\u001b[0m'), '\u001b[31mfail\u001b[0m'],
+  ['nothing', new Uint8Array(), '']
+])('reads a text file with %s', (_, file, text) => expect(textStart(file, false)).toEqual({ text, cut: false }))
+it('reads the start of a text file that was cut within a character, and no more than it needs', () => {
+  expect(textStart(bytes('aü').subarray(0, 2), true)).toEqual({ text: 'a', cut: true })
+  expect(textStart(bytes('a'.repeat(5000)), false)).toEqual({ text: 'a'.repeat(4000), cut: true })
+})
+it.each([
+  ['a zero in it', new Uint8Array([0x50, 0x4b, 0, 1])],
+  ['many characters that no text has', new Uint8Array(100).fill(3)]
+])('takes a file with %s for no text', (_, file) => expect(textStart(file, false)).toBeNull())

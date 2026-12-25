@@ -62,3 +62,21 @@ export function withoutComments(text: string): string {
 /** The name that links inside a document use for a heading, in any script. */
 export const headingName = (title: string) =>
   title.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').replace(/ /g, '-')
+
+/** Above what seven lines hold, except of a table with very long cells. */
+const START = 4000
+const DEFINITION = /^ {0,3}\[[^\]^][^\]\n]*\]:[ \t]*\S.*$/gm
+/**
+ * Enough of a text for a look at how it begins, without its comments. Takes along
+ * where the links in it lead, which can be written at the end of the text.
+ * Empty if nothing of the text would be seen.
+ */
+export function startOf(text: string): { start: string; cut: boolean } {
+  // Some programs write whole pictures into the text, and a cut within one would show its code.
+  const shown = withoutComments(text).replace(/^(?:[ \t\r]*\n)+/, '').replace(/\]\(data:[^)\s]*/g, '](data:')
+  if (!shown.replace(DEFINITION, '').trim()) return { start: '', cut: false }
+  if (shown.length <= START) return { start: shown, cut: false }
+  const line = shown.lastIndexOf('\n', START)
+  const end = line > START / 2 ? line : START
+  return { start: [shown.slice(0, end), ...(shown.slice(end).match(DEFINITION) ?? [])].join('\n\n'), cut: true }
+}

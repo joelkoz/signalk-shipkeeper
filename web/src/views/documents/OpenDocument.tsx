@@ -1,6 +1,6 @@
 import { Button, Text } from '@mantine/core'
 import { IconExternalLink, IconFileText, IconFileTypePdf, IconPhoto } from '@tabler/icons-react'
-import { useLayoutEffect, useRef } from 'react'
+import { type RefObject, useLayoutEffect, useRef } from 'react'
 import { fileUrl } from '../../api/files'
 import type { Document } from '../../api/types'
 import { read, useReading } from '../../app/router'
@@ -10,12 +10,22 @@ import classes from './Documents.module.css'
 import { useShowsImage } from './shows-image'
 import { showsPdf } from './shows-pdf'
 
-/** Shows Markdown, images and PDFs here, opens any other file or web address in a new tab, or says why it cannot. */
-export function OpenDocument({ document, variant = 'default' }: { document: Document; variant?: string }) {
-  const address = webAddress(document.locator)
+/** How this browser shows a document inside the app. Without an image type, and unless it is a PDF, that is as Markdown. Null if it cannot. */
+export function useViewer(document: Document): { image: string | null; pdf: boolean } | null {
   const pdf = isPdf(document)
   const image = pdf || isMarkdown(document) ? null : imageType(document)
   const showsImage = useShowsImage(image)
+  if (document.sourceKind === 'external' || document.available === false) return null
+  return (pdf ? showsPdf() : isMarkdown(document) || showsImage) ? { image, pdf } : null
+}
+
+/**
+ * Shows Markdown, images and PDFs here, opens any other file or web address in a new tab, or says why it cannot.
+ * Another button on the page can open the viewer too. It names itself in `opener`, and gets the focus back.
+ */
+export function OpenDocument({ document, variant = 'default', opener }: { document: Document; variant?: string; opener?: RefObject<HTMLButtonElement | null> }) {
+  const address = webAddress(document.locator)
+  const viewer = useViewer(document)
   const button = (href: string, label: string) => (
     <Button variant={variant} component="a" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label}: ${document.title}, in a new tab`} rightSection={<IconExternalLink size={18} aria-hidden />}>
       {label}
@@ -23,11 +33,11 @@ export function OpenDocument({ document, variant = 'default' }: { document: Docu
   )
   if (document.sourceKind === 'external') return address ? button(address, 'Open link') : null
   if (document.available === false) return <Text className={classes.missing}>File missing from the server</Text>
-  if (pdf ? !showsPdf() : !isMarkdown(document) && !showsImage) return button(fileUrl(document.id), 'Open file')
-  return <View key={document.id} document={document} image={image} pdf={pdf} variant={variant} />
+  if (!viewer) return button(fileUrl(document.id), 'Open file')
+  return <View key={document.id} document={document} {...viewer} variant={variant} opener={opener} />
 }
 
-function View({ document, image, pdf, variant }: { document: Document; image: string | null; pdf: boolean; variant: string }) {
+function View({ document, image, pdf, variant, opener }: { document: Document; image: string | null; pdf: boolean; variant: string; opener?: RefObject<HTMLButtonElement | null> }) {
   const Icon = pdf ? IconFileTypePdf : image ? IconPhoto : IconFileText
   const wanted = useReading()?.id === document.id
   const button = useRef<HTMLButtonElement>(null)
@@ -35,7 +45,11 @@ function View({ document, image, pdf, variant }: { document: Document; image: st
   // The dialog would give the focus back to what had it before. That is not this
   // button if a link or Back opened the dialog along with the page.
   useLayoutEffect(() => {
-    if (opened.current && !wanted) button.current!.focus({ preventScroll: true })
+    if (opened.current && !wanted) {
+      const other = opener?.current
+      ;(other?.isConnected ? other : button.current!).focus({ preventScroll: true })
+      if (opener) opener.current = null
+    }
     opened.current = wanted
   }, [wanted])
   return (

@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 
 /** A browser needs four bytes for each pixel, so a small file can still exhaust a tablet. */
 const MAX_PIXELS = 120_000_000
+/** What is shown without anyone asking for it stays well below that. */
+const MAX_UNASKED_PIXELS = 50_000_000
 const SVG = 'image/svg+xml'
 
 /**
@@ -49,14 +51,17 @@ export interface ImageFile {
   /** Part of it is missing or unreadable. */
   damaged: boolean
 }
-/** What a file turns out to be. Null until that is known, and while there is no file. */
-export function useImage(blob: Blob | undefined): ImageFile | 'unreadable' | 'tooLarge' | null {
+type Found = ImageFile | 'unreadable' | 'tooLarge' | 'onlyAsked'
+/** What a file turns out to be. Null until that is known, and while there is no file. With `unasked`, a large one that could still be shown is 'onlyAsked'. */
+export function useImage(blob: Blob | undefined): Exclude<Found, 'onlyAsked'> | null
+export function useImage(blob: Blob | undefined, unasked: true): Found | null
+export function useImage(blob: Blob | undefined, unasked = false): Found | null {
   const address = useAddress(blob)
-  const [seen, setSeen] = useState<{ address: string; found: ImageFile | 'unreadable' | 'tooLarge' } | null>(null)
+  const [seen, setSeen] = useState<{ address: string; found: Found } | null>(null)
   useEffect(() => {
     if (!address || !blob) return
     let current = true
-    const tell = (found: ImageFile | 'unreadable' | 'tooLarge') => current && setSeen({ address, found })
+    const tell = (found: Found) => current && setSeen({ address, found })
     const vector = blob.type === SVG
     // The size is known before the browser unpacks the image, which it does only once it is shown.
     const probe = new Image()
@@ -64,10 +69,11 @@ export function useImage(blob: Blob | undefined): ImageFile | 'unreadable' | 'to
     probe.onload = async () => {
       const { naturalWidth: width, naturalHeight: height } = probe
       if (!vector && width * height > MAX_PIXELS) return tell('tooLarge')
+      if (!vector && unasked && width * height > MAX_UNASKED_PIXELS) return tell('onlyAsked')
       tell({ address, width, height, vector, damaged: !vector && (await isDamaged(blob)) })
     }
     probe.src = address
     return () => void (current = false)
-  }, [address, blob])
+  }, [address, blob, unasked])
   return seen && seen.address === address ? seen.found : null
 }

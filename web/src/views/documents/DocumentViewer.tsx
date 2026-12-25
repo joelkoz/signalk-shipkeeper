@@ -2,7 +2,6 @@
 import { Button, Group, Modal, Text } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { IconChevronLeft, IconDownload, IconExternalLink } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { fileUrl } from '../../api/files'
 import { useFileText } from '../../api/queries'
@@ -13,6 +12,7 @@ import { EmptyState, PendingState } from '../../components/states'
 import { MAX_IMAGE_BYTES, MAX_MEMO_BYTES, formatBytes } from '../../lib/files'
 import classes from './DocumentViewer.module.css'
 import { ImageView } from './ImageView'
+import { useMarkdown } from './markdown-code'
 import { PdfView } from './PdfView'
 
 
@@ -75,10 +75,9 @@ export function DocumentViewer({ document: d, image, pdf, opened, onClose }: { d
 
 function Content({ document: d }: { document: Document }) {
   const text = useFileText(d.id, d.contentDigest)
-  // Loaded on first use, and as a query so that a failure offers to try again.
-  const formatter = useQuery({ queryKey: ['code', 'markdown'], queryFn: async () => (await import('./MarkdownText')).MarkdownText, staleTime: Infinity })
+  const formatter = useMarkdown()
   if (text.data === undefined || !formatter.data) return <PendingState queries={[text, formatter]} what="this document" />
   if (!text.data.trim()) return <EmptyState title="This document is empty" />
-  const Formatted = formatter.data
+  const Formatted = formatter.data.MarkdownText
   return <Formatted text={text.data} document={d} />
 }

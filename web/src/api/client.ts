@@ -1,5 +1,6 @@
 // The one place that talks HTTP. Everything goes to the page's own origin and
 // relies on the Signal K session cookie.
+import { decodeText } from '../lib/files'
 import { ApiError, ConnectionError, OutsideRefusal } from './errors'
 import { ROUTES } from './routes'
 import type { Args, Collection, OperationId, QueryFor, RecordInput, Records, Result } from './types'
@@ -61,7 +62,7 @@ export async function request(path: string, init: Init = {}): Promise<Reply> {
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: controller.signal
     })
-    text = await response.text()
+    text = init.asText && response.ok ? decodeText(new Uint8Array(await response.arrayBuffer())) : await response.text()
   } catch (error) {
     if (init.signal?.aborted) throw error
     tell('unanswered')

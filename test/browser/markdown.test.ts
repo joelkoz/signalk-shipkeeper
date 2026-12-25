@@ -75,7 +75,7 @@ it('offers to view Markdown wherever a file can be opened, and leaves other docu
   await page.context().close()
   for (const [id, label] of [[ids.text, /^Open file/], [ids.link, /^Open link/]] as const) {
     const other = await app.open(`#/documents/${id}`)
-    await other.getByRole('link', { name: label }).waitFor()
+    await other.getByRole('link', { name: label }).first().waitFor()
     expect(await other.getByRole('button', { name: /^View Document/ }).count()).toBe(0)
     await other.context().close()
   }
@@ -222,9 +222,11 @@ it('says so when a document is empty, too large or cannot be loaded, and tries a
 })
 
 it('tries again when the part of the app that formats documents did not load', async () => {
-  const page = await app.open(`#/documents/${ids.guide}`)
-  await view(page).waitFor()
+  const page = await app.open('#/')
   await page.route('**/MarkdownText-*.js', (route) => route.abort())
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/documents/${ids.guide}`)
+  // The preview needs it first.
+  await page.getByText('Could not load this text').waitFor()
   await view(page).click()
   await viewer(page).getByRole('alert').getByText('Could not load this document').waitFor()
   await page.unroute('**/MarkdownText-*.js')
@@ -535,10 +537,14 @@ it('lets no document lead or fetch outside the pages of ShipKeeper', async () =>
 [![inside](${doc(ids.guide!)})](https://yard.example/ok)
 
 The end`)
-  const page = await app.open(doc(id))
-  await view(page, 'Tricks').waitFor()
+  const page = await app.open('#/')
   const requests: string[] = []
   page.on('request', (r) => requests.push(new URL(r.url()).pathname))
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/${doc(id)}`)
+  // The preview comes first. It loads the text, and nothing that the text names.
+  await page.getByRole('region', { name: 'Preview' }).getByText('a1 a2 a3').waitFor()
+  expect(requests.filter((path) => path.endsWith('/content') || path.endsWith('/vessels/self') || path.startsWith('/admin'))).toEqual([`${PLUGIN_BASE}/documents/${id}/content`])
+  requests.length = 0
   await view(page, 'Tricks').click()
   const text = page.locator('[data-markdown]')
   await text.getByText('The end').waitFor()
@@ -551,8 +557,8 @@ The end`)
   // What leads nowhere is only text: no link, and no button that looks for a heading.
   expect(await text.locator('img, button').count()).toBe(0)
   await text.getByText('a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 c1 c2 c3 c4 c5', { exact: true }).waitFor()
-  // The text itself, the code that formats it and the list of documents.
-  expect(requests.filter((path) => !/\.(js|css)$/.test(path) && !path.endsWith('/resources/shipkeeperDocuments'))).toEqual([`${PLUGIN_BASE}/documents/${id}/content`])
+  // Only the list of documents.
+  expect(requests.filter((path) => !/\.(js|css)$/.test(path) && !path.endsWith('/resources/shipkeeperDocuments'))).toEqual([])
   await page.context().close()
 })
 

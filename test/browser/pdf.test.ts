@@ -108,7 +108,7 @@ it('shows nothing in a frame that is only named like a PDF, and runs nothing tha
   for (const [title, mediaType] of [['Named', 'text/html'], ['Typeless', 'application/octet-stream'], ['Capitals', 'Application/PDF']] as const) {
     const id = await upload(app, title, 'manual.pdf', script, 'manual', mediaType)
     await page.goto(`${app.signalk.origin}/signalk-shipkeeper/${doc(id)}`)
-    await page.getByRole('link', { name: `Open file: ${title}, in a new tab` }).waitFor()
+    await page.getByRole('link', { name: `Open file: ${title}, in a new tab` }).first().waitFor()
     expect(await view(page, title).count()).toBe(0)
   }
   const id = await upload(app, 'Claimed', 'claimed.html', script, 'manual', 'application/pdf')

@@ -475,13 +475,14 @@ The dialog fills the screen on a compact layout. Treat every file as untrusted, 
 
 Markdown:
 
+- Read it in UTF-8, in UTF-16 with its mark, or else in the encoding of old Windows programs, as the server does. The browser alone would take everything for UTF-8.
 - Long documents scroll inside the dialog. Wide tables and code scroll by themselves.
 - HTML is shown as text, except that line breaks work. Comments are hidden, except in code or when they never end. Web, email and telephone addresses become links that open in a new tab. Links to headings and footnotes move within the dialog, and links to ShipKeeper's own pages open in the app.
 - Show the description of any image that is not in ShipKeeper instead of the image.
 - Offer only the original when the file is larger than 1 MB.
 - The text can change while it is open, so its digest is part of what the app remembers it by.
 
-The formatter is `markdown-to-jsx`. It makes React elements, never HTML strings, has no dependencies of its own, and is fast enough for long manuals on a phone. It loads when the first document is viewed, so it adds nothing to the start of the app.
+The formatter is `markdown-to-jsx`. It makes React elements, never HTML strings, has no dependencies of its own, and is fast enough for long manuals on a phone. It loads when the first text or its preview is shown, so it adds nothing to the start of the app.
 
 Images:
 
@@ -507,9 +508,36 @@ PDFs (D95):
 - A link inside a PDF belongs to the browser. In Chrome it leaves ShipKeeper in the same tab, and Back opens the PDF again. Unlike a link in a Markdown document, it can lead to a form.
 - A browser cannot print a frame as part of the page, so a printout of the dialog says to use a new tab.
 
+### Previews (D117)
+
+The page of a document starts with its description. A Markdown document, an image or any other text file has a **Preview** panel next. **View** at the lower right opens the viewer, as **View Document** at the top does. There is one viewer, and closing it gives the focus back to the button that was used. PDFs, videos, all other files and external references have no such panel.
+
+Markdown (`MarkdownStart`):
+
+- Show up to seven lines, as they wrap on the screen, formatted like in the viewer but closer together. Headings, lists, tables and code all take whole lines of one height, so the last line is never cut through. A row of a table is one line, unless a cell has line breaks of its own. What does not fit in it ends in an ellipsis or is left out on the right.
+- An ellipsis at the end of the last line says that there is more.
+- Links are plain words, and images are named and never loaded. Nothing in it takes the keyboard.
+- Only the first 4,000 characters are formatted, without comments and with the addresses of its links, so a long manual costs no time (`startOf` in `lib/markdown.ts`).
+- After an edit, the text before it stays until the new one has arrived.
+- A Markdown document that is kept as a file has a preview too, without **Edit text** and **Versions**.
+
+Other text files (`isPlainText` and `textStart` in `lib/files.ts`):
+
+- Show up to seven lines exactly as written, as the text of a `<pre>`. Nothing in them is read as Markdown or HTML. A long line wraps.
+- A text type or a usual name makes a file a text, such as `.txt`, `.csv`, `.log`, `.json`, `.xml` or `.yaml`. Images, sound, video and formatted text such as RTF are not, whatever their name is.
+- Read only the first 16 kB, and then end the download. A log can have hundreds of megabytes.
+- Read UTF-8, UTF-16 with its mark, or else the encoding of old Windows programs, as the server does. If the file turns out to hold no text, say so.
+- These files have no viewer. The button at the lower right is **Open file**, the same as at the top.
+
+Images: a thumbnail at most 125 px high and never wider than the panel, in its own proportions. Only a drawing is enlarged. It is the stored file, so it is downloaded as for the viewer, which then has it already. One above 30 MB or 50 megapixels, or a drawing above 2 MB, is shown only in the viewer, and the panel says so. Opening a page must not take that much memory by itself.
+
+Both keep their place free while they load, so that the page does not move. How many lines a short text needs is only known once it is here, so below one the page can still move a little.
+
+If a text is empty or blank, or has nothing but comments and link addresses, or if a file is above the limits of the viewer, damaged beyond reading or cannot be loaded, say so in the panel and leave out its button. Offer to try again where that can help. Leave out the panel if the page says already why the document cannot be shown: its file is missing, or this browser cannot show such an image.
+
 ### Editing a document (D114)
 
-A Markdown document whose text ShipKeeper keeps (D113) has a **Text** panel on its page. It says when the text was saved last and by whom, or that it is read only. **Edit text** is there only while the document can be edited. **Versions** is there for everyone. The **Read only** switch is in the form for the description, and in the one that adds a Markdown file, where it is on. **Write a document** under **Add document** starts a new one, which can be edited.
+For a Markdown document whose text ShipKeeper keeps (D113), the **Preview** panel also says when the text was saved last and by whom, or that it is read only. **Edit text** is there only while the document can be edited. **Versions** is there for everyone. The **Read only** switch is in the form for the description, and in the one that adds a Markdown file, where it is on. **Write a document** under **Add document** starts a new one, which can be edited.
 
 - The editor fills a phone's screen. The text scrolls by itself, so that its buttons and **Save** stay in reach. Every button is at least 44 px high.
 - It opens formatted. **View source** shows the Markdown, and **View formatted** goes back. There are never two panes.
