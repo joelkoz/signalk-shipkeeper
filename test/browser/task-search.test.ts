@@ -37,6 +37,13 @@ const menu = async (page: Page, button: string, item: string) => {
   await page.getByRole('button', { name: button, exact: true }).click()
   await page.getByRole('menuitem', { name: item, exact: true }).click()
 }
+/** Escape works once the menu has the focus, a few milliseconds after it appears. */
+const leaveMenu = async (page: Page) => {
+  const open = page.getByRole('menu')
+  await settles(() => open.evaluate((e) => e.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Escape')
+  await open.waitFor({ state: 'detached' })
+}
 const choose = async (page: Page, label: string, option: string) => {
   await page.getByRole('button', { name: /^Filters/ }).click()
   await page.getByRole('combobox', { name: label }).click()
@@ -46,8 +53,9 @@ const saveDialog = async (page: Page, button: string = 'Saved filters') => {
   await menu(page, button, 'Save these filters…')
   return page.getByRole('dialog', { name: 'Save these filters' })
 }
+const PREFERENCES = '/signalk/v1/applicationData/user/signalk-shipkeeper/1.0.0'
 const stored = async (as: 'writer' | 'second' | 'admin') =>
-  (await app.signalk.request('/signalk/v1/applicationData/user/signalk-shipkeeper/1.0.0', { as })).body.savedFilters as { name: string; criteria: object }[]
+  (await app.signalk.request(PREFERENCES, { as })).body.savedFilters as { name: string; criteria: object }[]
 
 describe.each(ALL)('on a %s', (size) => {
   it.each([false, true])('D100, D63: finds tasks by title, description, equipment and notes, and says where (dark: %s)', async (dark) => {
@@ -202,9 +210,11 @@ describe('D60: saved filters and the search text', () => {
 
   it('saves text alone, never an empty filter, and opens Tasks with it as the default', async () => {
     const page = await app.open('#/tasks?all=true', { as: 'admin' })
+    // The first task opens beside the list once that has loaded, and takes the focus.
+    await page.getByRole('button', { name: 'Complete' }).waitFor()
     await page.getByRole('button', { name: 'Saved filters' }).click()
     expect(await page.getByRole('menuitem', { name: 'Save these filters…' }).isDisabled()).toBe(true)
-    await page.keyboard.press('Escape')
+    await leaveMenu(page)
     await box(page).fill('pump')
     const dialog = await saveDialog(page)
     const include = dialog.getByRole('checkbox', { name: 'Include the search text “pump”' })
@@ -225,7 +235,7 @@ describe('D60: saved filters and the search text', () => {
     await page.getByText('7 outstanding tasks').waitFor()
     await page.getByRole('button', { name: 'Pumps (changed)' }).click()
     expect(await page.getByRole('menuitem', { name: 'Update “Pumps”' }).isDisabled()).toBe(true)
-    await page.keyboard.press('Escape')
+    await leaveMenu(page)
     await settles(() => box(page).inputValue()).toBe('')
     // An address with text of its own is not overridden, nor is it once that text is removed.
     await go(page, '#/')
@@ -238,6 +248,9 @@ describe('D60: saved filters and the search text', () => {
   })
 
   it('keeps what is being typed when the default arrives late', async () => {
+    const savedFilters = [{ id: 'pumps', name: 'Pumps', criteria: { search: 'pump' } }]
+    const { status } = await app.signalk.request(PREFERENCES, { as: 'admin', method: 'POST', body: { sort: 'priority', savedFilters, defaultFilterId: 'pumps' } })
+    expect(status).toBe(200)
     const page = await app.open('#/', { as: 'admin' })
     let release = () => {}
     const held = new Promise<void>((done) => (release = done))
