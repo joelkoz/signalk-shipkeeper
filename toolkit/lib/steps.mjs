@@ -2,6 +2,7 @@
 // everything a write refers to already exists.
 import { LABELS, SERVICE_GROUPS, TERM_GROUPS, inheritedParts, references } from './model.mjs'
 import { enteredByHand, recordKey } from './compare.mjs'
+import { nameOf } from './dataset.mjs'
 import { ToolkitError, fingerprint, pick } from './util.mjs'
 
 const PHASE = {
@@ -14,7 +15,9 @@ const PHASE = {
   shipkeeperMeters: 70,
   shipkeeperComponents: 80,
   shipkeeperDefinitions: 90,
-  shipkeeperTasks: 100
+  shipkeeperTasks: 100,
+  shipkeeperIncidents: 132,
+  shipkeeperIncidentNotes: 134
 }
 /** After everything else. */
 const LAST = 140
@@ -23,7 +26,7 @@ const VERBS = {
   create: 'Add', upload: 'Upload', edit: 'Edit', move: 'Move', terms: 'Change terms of', model: 'Change model of', configure: 'Set up',
   baseline: 'Set starting point of', pause: 'Pause', resume: 'Resume', retire: 'Retire', offset: 'Record counter change on', reading: 'Record reading on',
   connect: 'Connect', service: 'Record', followUp: 'Add follow-up', next: 'Create scheduled task', complete: 'Complete', cancel: 'Cancel', undo: 'Reopen',
-  correct: 'Correct', rewrite: 'Change the text of', link: 'Link document to', unlink: 'Unlink document from'
+  correct: 'Correct', addNote: 'Add', changeNote: 'Edit', rewrite: 'Change the text of', link: 'Link document to', unlink: 'Unlink document from'
 }
 const LINK_OWNERS = { shipkeeperModels: ['model', 'manuals'], shipkeeperTemplates: ['template', 'sources'], shipkeeperTasks: ['task', 'evidence'] }
 
@@ -76,10 +79,11 @@ export function buildSteps(changes, { source, dest, copying = false }) {
     if (change.type === 'shipkeeperComponents') planUnit(change)
     else if (change.type === 'shipkeeperDefinitions') planSchedule(change)
     else if (change.type === 'shipkeeperMeters') planMeter(change)
-    else if (change.type === 'shipkeeperTasks') continue
+    else if (['shipkeeperTasks', 'shipkeeperIncidents'].includes(change.type)) continue
     else planRecord(change)
   }
   planTasks()
+  for (const change of changes) if (change.type === 'shipkeeperIncidents') planIncident(change)
   for (const change of changes) planLinks(change)
   planMoves()
   addNeeds()
@@ -87,6 +91,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
 
   function planRecord(change) {
     const { type, record } = change
+    if (type === 'shipkeeperIncidentNotes') return planNote(change)
     const values = to(change)
     delete values.manuals
     delete values.sources
@@ -103,6 +108,37 @@ export function buildSteps(changes, { source, dest, copying = false }) {
     // It has to be open for changes while its text is written.
     if (edited && current(type, change.id)?.values.readOnly) need(rewritten, edited)
     else if (edited) need(edited, rewritten)
+  }
+
+  /** An incident is written once, with everything it names. A task that isn't sent is left out of it. */
+  function planIncident(change) {
+    const { tasks } = change.add ? change.values : change.sets
+    const items = change.add ? tasks?.to : tasks?.add
+    const missing = (items ?? []).filter((id) => !current('shipkeeperTasks', id) && !provides.has(recordKey('shipkeeperTasks', id)))
+    if (missing.length) {
+      const rest = items.filter((id) => !missing.includes(id))
+      const reason = `${change.name}: ${missing.map((id) => nameOf([source, dest], 'shipkeeperTasks', id)).join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not sent, so the incident is not linked to ${missing.length === 1 ? 'it' : 'them'}.`
+      if (change.add) {
+        limits.push(reason)
+        change.values.tasks = { ...tasks, to: rest }
+      } else if (rest.length || tasks.remove.length) {
+        limits.push(reason)
+        change.sets.tasks = { ...tasks, add: rest }
+      } else omit(change, reason, 'tasks')
+    }
+    if (change.add) return void provides.set(change.key, add('create', change, { values: to(change) }))
+    const sets = Object.fromEntries(Object.entries(change.sets).filter(([, { add, remove }]) => add.some((i) => !missing.includes(i)) || remove.length))
+    const values = to(change)
+    if (Object.keys(values).length || Object.keys(sets).length) add('edit', change, { values, sets, from: from(change, Object.keys(values)) })
+  }
+  function planNote(change) {
+    const { digest, length, position } = change.record.info
+    const file = { digest, length }
+    const order = `${change.record.values.incident}|${String(position).padStart(6, '0')}`
+    if (change.add) return void provides.set(change.key, add('addNote', change, { values: to(change), file }, { order }))
+    const { text, ...values } = change.values
+    if (Object.keys(values).length) add('changeNote', change, { values: pick(to(change), Object.keys(values)), from: from(change, Object.keys(values)) }, { order })
+    if (text) add('rewrite', change, { values: { text: text.to }, from: { text: text.from }, file }, { order })
   }
 
   /** Ordinary fields, with the groups other steps handle left out. */
@@ -477,6 +513,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       if (['service', 'next'].includes(step.op) && definitionId) {
         need(step.key, scheduleSteps.get(definitionId), byKey.get(recordKey('shipkeeperDefinitions', definitionId))?.after)
       }
+      if (step.op === 'addNote') need(step.key, (byKey.get(recordKey(step.type, step.id)).follows ?? []).map((key) => provides.get(key)))
       // Only finished work can have a follow-up.
       if (step.op === 'followUp') need(step.key, `complete:${recordKey('shipkeeperTasks', step.intent.followUpOf)}`)
       if (step.op === 'service' && definitionId) {

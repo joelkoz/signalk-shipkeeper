@@ -216,6 +216,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     const { type, id } = record
     const current = at(dest, type, id)
     if (current) compareRecord(record, current)
+    else if (isGoneWithIncident(record)) compareGone(record)
     else if (wasAboard(type, id)) compareRemoved(record)
     else proposeNew(record)
   }
@@ -224,7 +225,10 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     const type = key.slice(0, key.indexOf('/'))
     const id = key.slice(type.length + 1)
     // Absence alone never means a deletion.
-    if (!at(source, type, id) && at(dest, type, id)) notes.push({ kind: 'missingFromSource', type, id, name: name(type, id) })
+    const current = at(dest, type, id)
+    // The incident stands for all its notes.
+    const isPart = type === 'shipkeeperIncidentNotes' && current && !at(source, 'shipkeeperIncidents', current.values.incident) && once.has(recordKey('shipkeeperIncidents', current.values.incident))
+    if (!at(source, type, id) && current && !isPart) notes.push({ kind: 'missingFromSource', type, id, name: name(type, id) })
   }
 
   function proposeNew(record) {
@@ -297,15 +301,24 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     })
   }
 
+  /** An incident that is gone aboard stands for its notes, so there is one question about all of them. */
+  function isGoneWithIncident({ type, values: { incident } }) {
+    return type === 'shipkeeperIncidentNotes' && !at(dest, 'shipkeeperIncidents', incident) && wasAboard('shipkeeperIncidents', incident)
+  }
+  function compareGone(note) {
+    if (changes.get(recordKey('shipkeeperIncidents', note.values.incident))?.add) proposeNew(note)
+  }
   function compareRemoved(record) {
-    const edited = Object.keys(record.values).filter((g) => record.values[g] !== undefined && !same(record.values[g], was(sourceBase, record.type, record.id, g) ?? GROUPS[record.type][g].fallback))
-    if (edited.length) {
+    const editsOf = ({ type, id, values }) => Object.keys(values).filter((g) => values[g] !== undefined && !same(values[g], was(sourceBase, type, id, g) ?? GROUPS[type][g].fallback))
+    const edited = editsOf(record)
+    const notes = record.type === 'shipkeeperIncidents' ? Object.values(source.records.shipkeeperIncidentNotes).filter((n) => n.values.incident === record.id && (!wasAboard(n.type, n.id) || editsOf(n).length)) : []
+    if (edited.length || notes.length) {
       const decision = ask(record, 'removed', {
         kind: 'removed',
         label: 'removed aboard',
         original: 'present',
         vessel: 'removed',
-        sandbox: { changed: pick(record.values, edited) },
+        sandbox: { ...(edited.length ? { changed: pick(record.values, edited) } : {}), ...(notes.length ? { notes: notes.map((n) => n.values.title).sort() } : {}) },
         reason: 'It was removed on one side and changed on the other.',
         choices: ['vessel', 'sandbox']
       })
@@ -723,6 +736,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
   checkReferences()
   checkTrees()
   checkReminders()
+  checkNoteOrder()
   const held = holdBack()
   if (isPopulating) checkFoundMeters()
   return { changes: [...changes.values()], conflicts, kept, notes, limits, satisfied, held }
@@ -1057,9 +1071,55 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
           if (ask(change.record, 'party', { kind: 'removed', original: 'present', vessel: 'removed', sandbox: name(type, id), reason, choices: ['vessel'] })) drop(change, 'party')
           continue
         }
+        if (change.type === 'shipkeeperIncidents') {
+          // What went wrong is worth having without it.
+          if (ask(change.record, `needs-${id}`, { kind: 'removed', label: `${LABELS[type][0]} removed aboard`, original: 'present', vessel: 'removed', sandbox: name(type, id), reason: 'The vessel no longer has this. Choose vessel to send the incident without the link to it.', choices: ['vessel'] })) unlink(change, id)
+          continue
+        }
         ask(change.record, `needs-${id}`, { kind: 'removed', label: `${LABELS[type][0]} removed aboard`, original: 'present', vessel: 'removed', sandbox: name(type, id), reason: 'This change refers to a record the vessel no longer has.', choices: ['vessel'] })
         dropWhen(change, `needs-${id}`)
       }
+    }
+  }
+
+  /** Takes one record out of the lists that a change to an incident writes. */
+  function unlink(change, id) {
+    const others = (list) => list.filter((item) => (item.id ?? item) !== id)
+    for (const group of ['involved', 'tasks', 'documents']) {
+      if (change.values[group]) change.values[group].to = others(change.values[group].to)
+      const items = change.sets[group]
+      if (!items) continue
+      items.add = others(items.add)
+      if (!items.add.length && !items.remove.length) delete change.sets[group]
+    }
+    if (!change.add && !Object.keys(change.values).length && !Object.keys(change.sets).length) changes.delete(change.key)
+  }
+
+  /**
+   * ShipKeeper shows the notes of one day in the order they were entered. So each
+   * new one waits for those before it, and an order that can't be had is said.
+   */
+  function checkNoteOrder() {
+    const days = new Map()
+    for (const note of Object.values(source.records.shipkeeperIncidentNotes)) {
+      const day = recordKey(note.values.incident, note.values.notedOn ?? '')
+      days.set(day, [...(days.get(day) ?? []), note])
+    }
+    for (const notes of days.values()) {
+      notes.sort((a, b) => a.info.position - b.info.position)
+      notes.forEach((note, i) => {
+        const change = changes.get(recordKey(note.type, note.id))
+        if (change?.add) change.follows = notes.slice(0, i).filter((n) => !at(dest, n.type, n.id)).map((n) => recordKey(n.type, n.id))
+      })
+      const aboard = (n) => at(dest, n.type, n.id)
+      const arriving = notes.filter((n) => aboard(n) && ['notedOn', 'incident'].some((g) => changes.get(recordKey(n.type, n.id))?.values[g]))
+      if (arriving.length && notes.length > 1) limits.push(`${name('shipkeeperIncidents', notes[0].values.incident)}: ${arriving.map((n) => n.values.title).join(' and ')} ${arriving.length === 1 ? 'comes' : 'come'} to other notes of that day, and can stand in another place among them than here.`)
+      // The place of one that comes from another day or incident is not known.
+      const known = notes.filter((n) => (aboard(n) ? same(aboard(n).values.notedOn, n.values.notedOn) && aboard(n).values.incident === n.values.incident : changes.has(recordKey(n.type, n.id))))
+      const entered = [...known.filter(aboard).sort((a, b) => aboard(a).info.position - aboard(b).info.position), ...known.filter((n) => !aboard(n))]
+      if (entered.every((n, i) => n === known[i])) continue
+      const { incident, notedOn } = notes[0].values
+      limits.push(`${name('shipkeeperIncidents', incident)}: its notes ${notedOn ? `of ${notedOn}` : 'without a date'} are shown in the order they were entered: ${entered.map((n) => n.values.title).join(', ')}.${isPopulating ? " To change that, delete those that are too early in the sandbox's webapp and give their entries new keys." : ''}`)
     }
   }
 
@@ -1110,7 +1170,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
       for (const change of [...changes.values()]) {
         const because = unsettled.has(change.key)
           ? change.key
-          : references(proposedPart(change)).map(([type, id]) => recordKey(type, id)).find((key) => unsettled.has(key))
+          : [...references(proposedPart(change)).map(([type, id]) => recordKey(type, id)), ...(change.follows ?? [])].find((key) => unsettled.has(key))
         if (!because) continue
         const [type, ...id] = because.split('/')
         held.push({ key: change.key, name: change.name, type: change.type, because: name(type, id.join('/')) })
@@ -1160,7 +1220,11 @@ export function identitiesOf(record, dataset) {
       const subject = info.definitionId ?? of(JSON.stringify(v.target), plain(v.title))
       const state = v.lifecycle?.state
       return [state === 'completed' ? of('service', subject, v.serviceDate?.date) : state === 'canceled' ? null : of('work', subject)]
-    }
+    },
+    // The same thing can go wrong twice, so the title alone says too little.
+    shipkeeperIncidents: () => [of(plain(v.title), info.day ?? '-')],
+    // One that was moved to another incident still has its title and its text.
+    shipkeeperIncidentNotes: () => [of('note', v.incident, plain(v.title), v.notedOn ?? '-'), of('text', plain(v.title), v.text)]
   }[type]()
   return all.filter(Boolean)
 }

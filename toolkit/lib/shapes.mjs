@@ -49,6 +49,10 @@ const links = (v, known) => {
   if (!Array.isArray(v)) return 'Use a list of links, or [] for none'
   return v.map((l) => link(l, known)).find(Boolean) ?? linkProblems(v)[0]?.message ?? null
 }
+/** What an incident says in short. Longer texts belong in a note. */
+const short = (v) => exact(v) ?? (v.length > 4000 ? 'Use at most 4,000 characters' : null)
+/** As the server writes it, so that what comes back can be compared with it. */
+const instant = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v ? null : 'Use a moment such as "2026-05-01T09:00:00.000Z"')
 const terms = { title: text, description: orNull(text), recurrence }
 
 const SHAPES = {
@@ -91,7 +95,15 @@ const SHAPES = {
         currency: (v) => (Intl.supportedValuesOf('currency').includes(v) ? null : 'Use a currency code such as "USD"')
       })
     )
-  }
+  },
+  shipkeeperIncidents: {
+    title: exact,
+    status: oneOf('open', 'watching', 'closed'),
+    start: orNull((v) => (isObject(v) && Object.keys(v).length === 1 && ((v.at && instant(v.at) === null) || (v.on && date(v.on) === null)) ? null : 'Use {"at": "2026-05-01T09:00:00.000Z"} for a moment, or {"on": "2026-05-01"} for a day')),
+    summary: orNull(short),
+    cause: object({ certainty: oneOf('unknown', 'suspected', 'confirmed'), text: orNull(short) }, (v) => ((v.text === null) === (v.certainty === 'unknown') ? null : 'An unknown cause has no text, and any other needs one'))
+  },
+  shipkeeperIncidentNotes: { incident: record('shipkeeperIncidents'), title: exact, notedOn: orNull(date) }
 }
 
 /** Whether an owner can supply a value of their own for this. */

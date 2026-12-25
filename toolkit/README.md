@@ -102,6 +102,7 @@ Every record has a `key` that you choose once and never change. Names can change
 | `schedules` | Settings for a unit's inherited schedule, or a schedule of your own. `readMeter` names a meter to read whenever it is done. With `reminder`, reading that meter is all there is to do. |
 | `services` | Finished jobs, one entry per job |
 | `tasks` | Tasks still to do. One with a `readMeter` can only be completed in the webapp, which asks for the reading. |
+| `incidents` | What went wrong, with its cause, what is `involved`, the `tasks` and services that came of it, and `notes` about how it was worked out. See [below](#incidents) |
 | `observations`, `questions` | Notes for you and the agent. Never sent anywhere. |
 
 - **Left out means no opinion.** Removing a field, part of one or a whole record changes nothing in ShipKeeper. Use `null` to clear a field.
@@ -113,6 +114,43 @@ Every record has a `key` that you choose once and never change. Names can change
 - **A `currentReading` counts as real**, also after you leave it out later. One that you enter only in the sandbox's webapp is a trial. `plan` lists it and sends it only if you confirm it in `decisions.json`.
 - **A job keeps its `key`** when you move it from `tasks` to `services`. To move one back, undo its completion in the webapp, or delete it there and use a new key. `populate` says which.
 - **A replaced unit** stays as a component with `retired`. The new unit points to it with `replaces`. Enter both in the same run of `populate`, because retiring the old unit is what records the link. A meter that served them all names the newest unit, and `populate` moves it along the chain.
+
+### Incidents
+
+```json
+{
+  "key": "inc-port-overheating",
+  "title": "Port engine overheated under way",
+  "status": "watching",
+  "startedAt": "2026-05-23T14:05:00-04:00",
+  "summary": "The coolant alarm came on at cruising speed. Normal since the raw water pump was replaced.",
+  "cause": "A worn shaft seal let the raw water pump draw air.",
+  "causeCertainty": "suspected",
+  "involved": ["pump-original", "engine-port", "cooling"],
+  "tasks": ["svc-pump-replacement-0117"],
+  "documents": ["doc-invoice-0117"],
+  "source": [{ "document": "doc-survey" }],
+  "notes": [
+    { "key": "what-happened", "title": "What happened", "notedOn": "2026-05-23", "text": "Alarm at 14:05." },
+    { "key": "measurements", "title": "Testing and diagnosis", "notedOn": "2026-05-23", "file": "notes/alarm-measurements.md" }
+  ]
+}
+```
+
+Only `key` and `title` are required.
+
+- **`status`** is `open`, `watching` (a fix is in place but not proven) or `closed`. A new incident without one is open.
+- **`startedAt`** is the moment, with a time zone. If only the day is known, give `startedOn` instead.
+- **`cause` and `causeCertainty`** go together. The certainty is `suspected` or `confirmed`, and `unknown` only without a cause.
+- **`involved`** has keys of components, systems and locations, also of units that are retired. Leave it out for the vessel as a whole. **`tasks`** has keys from `tasks` and from `services`.
+- **`summary` and `cause`** hold up to 4,000 characters each. Everything longer belongs in a note.
+- **A note** has a `key` of its own, which only has to be unique within its incident, a `title`, the day it is about (`notedOn`), and its Markdown as `text` or in a `file` of the workspace. Use a file for a long one, or one with tables. It has to be UTF-8 and at most 1 MB. Not a byte of it is changed.
+- **The order of notes.** ShipKeeper shows them by date, and those without a date last. Those of one day are shown in the order they were entered, which is the order of your list. A note that you put between two others of the same day later comes after them, and `populate` says so.
+- **The text of a note** can be edited in the webapp or by an agent, like a Markdown document that isn't read only. `populate` keeps the newer text and says so. A changed text or file is saved as a new version. If both sides changed it, `populate` changes nothing, and `plan` asks you. Older versions are not copied to the boat.
+- **A note that was written in ShipKeeper** can be taken into the file with its `id`. Give it the text that it has there. Another one is not entered over it, and `populate` says so. Once the two agree, change it as you like.
+- **The text of a private document** can't be that of a note, whatever its file is called. Write what the note may say yourself.
+- **A note that you take out** of the list stays in ShipKeeper. Delete it in the webapp. To move one to another incident, move its entry and give it the note's `id`, which `populate` names.
+- An incident is sent after everything it names, and waits while any of that has an open question.
 
 ## Access to the boat
 
@@ -167,5 +205,8 @@ However a command ends, it says how much was written by then.
 - The link between a service and its second meter reading. The latest reading of that meter is sent with the meter.
 - The completion of a task aboard that asks for a meter reading. Complete it aboard. A newer reading of the meter completes a reminder too.
 - An open reminder to read a meter, if the meter's latest reading aboard is newer than its last service, for example after you set it to **Due now**. The sandbox then shows it as done. The boat's stays open.
+- Links from an incident to a task that isn't copied
+- Earlier versions of notes and of Markdown documents
+- A link to a record inside the text of a note or a Markdown document, if you matched that record to another one aboard. Texts are sent as they are, and that record has another ID there. Correct the link aboard.
 - Who entered a record, and when. The boat records the account that applied the plan.
 - A schedule whose recommendation was deleted. Its services are kept without it.

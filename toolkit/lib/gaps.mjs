@@ -73,7 +73,7 @@ export async function findGaps(workspace) {
     }
   }
 
-  const linked = new Set(allRecords(dataset).flatMap((r) => [...(r.values.manuals ?? []), ...(r.values.evidence ?? []), ...(r.values.sources ?? []).map((s) => s.documentId)]))
+  const linked = new Set(allRecords(dataset).flatMap((r) => [...(r.values.manuals ?? []), ...(r.values.evidence ?? []), ...(r.values.documents ?? []), ...(r.values.sources ?? []).map((s) => s.documentId)]))
   for (const d of all('shipkeeperDocuments')) if (!linked.has(d.id)) add('document', d.type, d.id, 'Not linked to anything')
   await eachLimit(uploadsIn(dataset), 2, async (d) => {
     try {

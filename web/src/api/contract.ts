@@ -11398,6 +11398,11 @@ export interface operations {
                      * @description New for each intent. Send the same one again to retry safely.
                      */
                     requestId: string;
+                    /**
+                     * Format: uuid
+                     * @description Your own, so that a retry is safe.
+                     */
+                    id?: string;
                     /** @description What the note is called. */
                     title: string;
                     /**

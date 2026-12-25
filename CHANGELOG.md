@@ -20,4 +20,4 @@ First version.
 - REST API, Signal K resources and an MCP endpoint with short, paged results, a skill for setup and one for looking into a problem. Its tool list has the everyday tools, and an agent looks up the others when it needs them
 - Schedules can be listed by severity, also those that have none yet. The setup skill helps the owner to decide on it
 - Units can be found by what they link to, several at once over REST and MCP, such as the devices of a circuit that was traced in the signalk-wiring plugin. ShipKeeper recommends that plugin and works without it
-- A command-line toolkit to prepare the records in a private copy and transfer them after review
+- A command-line toolkit to prepare the records in a private copy and transfer them after review, from equipment and past service to incidents with their notes

@@ -1,10 +1,10 @@
 // Reads a whole installation through the API and proves the copy is complete,
 // so that nothing missing from it can be mistaken for a deletion.
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { Uncertain } from './client.mjs'
 import { LABELS, TYPES, inheritedId, inheritedParts, mapRecord, parseRecord, references, targetType } from './model.mjs'
-import { ToolkitError, digestFile, eachLimit, fingerprint } from './util.mjs'
+import { ToolkitError, digestFile, eachLimit, fingerprint, writeText } from './util.mjs'
 
 /** How many requests to have open at once. A vessel's server may be a small computer. */
 const PARALLEL = 6
@@ -12,6 +12,8 @@ const OBSERVATION_LIMIT = 1000
 const ATTEMPTS = 6
 
 export const emptyDataset = () => ({ installation: null, records: Object.fromEntries(TYPES.map((t) => [t, {}])) })
+/** One that an older toolkit saved says nothing about the kinds of records that came since. */
+export const upToDate = (dataset) => ({ ...dataset, records: { ...emptyDataset().records, ...dataset.records } })
 export const allRecords = (dataset) => TYPES.flatMap((type) => Object.values(dataset.records[type]))
 export const countRecords = (dataset) => Object.fromEntries(TYPES.map((t) => [t, Object.keys(dataset.records[t]).length]))
 export const isEmpty = (dataset) => allRecords(dataset).length === 0
@@ -39,6 +41,12 @@ async function withDetails(client, type, record) {
       client.get(`/meters/${record.id}/readings`, { limit: OBSERVATION_LIMIT })
     ])
   }
+  if (type === 'shipkeeperIncidentNotes') {
+    const { incidentId, position, memoId } = record
+    const [latest] = await client.get(`/memos/${memoId}/revisions`)
+    Object.assign(extras, { incidentId, position, digest: latest.contentDigest, length: latest.byteLength })
+    record = { ...record, revision: latest.revision }
+  }
   const parsed = parseRecord(type, record, extras)
   if (type === 'shipkeeperDefinitions' && parsed.info.templateId !== null) {
     parsed.id = inheritedId(parsed.info.target.id, parsed.info.templateId)
@@ -48,11 +56,17 @@ async function withDetails(client, type, record) {
 
 /** Reads one record as it is now. A schedule is found by its own server's ID. */
 export async function readRecord(client, type, id, definitions = new Map()) {
-  const record = await client.read(type, id)
+  const record = type === 'shipkeeperIncidentNotes' ? notesOf(await client.list('shipkeeperIncidents'))[id] : await client.read(type, id)
   if (!record) return null
   const parsed = await withDetails(client, type, record)
   return type === 'shipkeeperTasks' ? nameSchedule(parsed, definitions) : parsed
 }
+/** The notes of all incidents by their ID, with what the server says only through the incident. */
+const notesOf = (incidents) =>
+  Object.fromEntries(Object.values(incidents).flatMap(({ id: incidentId, notes }) => {
+    if (!Array.isArray(notes)) throw new ToolkitError(`The server left notes out of incident ${incidentId}, so its answer is incomplete`)
+    return notes.map((n, position) => [n.id, { ...n, incidentId, position }])
+  }))
 const nameSchedule = (task, definitions) =>
   mapRecord(task, (type, id) => (type === 'shipkeeperDefinitions' ? (definitions.get(id) ?? id) : id))
 /** Each server's own schedule IDs, with the names used here. */
@@ -66,7 +80,8 @@ export async function readSchedulesOf(client, componentId) {
 
 async function readOnce(client) {
   const dataset = { ...emptyDataset(), installation: await readInstallation(client) }
-  const lists = await eachLimit(TYPES, PARALLEL, (type) => client.list(type))
+  const lists = await eachLimit(TYPES, PARALLEL, (type) => (type === 'shipkeeperIncidentNotes' ? null : client.list(type)))
+  lists[TYPES.indexOf('shipkeeperIncidentNotes')] = notesOf(lists[TYPES.indexOf('shipkeeperIncidents')])
   for (const [index, type] of TYPES.entries()) {
     const parsed = await eachLimit(Object.entries(lists[index]), PARALLEL, async ([id, record]) => {
       if (record?.id !== id) throw new ToolkitError(`${client.name} returned an unreadable ${LABELS[type][0]} ${id}`)
@@ -139,7 +154,14 @@ export async function readDataset(client, { workspace, files = false } = {}) {
 /** Every document whose content is on the server, as a file or as a text that can be edited. */
 export const uploadsIn = (dataset) => Object.values(dataset.records.shipkeeperDocuments).filter((d) => d.info.sourceKind !== 'external')
 
-/** Copies every uploaded file into the workspace, checking each against its digest. */
+/** The text of a note, and whether it is the one that its digest says. */
+export async function readNote(client, { info }) {
+  const { content } = await client.get(`/memos/${info.memoId}`)
+  return { content, isRight: createHash('sha256').update(content).digest('hex') === info.digest }
+}
+const notesIn = (dataset) => Object.values(dataset.records.shipkeeperIncidentNotes)
+
+/** Copies every uploaded file and the text of every note into the workspace, checking each against its digest. */
 export async function fetchFiles(client, dataset, workspace) {
   mkdirSync(workspace.path('files'), { recursive: true, mode: 0o700 })
   const lost = uploadsIn(dataset).filter((d) => d.info.available === false && !existsSync(workspace.file(d.info.digest)))
@@ -166,6 +188,14 @@ export async function fetchFiles(client, dataset, workspace) {
     } finally {
       rmSync(partial, { force: true })
     }
+  })
+  const notes = new Map(notesIn(dataset).map((n) => [n.info.digest, n]))
+  await eachLimit([...notes.values()], PARALLEL, async (note) => {
+    const kept = workspace.file(note.info.digest)
+    if (existsSync(kept) && (await digestFile(kept)).digest === note.info.digest) return
+    const { content, isRight } = await readNote(client, note)
+    // Somebody saved a new version meanwhile. The next pass reads that one.
+    if (isRight) writeText(kept, content)
   })
 }
 
@@ -203,6 +233,7 @@ export function nameOf(datasets, type, id) {
     const date = v.serviceDate?.date
     return `${title} (${targetName(all, v.target ?? definition?.info.target)}${date ? `, ${date}` : ''})`
   }
+  if (type === 'shipkeeperIncidentNotes') return `${v.title} (${v.incident ? nameOf(all, 'shipkeeperIncidents', v.incident) : 'an incident'}${v.notedOn ? `, ${v.notedOn}` : ''})`
   return v.name ?? v.title ?? id
 }
 function scheduleTitle(all, definition) {

@@ -61,9 +61,13 @@ export async function privateDocuments(workspace) {
   const isCopy = (m, { id, values, info }) =>
     m.ids.includes(id) || m.digests.includes(info.digest) ||
     (!open.some((d) => d.id === id) && !(m.digests.length && info.digest) && m.title !== null && m.title === plain(values.title) && m.type === plain(values.documentType))
-  return ({ shipkeeperDocuments: copies }) =>
-    Object.values(copies).flatMap((record) => {
+  const isInNote = ({ info }) => marks.some((m) => m.digests.includes(info.digest)) && !open.some((d) => d.digest === info.digest)
+  return ({ shipkeeperDocuments: copies, shipkeeperIncidentNotes: notes }) => [
+    ...Object.values(copies).flatMap((record) => {
       const mark = marks.find((m) => isCopy(m, record))
       return mark ? [{ record, twin: open.some((d) => d.id === record.id) ? mark.key : null }] : []
-    })
+    }),
+    // The text of a note can be that of a private document too.
+    ...Object.values(notes).filter(isInNote).map((record) => ({ record, twin: null }))
+  ]
 }

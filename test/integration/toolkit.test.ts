@@ -95,6 +95,7 @@ describe('initial setup', () => {
       i.components.find((c: any) => c.key === 'engine-port').name = 'Port Main Engine'
       // Leaving a record out says nothing about it.
       i.tasks = []
+      for (const incident of i.incidents) delete incident.tasks
     })
     const rerun = await w.ok('populate')
     expect(rerun).toMatchObject({ written: 1, notInInput: [expect.stringContaining('Read the alternator nameplate')] })
@@ -103,7 +104,8 @@ describe('initial setup', () => {
   })
 
   it('rebuilds an equivalent installation in a fresh sandbox', async () => {
-    w.edit((i) => (i.tasks = JSON.parse(readFileSync(join(__dirname, '../../toolkit/example/setup.json'), 'utf8')).tasks))
+    const { tasks, incidents } = JSON.parse(readFileSync(join(__dirname, '../../toolkit/example/setup.json'), 'utf8'))
+    w.edit((i) => Object.assign(i, { tasks, incidents }))
     await w.ok('populate')
     const before = await sandbox.meaning()
     const old = await w.ok('sandbox', 'status')
@@ -156,7 +158,7 @@ describe('initial setup', () => {
     const plan = await w.ok('plan', '--to', proxy.origin)
     expect([await sandbox.everything(), await vessel.everything()]).toEqual(before)
     expect(proxy.writes).toEqual([])
-    expect(plan).toMatchObject({ conflicts: [], attachments: { count: 2 } })
+    expect(plan).toMatchObject({ conflicts: [], attachments: { count: 7 } })
     expect(plan.notes).toContainEqual(expect.objectContaining({ kind: 'trialReading', name: 'Starboard engine hours' }))
     planId = plan.id
     installation = plan.destination.id

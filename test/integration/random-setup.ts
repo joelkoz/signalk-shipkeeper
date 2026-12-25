@@ -16,7 +16,7 @@ export class Random {
 export type Entry = Record<string, any> & { key: string }
 export type Input = Record<string, any>
 type Make = (r: Random, i: Input, e: Entry) => unknown
-export const LISTS = ['systems', 'locations', 'parties', 'documents', 'models', 'recommendations', 'components', 'meters', 'schedules', 'services', 'tasks'] as const
+export const LISTS = ['systems', 'locations', 'parties', 'documents', 'models', 'recommendations', 'components', 'meters', 'schedules', 'services', 'tasks', 'incidents'] as const
 export type List = (typeof LISTS)[number]
 
 const runtime = { kind: 'runtime' }
@@ -101,7 +101,25 @@ const FORMS: Record<List, { needs: Record<string, Make>; may: Record<string, Mak
       due: (r, i, e) => r.pick<any>([{ date: '2027-03-01' }, { meter: ref('meters')(r, i, e), usage: hours(9000) }, { date: '2027-04-01', meter: ref('meters')(r, i, e), usage: hours(9500) }])
     },
     nullable: ['description', 'notes', 'category', 'severity', 'assignee', 'due']
+  },
+  incidents: {
+    needs: { title: word },
+    may: {
+      status: oneOf('open', 'watching', 'closed'), startedOn: (r) => date(r), startedAt: (r) => `${date(r)}T0${r.int(10)}:30:00+02:00`, summary: word, cause: word, documents: refs('documents', isPublic),
+      involved: (r, i, e) => [...new Set((['components', 'systems', 'locations'] as const).flatMap((list) => (r.chance(0.5) ? [ref(list)(r, i, e)] : [])))].filter((k) => k !== undefined),
+      tasks: (r, i, e) => [...new Set((['services', 'tasks'] as const).map((list) => ref(list)(r, i, e)))].filter((k) => k !== undefined),
+      notes: (r, i, e) => notes(r, i, e)
+    },
+    nullable: ['startedOn', 'summary']
   }
+}
+/** One more note, and at times a change to one or one less. Few days, so that some share one. */
+const notes = (r: Random, i: Input, e: Entry) => {
+  const now = structuredClone((e.notes ?? []) as Entry[])
+  if (now.length && r.chance(0.3)) now.splice(r.int(now.length), 1)
+  if (now.length && r.chance(0.5)) Object.assign(r.pick(now), r.pick<object>([{ text: `${word(r, i, e)}\n` }, { title: word(r, i, e) }, { notedOn: `2026-05-0${1 + r.int(3)}` }, { notedOn: null }]))
+  if (!now.length || r.chance(0.7)) now.push({ key: `n${r.int(1e6)}`, title: word(r, i, e) as string, text: word(r, i, e), ...(r.chance(0.8) ? { notedOn: `2026-05-0${1 + r.int(3)}` } : {}) })
+  return now
 }
 const target: Make = (r, i, e) => {
   const kind = r.pick(['vessel', 'component', 'system', 'location'] as const)
@@ -134,6 +152,10 @@ const give = (r: Random, i: Input, list: List, e: Entry, field: string) => {
   const value = (needs[field] ?? may[field]!)(r, i, e)
   if (value !== undefined) e[field] = value
   if (field === 'cost') e.currency = 'EUR'
+  if (field === 'cause') e.causeCertainty = r.pick(['suspected', 'confirmed'])
+  // One of the two is given, and the other follows from it or is unknown.
+  if (field === 'startedOn') delete e.startedAt
+  if (field === 'startedAt') delete e.startedOn
   if (field === 'serviceDate' && e.dateQuality === 'unknown') e.dateQuality = 'actual'
 }
 export interface Edit {
@@ -177,6 +199,7 @@ export const EDITS: Record<string, (r: Random, i: Input) => string | null> = {
     const { e, f } = r.pick(some)
     delete e[f]
     if (f === 'cost') delete e.currency
+    if (f === 'cause') delete e.causeCertainty
     return `leave out ${e.key}.${f}`
   },
   /** The same hours and dates, typed again. */
@@ -225,6 +248,13 @@ export const EDITS: Record<string, (r: Random, i: Input) => string | null> = {
     i.tasks = some.filter((x) => x.key !== e.key)
     ;(i.services ??= []).push({ ...e, ...(notes === undefined ? {} : { taskNotes: notes }), serviceDate: date(r, 2023, 3), dateQuality: 'actual' })
     return `finish ${e.key}`
+  },
+  /** What is found out about an incident. The first time, there is none yet. */
+  investigate(r, i) {
+    if (!i.incidents?.length) (i.incidents ??= []).push({ key: `inci-${r.int(1e9).toString(36)}`, title: word(r, i, {} as Entry) })
+    const e = r.pick(i.incidents as Entry[])
+    e.notes = notes(r, i, notes(r, i, e).length > 1 ? e : { ...e, notes: notes(r, i, e) })
+    return `investigate ${e.key}: ${JSON.stringify(e.notes)}`
   },
   /** A job that was not done after all. */
   reopen(r, i) {
@@ -297,6 +327,14 @@ export function remember(said: Input, file: Input): Input {
       const before = old.get(e.key)
       if (!before) return structuredClone(e)
       const merged: Entry = { ...(before.list === list ? structuredClone(before.e) : moved(before.e, list)), ...structuredClone(e) }
+      if (e.startedOn !== undefined) delete merged.startedAt
+      if (e.startedAt !== undefined) delete merged.startedOn
+      // Those that were taken out stay where they were entered.
+      if (Array.isArray(e.notes) && before.e.notes) {
+        const given = new Map((e.notes as Entry[]).map((n) => [n.key, n]))
+        const old = before.e.notes as Entry[]
+        merged.notes = [...old.map((n) => ({ ...n, ...given.get(n.key) })), ...e.notes.filter((n: Entry) => !old.some((o) => o.key === n.key))]
+      }
       if (e.cost === undefined && merged.cost === undefined) delete merged.currency
       if (e.dateQuality === 'unknown') delete merged.serviceDate
       if (e.retired && before.e.retired && e.retired.on === undefined) merged.retired = structuredClone(before.e.retired)

@@ -15,13 +15,16 @@ export function describeValue(type, group, value, named, id) {
   const amount = (v, meterId) => say(meterId ? named.quantity('shipkeeperMeters', meterId) : named.quantity(type, id), v)
   const quality = (q) => (q === 'estimated' ? ' (estimated)' : '')
   if (typeof value === 'string' && GROUPS[type]?.[group]?.ids) {
-    const refs = { parent: type, model: 'shipkeeperModels', location: 'shipkeeperLocations', meter: 'shipkeeperMeters', readMeter: 'shipkeeperMeters', assignee: 'shipkeeperParties', performer: 'shipkeeperParties', party: 'shipkeeperParties' }
+    const refs = { parent: type, model: 'shipkeeperModels', location: 'shipkeeperLocations', meter: 'shipkeeperMeters', readMeter: 'shipkeeperMeters', assignee: 'shipkeeperParties', performer: 'shipkeeperParties', party: 'shipkeeperParties', incident: 'shipkeeperIncidents' }
     return named(refs[group], value)
   }
   switch (group) {
     case 'systems': return Array.isArray(value) ? list(value, (id) => named('shipkeeperSystems', id)) : String(value)
     case 'links': if (Array.isArray(value)) return list(value, (l) => (l.label ? `${l.label} (${l.target})` : l.target)); break
-    case 'manuals': case 'evidence': return list(value, (id) => named('shipkeeperDocuments', id))
+    case 'involved': if (Array.isArray(value)) return list(value, (t) => named(targetType(t.kind), t.id)); break
+    case 'tasks': if (type === 'shipkeeperIncidents' && Array.isArray(value)) return list(value, (id) => named('shipkeeperTasks', id)); break
+    case 'cause': if (value.certainty) return value.text === null ? 'unknown' : `${value.certainty}: ${value.text}`; break
+    case 'documents': case 'manuals': case 'evidence': return list(value, (id) => named('shipkeeperDocuments', id))
     case 'sources': return list(value, (s) => `${named('shipkeeperDocuments', s.documentId)}${s.section ? `, ${s.section}` : ''}`)
     case 'cost': if (value.amount !== undefined) return `${value.amount} ${value.currency ?? ''}`.trim(); break
     case 'serviceDate': if (value.quality) return value.date ? `${value.date}${quality(value.quality)}` : 'unknown date'; break
@@ -45,6 +48,7 @@ export function describeValue(type, group, value, named, id) {
       return parts.join(' or ')
     }
     case 'start':
+      if (type === 'shipkeeperIncidents') return value.at ?? value.on
       if (value.choice === 'baseline') return [value.date && `${value.date}${quality(value.dateQuality)}`, value.usage != null && `${amount(value.usage, value.meterId)} in total${quality(value.usageQuality)}${meter(value)}`].filter(Boolean).join(', ')
       if (value.choice) return value.choice === 'dueNow' ? 'due now' : value.choice
       break
@@ -128,7 +132,7 @@ export function renderPlan(plan, named) {
     '|---|---|---|---|---|',
     ...TYPES.map((t) => `| ${LABELS[t][1]} | ${plan.counts.sandbox[t]} | ${plan.counts.vessel[t]} | ${adds.filter((c) => c.type === t).length} | ${edits.filter((c) => c.type === t).length} |`),
     '',
-    `Files to upload: ${plan.attachments.count} (${plan.attachments.bytes} bytes). Already the same on both sides: ${plural(plan.satisfied, 'changed value')}.`,
+    `Files and texts to send: ${plan.attachments.count} (${plan.attachments.bytes} bytes). Already the same on both sides: ${plural(plan.satisfied, 'changed value')}.`,
     ''
   ]
   const section = (title, items, none) => {
@@ -160,7 +164,7 @@ export function renderPlan(plan, named) {
       ...Object.entries(c.values).filter(([g, v]) => worthShowing(t, g, v.to)).map(([g, v]) => `  - ${GROUPS[t][g].label}: ${show(t, g, v.to, c.id)}`)
     ])
   }), 'None.')
-  section('Files', plan.attachments.files.map((f) => `- ${safe(f.name)} (${f.length} bytes, SHA-256 ${f.digest})`))
+  section('Files and texts', plan.attachments.files.map((f) => `- ${safe(f.name)} (${f.length} bytes, SHA-256 ${f.digest})`))
   section('Vessel changes kept', plan.kept.map((k) => `- ${safe(k.name)}, ${safe(k.label)}: ${show(k.type, k.group, k.vessel, k.id)}`))
   section('Not transferred', [
     ...plan.notes.map((n) => `- ${safe(n.name)}: ${NOTES[n.kind]}${READINGS.includes(n.kind) ? ` (${show(n.type, 'reading', n.reading, n.id)})` : ''}`),

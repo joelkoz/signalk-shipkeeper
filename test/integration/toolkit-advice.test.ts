@@ -508,7 +508,7 @@ describe('what the other commands say', () => {
     for (const f of readdirSync(uploads)) rmSync(join(uploads, f), { recursive: true })
     rmSync(join(w.dir, '.shipkeeper/files'), { recursive: true })
     expect(await refused('pull', ...fromVessel)).toContain('delete these documents there')
-    for (const [type, kind] of [['Models', 'model'], ['Templates', 'template'], ['Tasks', 'task']] as const) {
+    for (const [type, kind] of [['Models', 'model'], ['Templates', 'template'], ['Tasks', 'task'], ['Incidents', 'incident']] as const) {
       for (const ownerId of Object.keys(await b.vessel.list(type))) {
         for (const { documentId, section } of await b.vessel.call('listDocumentLinks', { ownerKind: kind, ownerId })) {
           if ((await b.vessel.get('Documents', documentId)).available === false) await b.vessel.call('unlinkDocument', { ownerKind: kind, ownerId, documentId, section })

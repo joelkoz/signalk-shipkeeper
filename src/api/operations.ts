@@ -910,6 +910,7 @@ export const OPERATIONS: Operation[] = [
     description:
       'One for each thread of the work, kept up to date with editMemo, and not one for every finding or correction. Give each measurement its time and source, keep it apart from what you conclude, and say what was ruled out and why.',
     body: {
+      id: opt(uuid('Your own, so that a retry is safe.')),
       title: str('What the note is called.', { minLength: 1 }),
       notedOn: opt(nullable(date('The day it is about. Leave it out if unknown.'))),
       content: str('The text in Markdown.', { minLength: 1, maxLength: MAX_MEMO_BYTES })

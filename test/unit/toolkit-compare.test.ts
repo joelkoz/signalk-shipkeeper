@@ -4,7 +4,7 @@ import { load } from './toolkit.js'
 let compare: any
 let buildSteps: any
 let fixedDates: any
-const TYPES = ['Systems', 'Locations', 'Parties', 'Documents', 'Models', 'Templates', 'Meters', 'Components', 'Definitions', 'Tasks'].map((t) => `shipkeeper${t}`)
+const TYPES = ['Systems', 'Locations', 'Parties', 'Documents', 'Models', 'Templates', 'Meters', 'Components', 'Definitions', 'Tasks', 'Incidents', 'IncidentNotes'].map((t) => `shipkeeper${t}`)
 beforeAll(async () => {
   ;({ compare } = await load('compare'))
   ;({ buildSteps } = await load('steps'))
@@ -398,6 +398,60 @@ describe('texts that can be edited (D113)', () => {
     expect(three(old, side('a', true), side('a', true))).toMatchObject({ changes: [], conflicts: [] })
     expect(steps(old, side('a', true), side('b', false)).map(([op]: any) => op)).toEqual(['edit', 'rewrite'])
     expect(steps(old, side('b', false), side('a', true))).toEqual([])
+  })
+})
+
+describe('incidents (D115)', () => {
+  const incident = (more: Values = {}): [string, string, Values] => ['Incidents', 'i', { title: 'Flood', status: 'open', start: null, summary: null, cause: { certainty: 'unknown', text: null }, involved: [], tasks: [], documents: [], ...more }]
+  const note = (id: string, position: number, more: Values = {}): [string, string, Values, Values] => ['IncidentNotes', id, { incident: 'i', title: id, notedOn: '2026-05-01', text: `text of ${id}`, ...more }, { memoId: `memo-${id}`, position, digest: `text of ${id}`, length: 1 }]
+  const planned = (result: any, source: any, dest: any) => buildSteps(result.changes, { source, dest })
+
+  it('merge what each side names, and take the cause with its certainty as one', () => {
+    const [u, room] = [{ kind: 'component', id: 'u' }, { kind: 'location', id: 'room' }]
+    const side = (more: Values) => data(...ship, unit('u'), incident(more))
+    const merged = three(side({}), side({ involved: [room], status: 'watching' }), side({ involved: [u], summary: 'Wet' }))
+    expect([merged.conflicts, changed(merged)]).toEqual([[], { i: { summary: 'Wet', involved: { add: [u], remove: [] } } }])
+    const [suspected, confirmed] = [{ certainty: 'suspected', text: 'Seal' }, { certainty: 'confirmed', text: 'Hose' }]
+    expect(three(side({}), side({ cause: suspected }), side({ cause: confirmed })).conflicts).toMatchObject([{ id: 'shipkeeperIncidents/i/cause', vessel: suspected, sandbox: confirmed, choices: ['vessel', 'sandbox', 'value'] }])
+    const answer = (value: unknown) => {
+      const [{ id, about }] = three(side({}), side({ cause: suspected }), side({ cause: confirmed })).conflicts
+      return three(side({}), side({ cause: suspected }), side({ cause: confirmed }), { decisions: { [id]: { about, choose: 'value', value } } }).conflicts[0].badAnswer
+    }
+    expect(answer({ certainty: 'confirmed', text: 'Seal and hose' })).toBeNull()
+    expect(answer({ certainty: 'confirmed', text: null })).toContain('An unknown cause has no text')
+  })
+
+  it('wait for a unit, a task or a document that is not settled, with all their notes', () => {
+    const paper = (title: string): [string, string, Values, Values] => ['Documents', 'd', { title, documentType: 'photo', edition: null, party: null, locator: 'Phone', readOnly: null, text: null }, { digest: null, sourceKind: 'external' }]
+    const job = (title: string): [string, string, Values, Values] => ['Tasks', 't', { title, target: { kind: 'vessel' }, parent: null, lifecycle: { state: 'pending' }, evidence: [] }, { definitionId: null, followUpOf: null, scheduled: false }]
+    const all = (n: string, which: string, ...more: any[]) => data(...ship, unit('u', { serialNumber: which === 'unit' ? n : 'A' }), paper(which === 'document' ? n : 'A'), job(which === 'task' ? n : 'A'), ...more)
+    const named = incident({ involved: [{ kind: 'component', id: 'u' }], tasks: ['t'], documents: ['d'] })
+    for (const which of ['unit', 'task', 'document']) {
+      const result = three(all('A', which), all('B', which), all('C', which, named, note('n', 0)))
+      expect([which, result.conflicts.length, result.changes, result.held.map((h: any) => h.key)]).toEqual([which, 1, [], ['shipkeeperIncidents/i', 'shipkeeperIncidentNotes/n']])
+    }
+  })
+
+  it('come after what they name, and their notes in the order of the list', () => {
+    const source = data(...ship, unit('u'), service('t', null), note('late', 3, { notedOn: '2026-05-09' }), note('b', 1), note('a', 0), note('c', 2), incident({ involved: [{ kind: 'component', id: 'u' }], tasks: ['t'] }))
+    const { steps } = planned(three(data(), data(), source), source, data())
+    const order = steps.map((s: any) => s.key.split('/').pop())
+    expect(order.slice(-5)).toEqual(['i', 'a', 'b', 'c', 'late'])
+    expect(steps.find((s: any) => s.id === 'i').needs.sort()).toEqual(['create:shipkeeperComponents/u', 'service:shipkeeperTasks/t'])
+    // A note that fails takes only those of the same day with it, which would come before it otherwise.
+    expect(steps.find((s: any) => s.id === 'c').needs).toEqual(expect.arrayContaining(['a', 'b'].map((n) => `addNote:shipkeeperIncidentNotes/${n}`)))
+    expect(steps.find((s: any) => s.id === 'late').needs).toEqual(['create:shipkeeperIncidents/i'])
+  })
+
+  it('go back aboard with all their notes if the owner wants that', () => {
+    const base = data(incident(), note('a', 0), note('b', 1))
+    const edited = data(incident({ status: 'closed' }), note('a', 0), note('b', 1))
+    const [question, ...others] = three(base, data(), edited).conflicts
+    expect([question.id, others]).toEqual(['shipkeeperIncidents/i/removed', []])
+    const back = three(base, data(), edited, { decisions: { [question.id]: { about: question.about, choose: 'sandbox' } } })
+    expect(back.changes.map((c: any) => [c.id, c.add])).toEqual([['i', true], ['a', true], ['b', true]])
+    // Nobody touched it: it stays away, and is named once.
+    expect(three(base, data(), base)).toMatchObject({ changes: [], conflicts: [], kept: [{ id: 'i', label: 'removed' }] })
   })
 })
 

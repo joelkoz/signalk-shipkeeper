@@ -1533,6 +1533,8 @@ A task has one target and is closed when the work is done. An incident can invol
 - **Deleting an incident checks that nobody added, moved or renamed a note since it was read,** because those are deleted with it. That is why each of these changes its revision. A new version of a text doesn't: agents save those often, and would have to read the incident again before each edit of it.
 - The dashboard shows open and watched incidents. They have a screen of their own, and are listed on the pages of everything involved. The export of the service history leaves them out.
 - **Schema version 8** adds the tables, and lets a document be linked to an incident.
+- **The setup toolkit carries incidents,** so that a log kept elsewhere can be loaded again and again and sent to the boat. `setup.json` lists each with its notes, whose texts are given there or in files of their own. A log can have dozens of long sections with tables, which nobody can read inside a JSON file. The toolkit compares each note by itself, and its text as that of a document (D113).
+- **Whoever adds a note can choose its ID,** as for a task or a service. A note that was sent twice after a lost answer is then refused, and one note has the same ID in the sandbox and aboard. With an ID from each server, the toolkit would have to guess after every new round which note is which.
 
 ## D116 · Agents and incidents (accepted)
 

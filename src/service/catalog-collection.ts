@@ -92,8 +92,11 @@ export function requireReference(core: Core, type: ResourceType, id: string | nu
   }
 }
 
-export function requireNew(core: Core, type: ResourceType, id: string) {
+export function requireUuid(id: string) {
   if (!UUID.test(id)) throw invalid('id', 'id must be a lowercase UUID')
+}
+export function requireNew(core: Core, type: ResourceType, id: string) {
+  requireUuid(id)
   if (core.exists(type, id)) {
     const { label } = RESOURCES[type]
     throw conflict('alreadyExists', `A ${label} with this ID already exists. To edit it, send its current revision.`, {

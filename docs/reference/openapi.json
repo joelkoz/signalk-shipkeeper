@@ -10574,6 +10574,11 @@
                     "description": "New for each intent. Send the same one again to retry safely.",
                     "format": "uuid"
                   },
+                  "id": {
+                    "type": "string",
+                    "description": "Your own, so that a retry is safe.",
+                    "format": "uuid"
+                  },
                   "title": {
                     "type": "string",
                     "description": "What the note is called.",

@@ -13,7 +13,7 @@ import {
   type TaskTarget
 } from '../domain/types.js'
 import type { Row } from '../storage/database.js'
-import { Collection, idList, optionalDate, optionalInstant, optionalText, requireReference, requiredText } from './catalog-collection.js'
+import { Collection, idList, optionalDate, optionalInstant, optionalText, requireReference, requireUuid, requiredText } from './catalog-collection.js'
 import type { Caller, Core, ResourceType } from './core.js'
 import { conflict, invalid, notFound } from './errors.js'
 import type { Memos } from './memos.js'
@@ -110,10 +110,14 @@ export class Incidents {
 
   // Notes
 
-  addNote(caller: Caller, incidentId: string, { title, notedOn = null, content }: { title: string; notedOn?: string | null; content: string }) {
+  /** The caller can choose the ID, so that a retry, and a copy on another server, are the same note. */
+  addNote(caller: Caller, incidentId: string, { id: noteId = this.core.newId(), title, notedOn = null, content }: { id?: string; title: string; notedOn?: string | null; content: string }) {
     return this.core.write(() => {
       this.core.row('shipkeeperIncidents', incidentId)
-      const noteId = this.core.newId()
+      requireUuid(noteId)
+      if (this.core.db.get('SELECT 1 AS found FROM incident_notes WHERE id = ?', noteId)) {
+        throw conflict('alreadyExists', 'A note with this ID already exists. To change it, use changeIncidentNote, and editMemo for its text.', { noteId })
+      }
       const memoId = this.memos.create(caller, content, true)
       this.core.db.run(
         'INSERT INTO incident_notes (id, incident_id, title, noted_on, memo_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',

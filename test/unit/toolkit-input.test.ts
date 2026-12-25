@@ -87,9 +87,48 @@ describe('validation', () => {
     ['tasks in a circle', 'task-b partOf', (i) => { i.tasks.push({ key: 'task-a', title: 'A', target: { kind: 'vessel' }, partOf: 'task-b' }, { key: 'task-b', title: 'B', target: { kind: 'vessel' }, partOf: 'task-a' }) }],
     ['a path on a manual meter', 'meter-port path', (i) => (find(i, 'meters', 'meter-port').path = 'propulsion.port.runTime')],
     ['a reading for a read-only meter', 'meter-port currentReading', (i) => Object.assign(find(i, 'meters', 'meter-port'), { sourceMode: 'signalk', path: 'propulsion.port.runTime' })],
+    ['an incident that names no record', 'inc-saloon-lights involved', (i) => (find(i, 'incidents', 'inc-saloon-lights').involved = ['saloon-lights'])],
+    ['an incident that involves a person', 'inc-saloon-lights involved', (i) => (find(i, 'incidents', 'inc-saloon-lights').involved = ['owner'])],
+    ['a private document of an incident', 'inc-saloon-lights documents', (i) => (find(i, 'incidents', 'inc-saloon-lights').documents = ['doc-survey'])],
+    ['a cause without how sure it is', 'inc-port-overheating causeCertainty', (i) => delete find(i, 'incidents', 'inc-port-overheating').causeCertainty],
+    ['a cause that is unknown', 'inc-port-overheating causeCertainty', (i) => (find(i, 'incidents', 'inc-port-overheating').causeCertainty = 'unknown')],
+    ['a confirmed cause without a text', 'inc-port-overheating cause', (i) => Object.assign(find(i, 'incidents', 'inc-port-overheating'), { cause: null, causeCertainty: 'confirmed' })],
+    ['a moment and a day', 'inc-port-overheating startedOn', (i) => (find(i, 'incidents', 'inc-port-overheating').startedOn = '2026-05-23')],
+    ['a moment without a time zone', 'inc-port-overheating startedAt', (i) => (find(i, 'incidents', 'inc-port-overheating').startedAt = '2026-05-23T14:05:00')],
+    ['an incident in the future', 'inc-saloon-lights startedOn', (i) => (find(i, 'incidents', 'inc-saloon-lights').startedOn = '2999-01-01')],
+    ['a summary that belongs in a note', 'inc-saloon-lights summary', (i) => (find(i, 'incidents', 'inc-saloon-lights').summary = 'x'.repeat(4001))],
+    ['two notes with one key', 'inc-saloon-lights notes.1.key', (i) => (find(i, 'incidents', 'inc-saloon-lights').notes[1].key = 'first-look')],
+    ['a note without a text', 'inc-saloon-lights notes.0.text', (i) => delete find(i, 'incidents', 'inc-saloon-lights').notes[0].text],
+    ['a note with a text and a file', 'inc-saloon-lights notes.0.text', (i) => (find(i, 'incidents', 'inc-saloon-lights').notes[0].file = 'notes/alarm-measurements.md')],
+    ['a note that is in the future', 'inc-saloon-lights notes.0.notedOn', (i) => (find(i, 'incidents', 'inc-saloon-lights').notes[0].notedOn = '2999-01-01')],
+    ['a note from a file that is not there', 'inc-port-overheating notes.1.file', (i) => (find(i, 'incidents', 'inc-port-overheating').notes[1].file = 'notes/other.md')],
+    ['a note from a file that is no text', 'inc-port-overheating notes.1.file', (i) => (writeFileSync(join(workspace.root, 'photo.jpg'), Buffer.from([0xff, 0xd8, 0xff])), (find(i, 'incidents', 'inc-port-overheating').notes[1].file = 'photo.jpg'))],
+    ['a source of a note that is not listed', 'inc-saloon-lights notes.0.source.document', (i) => (find(i, 'incidents', 'inc-saloon-lights').notes[0].source = [{ document: 'doc-none' }])],
+    ['a note with the ID of another record', 'inc-saloon-lights notes.1.id', (i) => { const { notes } = find(i, 'incidents', 'inc-saloon-lights'); notes[0].id = notes[1].id = '7b8fd0f5-9c33-4f0e-9a3c-2a1f7a0d1c11' }],
     ['a document that is nowhere', 'doc-raft-certificate file', (i) => delete find(i, 'documents', 'doc-raft-certificate').locator]
   ])('refuses %s', (_, expected, change) => {
     expect(problems(change)).toContain(expected)
+  })
+
+  it('D115: keeps the text of a private document out of a note, also from a copy of its file', () => {
+    for (const f of ['private.md', 'copy.md']) writeFileSync(join(workspace.root, f), 'Gate code')
+    const said = (note: object, isPrivate = true) => {
+      const input = example()
+      input.documents.push({ key: 'doc-log', title: 'Log', type: 'notes', file: 'private.md', private: isPrivate })
+      const { notes } = find(input, 'incidents', 'inc-saloon-lights')
+      delete notes[0].text
+      Object.assign(notes[0], note)
+      return validateInput(input, workspace).map((p) => p.message)
+    }
+    for (const note of [{ file: 'private.md' }, { file: 'copy.md' }, { text: 'Gate code' }]) {
+      expect(said(note)).toEqual([expect.stringContaining('This is the text of a private document')])
+      expect(said(note, false)).toEqual([])
+    }
+  })
+
+  it('D115: lets notes of two incidents have the same key, and an incident name a unit that is gone', () => {
+    expect(problems((i) => (find(i, 'incidents', 'inc-saloon-lights').notes[0].key = 'measurements'))).toEqual([])
+    expect(find(example(), 'incidents', 'inc-port-overheating').involved).toContain('pump-original')
   })
 
   it('keeps attachments inside the workspace', () => {

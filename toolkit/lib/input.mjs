@@ -1,17 +1,19 @@
 // Reads the owner's setup.json, reports everything wrong with it at once, and
 // turns it into the records the API would hold.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { basename, extname, isAbsolute, join } from 'node:path'
 import { Ajv } from 'ajv'
 import formats from 'ajv-formats'
 import { linkProblems } from './links.mjs'
 import { emptyDataset } from './dataset.mjs'
-import { TYPES, fixedDates, inheritedId, recurrenceOf, setUnion } from './model.mjs'
+import { TYPES, fixedDates, inheritedId, recurrenceOf, setUnion, startOfIncident } from './model.mjs'
 import { convert, storedQuantity, unitsFor } from './units.mjs'
-import { ToolkitError, digestFile, isDate, isInside, readJson, same, tidy } from './util.mjs'
+import { ToolkitError, digestFile, isDate, isInside, readJson, same, tidy, writeText } from './util.mjs'
 
 const MAX_FILE = 250 * 1024 * 1024
+/** Of a text that can be edited. The server has the same limit. */
+const MAX_TEXT = 1024 * 1024
 const MEDIA_TYPES = {
   '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.html': 'text/html',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.heic': 'image/heic', '.webp': 'image/webp', '.gif': 'image/gif',
@@ -32,10 +34,18 @@ const LISTS = {
   schedules: { type: 'shipkeeperDefinitions', refs: { component: 'components', recommendation: 'recommendations', meter: 'meters', readMeter: 'meters' } },
   services: { type: 'shipkeeperTasks', refs: { schedule: 'schedules', performer: 'parties', assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
   tasks: { type: 'shipkeeperTasks', refs: { readMeter: 'meters', assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
+  incidents: { type: 'shipkeeperIncidents', refs: { involved: ['components', 'systems', 'locations'], tasks: ['services', 'tasks'], documents: 'documents' } },
   observations: { refs: { meter: 'meters', component: 'components' } },
   questions: { refs: {} }
 }
 const TARGETS = { component: 'components', system: 'systems', location: 'locations' }
+
+/**
+ * The notes of every incident. A key counts only within its incident, so the
+ * toolkit knows a note by both.
+ */
+export const notesIn = (data) =>
+  (Array.isArray(data.incidents) ? data.incidents : []).flatMap((incident) => (Array.isArray(incident?.notes) ? incident.notes : []).map((note, index) => ({ ...note, key: `${incident.key}/${note.key}`, incident, index })))
 
 export const loadInput = (workspace) => readJson(workspace.inputFile)
 
@@ -140,6 +150,11 @@ export function validateInput(data, workspace) {
     if (record.recommendation) problem(record, 'id', 'An inherited schedule is found by its component and recommendation')
     else if (ids.has(record.id)) problem(record, 'id', `${ids.get(record.id)} already has this ID. One record can't be two things.`)
     else ids.set(record.id, record.key)
+  }
+  for (const { id, key, incident, index: at } of notesIn(data)) {
+    if (!id) continue
+    if (ids.has(id)) problem(incident, `notes.${at}.id`, `${ids.get(id)} already has this ID. One record can't be two things.`)
+    else ids.set(id, key)
   }
   const find = (name, key) => (index.get(key)?.list === name ? index.get(key).record : undefined)
   const refer = (record, field, key, names) => {
@@ -408,6 +423,27 @@ export function validateInput(data, workspace) {
       if (meter) amount(w, 'due.usage', meter.quantity, w.due.usage)
     }
   }
+  const isPrivate = privateTexts(workspace, list('documents'))
+  for (const i of list('incidents')) {
+    notFuture(i, 'startedOn', i.startedOn)
+    if (Date.parse(i.startedAt) > Date.now()) problem(i, 'startedAt', 'Cannot be in the future')
+    if (i.startedAt && i.startedOn) problem(i, 'startedOn', 'Give the moment or the day, not both. The day follows from the moment.')
+    if (i.cause && (!i.causeCertainty || i.causeCertainty === 'unknown')) problem(i, 'causeCertainty', 'Say whether this cause is suspected or confirmed')
+    if (!i.cause && i.causeCertainty && i.causeCertainty !== 'unknown') problem(i, 'cause', `Say what the ${i.causeCertainty} cause is`)
+    const seen = new Set()
+    ;(i.notes ?? []).forEach((n, at) => {
+      if (n.key && seen.has(n.key)) problem(i, `notes.${at}.key`, `The incident has another note with the key ${n.key}`)
+      seen.add(n.key)
+      notFuture(i, `notes.${at}.notedOn`, n.notedOn)
+      for (const s of n.source ?? []) refer(i, `notes.${at}.source.document`, s?.document, 'documents')
+      if ((n.text === undefined) === (n.file === undefined)) problem(i, `notes.${at}.text`, 'Give either the text itself or a file that has it')
+      else {
+        const { problem: wrong, text } = textOf(workspace, n)
+        if (!wrong && isPrivate(text)) problem(i, `notes.${at}.${n.file === undefined ? 'text' : 'file'}`, 'This is the text of a private document. Put what the note may say in a text of its own.')
+        if (wrong) problem(i, `notes.${at}.${n.file === undefined ? 'text' : 'file'}`, wrong)
+      }
+    })
+  }
   for (const o of list('observations')) {
     notFuture(o, 'observedOn', o.observedOn)
     const meter = find('meters', o.meter)
@@ -430,6 +466,40 @@ export function attachment(workspace, file) {
   if (details.size === 0) return { problem: 'The file is empty' }
   if (details.size > MAX_FILE) return { problem: 'The file is larger than 250 MB' }
   return { path: real }
+}
+
+const digestOf = (content) => createHash('sha256').update(content).digest('hex')
+/**
+ * Whether a text is that of a private document, whatever its file is called. One that was marked
+ * once stays private, also without its entry, until the same file is listed without the mark.
+ */
+function privateTexts(workspace, documents) {
+  const digests = (list) => list.flatMap(({ file }) => {
+    const { path } = typeof file === 'string' ? attachment(workspace, file) : {}
+    return path && statSync(path).size <= MAX_TEXT ? [digestOf(readFileSync(path))] : []
+  })
+  const open = digests(documents.filter((d) => !d.private))
+  const marked = (workspace.read('private.json', null)?.documents ?? []).flatMap((m) => m.digests)
+  const hidden = new Set([...digests(documents.filter((d) => d.private)), ...marked.filter((d) => !open.includes(d))])
+  return (text) => hidden.has(digestOf(text))
+}
+
+/** The Markdown text of a note, given as it is or in a file. Nothing in it is changed, so it can be compared with what comes back. */
+function textOf(workspace, { text, file }) {
+  if (file !== undefined) {
+    const { path, problem } = attachment(workspace, file)
+    if (problem) return { problem }
+    if (statSync(path).size > MAX_TEXT) return { problem: 'The file is larger than 1 MB' }
+    try {
+      // With a byte order mark, if there is one. The server keeps it too.
+      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path))
+    } catch {
+      return { problem: 'The file is not a text in UTF-8' }
+    }
+  }
+  if (!text.trim()) return { problem: 'The text is empty' }
+  if (text.includes('\0') || !text.isWellFormed()) return { problem: 'The text has characters that cannot be stored' }
+  return Buffer.byteLength(text) > MAX_TEXT ? { problem: 'The text is larger than 1 MB' } : { text }
 }
 
 function offsetsOf(meter) {
@@ -488,6 +558,12 @@ export function assignIds(data, workspace) {
       owners.set(id, record.key)
       keys[record.key] = { type, id }
     }
+  }
+  for (const { key, id: given } of notesIn(data)) {
+    const id = given ?? keys[key]?.id ?? randomUUID()
+    if (owners.has(id)) throw new ToolkitError(`${owners.get(id)} and ${key} both stand for the record ${id}. Correct the id of one of them.`)
+    owners.set(id, key)
+    keys[key] = { type: 'shipkeeperIncidentNotes', id }
   }
   for (const s of data.schedules ?? []) {
     if (s.recommendation) keys[s.key] = { type: 'shipkeeperDefinitions', id: inheritedId(keys[s.component].id, keys[s.recommendation].id) }
@@ -596,6 +672,21 @@ export async function toDataset(data, keys, workspace) {
       deadline: r.due === undefined ? undefined : r.due === null ? null : { date: r.due.date, meterId: r.due.usage ? id(r.due.meter) : undefined, usage: r.due.usage && measure(meter.quantity, r.due.usage) }
     }, { followUpOf: id(r.followUpOf), scheduled: false })
   }
+  for (const r of lists.incidents) {
+    const isSilent = r.startedAt === undefined && r.startedOn === undefined
+    put('shipkeeperIncidents', r, {
+      title: text(r.title), status: r.status,
+      start: isSilent ? undefined : startOfIncident(r.startedAt && new Date(r.startedAt).toISOString(), r.startedOn),
+      summary: text(r.summary),
+      cause: r.cause === undefined && r.causeCertainty === undefined ? undefined : { certainty: r.causeCertainty ?? 'unknown', text: text(r.cause) ?? null },
+      involved: r.involved?.map((key) => ({ kind: Object.keys(TARGETS).find((k) => find(TARGETS[k], key)), id: id(key) })), tasks: idList(r.tasks), documents: idList(r.documents)
+    }, { day: r.startedAt ? localDate(new Date(r.startedAt), zoneOf(workspace)) : (r.startedOn ?? null) })
+  }
+  for (const n of notesIn(data)) {
+    const { text: content } = textOf(workspace, n)
+    const { digest, length } = keepText(workspace, content)
+    put('shipkeeperIncidentNotes', n, { incident: id(n.incident.key), title: text(n.title), notedOn: n.notedOn, text: digest }, { position: n.index, digest, length })
+  }
   return { dataset, realReadings }
 }
 
@@ -677,7 +768,7 @@ function completeParts({ recurrence, lifecycle, start, deadline, sources }, aboa
 
 /** Whether the server keeps a file as a text that can be edited (D113). It decides the same way, in src/files/text.ts. */
 function isEditable(path, mediaType, length) {
-  if (length > 1024 * 1024 || !(/^text\/(x-)?markdown$/i.test(mediaType) || /\.(md|markdown)$/i.test(path))) return false
+  if (length > MAX_TEXT || !(/^text\/(x-)?markdown$/i.test(mediaType) || /\.(md|markdown)$/i.test(path))) return false
   const bytes = readFileSync(path)
   try {
     new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -685,6 +776,14 @@ function isEditable(path, mediaType, length) {
     return false
   }
   return !bytes.includes(0)
+}
+
+/** Puts the text of a note there too. */
+function keepText(workspace, content) {
+  const digest = digestOf(content)
+  const kept = workspace.file(digest)
+  if (!existsSync(kept) || readFileSync(kept, 'utf8') !== content) writeText(kept, content)
+  return { digest, length: Buffer.byteLength(content) }
 }
 
 /** Copies an attachment into the toolkit's own store, so later edits to it can't change a reviewed plan. */

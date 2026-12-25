@@ -199,6 +199,38 @@
       "priority": "low"
     }
   ],
+  "incidents": [
+    {
+      "key": "inc-port-overheating",
+      "title": "Port engine overheated under way",
+      "status": "watching",
+      "startedAt": "2026-05-23T14:05:00-04:00",
+      "summary": "The coolant alarm came on at cruising speed, with little water at the exhaust. Normal since the raw water pump was replaced.",
+      "cause": "A worn shaft seal let the raw water pump draw air.",
+      "causeCertainty": "suspected",
+      "involved": ["pump-original", "engine-port", "cooling"],
+      "tasks": ["svc-pump-replacement-0117"],
+      "documents": ["doc-invoice-0117"],
+      "source": [{ "document": "doc-invoice-0117", "note": "The yard confirms the worn seal" }],
+      "notes": [
+        { "key": "what-happened", "title": "What happened", "notedOn": "2026-05-23", "text": "Alarm at 14:05, twenty minutes after leaving. We idled for a while and came home on the starboard engine." },
+        { "key": "measurements", "title": "Testing and diagnosis", "notedOn": "2026-05-23", "file": "notes/alarm-measurements.md" },
+        { "key": "after-repair", "title": "After the repair", "notedOn": "2026-06-06", "text": "Two hours at 2,200 rpm with the new pump: 79 °C throughout. To be watched on the next long trip." }
+      ]
+    },
+    {
+      "key": "inc-saloon-lights",
+      "title": "Saloon lights flicker",
+      "startedOn": "2026-06-20",
+      "summary": "Now and then, only with the port engine running.",
+      "involved": ["alternator-port", "saloon"],
+      "tasks": ["task-alternator-plate"],
+      "notes": [
+        { "key": "first-look", "title": "First look", "notedOn": "2026-06-20", "text": "13.9 V at the panel with the engine running, and steady. The bulbs are tight.\n\nStill to do: measure at the lights while they flicker." },
+        { "key": "ideas", "title": "Ideas", "text": "- A loose ground behind the panel\n- The regulator of the alternator" }
+      ]
+    }
+  ],
   "observations": [
     { "key": "obs-port-hours-2024", "meter": "meter-port", "value": 610, "unit": "h", "observedOn": "2024-03-14", "source": [{ "document": "doc-survey", "section": "1" }] },
     { "key": "obs-starboard-hours-2024", "meter": "meter-starboard", "value": 655, "unit": "h", "observedOn": "2024-03-14", "source": [{ "document": "doc-survey", "section": "1" }] }

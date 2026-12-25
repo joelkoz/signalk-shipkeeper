@@ -67,6 +67,17 @@ describe('an incident', () => {
     expect(refused(() => incident({ notes: now.notes })).code).toBe('managedField')
   })
 
+  it('takes a note under an ID that the caller chose, once', () => {
+    const [id, other] = [incident(), incident({ title: 'Bilge alarm' })]
+    const noteId = randomUUID()
+    const add = (incidentId: string, chosen: string) => boat.services.incidents.addNote(ann, incidentId, { id: chosen, title: 'Found', content: 'Water' })
+    expect(add(id, noteId)).toMatchObject({ noteId, revision: 1 })
+    const before = [get(id), get(other), count('memos')]
+    for (const incidentId of [id, other]) expect(refused(() => add(incidentId, noteId)).code).toBe('alreadyExists')
+    expect(refused(() => add(id, noteId.toUpperCase())).fields).toHaveProperty('id')
+    expect([get(id), get(other), count('memos')]).toEqual(before)
+  })
+
   it('needs only a title, and leaves everything else unknown', () => {
     expect(get(incident())).toMatchObject({ status: 'open', startedOn: null, startedAt: null, summary: null, causeCertainty: 'unknown', cause: null, targets: [], taskIds: [], documentIds: [], notes: [], revision: 1 })
     expect(refused(() => incident({ title: ' ' })).fields).toHaveProperty('title')

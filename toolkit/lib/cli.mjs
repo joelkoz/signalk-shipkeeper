@@ -247,7 +247,7 @@ const command = (values, ...parts) => {
 const planned = (p, values) => ({
   result: { id: p.id, path: p.path, destination: p.destination, changes: p.changes.length, steps: p.steps.length, conflicts: p.conflicts, held: p.held, kept: p.kept, interrupted: p.interrupted, underReview: p.underReview, leftOut: p.leftOut, notes: p.notes, limits: p.limits, attachments: p.attachments, merged: p.changes.filter((c) => c.merged).map((c) => c.name), unresolved: p.unresolved, satisfied: p.satisfied, warning: timeZoneWarning(p) },
   lines: [
-    `Plan ${p.id}: ${plural(p.changes.filter((c) => c.add).length, 'new record')}, ${plural(p.changes.filter((c) => !c.add).length, 'changed record')}, ${plural(p.attachments.count, 'file')}. Planning writes nothing.`,
+    `Plan ${p.id}: ${plural(p.changes.filter((c) => c.add).length, 'new record')}, ${plural(p.changes.filter((c) => !c.add).length, 'changed record')}, ${plural(p.attachments.count, 'file or text', 'files and texts')}. Planning writes nothing.`,
     `Read it at ${p.path}`,
     ...(timeZoneWarning(p) ? [timeZoneWarning(p)] : []),
     ...p.interrupted.map((i) => `Left over from an earlier run: ${i}`),

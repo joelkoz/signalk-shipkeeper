@@ -2,7 +2,7 @@
 // one (D51). Identifiers, timestamps, derived values and forecasts are left out.
 import { ToolkitError, same } from './util.mjs'
 
-/** In the order records can be created. */
+/** In the order records can be created. Notes of incidents come with their incident, and are compared one by one like any record. */
 export const TYPES = [
   'shipkeeperSystems',
   'shipkeeperLocations',
@@ -13,7 +13,9 @@ export const TYPES = [
   'shipkeeperComponents',
   'shipkeeperMeters',
   'shipkeeperDefinitions',
-  'shipkeeperTasks'
+  'shipkeeperTasks',
+  'shipkeeperIncidents',
+  'shipkeeperIncidentNotes'
 ]
 export const LABELS = {
   shipkeeperSystems: ['system', 'systems'],
@@ -25,7 +27,9 @@ export const LABELS = {
   shipkeeperMeters: ['meter', 'meters'],
   shipkeeperComponents: ['component', 'components'],
   shipkeeperDefinitions: ['schedule', 'schedules'],
-  shipkeeperTasks: ['task', 'tasks and services']
+  shipkeeperTasks: ['task', 'tasks and services'],
+  shipkeeperIncidents: ['incident', 'incidents'],
+  shipkeeperIncidentNotes: ['note', 'notes of incidents']
 }
 const TARGETS = { component: 'shipkeeperComponents', system: 'shipkeeperSystems', location: 'shipkeeperLocations' }
 export const targetType = (kind) => TARGETS[kind]
@@ -141,6 +145,25 @@ export const GROUPS = {
     cost: value('cost', null),
     fixedDate: value('scheduled date it satisfied', null),
     evidence: set('supporting documents', 'shipkeeperDocuments')
+  },
+  shipkeeperIncidents: {
+    title: value('title'),
+    status: value('status', 'open'),
+    /** The moment, or only the day. The day of a moment follows from it, and from the calendar of each server. */
+    start: value('when it started', null),
+    summary: value('what happened', null),
+    /** The text and how sure anyone is of it only make sense together. */
+    cause: value('cause', { certainty: 'unknown', text: null }),
+    involved: { label: 'what is involved', set: true, fallback: [], ids: (v, map) => v.map((t) => ({ kind: t.kind, id: map(TARGETS[t.kind], t.id) })) },
+    tasks: set('tasks and services', 'shipkeeperTasks'),
+    documents: set('documents', 'shipkeeperDocuments')
+  },
+  shipkeeperIncidentNotes: {
+    incident: ref('incident', 'shipkeeperIncidents'),
+    title: value('title'),
+    notedOn: value('date', null),
+    /** The digest, as for a document. */
+    text: value('text')
   }
 }
 /** Facts that exist only once a task is completed. */
@@ -354,15 +377,35 @@ const PARSERS = {
         canceledBy: f('cancellation')?.action ?? null
       }
     }
-  }
+  },
+  shipkeeperIncidents: (f) => ({
+    values: {
+      title: f('title'),
+      status: f('status'),
+      start: startOfIncident(f('startedAt'), f('startedOn')),
+      summary: f('summary'),
+      cause: { certainty: f('causeCertainty'), text: f('cause') },
+      involved: f('targets').map(({ kind, id }) => ({ kind, id })),
+      tasks: f('taskIds'),
+      documents: f('documentIds')
+    },
+    /** By the calendar of the server, also for a moment. */
+    info: { day: f('startedOn') }
+  }),
+  shipkeeperIncidentNotes: (f, { incidentId, position, digest, length }) => ({
+    values: { incident: incidentId, title: f('title'), notedOn: f('notedOn'), text: digest },
+    /** `position` is its place among the notes of its incident. */
+    info: { memoId: f('memoId'), position, digest, length }
+  })
 }
+export const startOfIncident = (at, on) => (at ? { at } : on ? { on } : null)
 
 export function parseRecord(type, record, extras = {}) {
   const { values, info = {} } = PARSERS[type]((name) => field(record, name, type), extras)
   return { type, id: record.id, revision: field(record, 'revision', type), values: sortSets(type, values), info }
 }
 
-const sortKey = (item) => (typeof item === 'string' ? item : `${item.documentId}|${item.section ?? ''}`)
+const sortKey = (item) => (typeof item === 'string' ? item : item.kind ? `${item.kind}|${item.id}` : `${item.documentId}|${item.section ?? ''}`)
 const sortSet = (items) =>
   [...new Map(items.map((i) => [sortKey(i), i])).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, i]) => i)
 function sortSets(type, values) {

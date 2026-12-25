@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { adviceOnPrivate } from './advice.mjs'
 import { recordKey, sayReading } from './compare.mjs'
-import { allRecords, contentOf, countRecords, emptyDataset, isEmpty, nameOf, readDataset, readInstallation, translate, uploadsIn } from './dataset.mjs'
+import { allRecords, contentOf, countRecords, emptyDataset, isEmpty, nameOf, readDataset, readInstallation, readNote, translate, upToDate, uploadsIn } from './dataset.mjs'
 import { agreement, approvals, unseen, work } from './engine.mjs'
 import { Executor, Outdated, checkFile, newTally } from './execute.mjs'
 import { GROUPS, LABELS, SERVICE_GROUPS, TYPES, inheritedId, setDifference, tidied } from './model.mjs'
@@ -75,12 +75,13 @@ function askAboutMissing(workspace, journal, dataset) {
 }
 
 export function latestBaseline(workspace, id) {
+  const current = (baseline) => ({ ...baseline, dataset: upToDate(baseline.dataset) })
   if (!id) {
     const latest = workspace.list('baselines').map((f) => workspace.read(`baselines/${f}`)).sort((a, b) => (a.pulledAt < b.pulledAt ? 1 : -1))[0]
     if (!latest) throw new ToolkitError('Nothing has been pulled yet. Run: shipkeeper-setup pull --from <address>')
-    return latest
+    return current(latest)
   }
-  return workspace.read(`baselines/${id}.json`)
+  return current(workspace.read(`baselines/${id}.json`))
 }
 
 /** Where the vessel last pulled keeps its calendar, or undefined before any pull. */
@@ -95,7 +96,7 @@ function bases(workspace, sandbox) {
   if (!sandbox.baseline) return { sourceBase: emptyDataset(), destBase: emptyDataset(), links: {}, installationId: null }
   const copy = workspace.read(`sandboxes/${sandbox.id}.copy.json`)
   const baseline = latestBaseline(workspace, sandbox.baseline)
-  return { sourceBase: copy.dataset, destBase: baseline.dataset, links: copy.links, installationId: baseline.dataset.installation.id }
+  return { sourceBase: upToDate(copy.dataset), destBase: baseline.dataset, links: copy.links, installationId: baseline.dataset.installation.id }
 }
 
 async function forecasts(client, dataset) {
@@ -143,7 +144,7 @@ export async function plan(workspace, client) {
 async function checkPrivate(workspace, { records }) {
   const found = (await privateDocuments(workspace))(records)
   if (found.length) {
-    throw new ToolkitError(`The sandbox has ${found.length === 1 ? 'a copy of a private document' : `copies of ${found.length} private documents`}, so nothing was written to the vessel. Settle this, then make a new plan`, found.map(({ record, twin }) => `${record.values.title}: ${adviceOnPrivate(record.id, twin)}`))
+    throw new ToolkitError(`The sandbox has ${found.length === 1 ? 'a copy of a private document' : `${found.length} copies of private documents`}, so nothing was written to the vessel. Settle this, then make a new plan`, found.map(({ record, twin }) => `${record.values.title}: ${adviceOnPrivate(record, twin)}`))
   }
 }
 
@@ -181,7 +182,7 @@ async function savePlan(workspace, client, review, dest, journal, decisions) {
   const id = newId()
   const named = namesIn(result.source, dest, review.destBase)
   const conflicts = result.conflicts.map((c) => ({ ...c, shown: inWords(c, named) }))
-  const attachments = result.steps.filter((s) => ['upload', 'rewrite'].includes(s.op)).map((s) => ({ name: s.name, ...s.intent.file }))
+  const attachments = result.steps.filter((s) => ['upload', 'addNote', 'rewrite'].includes(s.op)).map((s) => ({ name: s.name, ...s.intent.file }))
   const summary = {
     format: FORMAT, id, createdAt: new Date().toISOString(),
     source: review.sandbox, sourceContent: contentOf(review.source),
@@ -251,7 +252,9 @@ function offerDecisions(workspace, result, named) {
 
 export function loadPlan(workspace, id) {
   if (!/^[0-9a-f-]+$/.test(id ?? '')) throw new ToolkitError('Name the plan to use, for example --plan 2026-05-01-1a2b3c4d')
-  return { summary: workspace.read(`plans/${id}/plan.json`), review: workspace.read(`plans/${id}/review.json`) }
+  const review = workspace.read(`plans/${id}/review.json`)
+  for (const part of ['source', 'sourceBase', 'destBase']) review[part] = upToDate(review[part])
+  return { summary: workspace.read(`plans/${id}/plan.json`), review }
 }
 
 /**
@@ -414,8 +417,14 @@ export async function verify(workspace, client, { planId, files = true }) {
       if (got.digest !== d.info.digest || got.length !== d.info.length) problems.push(`The file of "${d.values.title}" does not match`)
       else all.write({ state: 'checked', document: d.id, digest: d.info.digest })
     })
+    const notes = Object.values(current.source.records.shipkeeperIncidentNotes).flatMap(({ id }) => dest.records.shipkeeperIncidentNotes[id] ?? [])
+    await eachLimit(notes, 2, async (n) => {
+      if (all.wasChecked(n.id, n.info.digest)) return
+      if (!(await readNote(client, n)).isRight) problems.push(`The text of the note "${nameOf(dest, n.type, n.id)}" does not match`)
+      else all.write({ state: 'checked', document: n.id, digest: n.info.digest })
+    })
     // The next check reads every file again. Only one that was cut short goes on.
-    if (sent.length) all.write({ state: 'allChecked' })
+    if (sent.length || notes.length) all.write({ state: 'allChecked' })
   }
   if (all.started?.id === planId && installation.generation !== summary.destination.generation) problems.push(`Automatic generation is now ${installation.generation ? 'on' : 'off'}. It was ${summary.destination.generation ? 'on' : 'off'} when the plan was made.`)
   return {
@@ -435,6 +444,8 @@ function changedSince({ changes }, current, dest, journal) {
   const elsewhere = new Set([...current.held.map((h) => h.key), ...current.conflicts.filter((c) => !c.decision).map((c) => recordKey(c.type, c.recordId))])
   const named = namesIn(dest, current.source)
   const found = []
+  /** A planned value with the IDs that the vessel gave to scheduled work since. */
+  const today = (type, group, v) => (v == null || !GROUPS[type][group].ids ? v : GROUPS[type][group].ids(v, (t, i) => current.links[t]?.[i] ?? i))
   for (const change of changes) {
     // Scheduled work gets its ID from the vessel.
     const id = Object.values(current.source.records[change.type]).find((r) => (r.sourceId ?? r.id) === change.sourceId)?.id ?? change.id
@@ -447,7 +458,8 @@ function changedSince({ changes }, current, dest, journal) {
       if (!left) found.push(`${label} is no longer aboard, although this plan ${change.add ? 'added' : 'changed'} it`)
       continue
     }
-    for (const [group, { to }] of Object.entries(change.values)) {
+    for (const [group, planned] of Object.entries(change.values)) {
+      const to = today(change.type, group, planned.to)
       const now = record.values[group]
       if (left?.values[group] || left?.sets[group] || (group === 'start' && journal.moot[`${key}/start`]) || now === undefined || to === undefined || same(to, now)) continue
       // Evidence that completed an open task took over that task, with its own description.
@@ -455,8 +467,9 @@ function changedSince({ changes }, current, dest, journal) {
       if (GROUPS[change.type][group].set ? !setDifference(to ?? [], now).length : supersedes(change.type, group, to, record)) continue
       found.push(`${label}: ${GROUPS[change.type][group].label} is ${describeValue(change.type, group, now, named, id)} aboard, not ${describeValue(change.type, group, to, named, id)} as planned`)
     }
-    for (const [group, { add, remove }] of Object.entries(change.sets)) {
+    for (const [group, items] of Object.entries(change.sets)) {
       if (left?.sets[group]) continue
+      const [add, remove] = [items.add, items.remove].map((list) => today(change.type, group, list))
       const now = record.values[group] ?? []
       if (setDifference(add, now).length || setDifference(remove, now).length < remove.length) found.push(`${label}: ${GROUPS[change.type][group].label} changed aboard since`)
     }

@@ -172,10 +172,15 @@ export class Api {
 
   /** Everything stored, for proving that nothing changed. */
   async everything() {
-    const types = ['Systems', 'Locations', 'Parties', 'Models', 'Components', 'Templates', 'Documents', 'Meters', 'Definitions', 'Tasks']
+    const types = ['Systems', 'Locations', 'Parties', 'Models', 'Components', 'Templates', 'Documents', 'Meters', 'Definitions', 'Tasks', 'Incidents']
     const { enabled, revision, installationId } = await this.settings()
     const lists = await Promise.all(types.map(async (t) => [t, await this.list(t)] as const))
-    return { records: Object.fromEntries(lists) as Record<string, Record<string, any>>, settings: { enabled, revision, installationId } }
+    const records = Object.fromEntries(lists) as Record<string, Record<string, any>>
+    // Each note by itself, with its text and its place among those of its incident.
+    const notes = Object.values(records.Incidents!).flatMap((i) => i.notes.map((n: any, place: number) => ({ ...n, incidentId: i.id, place })))
+    records.IncidentNotes = Object.fromEntries(await Promise.all(notes.map(async ({ id, title, notedOn, incidentId, place, memoId }: any) => [id, { id, title, notedOn, incidentId, place, text: (await this.call('readMemo', { memoId })).content }])))
+    for (const i of Object.values(records.Incidents!)) delete i.notes
+    return { records, settings: { enabled, revision, installationId } }
   }
   /** How many records there are of each type. Copies with the same name count here. */
   async counts() {
@@ -208,6 +213,8 @@ export class Api {
     add('Components', (r) => `${r.displayName} ${r.serialNumber}${r.status === 'retired' ? ' retired' : ''}`)
     add('Definitions', (r) => `${r.procedure.title} on ${names.get(r.target.id)}`)
     add('Tasks', (r) => `${r.title} on ${names.get(r.target.id)}${r.completion ? ` done ${r.completion.serviceDate}` : ''}`)
+    add('Incidents', (r) => r.title)
+    add('IncidentNotes', (r) => `${r.title} for ${names.get(r.incidentId)}`)
     const local = /^(revision|recordedAt|recorderId|decidedAt|dueNowAt|currentObservationId|observationId|detectedAt|freshness|occurrenceId|openOccurrenceId)$/
     const plain = (v: any): any => {
       if (typeof v === 'string') return names.get(v) ?? v
@@ -243,7 +250,9 @@ export const FIELDS: Record<string, Record<string, string[]>> = {
   Tasks: {
     title: ['title'], description: ['description'], target: ['target'], parent: ['parentTaskId'], category: ['category'], severity: ['severity'], priority: ['priority'], assignee: ['assigneeId'], notes: ['notes'], readMeter: ['readingMeterId'], deadline: ['due'],
     lifecycle: [...DONE, 'cancellation'], serviceDate: ['completion.serviceDate', 'completion.dateQuality'], reading: ['completion.reading'], performer: ['completion.performerId'], serviceNotes: ['completion.notes'], cost: ['completion.cost', 'completion.currency'], fixedDate: ['completion.fixedDate', 'completion.missedCount'], evidence: ['documentIds']
-  }
+  },
+  Incidents: { title: ['title'], status: ['status'], start: ['startedOn', 'startedAt'], summary: ['summary'], cause: ['cause', 'causeCertainty'], involved: ['targets'], tasks: ['taskIds'], documents: ['documentIds'] },
+  IncidentNotes: { incident: ['incidentId', 'place'], title: ['title'], notedOn: ['notedOn', 'place'], text: ['text'] }
 }
 const EFFECTS: Record<string, string[]> = {
   cancel: ['state', 'cancellation'], transfer: ['target', 'definitionId', 'occurrenceId', 'parentComponentId', 'due'], detach: ['parentComponentId'], erase: ['completion', 'documentIds', 'state'],
@@ -257,7 +266,9 @@ const DERIVED: Record<string, RegExp> = {
   Components: /^(manufacturer|modelNumber|variant)$/,
   Definitions: /^schedule\.(?!initial|conflict)/,
   // Every link is in documentIds.
-  Tasks: /^(evidenceIds|childCount|completedChildCount|canceledChildCount)$/
+  Tasks: /^(evidenceIds|childCount|completedChildCount|canceledChildCount)$/,
+  // Every note that comes before it moves it.
+  IncidentNotes: /^place$/
 }
 type Everything = Awaited<ReturnType<Api['everything']>>
 /** A record's fields as paths, down to the values that a plan names. */

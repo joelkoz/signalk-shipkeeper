@@ -1007,6 +1007,7 @@ Access: write. In the tool list. REST operation: addIncidentNote.
 |---|---|---|---|
 | `incidentId` | string (uuid) | Yes |  |
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
+| `id` | string (uuid) |  | Your own, so that a retry is safe. |
 | `title` | string | Yes | What the note is called. |
 | `notedOn` | string (date) or null |  | The day it is about. Leave it out if unknown. |
 | `content` | string | Yes | The text in Markdown. |

@@ -121,7 +121,7 @@ const WEBAPP: Record<string, (r: Random, api: Api) => Promise<string[] | null>> 
     if (!all.length) return null
     const { id, revision } = r.pick(all)
     if (type === 'Documents') {
-      for (const [kind, owners] of [['model', 'Models'], ['template', 'Templates'], ['task', 'Tasks']] as const) {
+      for (const [kind, owners] of [['model', 'Models'], ['template', 'Templates'], ['task', 'Tasks'], ['incident', 'Incidents']] as const) {
         for (const owner of Object.values(await api.list(owners))) {
           for (const link of await api.call('listDocumentLinks', { ownerKind: kind, ownerId: owner.id })) if (link.documentId === id) return null
         }
@@ -129,6 +129,31 @@ const WEBAPP: Record<string, (r: Random, api: Api) => Promise<string[] | null>> 
     }
     await api.call('removeRecord', { type: type.toLowerCase(), id, expectedRevision: revision })
     return [`${type}/${id}`]
+  },
+  async incident(r, api) {
+    const all = Object.values(await api.list('Incidents'))
+    if (!all.length) return null
+    const { id, revision, notes } = r.pick(all)
+    if (r.chance(0.2)) {
+      await api.call('removeRecord', { type: 'incidents', id, expectedRevision: revision })
+      return [`Incidents/${id}`, ...notes.map((n: any) => `IncidentNotes/${n.id}`)]
+    }
+    const [field, value] = r.pick<[string, unknown]>([['status', 'closed'], ['summary', `Webapp ${r.int(1e6)}`], ['targets', []], ['title', `Webapp ${r.int(1e6)}`]])
+    await api.edit('Incidents', id, { [field]: value })
+    return [`Incidents/${id}/${field}`]
+  },
+  async incidentNote(r, api) {
+    const incidents = Object.values(await api.list('Incidents'))
+    const all = incidents.flatMap((i) => i.notes)
+    if (!all.length) return null
+    const { id, memoId, revision } = r.pick(all)
+    const what = r.pick(['add', 'edit', 'edit', 'rename', 'move', 'remove'])
+    if (what === 'add') return [`IncidentNotes/${(await api.call('addIncidentNote', { incidentId: r.pick(incidents).id, title: `Webapp ${r.int(1e6)}`, notedOn: '2026-05-02', content: 'Webapp' })).noteId}`]
+    if (what === 'edit') await api.call('editMemo', { memoId, expectedRevision: revision, content: `Webapp ${r.int(1e6)}` })
+    if (what === 'rename') await api.call('changeIncidentNote', { noteId: id, title: `Webapp ${r.int(1e6)}` })
+    if (what === 'move') await api.call('changeIncidentNote', { noteId: id, incidentId: r.pick(incidents).id })
+    if (what === 'remove') await api.call('removeIncidentNote', { noteId: id, expectedRevision: revision })
+    return [`IncidentNotes/${id}${{ edit: '/text', rename: '/title', move: '/incidentId', remove: '' }[what]}`]
   },
   async settings(r, api) {
     const all = Object.values(await api.list('Definitions')).filter((d) => d.status !== 'retired')
@@ -191,7 +216,8 @@ const NOTES: [RegExp, (m: RegExpMatchArray) => string[]][] = [
   [/can't be recorded as a replacement/, () => ['replacesId']],
   [/its new starting point is not sent/, () => ['schedule.initial']],
   [/its deadline is not sent/, () => ['due']],
-  [/an open task on a retired unit/, () => ['']]
+  [/an open task on a retired unit/, () => ['']],
+  [/so the incident is not linked to/, () => ['taskIds']]
 ]
 /** What the toolkit said about records by name, with the records it meant. */
 async function meant(client: any, limits: string[]): Promise<About[]> {
@@ -335,6 +361,9 @@ async function play(steps: Edit[], log: string[] = []) {
   const standing = [...last.conflicts, ...told.filter(isAnswered)]
   last.told = standing
   last.notes.push(...unused)
+  // One question about an incident that was deleted stands for all its notes.
+  const deleted = new Set(standing.filter((c) => c.type === 'shipkeeperIncidents' && c.group === 'removed').map((c) => c.recordId))
+  for (const i of (whole.incidents ?? []) as any[]) if (deleted.has(keys[i.key].id)) for (const n of i.notes ?? []) touched.add(`IncidentNotes/${keys[`${i.key}/${n.key}`].id}`)
   // A field that names a record which is no longer in the file can't be given again.
   for (const [key, field] of dropped.map((d) => d.split('/') as [string, string])) {
     const group = { location: 'location', partOf: 'parent', due: 'deadline', documents: 'evidence', baseline: 'start', retired: 'lifecycle' }[field] ?? field
@@ -394,6 +423,8 @@ async function play(steps: Edit[], log: string[] = []) {
   const isListed = (id: string, name: string) => listedNames.has(bare(name)) && (!id.startsWith('inherited:') || gone.has(id))
   const { records: kept } = await h.toolkit.readDataset(sandbox)
   last.leftAlone = new Set(Object.entries(kept as Record<string, Record<string, any>>).flatMap(([type, all]) => Object.keys(all).filter((x) => isListed(x, h.toolkit.nameOf({ records: kept }, type, x))).map((x) => `${type.slice('shipkeeper'.length)}/${plainId(type.slice('shipkeeper'.length), x)}`)))
+  // An incident stands for its notes.
+  for (const n of Object.values((await api.everything()).records.IncidentNotes!)) if (last.leftAlone.has(`Incidents/${n.incidentId}`)) last.leftAlone.add(`IncidentNotes/${n.id}`)
   let here = await contents(api)
   const { records } = await api.everything()
   const names = new Map<string, string>()
@@ -415,7 +446,7 @@ async function play(steps: Edit[], log: string[] = []) {
     if (!/private document/.test(refusal?.message) || refusal.details.length !== exposed.length) throw new Wrong(`plan would send a private document: ${exposed.map((id) => names.get(`Documents/${id}`))}`)
     // As it says: unlink them, and delete them.
     const left = (await api.everything()).records
-    for (const [ownerKind, owners] of [['model', 'Models'], ['template', 'Templates'], ['task', 'Tasks']] as const) {
+    for (const [ownerKind, owners] of [['model', 'Models'], ['template', 'Templates'], ['task', 'Tasks'], ['incident', 'Incidents']] as const) {
       for (const ownerId of Object.keys(left[owners]!)) {
         for (const { documentId, section } of await api.call('listDocumentLinks', { ownerKind, ownerId })) if (exposed.includes(documentId)) await api.call('unlinkDocument', { ownerKind, ownerId, documentId, section })
       }
@@ -433,13 +464,15 @@ async function play(steps: Edit[], log: string[] = []) {
   const aboard = await contents(new Api(h.boats.vessel.origin))
   if ([...hidden].some((id) => aboard.has(`Documents/${id}`))) throw new Wrong('a private document is aboard')
   const listed: About[] = [...(await meant(sandbox, plan.limits)), ...plan.notes.filter((n: any) => /Reading$/.test(n.kind)).map((n: any) => ({ type: 'Meters', id: n.id, fields: ['physicalReading', 'cumulativeReading', 'observedAt', 'source'] }))]
+  const order = async (of: Api) => Object.values(await of.list('Incidents')).map((i) => [i.id, i.notes.map((n: any) => n.id)]).sort()
+  if (JSON.stringify(await order(api)) !== JSON.stringify(await order(new Api(h.boats.vessel.origin)))) throw new Wrong('the notes of an incident have another order aboard')
   const lost = differences(here, aboard).filter((d) => !covers(listed, d))
   if (lost.length) throw new Wrong(`the vessel differs from the sandbox: ${lost.slice(0, 4).map((d) => `${d.record} ${names.get(d.record) ?? ''} ${d.field ?? ''}: ${d.a} in the sandbox, ${d.b} aboard`).join(' | ')}`)
 }
 
 function sequence(seed: number): Edit[] {
   const r = new Random(seed)
-  const kinds = [...Array(8).fill('add'), ...Array(3).fill('change'), 'clear', 'leaveOut', 'leaveOut', 'correct', 'correct', 'terms', 'terms', 'model', 'retire', 'finish', 'reopen', 'private', 'private', 'unlist', 'unlist', 'undate', 'remove', ...Object.keys(WEBAPP).map((w) => `webapp-${w}`)]
+  const kinds = [...Array(8).fill('add'), ...Array(3).fill('change'), 'clear', 'leaveOut', 'leaveOut', 'correct', 'correct', 'terms', 'terms', 'model', 'retire', 'finish', 'reopen', 'investigate', 'investigate', 'investigate', 'investigate', 'private', 'private', 'unlist', 'unlist', 'undate', 'remove', ...Object.keys(WEBAPP).map((w) => `webapp-${w}`)]
   // Something to work with first.
   return Array.from({ length: 10 + STEPS }, (_, n) => ({ name: n < 10 ? 'add' : r.pick(kinds), seed: r.int(2 ** 31) }))
 }

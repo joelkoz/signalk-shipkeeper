@@ -1,7 +1,7 @@
 // Fills the sandbox: from the owner's input, or from a copy of the vessel.
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { countRecords, emptyDataset, invert, isEmpty, readDataset, translate } from './dataset.mjs'
+import { countRecords, emptyDataset, invert, isEmpty, readDataset, translate, upToDate } from './dataset.mjs'
 import { adviceOn } from './advice.mjs'
 import { agreement, differencesBetween, onlyGiven, work } from './engine.mjs'
 import { Executor, Outdated, newTally } from './execute.mjs'
@@ -120,7 +120,8 @@ function filledIn(source, now, journal) {
 /**
  * A field that setup.json gives for the first time is an edit to the record as it
  * is, whatever it held before. Only what this sandbox got from setup.json itself
- * is known from the start.
+ * is known from the start. The text of a note is the exception: a first text never
+ * replaces one that someone wrote there, so it stays a question until the two agree.
  */
 function withFirstOpinions(given, dest, journal, before) {
   const result = { ...before }
@@ -129,7 +130,7 @@ function withFirstOpinions(given, dest, journal, before) {
       const key = `${type}/${id}`
       const aboard = dest.records[type][id]
       if (!aboard || journal.created.has(key)) continue
-      const first = Object.keys(values).filter((g) => before[key]?.[g] === undefined && journal.agreed[key]?.[g] === undefined && aboard.values[g] !== undefined)
+      const first = Object.keys(values).filter((g) => !(type === 'shipkeeperIncidentNotes' && g === 'text') && before[key]?.[g] === undefined && journal.agreed[key]?.[g] === undefined && aboard.values[g] !== undefined)
       if (first.length) result[key] = { ...result[key], ...Object.fromEntries(first.map((g) => [g, aboard.values[g]])) }
     }
   }
@@ -152,7 +153,7 @@ function rememberReadings(workspace, present) {
 function isAboard(workspace) {
   const { current, previous = [] } = sandboxRecord(workspace)
   const sandboxes = new Set([current, ...previous].map((s) => s?.installationId))
-  const copy = current?.baseline ? workspace.read(`sandboxes/${current.id}.copy.json`).dataset : null
+  const copy = current?.baseline ? upToDate(workspace.read(`sandboxes/${current.id}.copy.json`).dataset) : null
   const vessels = workspace.folders('destinations').filter((id) => !sandboxes.has(id)).map((id) => journalFor(workspace, id))
   const sent = new Set(vessels.flatMap((v) => [...v.everAgreed()]))
   return (type, id, reading) => {
@@ -182,7 +183,7 @@ const combine = (a, b) => {
  * they are kept and reported instead of being put back.
  */
 function rememberedFor(workspace, sandbox, agreed) {
-  const { dataset } = workspace.read(`sandboxes/${sandbox.id}.copy.json`)
+  const dataset = upToDate(workspace.read(`sandboxes/${sandbox.id}.copy.json`).dataset)
   const baseline = workspace.read(`baselines/${sandbox.baseline}.json`)
   const vessel = journalFor(workspace, baseline.dataset.installation.id)
   const onceAboard = vessel.everAgreed()
@@ -199,7 +200,7 @@ function rememberedFor(workspace, sandbox, agreed) {
    * never sent, and it is made again.
    */
   const origin = (key, copy, group, said) => {
-    const held = [...earlier.map((b) => b.dataset.records[copy.type][copy.id]?.values[group]).filter((v) => v !== undefined), ...vessel.valuesOf(key, group)]
+    const held = [...earlier.map((b) => b.dataset.records[copy.type]?.[copy.id]?.values[group]).filter((v) => v !== undefined), ...vessel.valuesOf(key, group)]
     const changedAboard = held.length > 0 && !held.some((v) => same(v, copy.values[group]))
     return changedAboard || held.some((v) => same(v, said)) ? said : copy.values[group]
   }

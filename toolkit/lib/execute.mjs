@@ -402,7 +402,9 @@ export class Executor {
     if (!record) return {}
     const { values = {}, sets = {}, completion, start, replacement } = step.intent
     const groups = { ...values, ...(completion ?? {}), ...(start && !this.moot.has(step.key) ? { start } : {}) }
-    for (const g of Object.keys(sets)) groups[g] = record.values[g]
+    // A link that could not be made is not agreed on, so that it is made once it can be.
+    const now = this.live.records[step.type][this.id(step.type, step.id)]
+    for (const g of Object.keys(sets)) if (now && !setDifference(this.#local(step.type, g, record.values[g]), now.values[g]).length) groups[g] = record.values[g]
     if (['complete', 'cancel', 'undo', 'retire', 'service'].includes(step.op)) groups.lifecycle = record.values.lifecycle
     if (step.op === 'pause' || step.op === 'resume') groups.paused = step.op === 'pause'
     if (step.op === 'reading') groups.reading = { physical: step.intent.physical, observedAt: step.intent.observedAt }
@@ -473,6 +475,11 @@ export class Executor {
       shipkeeperTasks: {
         ...pick(v, ['title', 'description', 'target', 'category', 'severity', 'priority', 'notes']),
         parentTaskId: v.parent, assigneeId: v.assignee, readingMeterId: v.readMeter, due: v.deadline
+      },
+      // The server works out the day of a moment itself, by its own calendar.
+      shipkeeperIncidents: {
+        ...pick(v, ['title', 'status', 'summary']), ...(v.start === undefined ? {} : v.start?.at ? { startedAt: v.start.at } : { startedAt: null, startedOn: v.start?.on ?? null }),
+        causeCertainty: v.cause?.certainty, cause: v.cause?.text, targets: v.involved, taskIds: v.tasks, documentIds: v.documents
       }
     }[type]
     if (type === 'shipkeeperTemplates') return { modelId: this.wire('shipkeeperModels', modelId), procedure: this.procedure(v, current) }
@@ -515,6 +522,46 @@ export class Executor {
     if (saved?.info.digest !== file.digest) throw new ToolkitError(`${step.label}: the stored file does not match the original`)
     this.#confirm(step, type, saved, pick(values, ['title', 'documentType', 'edition', 'party', 'text', ...(values.readOnly === undefined ? [] : ['readOnly'])]))
   }
+
+  // Notes of incidents
+
+  async addNote(step) {
+    const { type, id } = step
+    const { values, file } = step.intent
+    const { incident, title, notedOn, text } = this.#mappedAll(type, values)
+    await checkFile(this.workspace, file, step.name)
+    const content = readFileSync(this.workspace.file(file.digest), 'utf8')
+    try {
+      await this.once(step, `/incidents/${incident}/notes`, () => ({ id, title, notedOn, content }), { creates: [recordKey(type, id)] })
+    } catch (error) {
+      if (error.code !== 'alreadyExists') throw error
+      // Either our own earlier request arrived after all, or someone took the ID.
+      const now = await this.refresh(type, id)
+      if (now && this.#holds(type, now, values)) return
+      throw new Outdated(`Another note already has the ID of ${step.name}`)
+    }
+    this.returned.set(recordKey(type, id), 1)
+    const saved = await this.refresh(type, id)
+    if (saved?.revision === 1 && saved.values.text !== text) throw new ToolkitError(`${step.label}: the stored text does not match the original`)
+    this.#confirm(step, type, saved, values)
+  }
+  /** Changes the title, the day or the incident of a note. */
+  async changeNote(step) {
+    const { type, id } = step
+    const { values } = step.intent
+    const body = async () => {
+      // This request names no revision, so look at the note right before it.
+      const now = await this.refresh(type, id)
+      if (!now || !this.#isAsReviewed(step)) throw changedSince(step, this.client)
+      const { incident, ...rest } = this.#mappedAll(type, values)
+      return { ...rest, incidentId: incident }
+    }
+    if (this.#holds(type, this.record(type, id), values)) return
+    await this.once(step, `/incident-notes/${id}`, body)
+    const saved = await this.refresh(type, id)
+    if (!saved || !this.#holds(type, saved, values)) throw changedSince(step, this.client)
+  }
+  #mappedAll = (type, values) => Object.fromEntries(Object.entries(values).map(([g, v]) => [g, this.mapped(type, g, v)]))
   /** Saves a text as a new version, which keeps the ones before it (D112). */
   async rewrite(step) {
     const { type, id } = step

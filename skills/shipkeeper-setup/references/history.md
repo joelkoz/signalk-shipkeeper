@@ -54,7 +54,15 @@ Two more signs of missing work:
 
 ## Faults and how they were solved
 
-A log of faults, or a long thread about one, is more than a service. Enter each fault as an incident with `put_incident`: when it started, what happened, everything involved, and the cause with how sure anyone is. What was tried and measured goes into notes with `add_incident_note`, under the date it is about. Link the services and open tasks that came from it in `taskIds`. If two entries turned out to have one cause, ask the owner whether they are one incident. Keep the log itself as a document, read only, as the source. The setup toolkit doesn't carry incidents, so if you use it, enter them on the boat's own server after the handoff.
+A log of faults, or a long thread about one, is more than a service. Enter each fault as an incident with `put_incident`: when it started, what happened, everything involved, and the cause with how sure anyone is. What was tried and measured goes into notes with `add_incident_note`, under the date it is about. Link the services and open tasks that came from it in `taskIds`. If two entries turned out to have one cause, ask the owner whether they are one incident. Keep the log itself as a document, read only, as the source. If the log is private, keep it in the workspace and cite it under `source`.
+
+With the toolkit, list each fault under `incidents` in `setup.json`:
+
+- Give `involved`, `tasks` and `documents` as keys. `tasks` takes finished services too.
+- Make each dated section a note with a key, a title and `notedOn`. Put a long one, or one with tables, in a Markdown file of its own and name it as `file`. Copy its words and numbers as they are.
+- Keep the sections of one day in the order of the log. A note that is added between them later is shown after them.
+- Give the time of the first symptom as `startedAt` only if the log has it. Otherwise give `startedOn`.
+- Use `suspected` for a cause unless the log or the owner says it was confirmed.
 
 ## Documents
 

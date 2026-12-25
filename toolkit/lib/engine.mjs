@@ -72,8 +72,8 @@ function withoutOmitted(changes, omitted) {
     if (!omitted.has(change.key)) return [change]
     const groups = omitted.get(change.key)
     if (!groups) return []
-    const values = Object.fromEntries(Object.entries(change.values).filter(([g]) => !groups.includes(g)))
-    return Object.keys(values).length || Object.keys(change.sets).length ? [{ ...change, values }] : []
+    const [values, sets] = [change.values, change.sets].map((all) => Object.fromEntries(Object.entries(all).filter(([g]) => !groups.includes(g))))
+    return Object.keys(values).length || Object.keys(sets).length ? [{ ...change, values, sets }] : []
   })
 }
 
