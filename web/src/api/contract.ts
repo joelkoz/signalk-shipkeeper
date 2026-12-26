@@ -517,7 +517,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Find the units that link to devices of signalk-wiring, to other Signal K resources or to Signal K paths. Up to 50 at once.
+         * Find the units that link to Signal K resources, such as devices in signalk-wiring, or to Signal K paths. Up to 50 at once.
          * @description It lists retired units too, as a part that failed often is one.
          */
         post: operations["findEquipmentByLink"];
@@ -4380,6 +4380,8 @@ export interface components {
             components?: components["schemas"]["ComponentInstance"][];
             /** @description With a replacement, the links of the old unit that the new one was not given. */
             linksNotTaken?: components["schemas"]["ComponentLink"][];
+            /** @description What to do about linksNotTaken. Only when it names any. */
+            aboutLinks?: string;
         };
         /** @description A unit registered in place of one being retired. It takes the old unit's place in its assembly, with a new ID and fresh schedules. */
         ReplacementUnit: {

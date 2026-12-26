@@ -81,7 +81,7 @@ A form that asks for a reading calls `getCurrentReading`. For a meter with a pat
 
 ## Write boundary (D44)
 
-The [signalk-wiring](https://github.com/BoatHacks/signalk-wiring) implementation (version 0.9.5) provides a precedent for exposing both interfaces over one store. ShipKeeper recommends that plugin in the App Store and tells agents to trace circuits there, but never calls it (D111).
+The [signalk-wiring](https://github.com/BoatHacks/signalk-wiring) implementation (version 0.9.5) provides a precedent for exposing both interfaces over one store. ShipKeeper recommends that plugin in the App Store and names it to agents as one place where a circuit can be traced, but never calls it (D111) and never assumes that it is there (D119).
 
 | Evidence in signalk-wiring | Application to ShipKeeper |
 |---|---|

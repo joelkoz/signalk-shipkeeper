@@ -42,6 +42,7 @@ Keep maintenance rules in the provider. All clients must see the same service hi
 - Never edit a released migration. Add another.
 - Evidence a person entered is never dropped silently. Refuse the action, or keep the evidence.
 - Unknown stays unknown. No date, reading or cost is ever inferred from when something was entered.
+- ShipKeeper works in full without the signalk-wiring plugin. Code may detect the plugin and use it, but nothing may require it, or assume that it is installed, that it ever will be, or that the owner has wiring records of any kind (D119). An answer or a message never says that something is missing because of that. The skills may recommend the plugin, as an option.
 - Test only on isolated servers with their own configuration directory and port, using synthetic data. No vessel data, credentials or local network details go in this repository.
 - Never put credentials or private content in an error message. A run stores its error and shows it to every reader.
 - Publishing, npm releases and installation on a vessel are the owner's decisions.

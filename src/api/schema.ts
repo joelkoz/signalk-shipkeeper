@@ -1270,7 +1270,8 @@ export const SCHEMAS: Record<string, Schema> = {
       replacementId: nUuid('The replacement, if one was registered.'),
       units: list(ref('ResourceVersion'), 'Every unit changed, with its new revision.'),
       components: opt(list(ref('ComponentInstance'), 'The resulting assemblies, in a preview.')),
-      linksNotTaken: opt(links('With a replacement, the links of the old unit that the new one was not given.'))
+      linksNotTaken: opt(links('With a replacement, the links of the old unit that the new one was not given.')),
+      aboutLinks: opt(str('What to do about linksNotTaken. Only when it names any.'))
     },
     'The outcome of a retirement, or of its preview.'
   ),

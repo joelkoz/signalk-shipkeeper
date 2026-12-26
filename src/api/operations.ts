@@ -239,7 +239,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'findEquipmentByLink', method: 'post', path: '/equipment/by-link', access: 'read', tag: 'Equipment', everyday: true,
-    summary: 'Find the units that link to devices of signalk-wiring, to other Signal K resources or to Signal K paths. Up to 50 at once.',
+    summary: 'Find the units that link to Signal K resources, such as devices in signalk-wiring, or to Signal K paths. Up to 50 at once.',
     description: 'It lists retired units too, as a part that failed often is one.',
     body: {
       targets: { ...list(str('Such as wiringDevices/3f2a or electrical.batteries.house.voltage.', { minLength: 1, maxLength: 1000 }), 'Whole targets. Part of one finds nothing.'), minItems: 1, maxItems: 50 },

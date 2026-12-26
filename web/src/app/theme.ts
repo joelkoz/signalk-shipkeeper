@@ -7,7 +7,7 @@ const sea: MantineColorsTuple = [
   '#eaf4f8', '#d5e6ed', '#a7ccdb', '#76b0c8', '#4f99b8', '#348aaf', '#1f7396', '#0b5f7f', '#0b4f6c', '#073c53'
 ]
 
-/** In Light, behind the name in the menu and on the main buttons. signalk-wiring, which is used beside ShipKeeper, has nearly the same (D92). */
+/** In Light, behind the name in the menu and on the main buttons. signalk-wiring, which some use beside ShipKeeper, has nearly the same (D92). */
 const NAVY = '#212936'
 const navy: MantineColorsTuple = [
   '#f1f3f6', '#e3e7ee', '#ccd3df', '#a9b4c6', '#8390a8', '#5f6e89', '#43516b', NAVY, '#1a212c', '#151b25'

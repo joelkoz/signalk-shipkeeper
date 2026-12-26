@@ -99,7 +99,7 @@ Returns [EquipmentOverview](#equipmentoverview)
 
 ### find_equipment_by_link
 
-Find the units that link to devices of signalk-wiring, to other Signal K resources or to Signal K paths. Up to 50 at once. It lists retired units too, as a part that failed often is one.
+Find the units that link to Signal K resources, such as devices in signalk-wiring, or to Signal K paths. Up to 50 at once. It lists retired units too, as a part that failed often is one.
 
 Access: read. In the tool list. REST operation: findEquipmentByLink.
 
@@ -2810,6 +2810,7 @@ The outcome of a retirement, or of its preview.
 | `units` | list of [ResourceVersion](#resourceversion) | Yes | Every unit changed, with its new revision. |
 | `components` | list of [ComponentInstance](#componentinstance) |  | The resulting assemblies, in a preview. |
 | `linksNotTaken` | list of [ComponentLink](#componentlink) |  | With a replacement, the links of the old unit that the new one was not given. |
+| `aboutLinks` | string |  | What to do about linksNotTaken. Only when it names any. |
 
 ### ReplacementUnit
 

@@ -85,6 +85,9 @@ export interface ModelChangeReview {
 }
 const missingFrom = (links: ComponentLink[], wanted: ComponentLink[]) => wanted.filter((w) => !links.some((l) => l.kind === w.kind && l.target === w.target))
 
+const NOT_TAKEN =
+  'The old unit keeps the links in linksNotTaken, and the new one was not given them. Ask the owner which of them hold for it too. Send those as replacement.links with the replacement. After it, write the links of the new unit with these added to those it has, because a write replaces the list.'
+
 type StartingPoint = Omit<InitialBaseline, 'choice' | 'decidedAt'>
 export interface ReplacementUnit {
   id?: string
@@ -120,6 +123,8 @@ export interface RetirementResult {
   units: ResourceVersion[]
   /** What the old unit links to and its replacement does not. Only with a replacement. */
   linksNotTaken?: ComponentLink[]
+  /** Only when there are some, for a client that did not read the review (D119). */
+  aboutLinks?: string
 }
 
 export class Lifecycle {
@@ -684,6 +689,7 @@ export class Lifecycle {
         this.core.db.run("UPDATE components SET status = 'retired', removed_on = ? WHERE id = ?", removedOn, id)
         this.core.bump('shipkeeperComponents', id)
       }
+      const linksNotTaken = replacementId ? missingFrom(this.catalog.components.get(replacementId).links, original.links) : null
       const ids = [...(replacementId ? [replacementId] : []), ...retiring, ...moving.map((m) => m.componentId)]
       return {
         retired: retiring,
@@ -693,7 +699,8 @@ export class Lifecycle {
           id,
           revision: this.core.revision('shipkeeperComponents', id)
         })),
-        ...(replacementId ? { linksNotTaken: missingFrom(this.catalog.components.get(replacementId).links, original.links) } : {})
+        ...(linksNotTaken && { linksNotTaken }),
+        ...(linksNotTaken?.length && { aboutLinks: NOT_TAKEN })
       }
     })
   }

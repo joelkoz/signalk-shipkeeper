@@ -100,8 +100,8 @@ it('tells an agent that cannot load skills how to look into a problem, with tool
   expect(named).toEqual(expect.arrayContaining(['search_everything', 'get_equipment_overview', 'get_task']))
 })
 
-it('D111: tells every agent to trace a circuit in signalk-wiring, which is recommended and never required', () => {
-  for (const write of [true, false]) expect(instructionsFor(write)).toMatch(/electrical fault.* signalk-wiring .*if this server has it.*find_equipment_by_link/)
+it('D111, D119: tells every agent to trace a circuit in the wiring records, if any, and requires no plugin for it', () => {
+  for (const write of [true, false]) expect(instructionsFor(write)).toMatch(/electrical fault.* wiring records, if any, such as signalk-wiring .*find_equipment_by_link/)
   const { signalk, dependencies, peerDependencies = {} } = JSON.parse(readFileSync('package.json', 'utf8'))
   expect(signalk.recommends).toEqual(['signalk-wiring'])
   expect(signalk).not.toHaveProperty('requires')

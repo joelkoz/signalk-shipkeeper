@@ -277,7 +277,7 @@ describe('replacement (D06)', () => {
     })
   })
 
-  it('D110: leaves the notes with the old unit, and offers its links for the new one', () => {
+  it('D110, D119: leaves the notes with the old unit, offers its links for the new one, and says what was left behind', () => {
     const p = port()
     const [hours, circuit] = [{ kind: 'signalkPath' as const, target: 'propulsion.port.runTime', label: 'Hours' }, { kind: 'signalkResource' as const, target: 'wiring/port-start', label: null }]
     const { revision } = component(p.old.id)
@@ -287,8 +287,13 @@ describe('replacement (D06)', () => {
     // Nothing is copied unasked, and the answer says what is left.
     expect(s.lifecycle.previewRetirement(p.old.id, wanted({})).linksNotTaken).toEqual([hours, circuit])
     expect(s.lifecycle.previewRetirement(p.old.id, { ...wanted({}), replacement: undefined, children: wanted({}).children!.map((c) => ({ ...c, action: 'detach' as const })), tasks: [] })).not.toHaveProperty('linksNotTaken')
-    const { replacementId, linksNotTaken } = s.lifecycle.retire(p.old.id, wanted({ notes: 'Break-in until 50 h', links: [{ ...hours, label: 'Engine hours' }] }))
+    // With words on what to do, for a client that never read the review (D119). None when nothing is left behind.
+    expect(s.lifecycle.previewRetirement(p.old.id, wanted({})).aboutLinks).toMatch(/linksNotTaken.*Ask the owner.*replacement\.links/)
+    expect(s.lifecycle.previewRetirement(p.old.id, wanted({ links: [hours, circuit] }))).toMatchObject({ linksNotTaken: [] })
+    expect(s.lifecycle.previewRetirement(p.old.id, wanted({ links: [hours, circuit] }))).not.toHaveProperty('aboutLinks')
+    const { replacementId, linksNotTaken, aboutLinks } = s.lifecycle.retire(p.old.id, wanted({ notes: 'Break-in until 50 h', links: [{ ...hours, label: 'Engine hours' }] }))
     expect(linksNotTaken).toEqual([circuit])
+    expect(aboutLinks).toContain('links of the new unit')
     expect(component(replacementId!)).toMatchObject({ notes: 'Break-in until 50 h', links: [{ ...hours, label: 'Engine hours' }] })
     expect(component(p.old.id)).toMatchObject({ status: 'retired', notes: 'Runs rich when cold', links: [hours, circuit] })
   })

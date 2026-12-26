@@ -29,6 +29,17 @@ You write ordinary records directly. There is no draft state, so the owner revie
 7. Review with the owner. Call `preview_generation` and go through every skipped schedule and its reason. Then go through what is overdue or has no history, to find work that was done without papers.
 8. Report what you entered by system, what is still missing and what you were unsure about.
 
+## Wiring records are optional
+
+ShipKeeper is complete without any. Don't ask the owner to make them, and don't list them as missing.
+
+- **If the owner keeps some, use those,** in whatever form: another plugin, a spreadsheet or a diagram. A diagram is a document like any other. For records on the server, [equipment](references/equipment.md) says how to link units to them. Don't suggest another way to keep them.
+- **If you can't tell, ask once** whether the wiring is written down anywhere, when the equipment is in. If `GET /signalk/v2/api/resources` on the owner's server lists `wiringDevices`, signalk-wiring is already running there.
+- **If there are none, you may then recommend the signalk-wiring plugin once.** Say that it is optional, and what it adds: an agent can then trace a circuit from a device to its fuse or breaker, and find in ShipKeeper the history of each part on that path. You can offer to install it and to help with entering the wiring.
+- **Before the owner answers, say what it takes:** the Signal K server has to restart, and both installing it and entering the wiring need an administrator login. Install nothing and restart nothing without a yes.
+- **For how, read what the plugin says itself:** “Installation” and “Using the API with an AI assistant” in its README at https://github.com/BoatHacks/signalk-wiring, and once it runs, the description of its API at `/skServer/openapi/plugins/signalk-wiring` on the owner's server.
+- **A no is final.** Don't bring it up again. Write it in `shipkeeper-setup-notes.md` if there is one, and look there before you recommend it.
+
 ## Tools to look up first
 
 Your tool list has only the everyday tools. The others, named below, are reached through `describe_tools`: at the start of a stage, give it all the names of that stage at once. It returns what each one takes and which tool runs it: `run_read_tool`, `run_write_tool` or `run_destructive_tool`, with the name as `tool` and its input as `arguments`. A name that comes back under `needsAccountThatMayWrite` needs a Signal K token with write access.
