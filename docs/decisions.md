@@ -1354,10 +1354,11 @@ A would turn a guess into something that reads like the owner's judgment, and a 
 - The same step reviews levels that are already set, but only when the owner asks.
 - The `gaps` report of the toolkit has one line with the number of schedules and tasks without a severity. It is not an error: a boat can go on without it.
 
-**Changed on December 26, 2026,** after the owner had done it with an agent for their own boat. Two things in the skill are different:
+**Changed on December 26, 2026,** after the owner had done it with an agent for their own boat. Three things in the skill are different:
 
 - **The agent suggests a level for everything first, in one list, and the owner reviews it.** Before, it asked about one group at a time. A list with the suggestion filled in as the answer needs a change only where the owner disagrees. It counts as their answer once they say that they have been through it. Going through it in conversation is still possible.
-- **After that, the agent offers to set the priority.** All but one of the tasks had `normal`, which nobody had chosen, so a list that starts with the highest priority (D59) did not put the serious work first. The offer is `high` for what is critical or major. The owner can choose another rule or none, and hears which priorities somebody had already set.
+- **After that, the agent offers to set the priority.** All but one of the tasks had `normal`, which nobody had chosen, so a list that starts with the highest priority (D59) did not put the serious work first. The offer is `high` for the open tasks that are critical or major. The owner can choose another rule or none, and hears which priorities somebody had already set.
+- **The priority of schedules is a question of its own.** It is only what new tasks start with. The owner first took that question for one about the open tasks, and more than half of the schedules became `high`. The agent now explains the difference and suggests `high` for the critical schedules only, because a scheduled task already says when it is due.
 
 Severity and priority stay independent (D39). ShipKeeper never sets one from the other, and work that is added later gets neither from this.
 

@@ -28,14 +28,23 @@ Never set a severity without the owner's answer, not even an obvious one. "I don
 
 ## Then offer to set the priority
 
-Offer this as soon as the severities are in. The task list starts with the highest priority, so while everything is `normal`, a critical repair is somewhere among the nuisances.
+Offer this as soon as the severities are in. Open tasks and schedules are two questions with different answers, so ask them one after the other, and say each time which one you mean. An owner who has just settled their tasks can easily take the second question for the first.
 
-1. **Offer one rule:** `high` for everything critical or major, and the rest as it is. Say how many open tasks and how many schedules that changes, since a new task takes its priority from its schedule too. The owner may want another rule, such as `urgent` for what is critical, or only the open tasks.
-2. **Name the exceptions with the offer.** If the priority of a critical or major item isn't `normal`, somebody chose it. Say which ones, and leave them unless the owner says otherwise. A short row of a task shows its priority unless it is `normal`. That of a schedule is only in `get_schedule`. Ask whether any of the major work can wait, for example until the next haul-out.
+**First the open tasks.** The task list starts with the highest priority, so while everything is `normal`, a critical repair is somewhere among the nuisances. Open tasks that somebody entered often have no due date either.
+
+1. **Offer one rule:** `high` for every open task that is critical or major, and the rest as it is. Say how many that changes. The owner may want another rule, such as `urgent` for what is critical.
+2. **Name the exceptions with the offer.** If the priority of a critical or major task isn't `normal`, somebody chose it. Say which ones, and leave them unless the owner says otherwise. A short row shows the priority unless it is `normal`. Ask whether any of the major work can wait, for example until the next haul-out.
 3. **Look at the steps of jobs.** The list places a job by its own priority, not by that of its steps. If a critical step is in a job that stays `normal`, say so, and ask whether to raise the job too.
-4. **Write it after the owner's yes,** with `put_task` and `put_schedule`, or as `priority` in `setup.json`. Then say what is `high` now.
 
-The answer is for the work that it was about. ShipKeeper doesn't apply it to what is added later, so ask again when you add critical or major work. If the owner says no, leave the priorities as they are and don't offer it again.
+**Then the schedules.** The priority of a schedule is what each new task from it starts with. It changes no task that exists already.
+
+1. **Say that first,** in those words, before you ask.
+2. **Suggest `high` for the critical ones only.** A task from a schedule already says when it is due. A large part of the schedules can be critical or major, and if all of their tasks are `high`, routine work such as a monthly fluid check looks as pressing as a real repair. Say how many schedules each choice changes.
+3. **Name the exceptions here too.** The priority of a schedule is only in `get_schedule`, not in a short row.
+
+**Write each answer after the owner's yes,** with `put_task` or `put_schedule`, or as `priority` in `setup.json`. Then say what is `high` now. With the toolkit, a priority that you leave out stays as it is stored, so write `normal` to take one back.
+
+The answers are for the work that they were about. ShipKeeper doesn't apply them to what is added later, so ask again when you add critical or major work. If the owner says no, leave the priorities as they are and don't offer it again.
 
 ## Go through what is set already
 
