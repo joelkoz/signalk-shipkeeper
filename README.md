@@ -15,7 +15,7 @@ Everything works aboard without internet access. Your records stay on your serve
 - **Incidents.** Log what goes wrong when it happens, and keep what you found, measured and ruled out in notes that stay up to date. Each incident names the equipment involved, the cause and how sure you are of it, and leads to the tasks and repairs. An AI agent that helps you look for the fault can keep the notes.
 - **Documents.** Keep manuals, invoices, photos and drawings with the equipment and work they belong to. A manual you attach to an equipment type shows for every unit of that type. Say who a document is from, and a yard's page shows both its work and its invoices. You can also write your own notes, and every earlier version is kept.
 - **History.** Enter past service from your invoices, even if you don't know the exact date or hours, and attach the invoices to it. Export the log as CSV, PDF or a ZIP with the supporting files.
-- **Beside the chart.** In Freeboard-SK, a panel shows your open tasks and incidents while you are under way. See [Beside the chart](#beside-the-chart).
+- **Plotter extension.** In Freeboard-SK, a side panel lets you create and review tasks and incidents directly from the helm. See [Extension side panel](#extension-side-panel).
 - **AI assistants.** An assistant that supports MCP can help you enter a survey, manuals and a drawer full of invoices. Later it can look into a problem, using your boat's history and papers.
 
 ## Requirements
@@ -28,8 +28,8 @@ Everything works aboard without internet access. Your records stay on your serve
 
 1. Install ShipKeeper from the Signal K App Store and restart the server.
 2. Open **Webapps**, then **ShipKeeper**.
-3. Set up ShipKeeper. See [Setting up](#setting-up).
-4. In **Settings**, choose **Preview** to see what would be created. When it looks right, turn on automatic tasks.
+3. Load ShipKeeper with your data. See [Setting up](#setting-up).
+4. In **Settings**, under **Automatic tasks**, choose **Preview** to see what would be created. When it looks right, turn on automatic tasks.
 
 Until you turn automatic tasks on, ShipKeeper shows what is due but creates nothing by itself. **Run now** creates what is due at that moment.
 
@@ -69,6 +69,8 @@ These terms build on each other, so read them in order.
 
 ## Setting up
 
+The most effective way to get ShipKeeper set up is to use an AI agent and have it help you load your data. The provided MCP server allows agents not only to help you configure ShipKeeper, but also to use it to diagnose problems and manage ongoing maintenance.
+
 ### Creating data manually
 
 Set up in this order, since each step uses what the one before it made:
@@ -77,7 +79,7 @@ Set up in this order, since each step uses what the one before it made:
 2. **Systems and locations**, on the **Equipment -> Equipment list** tab under **Add**.
 3. **Components**, with **Equipment -> Equipment list -> Add -> New component**. Give each its model, location and systems. Add its subcomponents from the component's own page, with **Add component**.
 4. **Meters**, on each component's page under **Meters -> Add**. Schedules that count use find them by themselves.
-5. **Your own schedules**, for anything no manual covers under **Schedules -> Add**
+5. **Your own schedules**, for anything no manual covers, under **Schedules -> Add**.
 6. **Past service**, using **History -> Record past service**. It tells each schedule when the job was last done, so the next due point is right. If you have no record, a schedule asks you for a starting point.
 
 ### Using an AI agent to configure
@@ -119,7 +121,7 @@ Treat the token like a password, and don't paste it into a chat. You can take it
 
 Then describe the problem, such as "The port engine runs hot above 2,000 rpm". Check what the agent tells you against the papers it names before you act on it.
 
-## Beside the chart
+## Extension side panel
 
 If you use Freeboard-SK as your chart plotter, there is a wrench on its toolbar as soon as ShipKeeper is installed. It opens a panel beside the chart with your open tasks and incidents. The number on the wrench says how many critical tasks are open.
 
