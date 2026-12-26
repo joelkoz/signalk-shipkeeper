@@ -5,7 +5,7 @@ description: Look into a problem with a vessel's equipment using its ShipKeeper 
 
 # Look into a problem with ShipKeeper
 
-ShipKeeper holds what was recorded about this vessel: equipment, past service, open work, meters and papers. It is a record, not the boat. Something that is not in it may still have happened.
+ShipKeeper holds what was recorded about this vessel: equipment, past service, open work, meters and papers. A service is a finished task: the same record, with when and by whom it was done. All of it is a record, not the boat. Something that is not in it may still have happened.
 
 ## Rules
 
@@ -38,7 +38,7 @@ An incident is something that happened. A task is something to do. If a fault ta
 5. **Say what was ruled out, and why,** in a line or two of the note. A wrong turn that costs an hour today can save the next one.
 6. **Keep “what happened” and the cause in step with the notes.** While the cause is unknown or a guess, you may name one as `suspected` without asking. These two texts keep no earlier versions, so what was measured, and any guess worth remembering, belongs in a note.
 7. **Ask again before you** call a cause `confirmed`, change or lower one that is, set the status to `watching` or `closed`, open a closed incident again, create or complete a task, delete anything, or turn off read only on a document.
-8. **What is to be done is a task,** not a check box in a note. After the owner's yes, create it with `put_task` and link it with `link_incident_task`. A completed task is the repair, and shows in the incident by its date.
+8. **What is to be done is a task,** not a check box in a note. After the owner's yes, create it with `put_task` and link it with `link_incident_task`. Once it is completed it is a service, and shows in the incident by its date.
 9. **`watching` is for a fix that has not proven itself yet.** Say in the note what would prove it, such as the next trip under load.
 
 Photos and other files are linked with `link_document`, with the owner kind `incident`. In a note, `![Burnt stud](#/documents/<id>)` shows an uploaded photo.
@@ -59,4 +59,4 @@ ShipKeeper's systems and locations show what belongs together, and not how it is
 
 **You may offer the signalk-wiring plugin, but only after you have worked on the fault,** and never in place of that. Offer it once, if a trace would have helped with this fault, the server doesn't have the plugin and the owner keeps no other wiring records. It can also be installed and turned off, so ask before you call it missing. Say that it is optional, that ShipKeeper is complete without it, and what it adds: tracing a circuit to its fuse or breaker, and to the history of each part. Say too that the Signal K server has to restart and that it takes an administrator login. Install nothing without a yes. “Installation” and “Using the API with an AI assistant” in its README at https://github.com/BoatHacks/signalk-wiring say how. A no is final: don't bring it up again. If there is a `shipkeeper-setup-notes.md` in the owner's documents folder, look there first for an earlier no, and write a new one there.
 
-If it helps the next person, offer to record it: an incident for a fault that took some working out, a task for the repair, a note on an open task, or the past service once it is done. Search first, so it is not entered twice. For more than that, use the shipkeeper-setup skill.
+If it helps the next person, offer to record it: an incident for a fault whose cause isn't known or that took some working out, a task once it is known what has to be done, a note on an open task, or a service for work that was done. Finding a fault is not a service. Search first, so it is not entered twice. For more than that, use the shipkeeper-setup skill.

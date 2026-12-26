@@ -11,6 +11,7 @@ Settle these early, because many records depend on them:
 3. **Meters.** Which hour meters exist, and what drives each schedule? For each one: does the reading come from Signal K, is it read by hand, or from Signal K with entry by hand as a fallback? A feed that is offline today is not a reason to choose the fallback. For a meter read by hand, ask whether the owner wants a reminder to read it, and how often. That is a schedule for its equipment with `readingMeterId`, `completedByReading` and a set time after each service. Any other task can name a `readingMeterId` too, if the meter should be read whenever it is done.
 4. **Replaced counters.** Has any hour meter been changed or reset? Old readings belong to the old counter.
 5. **Service habits.** Who does the work, and what does the owner do on their own schedule, whatever the manual says?
+6. **Problems.** What has gone wrong on this boat, and what still does? For each, ask what was done about it and whether that held. `incidents.md` says how to enter the answers.
 
 Later, as you go through the units, ask what only the owner knows: settings, normal values and quirks. Keep them as notes on the unit. `equipment.md` says what is worth asking.
 

@@ -655,7 +655,7 @@ export const OPERATIONS: Operation[] = [
   {
     id: 'completeTask', method: 'post', path: '/tasks/{taskId}/complete', access: 'write', tag: 'Tasks', once: true, everyday: true,
     summary: 'Record that an outstanding task was done. A job with open steps cannot be completed.',
-    description: 'For work done today, get the reading to suggest from getCurrentReading, and send its observationId.',
+    description: 'The task is then a service. For work done today, get the reading to suggest from getCurrentReading, and send its observationId.',
     body: { expectedRevision, completion: refTo('CompletionInput', 'The service.') },
     response: obj({
       task: refTo('ResourceVersion', 'The completed task.'),
@@ -724,7 +724,7 @@ export const OPERATIONS: Operation[] = [
     id: 'recordService', method: 'post', path: '/history', access: 'write', tag: 'History', once: true, everyday: true,
     summary: 'Enter one past service. Search the history first, so it is not entered twice.',
     description:
-      'Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.',
+      'It is saved as a completed task. Only for work that was done: a fault that was only found or reported is an incident or a task. Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.',
     body: {
       ...newTask,
       definitionId: opt(nullable(uuid('Schedule that gets the service credit.'))),

@@ -451,7 +451,7 @@ export const SCHEMAS: Record<string, Schema> = {
         obj({ kind: oneOf(['component', 'system', 'location'], 'What it is.'), id: uuid('Its ID. It can be a retired unit.') }),
         'Everything involved, also what only suffered from it. Empty for the vessel as a whole. A write replaces the list.'
       ),
-      taskIds: list(uuid(), 'What is to be done about it, and the repairs. A write replaces the list.'),
+      taskIds: list(uuid(), 'What is to be done about it, and the repairs, which are completed tasks. A write replaces the list.'),
       documentIds: list(uuid(), 'Photos and other documents. A write replaces the list.'),
       notes: list(
         obj({

@@ -100,7 +100,7 @@ Every record has a `key` that you choose once and never change. Names can change
 | `meters` | Hour meters and other counters, the `component` each measures (required), their current reading and any counter `changes`. A component has one meter of each kind at most. A schedule of that component or of its parts that names no meter uses it. A meter of a unit that `replaces` others is created on the first of them and moves with each replacement. Once added, a meter's `component` can't change: to move it, delete it in the webapp and enter it again with a new key. |
 | `components` | Each physical unit, including those `retired` since. `notes` are for settings, normal values and quirks. `links` lead to Signal K paths and resources, such as its live values |
 | `schedules` | Settings for a unit's inherited schedule, or a schedule of your own. `readMeter` names a meter to read whenever it is done. With `reminder`, reading that meter is all there is to do. |
-| `services` | Finished jobs, one entry per job |
+| `services` | Work that was done, one entry per job. A service is a finished task. A fault that someone only found or reported goes under `incidents` or `tasks` |
 | `tasks` | Tasks still to do. One with a `readMeter` can only be completed in the webapp, which asks for the reading. |
 | `incidents` | What went wrong, with its cause, what is `involved`, the `tasks` and services that came of it, and `notes` about how it was worked out. See [below](#incidents) |
 | `observations`, `questions` | Notes for you and the agent. Never sent anywhere. |
@@ -137,7 +137,7 @@ Every record has a `key` that you choose once and never change. Names can change
 }
 ```
 
-Only `key` and `title` are required.
+Only `key` and `title` are required. The setup skill has a [table](../skills/shipkeeper-setup/references/incidents.md) for telling an incident, a task and a service apart.
 
 - **`status`** is `open`, `watching` (a fix is in place but not proven) or `closed`. A new incident without one is open.
 - **`startedAt`** is the moment, with a time zone. If only the day is known, give `startedOn` instead.

@@ -633,7 +633,7 @@ Returns [TaskItem](#taskitem)
 
 ### complete_task
 
-Record that an outstanding task was done. A job with open steps cannot be completed. For work done today, get the reading to suggest from get_current_reading, and send its observationId.
+Record that an outstanding task was done. A job with open steps cannot be completed. The task is then a service. For work done today, get the reading to suggest from get_current_reading, and send its observationId.
 
 Access: write. In the tool list. REST operation: completeTask.
 
@@ -731,7 +731,7 @@ Returns { shown: string; items: list of [TaskBrief](#taskbrief); total: integer;
 
 ### record_service
 
-Enter one past service. Search the history first, so it is not entered twice. Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolve_schedule_conflict.
+Enter one past service. Search the history first, so it is not entered twice. It is saved as a completed task. Only for work that was done: a fault that was only found or reported is an incident or a task. Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolve_schedule_conflict.
 
 Access: write. In the tool list. REST operation: recordService.
 
@@ -1968,7 +1968,7 @@ Something that went wrong, and how it was worked out. A task is something to do,
 | `summary` | string or null | Yes | What happened, in short, as it is understood now. How it was worked out belongs in the notes. |
 | `cause` | string or null | Yes | The cause, as it is understood now. Null only while it is unknown. |
 | `targets` | list of { kind: `component`, `system`, `location`; id: string (uuid) } | Yes | Everything involved, also what only suffered from it. Empty for the vessel as a whole. A write replaces the list. |
-| `taskIds` | list of string (uuid) | Yes | What is to be done about it, and the repairs. A write replaces the list. |
+| `taskIds` | list of string (uuid) | Yes | What is to be done about it, and the repairs, which are completed tasks. A write replaces the list. |
 | `documentIds` | list of string (uuid) | Yes | Photos and other documents. A write replaces the list. |
 | `notes` | list of { id: string (uuid); title: string; notedOn: string (date) or null; memoId: string (uuid); revision: integer; savedAt: string (date-time) or null; byteLength: integer } | Yes | Derived. Its notes by date, those without one last. Use addIncidentNote for a new one. |
 

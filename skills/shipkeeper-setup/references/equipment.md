@@ -19,7 +19,7 @@ A unit has `notes` for what the next person should know about it. When you go th
 - **Normal values:** the temperature under way, the pressure at idle, the current that a pump draws.
 - **Quirks:** a noise that means nothing, a valve that turns the other way, where the reset button is.
 
-Write what the owner says, with its unit of measure, and who said it if that matters. What a manual says about every unit of a model belongs in the manual and not here. A fault is a task, and what was done is a service. Leave codes and key locations out, as everywhere.
+Write what the owner says, with its unit of measure, and who said it if that matters. What a manual says about every unit of a model belongs in the manual and not here. A fault doesn't belong here either, nor what was done about it: `incidents.md` says where those go. Leave codes and key locations out, as everywhere.
 
 `links` lead to where the unit is found elsewhere on the Signal K server. Offer to add them if you can see the server's data: a `signalkPath` for its live values, such as `electrical.batteries.house.voltage`, and a `signalkResource` for a record that another plugin has of it, such as `waypoints/<id>`. Check with the owner that a path belongs to this unit and not to its twin. `put_component` replaces the whole list, so send every link that should stay.
 

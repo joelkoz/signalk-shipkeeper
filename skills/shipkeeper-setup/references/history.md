@@ -1,6 +1,6 @@
 # Past service
 
-Enter one job at a time with `record_service`. An invoice that covers four jobs is four services linked to one document.
+A service is a finished task. `record_service` enters one that was never on the task list, and `complete_task` makes one of an open task. Enter only work that was done: `incidents.md` says where the rest goes. Take one job at a time. An invoice that covers four jobs is four services linked to one document.
 
 For each job:
 
@@ -10,8 +10,6 @@ For each job:
 4. Give the number that was on the counter, with its own quality. If the meter was changed since, `list_meter_offsets` shows the counters, and `offsetId` picks one.
 5. Set the performer to whoever did the work. If only the yard is named, use the yard. The document names whoever sent it, which can be someone else.
 6. Enter a cost only if the document gives one for this job. Don't divide an invoice total yourself. Ask.
-
-Quotes, orders and recommendations are not service. "Checked, needs replacing" is an inspection, and the replacement is a task until something shows it was done.
 
 If the result is `reviewRequired`, nothing has been saved yet: the job contradicts outstanding work. Show the owner the `conflict` on the schedule, then call `resolve_schedule_conflict`.
 
@@ -30,7 +28,7 @@ If a job took several visits, give each its own date and say in the notes how th
 
 ## A repair that didn't hold
 
-It is still history. Enter it and say in its notes that it failed. Then enter the next attempt as a follow-up: `create_follow_up` on the first, then `complete_task` with the date of the second (`followUpOf` in `setup.json`). Give a repair a `definitionId` only if the scheduled job itself was done. A follow-up can't count for a schedule. If the second attempt was also the scheduled job, record it with its `definitionId` instead, and name the first attempt in its notes.
+It is still history. Enter it and say in its notes that it failed. The fault came back, so an incident holds the attempts together, as in `incidents.md`. Then enter the next attempt as a follow-up: `create_follow_up` on the first, then `complete_task` with the date of the second (`followUpOf` in `setup.json`). Give a repair a `definitionId` only if the scheduled job itself was done. A follow-up can't count for a schedule. If the second attempt was also the scheduled job, record it with its `definitionId` instead, and name the first attempt in its notes.
 
 ## Starting points
 
@@ -53,18 +51,6 @@ Two more signs of missing work:
 
 - **An order or receipt for a part.** Ask whether it was fitted, when and by whom.
 - **A year with far fewer services than its neighbors.** Ask who looked after the boat then.
-
-## Faults and how they were solved
-
-A log of faults, or a long thread about one, is more than a service. Enter each fault as an incident with `put_incident`: when it started, what happened, everything involved, and the cause with how sure anyone is. What was tried and measured goes into notes with `add_incident_note`, under the date it is about. Link the services and open tasks that came from it in `taskIds`. If two entries turned out to have one cause, ask the owner whether they are one incident. Keep the log itself as a document, read only, as the source. If the log is private, keep it in the workspace and cite it under `source`.
-
-With the toolkit, list each fault under `incidents` in `setup.json`:
-
-- Give `involved`, `tasks` and `documents` as keys. `tasks` takes finished services too.
-- Make each dated section a note with a key, a title and `notedOn`. Put a long one, or one with tables, in a Markdown file of its own and name it as `file`. Copy its words and numbers as they are.
-- Keep the sections of one day in the order of the log. A note that is added between them later is shown after them.
-- Give the time of the first symptom as `startedAt` only if the log has it. Otherwise give `startedOn`.
-- Use `suspected` for a cause unless the log or the owner says it was confirmed.
 
 ## Documents
 

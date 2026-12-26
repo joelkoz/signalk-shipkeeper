@@ -5,8 +5,8 @@ Ask only for conversations with people who worked on the boat, and leave persona
 ## What they are worth
 
 - "All done, ready to go" often gives the real service date. The invoice may be weeks later.
-- They show why a part was replaced, and what was agreed but never done. Ask whether that is still open, and enter it with `put_task` if it is.
-- A message is weaker evidence than an invoice. A plan, such as "I'll come Friday", or a quote is not a service. If only a message says that a job was done, check it with the owner.
+- They show why a part was replaced, what went wrong, and what was agreed but never done. A message that reports a fault is no service. Ask how it ended, and enter it as in `incidents.md`.
+- A message is weaker evidence than an invoice. A plan, such as "I'll come Friday", is not a service. If only a message says that a job was done, check it with the owner.
 
 ## Saving a conversation
 
@@ -49,7 +49,7 @@ If a conversation supports several records, a transcript in Markdown is easier t
 - Keep the words as they are, in order, and name the speaker of each message. Mark what you left out, for example "[address left out]".
 - Give only the dates and times the export shows. If you worked out a year from a weekday, say so.
 - Compare it with the export before you upload it: the same messages, none missing or twice.
-- Link it to every service and task that rests on it.
+- Link it to every service, task and incident that rests on it.
 
 ## Photos
 
@@ -68,4 +68,4 @@ A transcript can show its photos where they were sent. Put each in a paragraph o
 
 - Upload the photos first, because the text needs the ID of each one. With the toolkit, run `populate` with the photos, then read their IDs in `.shipkeeper/keys.json`. They stay the same on the boat.
 - Settle the photos and the wording before you upload the transcript. A transcript is evidence and stays read only, and a photo that is uploaded again gets a new ID.
-- Link a photo that shows work or damage to that service or task too, so that it is found from there.
+- Link a photo that shows work or damage to that service, task or incident too, so that it is found from there.

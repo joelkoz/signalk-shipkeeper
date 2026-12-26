@@ -31,6 +31,6 @@ If there is no tool for it, upload the paper as it is and tell the owner which o
 A survey also lists faults to correct, and dates for the life raft, EPIRB battery, fire extinguishers and flares.
 
 - Look for each fault in later invoices, then ask the owner about the rest: fixed, not fixed or unknown?
-- Enter what is still open with `put_task`.
+- Enter what is still open. If the survey says what has to be done, it is a task. If the cause has to be found first, it is an incident. `incidents.md` says more.
 - Ask for today's expiry dates. Use `put_schedule` for what comes back regularly, and a task with a due date for the rest.
 - A letter saying that every survey item was met is a lead. It gives no date for any one job.

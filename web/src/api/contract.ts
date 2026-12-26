@@ -1113,7 +1113,7 @@ export interface paths {
         put?: never;
         /**
          * Record that an outstanding task was done. A job with open steps cannot be completed.
-         * @description For work done today, get the reading to suggest from getCurrentReading, and send its observationId.
+         * @description The task is then a service. For work done today, get the reading to suggest from getCurrentReading, and send its observationId.
          */
         post: operations["completeTask"];
         delete?: never;
@@ -1191,7 +1191,7 @@ export interface paths {
         put?: never;
         /**
          * Enter one past service. Search the history first, so it is not entered twice.
-         * @description Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.
+         * @description It is saved as a completed task. Only for work that was done: a fault that was only found or reported is an incident or a task. Name the schedule it counts toward, or give a title and target. Leave dates and readings unknown unless the evidence states them. If the service contradicts an outstanding task, the outcome is reviewRequired: nothing is recorded until resolveScheduleConflict.
          */
         post: operations["recordService"];
         delete?: never;
@@ -2259,7 +2259,7 @@ export interface components {
                  */
                 id: string;
             }[];
-            /** @description What is to be done about it, and the repairs. A write replaces the list. */
+            /** @description What is to be done about it, and the repairs, which are completed tasks. A write replaces the list. */
             taskIds: string[];
             /** @description Photos and other documents. A write replaces the list. */
             documentIds: string[];
@@ -6426,7 +6426,7 @@ export interface operations {
                          */
                         id: string;
                     }[];
-                    /** @description What is to be done about it, and the repairs. A write replaces the list. */
+                    /** @description What is to be done about it, and the repairs, which are completed tasks. A write replaces the list. */
                     taskIds?: string[];
                     /** @description Photos and other documents. A write replaces the list. */
                     documentIds?: string[];

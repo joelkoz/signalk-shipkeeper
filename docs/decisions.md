@@ -1557,6 +1557,13 @@ With B an agent saves everything for the end, and loses it if the conversation b
 - `list_incidents`, `get_incident`, `put_incident`, `add_incident_note`, `read_memo` and `edit_memo` are everyday tools (D105), because they are needed in the middle of a diagnosis. The limit of the tool list rises to 58,000 bytes for an account that may write, and to 24,000 for one that may only read. (D120 puts `read_incident_notes` in the place of `read_memo`, and raises the first limit.)
 - The search over everything finds incidents by what their notes say, and names the note and the part.
 
+**Added on December 25, 2026: incident, task or service.** The above is about a fault that is being worked out. An agent that loaded the records of a boat had no rule for what the papers tell, and entered faults that someone had only reported as finished services. The owner settled one table, in the setup skill's `references/incidents.md`, and every other page points to it. What decides it:
+
+- A service is a finished task, so it needs work that somebody did. A fault that was only found or reported is an incident or a task, never a finished service. An inspection counts as work if someone came to do it. A survey is a document, and its visit a service only if the owner wants it in the history.
+- It is a task when it is known what has to be done, and an open incident while the cause or the fix is unknown. A fault that was solved gets a closed incident only if it took some working out, came back or was serious.
+- When it sets up a boat, an agent shows the owner the list of incidents that it proposes before it enters any. `closed` needs the owner's word or a paper that shows the repair.
+- Before it finishes, it looks for problems that were never solved and for services in which nothing was done, also among records that were entered earlier. It moves such an entry to an incident or a task (`references/corrections.md`), and deletes it only with a yes to that. One that a follow-up or a step refers to can't be deleted. It stays, with a title that says that no work was done.
+
 ## D117 · Previews on the page of a document (accepted)
 
 Asked for by the owner on December 24, 2026. The page of a text started with a panel that only said when it was saved, and the page of a photo did not show it.

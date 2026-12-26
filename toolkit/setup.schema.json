@@ -1115,6 +1115,7 @@
     "service": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Work that was done. In ShipKeeper it is a finished task. A fault that someone only found or reported is an incident or a task.",
       "properties": {
         "key": {
           "$ref": "#/definitions/key",
@@ -1368,6 +1369,7 @@
     "task": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Something that is still to do.",
       "properties": {
         "key": {
           "$ref": "#/definitions/key",
