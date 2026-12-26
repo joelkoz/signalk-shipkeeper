@@ -711,7 +711,7 @@ Access: read. In the tool list. REST operation: listServiceHistory.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `componentId` | string (uuid) |  | Scope to one unit. |
-| `includeSubcomponents` | boolean |  | Include its current parts. |
+| `includeSubcomponents` | boolean |  | Include its parts, retired ones too. |
 | `systemId` | string (uuid) |  | Work on this system, on those beneath it and on all their units, retired ones too. |
 | `locationId` | string (uuid) |  | Work on this location, on those beneath it and on all their units, retired ones too. |
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative`, `none` |  | Kind of task. |

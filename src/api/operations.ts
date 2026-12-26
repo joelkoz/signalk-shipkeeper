@@ -117,7 +117,7 @@ const workCriteria = {
 const { status: _status, search: _search, ...canceledCriteria } = workCriteria
 export const historyCriteria = {
   componentId: opt(uuid('Scope to one unit.')),
-  includeSubcomponents: opt(bool('Include its current parts.', { default: true })),
+  includeSubcomponents: opt(bool('Include its parts, retired ones too.', { default: true })),
   ...area,
   category: orNone(CATEGORIES, 'Kind of task.'),
   assigneeId: idOrNone('Responsible party.'),

@@ -8242,7 +8242,7 @@
             "name": "includeSubcomponents",
             "in": "query",
             "required": false,
-            "description": "Include its current parts.",
+            "description": "Include its parts, retired ones too.",
             "schema": {
               "type": "boolean",
               "default": true

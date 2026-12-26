@@ -10177,7 +10177,7 @@ export interface operations {
             query?: {
                 /** @description Scope to one unit. */
                 componentId?: string;
-                /** @description Include its current parts. */
+                /** @description Include its parts, retired ones too. */
                 includeSubcomponents?: boolean;
                 /** @description Work on this system, on those beneath it and on all their units, retired ones too. */
                 systemId?: string;
