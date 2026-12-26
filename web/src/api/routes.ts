@@ -57,6 +57,7 @@ export const ROUTES = {
   editMemo: { method: 'post', path: '/memos/{memoId}/edit', access: 'write', once: true },
   findInDocument: { method: 'get', path: '/documents/{documentId}/text/search', access: 'read', once: false },
   readDocument: { method: 'get', path: '/documents/{documentId}/text', access: 'read', once: false },
+  readIncidentNotes: { method: 'get', path: '/incidents/{incidentId}/notes', access: 'read', once: false },
   addIncidentNote: { method: 'post', path: '/incidents/{incidentId}/notes', access: 'write', once: true },
   changeIncidentNote: { method: 'post', path: '/incident-notes/{noteId}', access: 'write', once: true },
   removeIncidentNote: { method: 'post', path: '/incident-notes/{noteId}/remove', access: 'write', once: true },

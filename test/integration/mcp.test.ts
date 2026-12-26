@@ -225,7 +225,10 @@ describe('on a secured server', () => {
     expect(system.body.total).toBe(3)
     expect((await agent.call('list_service_history', { systemId: ids.electrical })).total).toBe(0)
     const component = await server.request(`${RESOURCE_BASE}/shipkeeperComponents/${ids.port}`, { as: 'reader' })
-    expect(await agent.call('get_component', { id: ids.port })).toEqual(component.body)
+    // Over MCP the names of what its IDs stand for are beside it, and no part of the record (D120).
+    const { names, ...unit } = await agent.call('get_component', { id: ids.port })
+    expect(unit).toEqual(component.body)
+    expect(names[ids.propulsion!]).toEqual({ system: 'Propulsion' })
     const file: any = await agent.raw('download_document', { documentId: ids.manual })
     expect(file.content[0].resource.text).toBe('Change oil every 100 hours.')
     expect((await agent.call('find_in_document', { documentId: ids.manual, search: 'oil hours' })).total).toBe(1)

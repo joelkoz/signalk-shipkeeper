@@ -6,12 +6,13 @@ import type { Download } from '../export/export.js'
 import { type AgentView, COLLECTIONS, OPERATIONS, type Operation, collectionView } from '../api/operations.js'
 import { PLUGIN_BASE, recordInput, toolName } from '../api/openapi.js'
 import { perform } from '../api/http.js'
-import { BRIEF_SCHEMAS, MAX_ITEMS, MAX_TEXT, SCHEMAS, type Schema, bool, int, list, obj, opt, ref, str, uuid } from '../api/schema.js'
+import { BRIEF_SCHEMAS, MAX_ITEMS, MAX_TEXT, NAMES, SCHEMAS, type Schema, bool, int, list, obj, opt, ref, str, uuid } from '../api/schema.js'
 import { argumentSchema, checkArguments, checkRecord, checkValue, toJsonSchema } from '../api/validate.js'
 import { MAX_MEMO_BYTES, decodeText, isText } from '../files/text.js'
 import { Briefs } from '../service/briefs.js'
 import type { Caller, ResourceType } from '../service/core.js'
 import { ServiceError, invalid } from '../service/errors.js'
+import { isNamed, namesIn } from '../service/names.js'
 import type { Services } from '../service/services.js'
 
 type Json = Record<string, unknown>
@@ -25,6 +26,8 @@ export interface Tool {
   output: Schema | null
   /** Where REST has the same thing, for a file that is too large for MCP. */
   rest?: { method: string; path: string }
+  /** The shape of the record that it returns, with what the IDs in it stand for beside its fields (D120). */
+  named?: string
   /** The field whose rows come in pages, if any. */
   pages?: string
   /** Deletes or overwrites something that can't simply be entered again. */
@@ -115,6 +118,12 @@ function forReading(tool: Tool, { page: paged, brief, rest, all, aside }: AgentV
   }
 }
 
+/** A record as an agent gets it (D120). */
+function withNames(schema: string): Schema {
+  const { properties, ...whole } = SCHEMAS[schema]!
+  return { ...whole, properties: { ...properties, ...obj({ names: opt(NAMES) }).properties } }
+}
+
 /** What a tool returns by default, for the reference. */
 function outputOf(output: Schema, { page, brief }: AgentView, own: boolean): Schema {
   const open = (schema: Schema): Schema => {
@@ -177,6 +186,7 @@ function operationTool(op: Operation): Tool {
         content = Readable.from([asText ? Buffer.from(text) : Buffer.from(contentBase64 as string, 'base64')])
         args = rest
       }
+      if (op.id === 'validateRecord' && isNamed(args.collection as ResourceType)) args = { ...args, record: withoutNames(args.record) }
       // A limit that is lifted to read every row is past what a caller may ask for.
       checkArguments(op, Object.fromEntries(Object.entries(args).filter(([name]) => !(op.agent?.all && name in op.agent.all))))
       const result = await perform(op, services, caller, args, content)
@@ -197,15 +207,23 @@ function offeredRecord(type: ResourceType): Schema {
   const offered = Object.entries(properties!).filter(([name]) => name !== 'id' && !managed.includes(name))
   return {
     ...input,
-    description: 'The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged. No other field is accepted.',
+    description: `The fields to set. Those that get returns and this leaves out are kept by ShipKeeper. They may be sent back unchanged${isNamed(type) ? ', and names is ignored' : ''}. No other field is accepted.`,
     properties: Object.fromEntries(offered)
   }
+}
+
+/** An agent can send a record back as it got it, with the names beside the IDs, which are no part of it (D120). */
+function withoutNames(record: unknown): unknown {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return record
+  const { names: _names, ...rest } = record as Json
+  return rest
 }
 
 function collectionTools(type: ResourceType): Tool[] {
   const c = COLLECTIONS[type]
   const everyday = (which: 'list' | 'get' | 'put') => c.everyday?.includes(which) ?? false
   const record = ref(c.schema)
+  const named = isNamed(type)
   const query = obj(c.query ?? {})
   const get = obj({ id: uuid() })
   const put = obj({ id: uuid('A new UUID to create, or the ID of the record to edit.'), record: offeredRecord(type) })
@@ -230,13 +248,17 @@ function collectionTools(type: ResourceType): Tool[] {
       operationId: `get${c.one}`,
       access: 'read',
       summary: `Read one ${c.one.toLowerCase()}.`,
+      description: [c.reads, named && 'names says what the IDs in it stand for.'].filter(Boolean).join(' ') || undefined,
       input: get,
-      output: record,
+      output: named ? withNames(c.schema) : record,
+      ...(named ? { named: c.schema } : {}),
       destructive: false,
       everyday: everyday('get'),
       run(services, _caller, args) {
         checkValue(`${type}:get`, get, args)
-        return services.get(type, args.id as string) as Json
+        const found = services.get(type, args.id as string) as Json
+        const names = named && namesIn(services, found)
+        return names ? { ...found, names } : found
       }
     },
     {
@@ -252,8 +274,9 @@ function collectionTools(type: ResourceType): Tool[] {
       everyday: everyday('put'),
       run(services, _caller, args) {
         checkValue(`${type}:put`, obj({ id: uuid(), record: { type: 'object', additionalProperties: true } }), args)
-        checkRecord(type, args.record)
-        return services.core.write(() => services.put(type, args.id as string, args.record)) as unknown as Json
+        const given = named ? withoutNames(args.record) : args.record
+        checkRecord(type, given)
+        return services.core.write(() => services.put(type, args.id as string, given)) as unknown as Json
       }
     }
   ]

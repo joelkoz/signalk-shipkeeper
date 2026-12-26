@@ -29,7 +29,7 @@ it('sends a tool list that leaves room for the work', async () => {
   const reader = await startAgent(() => boat.services, { write: false })
   // Every session of an agent reads this list before it can do anything. If a new tool goes past
   // the limit, first look for text that is there twice. Raise it rather than cut what an agent needs.
-  expect(await size(agent)).toBeLessThan(58_000)
+  expect(await size(agent)).toBeLessThan(59_000)
   expect(await size(reader)).toBeLessThan(24_000)
   await reader.close()
 })

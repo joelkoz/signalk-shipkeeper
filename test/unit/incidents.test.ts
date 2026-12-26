@@ -283,7 +283,8 @@ describe('over MCP (D116)', () => {
     const { revision } = await agent.call('get_incident', { id })
     await agent.call('put_incident', { id, record: { revision, causeCertainty: 'suspected', cause: 'Worn bearing' } })
     expect(await agent.call('get_incident', { id })).toMatchObject({ causeCertainty: 'suspected', notes: [{ title: 'Testing', revision: 2 }] })
-    expect((await agent.call('read_memo', { memoId })).content).toBe('- 14:20 breaker cold, 13.1 V\n- 15:00 bearing 82 °C')
+    expect((await agent.call('read_incident_notes', { incidentId: id })).notes).toMatchObject([{ title: 'Testing', memoId, revision: 2, byAgent: true, content: '- 14:20 breaker cold, 13.1 V\n- 15:00 bearing 82 °C' }])
+    expect((await agent.call('read_memo', { memoId, revision: 1 })).content).toBe('- 14:20 breaker cold, 13.1 V')
     expect((await agent.call('list_memo_revisions', { memoId })).items.every((v: any) => v.byAgent)).toBe(true)
     expect((await agent.call('get_equipment_overview', { componentId: pump })).incidents).toMatchObject({ total: 1, items: [{ title: 'Pump trips', involved: ['Raw water pump'] }] })
     expect((await agent.call('get_dashboard')).incidents).toMatchObject({ total: 1, items: [{ title: 'Pump trips', cause: 'Worn bearing' }] })
@@ -292,11 +293,89 @@ describe('over MCP (D116)', () => {
     expect((await agent.call('get_dashboard')).incidents.total).toBe(0)
   })
 
+  it('D120: gives all notes at once, whole and in order, and a long one in parts', async () => {
+    const id = incident()
+    const long = Array.from({ length: 6000 }, (_, i) => `Line ${i} °C\r\n`).join('')
+    // Ten notes, of which the seventh is longer than an answer.
+    const texts = Array.from({ length: 10 }, (_, i) => (i === 6 ? long : `Note ${i}\n${'Measured 82 °C. '.repeat(400)}`))
+    const added = texts.map((content, i) => note(id, `Note ${i}`, content, `2027-02-${10 + i}`))
+    const read = (args: object = {}) => agent.call('read_incident_notes', { incidentId: id, ...args })
+
+    const found: string[] = []
+    const said: string[] = []
+    for (let args: object | undefined = {}; args; ) {
+      const answer = await read(args)
+      expect(answer).toMatchObject({ incidentId: id, title: 'Pump room flooded', total: 10 })
+      expect(answer.notes.reduce((sum: number, n: any) => sum + n.content.length, 0)).toBeLessThanOrEqual(40_000)
+      for (const n of answer.notes) {
+        const i = added.findIndex((a) => a.memoId === n.memoId)
+        expect(n).toMatchObject({ id: added[i]!.noteId, title: `Note ${i}`, notedOn: `2027-02-${10 + i}`, revision: 1, byAgent: false })
+        expect(Boolean(n.parts), n.title).toBe(i === 6)
+        found[i] = (found[i] ?? '') + n.content
+      }
+      said.push(answer.shown)
+      args = answer.next
+    }
+    expect(found).toEqual(texts)
+    expect(said).toEqual([
+      'Notes 1 to 6 of 10. There is more: ask again with what is in next.',
+      expect.stringMatching(/^Note 7 of 10, parts 1 to 6 of \d+\. There is more: /),
+      expect.stringMatching(/^Note 7 of 10, parts 7 to 12 of \d+\. There is more: /),
+      expect.stringMatching(/^Notes 7 to 10 of 10, the first of them from part 13 of \d+\. This is the end\.$/)
+    ])
+
+    // One of them, from the part that a search named.
+    const search = (await agent.call('search_everything', { search: 'line 5999' })).incidents.items[0]
+    const [{ memoId, part }] = search.foundIn
+    const one = await read({ memoId, part, limit: 1 })
+    expect(one.notes).toHaveLength(1)
+    expect(one.notes[0].content).toContain('Line 5999 ')
+    expect(one).toMatchObject({ shown: expect.stringMatching(/^Note 7 of 10, part \d+ of \d+\. There is more/), next: { memoId: added[7]!.memoId, part: 1 } })
+    expect((await read({ memoId: added[9]!.memoId })).shown).toBe('Note 10 of 10. This is the end.')
+    // REST has no need to cut anything.
+    const { readIncidentNotes } = await import('../../src/service/reading.js')
+    expect(readIncidentNotes(boat.services, ann, id)).toMatchObject({ shown: 'All 10 notes.', notes: texts.map((content) => ({ content })) })
+  })
+
+  it('D120: does not go on in a note that changed meanwhile', async () => {
+    const id = incident()
+    const { memoId } = note(id, 'Testing', Array.from({ length: 5000 }, (_, i) => `Line ${i}\n`).join(''))
+    const read = (args: object) => agent.call('read_incident_notes', { incidentId: id, ...args })
+    const { next, notes } = await read({})
+    expect(next).toEqual({ memoId, part: 7, revision: 1 })
+    await agent.call('edit_memo', { requestId: randomUUID(), memoId, expectedRevision: notes[0].revision, edits: [{ oldText: 'Line 1\n', newText: '' }] })
+    expect(await agent.refusal('read_incident_notes', { incidentId: id, ...next })).toMatchObject({ code: 'staleRevision', message: expect.stringContaining('from its first part'), details: { currentRevision: 2 } })
+    expect((await read({})).next).toEqual({ memoId, part: 7, revision: 2 })
+    expect((await agent.refusal('read_incident_notes', { incidentId: id, revision: 1 })).fields).toHaveProperty('revision')
+  })
+
+  it('D120: leaves room for what comes with each of many short notes', async () => {
+    const id = incident()
+    for (let i = 0; i < 200; i++) note(id, `Note ${i}`, 'Dry')
+    const answer = await agent.call('read_incident_notes', { incidentId: id })
+    expect(JSON.stringify(answer).length).toBeLessThan(42_000)
+    expect(answer.next).toEqual({ memoId: get(id).notes[answer.notes.length]!.memoId, part: 1 })
+    expect((await agent.call('read_incident_notes', { incidentId: id, ...answer.next })).shown).toMatch(/ to 200 of 200\. This is the end\.$/)
+  })
+
+  it('D120: says so when there are no notes, or not the one that was asked for', async () => {
+    const [id, other] = [incident(), incident({ title: 'Bilge alarm' })]
+    const read = { incidentId: id }
+    expect(await agent.call('read_incident_notes', read)).toMatchObject({ total: 0, shown: 'This incident has no notes.', notes: [] })
+    const { memoId } = note(other, 'Bilge')
+    expect((await agent.refusal('read_incident_notes', { ...read, memoId })).fields).toHaveProperty('memoId')
+    expect((await agent.refusal('read_incident_notes', { ...read, part: 2 })).fields).toHaveProperty('part')
+    expect((await agent.refusal('read_incident_notes', { incidentId: other, memoId, part: 2 })).fields).toEqual({ part: 'This note has 1 part' })
+    expect((await agent.refusal('read_incident_notes', { incidentId: randomUUID() })).code).toBe('notFound')
+    expect(await agent.call('read_incident_notes', { incidentId: other })).toMatchObject({ shown: 'All 1 note.' })
+  })
+
   it('shows them to an account that may only read, which can change nothing', async () => {
     const id = incident()
     const { memoId } = note(id, 'Testing')
     const reader = await startAgent(() => boat.services, { write: false })
     expect((await reader.call('get_incident', { id })).notes).toHaveLength(1)
+    expect((await reader.call('read_incident_notes', { incidentId: id })).notes[0].content).toBe('Testing')
     for (const [tool, args] of [
       ['put_incident', { id, record: { revision: 2, title: 'x' } }],
       ['add_incident_note', { requestId: randomUUID(), incidentId: id, title: 'x', content: 'x' }],

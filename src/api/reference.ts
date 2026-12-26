@@ -2,7 +2,7 @@
 import { DESCRIBE, RUN_TEXT, RUNNERS, describeInput, runInput, runnerOf } from '../mcp/on-demand.js'
 import { TOOLS } from '../mcp/tools.js'
 import { buildOpenApi } from './openapi.js'
-import { SCHEMAS, type Schema } from './schema.js'
+import { NAMES, SCHEMAS, type Schema, ref } from './schema.js'
 
 const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ')
 
@@ -17,7 +17,9 @@ function typeOf(schema: Schema): string {
           ? schema.enum.filter((v) => v !== null).map((v) => `\`${v}\``).join(', ')
           : schema.type === 'object' && schema.properties
             ? `{ ${Object.entries(schema.properties).map(([k, v]) => `${k}: ${typeOf(v)}`).join('; ')} }`
-            : [schema.type, schema.format && `(${schema.format})`].filter(Boolean).join(' ')
+            : typeof schema.additionalProperties === 'object' && schema.additionalProperties.$ref
+              ? `object with a ${typeOf(schema.additionalProperties)} for each ID`
+              : [schema.type, schema.format && `(${schema.format})`].filter(Boolean).join(' ')
   return schema.nullable ? `${base} or null` : base
 }
 function fields(schema: Schema): string {
@@ -68,7 +70,7 @@ export function mcpReference(): string {
       [t.summary, t.description].filter(Boolean).join(' '),
       `Access: ${t.access}. ${t.everyday ? 'In the tool list.' : `On demand, with \`${runnerOf(t)}\`.`} REST operation: ${t.operationId}.`,
       fields(t.input),
-      t.output ? `Returns ${typeOf(t.output)}` : t.operationId === 'viewDocument' ? 'Returns text that says what is shown, and the picture as MCP image content.' : 'Returns the file as an embedded resource.'
+      t.named ? `Returns ${typeOf(ref(t.named))}, and beside its fields \`names\`, an ${typeOf(NAMES)}. ${NAMES.description}` : t.output ? `Returns ${typeOf(t.output)}` : t.operationId === 'viewDocument' ? 'Returns text that says what is shown, and the picture as MCP image content.' : 'Returns the file as an embedded resource.'
     ].join('\n\n')
   )
   return `${[

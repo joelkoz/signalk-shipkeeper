@@ -7,7 +7,7 @@ import { type PdfReader } from '../files/pdf.js'
 import { stopped } from '../files/turns.js'
 import { decodeText, isPdf, isText, splitText } from '../files/text.js'
 import type { Caller } from './core.js'
-import { ServiceError, invalid } from './errors.js'
+import { ServiceError, conflict, invalid } from './errors.js'
 import { type Part, excerptOf, fold, wordsOf } from './search.js'
 import type { Services } from './services.js'
 
@@ -15,6 +15,8 @@ import type { Services } from './services.js'
 const MAX_PAGES = 50
 const MAX_CHARACTERS = 40_000
 const PART = 6_000
+/** About what comes with each note besides its text. An incident can have many short ones. */
+const AROUND_NOTE = 300
 export const MAX_TEXT_BYTES = 10 * 1024 * 1024
 /** One search looks inside text files up to this size each, and up to this much in all. What is folded for it stays in memory. */
 export const SEARCH_LIMITS = { fileBytes: 2 * 1024 * 1024, totalBytes: 8 * 1024 * 1024 }
@@ -104,6 +106,52 @@ export function readMemo({ memos }: Services, caller: Caller, memoId: string, { 
   const old = memo.revision !== memo.latestRevision ? `This is version ${memo.revision}. The latest is ${memo.latestRevision}, and only that can be edited.` : ''
   const shown = [from === 1 && last === parts.length ? `All of it, ${counted('part', last)}.` : `${named('part', range(from, last))} of ${parts.length}.`, last < parts.length ? `There is more: ask from part ${last + 1}.` : '', old]
   return { memoId, ...memo, partCount: parts.length, shown: shown.filter(Boolean).join(' '), notice: NOTICE, content: parts.slice(from - 1, last).join('') }
+}
+
+/** The notes of an incident in one answer (D120). An agent gets as many whole ones as fit, and a longer one in parts. */
+export function readIncidentNotes({ incidents, memos }: Services, caller: Caller, incidentId: string, { memoId, part = 1, revision: begun, limit = Infinity }: { memoId?: string; part?: number; revision?: number; limit?: number } = {}) {
+  const { title, notes: all } = incidents.get(incidentId)
+  const start = memoId === undefined ? 0 : all.findIndex((n) => n.memoId === memoId)
+  if (start < 0) throw invalid('memoId', 'This incident has no note with this text. It may have been moved or deleted. Read the incident again')
+  if (memoId === undefined && part > 1) throw invalid('part', 'Say in memoId which note this is a part of')
+
+  if (memoId === undefined && begun !== undefined) throw invalid('revision', 'Say in memoId which note this is the version of')
+  // The parts of another version begin elsewhere, so a passage could be missed without a word.
+  const current = all[start]?.revision
+  if (begun !== undefined && begun !== current) {
+    throw conflict('staleRevision', 'This note was changed since you read the parts before this one. Read it again from its first part.', { memoId, expectedRevision: begun, currentRevision: current })
+  }
+
+  const notes = []
+  let next: { memoId: string; part: number; revision?: number } | undefined
+  let room = caller.agent ? MAX_CHARACTERS : Infinity
+  for (const { id, title, notedOn, memoId } of all.slice(start, start + limit)) {
+    const { content, revision, savedAt, byAgent } = memos.read(memoId)
+    const parts = memoParts(content)
+    const from: number = notes.length ? 1 : part
+    if (from > parts.length) throw invalid('part', `This note has ${counted('part', parts.length)}`)
+    const whole = parts.slice(from - 1).join('')
+    const fits = whole.length <= room
+    // Cut only if it is too long for an answer of its own.
+    if (!fits && notes.length) {
+      next = { memoId, part: 1 }
+      break
+    }
+    const through = fits ? parts.length : from - 1 + Math.floor(MAX_CHARACTERS / PART)
+    notes.push({ id, title, notedOn, memoId, revision, savedAt, byAgent, ...(from > 1 || through < parts.length ? { parts: { from, through, of: parts.length } } : {}), content: fits ? whole : parts.slice(from - 1, through).join('') })
+    room -= whole.length + AROUND_NOTE
+    if (!fits) {
+      next = { memoId, part: through + 1, revision }
+      break
+    }
+  }
+  const last = start + notes.length
+  if (!next && last < all.length) next = { memoId: all[last]!.memoId, part: 1 }
+  const cut = notes[0]?.parts
+  const place = notes.length === all.length && !cut ? `All ${counted('note', all.length)}` : `${notes.length === 1 ? 'Note' : 'Notes'} ${rangesText(range(start + 1, last))} of ${all.length}`
+  const inPart = !cut ? '' : notes.length > 1 ? `, the first of them from part ${cut.from} of ${cut.of}` : `, ${named('part', range(cut.from, cut.through)).toLowerCase()} of ${cut.of}`
+  const shown = !all.length ? 'This incident has no notes.' : `${place}${inPart}.${next ? ' There is more: ask again with what is in next.' : start > 0 || inPart ? ' This is the end.' : ''}`
+  return { incidentId, title, total: all.length, shown, notice: NOTICE, ...(next ? { next } : {}), notes }
 }
 
 export class DocumentTexts {

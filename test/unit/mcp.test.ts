@@ -80,7 +80,7 @@ it('sends every list that can grow in pages, and names the rest (D102)', () => {
   // Lists that cannot grow long, that say how many there are in all, or that a decision has to cover from end to end.
   expect(whole.sort()).toEqual([
     'find_equipment_by_link', 'find_in_document', 'get_component', 'get_dashboard', 'get_equipment_overview', 'get_forecast', 'get_generation_status', 'get_incident', 'get_model', 'get_recommendation', 'get_schedule', 'get_task', 'get_task_item', 'preview_meter_review',
-    'preview_retirement', 'read_document', 'retire_component', 'review_model_change', 'review_recommendation_change', 'review_recommendation_removal',
+    'preview_retirement', 'read_document', 'read_incident_notes', 'retire_component', 'review_model_change', 'review_recommendation_change', 'review_recommendation_removal',
     'review_retirement', 'review_schedule_change', 'search_everything'
   ])
   for (const tool of TOOLS.filter((t) => t.name.startsWith('list_') || t.name.startsWith('explore_'))) expect(tool.pages, tool.name).toBe('items')

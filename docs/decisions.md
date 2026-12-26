@@ -25,7 +25,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
 | D100–D111 | Searching, notes and links on equipment, and MCP for agents |
-| D112–D119 | Texts with versions, incidents, sections that close, and optional wiring records |
+| D112–D120 | Texts with versions, incidents, sections that close, optional wiring records, and names beside IDs |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1396,7 +1396,7 @@ C would no longer give the file as it is stored, or it would send a photo of 8 M
 - **The decoders are those of Squoosh**, a web app from Google, as the `@jsquash` packages, under the Apache license. The JPEG and WebP code inside them has the licenses of its makers, which the README names. They are WebAssembly, so nothing has to be compiled for a Raspberry Pi, and a file that finds a fault in one is still shut in its memory. Photon does the same in one piece, but has twice the size, and was slower. As with PDF.js, the build copies only what is needed. That adds 0.9 MB to the installed plugin and 0.3 MB to its package.
 - **A file cannot take the server down.** The size that a picture claims is read first. Above 50 million pixels it is refused, and also when the server has too little memory free for it at that moment. A file in which our reader and the decoder could see different sizes is refused as damaged, because the size could be a lie. Unpacking takes about 12 bytes for each pixel, so 150 MB for a usual photo and 600 MB for the largest. It is done in a thread of its own, which is stopped after 20 seconds or when it takes more memory than that. The decoders for JPEG and WebP have that limit built in as well, so that it holds while the server is too busy to watch. Pictures and PDFs share one queue, so there is never more than one at a time.
 - It is an everyday tool (D105), and REST has the same operation. The webapp goes on showing the stored file itself (D93).
-- Pages of a scanned PDF are not shown this way. That would need a program that draws PDFs.
+- Pages of a scanned PDF are not shown this way. That would need a program that draws PDFs. (D120 has what was found about it.)
 
 ## D110 · Notes and links on equipment (accepted)
 
@@ -1554,7 +1554,7 @@ With B an agent saves everything for the end, and loses it if the conversation b
 **Decision.** After one yes an agent keeps the notes and “what happened” up to date, and may call a cause suspected. It asks before it calls one confirmed or changes one that is, sets watching or closed, opens a closed incident again, creates or completes a task, deletes anything, or lets a read-only document be edited. The rest:
 
 - This is guidance, in the troubleshooting skill, the server's instructions and the descriptions of the tools. ShipKeeper can't enforce it, because an account that may write can write all of it. Versions say whether an agent saved them (D112).
-- `list_incidents`, `get_incident`, `put_incident`, `add_incident_note`, `read_memo` and `edit_memo` are everyday tools (D105), because they are needed in the middle of a diagnosis. The limit of the tool list rises to 58,000 bytes for an account that may write, and to 24,000 for one that may only read.
+- `list_incidents`, `get_incident`, `put_incident`, `add_incident_note`, `read_memo` and `edit_memo` are everyday tools (D105), because they are needed in the middle of a diagnosis. The limit of the tool list rises to 58,000 bytes for an account that may write, and to 24,000 for one that may only read. (D120 puts `read_incident_notes` in the place of `read_memo`, and raises the first limit.)
 - The search over everything finds incidents by what their notes say, and names the note and the part.
 
 ## D117 · Previews on the page of a document (accepted)
@@ -1614,6 +1614,45 @@ A would turn a recommendation into a requirement. C would keep something useful 
 - **The result of a replacement says what to do about links that were left behind,** whatever they lead to. D110 stays: none is copied unasked. But an agent can replace a simple unit without reading the review, and then had only a bare list.
 - **An answer about a device without a link does not list units with a similar name.** The case that suggested it was a link that nobody had entered. The answer already says to search by name.
 
+## D120 · Reading a record without looking up its IDs (accepted)
+
+Settled with the owner on December 25, 2026, after an agent tried the MCP server without knowing the source. It amends D105, D109 and D116.
+
+**Names beside IDs.** `get_incident` and `get_task` gave bare IDs for what a record is about, so an agent needed a call for each one to learn what it was.
+
+- A. Put the names into the records. (rejected)
+- **B. Send them beside the record, over MCP only.** (chosen)
+- C. Send short rows in place of the IDs. (rejected)
+
+A changes every resource and its notifications for clients that have the other records at hand, and a name can change without an edit of the record that shows it. With C an agent could not send the record back. The rest:
+
+- `get_component`, `get_schedule`, `get_incident` and `get_task` return a field `names`: for each ID of another record, wherever it is, what kind of record it is and its name. Cycles, readings and offsets have none. A task has its state, its target and its due or service date, and a retired unit says so. Links to other parts of Signal K are not looked up.
+- A write takes the record back with `names` in it, and so does `validate_record`. It is ignored and never stored. An older name, or one that somebody changed there, does nothing. The tools say so.
+- REST, the resources and the types of the webapp stay as they were, and refuse the field like any other that they don't know.
+
+**All notes of an incident in one call.** Ten notes took ten calls.
+
+- A. Let `get_incident` include the texts. (rejected)
+- **B. An operation of its own, `readIncidentNotes`.** (chosen)
+- C. Let `read_memo` take several memos. (rejected)
+
+With A the texts would be in the record that goes back, where notes can't be changed. C needs the IDs first. B gives the notes by date, each with the `memoId` and the revision that `edit_memo` needs. Over MCP as many whole notes come as fit in about 40,000 characters, as for a document (D104). A longer one comes in parts that make up exactly its text. `next` says where to go on, and in the middle of a note also which version it was. If that is no longer the latest, the call is refused, because the parts of the new one begin elsewhere and a passage could be missed. It can begin with any note, and at the part that a search named.
+
+`read_memo` is now a tool on demand (D105). For the text as it is now, `read_incident_notes` and `read_document` say more, and it remains the way to an earlier version. The limit of the tool list rises from 58,000 to 59,000 bytes for an account that may write, and stays at 24,000 for one that may only read.
+
+**Scanned pages are not shown as pictures.** The agent also asked for this. D109 stays as it is, because the owner wants no code for what better organized data can solve. The setup skill now advises to give scans a layer of searchable text before they are uploaded, and to store a page that is mainly a drawing as a picture as well. In case this comes up again, this is what was found in December 2026:
+
+| Way | Adds, unpacked | License |
+|---|---|---|
+| PDF.js unpacks the images of a page, without drawing it. The picture code of D109 makes them smaller | 0.3 MB, for the decoders of JBIG2 and JPEG 2000 | Apache, BSD |
+| PDFium as WebAssembly draws the page | 7.5 MB (`@embedpdf/pdfium`) or 14 MB (`@hyzyla/pdfium`), as whole packages | MIT for the packages |
+| PDF.js draws it with `@napi-rs/canvas` | 30 MB, native code for one platform | MIT |
+| MuPDF draws it | 14 MB | AGPL, which does not fit |
+
+- The first way worked in a trial with made-up scans: color, gray, black and white, fax, rotated and cut into strips. One page of 2480 by 3508 pixels took 0.5 to 0.7 seconds and 125 to 175 MB on a Mac with an M3 Max. The estimate for a Raspberry Pi 5 is 2 to 3 seconds, and for a Raspberry Pi 4 it is 6 to 9. Neither was measured.
+- It cannot show pages that are drawn with lines and text, as many wiring diagrams in manuals are. JBIG2, JPEG 2000 and scans in layers were not tried.
+- What PDF.js does with an image whose real size is not the one that the file names was not looked into. A forged file must not fill the memory (D109), and making sure of that would have been most of the work.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as a place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, D116 says what an agent may write about them without asking, D117 previews texts and images on the page of their document, D118 lets the sections that list records be closed and leaves the retired subcomponents of a unit out until asked, and D119 makes sure that nothing assumes the owner has wiring records. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as a place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, D116 says what an agent may write about them without asking, D117 previews texts and images on the page of their document, D118 lets the sections that list records be closed and leaves the retired subcomponents of a unit out until asked, D119 makes sure that nothing assumes the owner has wiring records, and D120 names what the IDs in a record stand for and gives all notes of an incident at once. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

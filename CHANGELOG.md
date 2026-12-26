@@ -13,12 +13,12 @@ First version.
 - Schedules listed by rule, with a model's recommendation once and every unit beneath it
 - Work list with jobs, steps and automatic scheduled tasks
 - Service history with jobs and their steps, documents, costs and exports to CSV, PDF and ZIP, of everything, what the filters find or the services you pick. Documents can be found by text, type and who they are from. Markdown documents, images and PDFs can be viewed in the app, and a Markdown document can link to records and show uploaded images
-- Incidents, for what goes wrong: where each stands, the cause and how certain it is, the equipment involved, notes that are kept up to date, and the tasks and repairs that came of it. An agent can keep one while it helps to look for a fault
+- Incidents, for what goes wrong: where each stands, the cause and how certain it is, the equipment involved, notes that are kept up to date, and the tasks and repairs that came of it. An agent can keep one while it helps to look for a fault, and reads all its notes at once
 - Markdown documents that can be written and edited in the app, formatted or as source, with every version, what each changed and who saved it. An uploaded one is read only until that is turned off. Agents can change a passage over MCP
 - People and organizations with the services they did and the documents that are from them
 - One search for everything on record, by words in any order, also in descriptions and notes and, over REST and MCP, inside text files, and an overview of one unit with its history, work, meters and documents. Over REST and MCP, work and history can be listed by system and by location
 - The text of stored PDFs and text files over REST and MCP, by page, with a search inside one document. Stored photos and drawings can be looked at too, whole or one part in more detail
-- REST API, Signal K resources and an MCP endpoint with short, paged results, a skill for setup and one for looking into a problem. Its tool list has the everyday tools, and an agent looks up the others when it needs them
+- REST API, Signal K resources and an MCP endpoint with short, paged results, a skill for setup and one for looking into a problem. A record that an agent reads says what the IDs in it stand for. Its tool list has the everyday tools, and an agent looks up the others when it needs them
 - Schedules can be listed by severity, also those that have none yet. The setup skill helps the owner to decide on it
 - Units can be found by what they link to, several at once over REST and MCP, such as the devices of a circuit that was traced in a wiring plugin. ShipKeeper recommends signalk-wiring for that, and works in full without it or any other wiring records
 - A command-line toolkit to prepare the records in a private copy and transfer them after review, from equipment and past service to incidents with their notes
