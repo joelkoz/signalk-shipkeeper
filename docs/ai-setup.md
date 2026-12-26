@@ -30,6 +30,8 @@ Otherwise ask the server for a token yourself, with a Signal K access request:
 
 If a request is answered with status 401 and the one word `Unauthorized`, it comes from Signal K and not from ShipKeeper: the token is missing, has expired or was not sent. Send it with every request, as the header `Authorization: Bearer <token>`. A token that may only read gets no tools that write. If a write tool is missing, ask the owner to change the permission.
 
+Then call `GET <address>/signalk/v2/api/resources` with the token, and write in the notes file whether it lists `wiringDevices`. If it does, the server has the plugin signalk-wiring, whose records name places and equipment aboard. The shipkeeper-setup skill says how to start from them. Without it nothing is missing.
+
 ## 3. Choose how to enter the records
 
 There are two ways. Recommend one, say why in a sentence, and let the owner decide.
@@ -46,7 +48,7 @@ Write the choice in the notes file.
 3. Read the toolkit's guide, `$(npm root -g)/signalk-shipkeeper/toolkit/README.md`, all of it, before going on. It is the authority on every command below.
 4. Make the workspace, a new private folder such as `~/<boat name>-shipkeeper`, apart from the documents folder. Copy in the example from the toolkit's `example` folder to start from. Never put the workspace in a shared or public folder or repository.
 5. `shipkeeper-setup sandbox start`, and give the owner the address it prints.
-6. Fill in `setup.json` from the owner's documents, following the shipkeeper-setup skill in `$(npm root -g)/signalk-shipkeeper/skills/shipkeeper-setup/`. Its rules hold here too, and so does its table for telling an incident, a task and a service apart, in `references/incidents.md`. Where it names an MCP tool, use the matching part of `setup.json` instead. For tools that only read, use `shipkeeper-setup gaps` or the sandbox's webapp. Mark a document `"private": true` if the owner wants it used as a source but kept off the boat.
+6. Fill in `setup.json` from the owner's documents, following the shipkeeper-setup skill in `$(npm root -g)/signalk-shipkeeper/skills/shipkeeper-setup/`. Its rules hold here too, and so does its table for telling an incident, a task and a service apart, in `references/incidents.md`. Where it names an MCP tool, use the matching part of `setup.json` instead. For tools that only read, use `shipkeeper-setup gaps` or the sandbox's webapp. When the equipment from the papers is in, go through the boat with the owner, system by system, as in the skill's `references/interview.md`. Mark a document `"private": true` if the owner wants it used as a source but kept off the boat.
 7. After each round of changes run `shipkeeper-setup validate` and `shipkeeper-setup populate`, and fix what they report. Run `shipkeeper-setup gaps` and ask the owner about what is missing, one question at a time. Severity comes last, in one list that the owner reviews, and after it the priority, as in the skill's `references/severity.md`.
 8. Ask the owner to look through the sandbox in the webapp, and to correct anything there. `populate` keeps their corrections.
 9. When they are happy, run `populate` once more. It should change nothing. Then run `shipkeeper-setup plan --to <address> --token-file ~/.config/shipkeeper-token`. Show the owner what the plan will do, in plain words. Run the `apply` command it prints only after the owner says yes to that plan.
@@ -67,4 +69,4 @@ For a boat that is set up already, an agent that only looks things up needs no m
 
 ## 5. Finish
 
-Report what you entered, by system: the problems that are still open, what is still missing, and what you were unsure of. Automatic task creation stays off until the owner turns it on in ShipKeeper's **Settings**. Show them where, and suggest they choose **Preview** first.
+First ask every question that is still open in your notes. Then report what you entered, by system: the problems that are still open, and what is missing because the owner didn't know it or skipped it. Automatic task creation stays off until the owner turns it on in ShipKeeper's **Settings**. Show them where, and suggest they choose **Preview** first.

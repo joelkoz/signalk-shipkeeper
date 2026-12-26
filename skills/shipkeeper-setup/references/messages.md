@@ -53,6 +53,7 @@ If a conversation supports several records, a transcript in Markdown is easier t
 
 ## Photos
 
+- **Say what you see, and ask what it is.** A photo of a leak doesn't show which fluid it is, which side of the boat, or whether it still leaks. Its file name is only a hint. If it could be a danger, ask about that first and at once, but as a question. Warn when you know.
 - Look at each one at full size. It may show a serial number, or a date and hours written on a filter. One that is stored in ShipKeeper already can be looked at with `view_document`, and a part of it in more detail.
 - Work on a copy, and leave the owner's originals as they are.
 - Convert HEIC to JPEG, because most browsers can't show HEIC.

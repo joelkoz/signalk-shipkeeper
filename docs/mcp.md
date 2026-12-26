@@ -71,9 +71,9 @@ The agent can perform these steps across multiple sessions. Each step must suppo
 
 | Stage | Capabilities required through MCP |
 |---|---|
-| Interview and discovery | Read existing configuration and generation state. Search for prior records before creating anything. Resolve ambiguous matches with the owner. |
+| Interview and discovery | Read existing configuration and generation state. Search for prior records before creating anything. Resolve ambiguous matches with the owner. Look whether another plugin on the server has a list of places and equipment, such as signalk-wiring (D119). |
 | Purchase survey | Follow the [survey workflow](setup-toolkit.md#starting-with-a-purchase-survey) to identify equipment and ask what changed after the inspection. |
-| Catalog | Create and nest systems and locations. Register models, variants and physical assemblies. Reuse existing parties, link manuals and set multiple system memberships. |
+| Catalog | Go through the boat with the owner, system by system, for equipment that no paper names (D127). Create and nest systems and locations. Register models, variants and physical assemblies. Reuse existing parties, link manuals and set multiple system memberships. |
 | Scheduling | Define each meter on the component it measures, create model recommendations, inspect auto-inherited definitions, which find their meter themselves (D84), bind by hand only schedules for a system, a location or the vessel, and add independent work. Read back newly created IDs before dependent writes. |
 | Evidence and history | Upload or link each document once. Discover existing services and attach evidence, or backfill one task at a time under D43. One invoice may support several tasks. Preserve service date and reading quality independently. |
 | Severity and priority | List the schedules, then the open tasks, that have no severity. Suggest a level with a reason for each, in one list that the owner reviews, and set only what the owner decides. Then offer to raise the priority, of the critical and major open tasks first and of the critical schedules in a question of its own (D107). Overdue major work from a schedule rises by itself (D125). |

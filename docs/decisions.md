@@ -25,7 +25,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
 | D100–D111 | Searching, notes and links on equipment, and MCP for agents |
-| D112–D125 | Texts with versions, incidents, sections that close, optional wiring records, names beside IDs, counts that say what they leave out, corrections of finished work, the roots of the task list, automatic tasks in Settings, and raising the priority of overdue work |
+| D112–D127 | Texts with versions, incidents, sections that close, optional wiring records, names beside IDs, counts that say what they leave out, corrections of finished work, the roots of the task list, automatic tasks in Settings, raising the priority of overdue work, a panel beside the chart, and what an agent asks during a setup |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -1647,6 +1647,12 @@ A would turn a recommendation into a requirement. C would keep something useful 
 - **The result of a replacement says what to do about links that were left behind,** whatever they lead to. D110 stays: none is copied unasked. But an agent can replace a simple unit without reading the review, and then had only a bare list.
 - **An answer about a device without a link does not list units with a similar name.** The case that suggested it was a link that nobody had entered. The answer already says to search by name.
 
+**Changed on December 26, 2026,** after an owner went through a setup with a fresh agent. The wiring question was to come after the equipment. The agent never asked it. It would have been too late, too: signalk-wiring has a list of zones, and the owner's locations had once been taken from it.
+
+- **An agent looks for wiring records before it proposes systems and locations.** Zones are proposed as the first locations, and devices as leads for equipment. The owner chooses from both, because a device can be gone, and most fuses and studs are nothing to maintain.
+- **It looks on the owner's server,** not in the private copy, which never has the plugin.
+- **Only the recommendation still waits until the equipment is in.** Nothing else changes: ShipKeeper needs no wiring records.
+
 ## D120 · Reading a record without looking up its IDs (accepted)
 
 Settled with the owner on December 25, 2026, after an agent tried the MCP server without knowing the source. It amends D105, D109 and D116.
@@ -1845,6 +1851,27 @@ The rest was settled during implementation:
 - **The window says what it can't do.** Downloads, browser tabs and PDFs are blocked in the sandbox. Before it leaves a page with entries, it asks in the page itself, because the browser's own question is blocked too.
 - **Schema version 10** adds when the status of an incident last changed. It is unknown for changes from before.
 
+## D127 · What an agent asks during a setup (accepted)
+
+Settled with the owner on December 26, 2026. The owner had taken the part of a new owner, with sixteen papers and an agent that knew only the setup guide. Every record that the agent entered agreed with the papers. What was missing was what it had not asked: it had no question about equipment that no paper names, left four systems empty, listed a fuel filter for one engine only, and wrote some doubts into notes without asking about them.
+
+**Question.** When is the interview over?
+
+- A. When everything in the papers is entered, with a list of what is still missing. (until now, as the agent read the guide)
+- **B. When the owner has gone through the boat with the agent and has heard every open question.** (chosen)
+
+Papers show what broke or was paid for. Equipment that has worked quietly for years is in none of them, and neither is a life raft that expires next month.
+
+**Decision.** The setup skill has these as steps, and not only as advice:
+
+- **Go through the boat, system by system,** once the equipment from the papers is in. The skill lists what boats usually have. The owner can skip a system, but one that is empty has to be asked about.
+- **Think in pairs.** What the papers name on one side is asked about on the other.
+- **Use the owner's names** for spaces and units, and not those of an invoice.
+- **Ask every open question before the report,** also a doubt that is written in a note. “Still missing” is for what the owner didn't know or skipped.
+- **Say what a photo shows, and ask what it is.** The agent took a leak of transmission fluid for sea water and warned about it more than once. A possible danger is asked about first and at once, but as a question.
+
+An agent still asks one question at a time, and takes “don't know” for an answer. A setup takes longer this way. The owner preferred that to records that look complete and are not.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity and then set the priority, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as a place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, D116 says what an agent may write about them without asking, D117 previews texts and images on the page of their document, D118 lets the sections that list records be closed and leaves the retired subcomponents of a unit out until asked, D119 makes sure that nothing assumes the owner has wiring records, D120 names what the IDs in a record stand for and gives all notes of an incident at once, D121 has counts and totals say what they leave out, D122 lets the owner correct what finished work was for, D123 puts scheduled and one-off tasks under roots of their own, D124 brings automatic tasks back to the Settings page and lets Run Now work while they are off, D125 raises the priority of serious scheduled work that stays overdue, and D126 puts tasks and incidents beside the chart. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity and then set the priority, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as a place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, D116 says what an agent may write about them without asking, D117 previews texts and images on the page of their document, D118 lets the sections that list records be closed and leaves the retired subcomponents of a unit out until asked, D119 makes sure that nothing assumes the owner has wiring records, D120 names what the IDs in a record stand for and gives all notes of an incident at once, D121 has counts and totals say what they leave out, D122 lets the owner correct what finished work was for, D123 puts scheduled and one-off tasks under roots of their own, D124 brings automatic tasks back to the Settings page and lets Run Now work while they are off, D125 raises the priority of serious scheduled work that stays overdue, D126 puts tasks and incidents beside the chart, and D127 has an agent go through the boat with the owner during a setup. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

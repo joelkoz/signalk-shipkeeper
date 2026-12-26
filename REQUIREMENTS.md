@@ -264,6 +264,8 @@ Let an agent [keep an incident](docs/mcp.md) after one yes of the owner, and hav
 
 Have the setup skill say, in one table, when something is an incident, a task or a service (D116). Never let a fault that was only found or reported become a finished service. Have an agent show the incidents it proposes before it enters them, and look for unsolved problems and for services without work before it finishes.
 
+Have the setup skill go through the boat with the owner, system by system, for equipment that no paper names, ask about both sides of a pair, and ask every open question before it reports (D127). Have it look for wiring records on the owner's server before it proposes systems and locations, and start from them where there are any (D119).
+
 Work out [what was last done](docs/webapp.md#beside-the-chart-d126) about each incident, for every client (D126). It is the latest of its start, a note, a change of its status and the completion of linked work. Notes and work count on the day they are about, or at the moment they were entered if that is the same day. A later version of a note and a change of status count when they were saved. Leave it unknown while nothing has a date. Announce the incident when linked work is completed, corrected or reopened, without making a new revision.
 
 ## Persistence and external backups (D30–D31)

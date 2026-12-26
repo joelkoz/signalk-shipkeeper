@@ -4,12 +4,26 @@ Create records in this order, because each needs the ones before it: systems and
 
 Show the owner the systems and locations before you enter equipment. They are easy to rearrange while they are only a list.
 
+- **Use the owner's names.** The name on an invoice is the yard's. Before you enter a space or unit under it, ask what the owner calls it.
 - **Systems** group equipment by what it does, and can be nested. A unit can be in several.
 - **Locations** are places aboard, and can be nested. A unit is in one. Use the most specific place you are sure of.
 - **Models** are manufacturer and model number. If two variants have different service needs, make two models and label each with `variant`.
 - **Components** are physical units. Two identical engines are one model and two components. Put a pump under its engine with `parentComponentId`.
 
 `put_component` needs a name, a location and at least one system. Everything else can come later.
+
+**Think in pairs.** With two engines, most of what one has the other has too. If the papers name a part on one side, such as an alternator or a fuel filter, ask about the other side and enter both. If an invoice doesn't say which side it was, ask that as well.
+
+## Start from wiring records
+
+If the owner's server has signalk-wiring, read its records before you propose anything: `wiringZones` and `wiringDevices` under `/signalk/v2/api/resources/`.
+
+- **Zones are places aboard.** Propose them as the first locations, under the names they have. They have no order, so ask which is inside which, and what is missing.
+- **Devices are leads for equipment.** Each has a name and a type, and often its zone and its make. Propose those that someone services, replaces or looks up, such as batteries, chargers, inverters, pumps, air conditioners and instruments. Leave out what only carries or protects a current, such as single fuses, studs and terminals, unless there is something to keep about it.
+- **Show the list and let the owner choose.** A device in the wiring records may be gone, and what has no wire is not in them, such as a life raft or a seacock. So go through the boat all the same.
+- **Link each unit to its device when you enter it,** as described under “Notes worth keeping”.
+
+Another list, a spreadsheet or a diagram is used in the same way, only without links.
 
 ## Notes worth keeping
 
