@@ -57,8 +57,11 @@ These terms build on each other, so read them in order.
 **Schedule.** Keeps track of when a job is next due on one component. When a component has a model, it gets a schedule for each of the model's recommendations by itself. You can also make your own schedule for one component, a system, a location or the whole boat. A schedule works out the next due date or meter reading from the last time the job was done.
 *Example:* The port engine's oil change was last done at 4,750 hours, so it is next due at 5,000 hours.
 
-**Task.** One piece of work to do: a list item you finish, with the date, the meter reading and who did it. When a schedule comes due, it creates a task. You can also add one-off tasks yourself, such as a repair. A finished task becomes part of the history.
+**Task.** One piece of work to do: a list item you finish, with the date, the meter reading and who did it. When a schedule comes due, it creates a task. You can also add one-off tasks yourself, such as a repair. Once it is finished, a task is called a service.
 *Example:* "Change engine oil and filter on the port engine, due at 5,000 hours." When it is done, you record 4,995 hours and the oil you used.
+
+**Service.** A finished task. It is the same record, now with the date it was done, the meter reading, who did it and what it cost. All services together are the boat's **History**. You get one by completing a task. For work that was never on your task list, such as a repair from before you used ShipKeeper, enter it with **Record past service** on the **History** tab.
+*Example:* "Change engine oil and filter," done on May 12 at 4,995 hours by Harbor Yard for $310.50.
 
 **Incident.** Something that went wrong, and how you worked it out. A task is something to do, and an incident is something that happened. Use one when something has gone wrong and you don't know yet what needs to be fixed. It names the components, systems and locations involved, and can hold one or more timestamped notes: what you measured, what you ruled out, and the cause once you know it. The repairs are tasks linked to it, so one incident can lead to several tasks, or to none. It stays open until you close it, and you can keep watching it for a while to see whether the repair holds.
 *Example:* "Port engine overheated under way." The notes may say the thermostat tested good and the raw-water flow was weak. The cause was a worn impeller, and "Replace the raw-water impeller" is the task that fixed it.
