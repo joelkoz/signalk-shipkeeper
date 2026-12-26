@@ -14,6 +14,18 @@ Give each document a `type` that is in use, if one fits. `list_documents` shows 
 
 Keep a list of every file and what became of it: used, duplicate, or left out and why. It shows that nothing was missed, and a later session can continue from it.
 
+## Scans and drawings
+
+An agent that looks something up in ShipKeeper reads the text of a PDF. On a page that was only scanned there is none, so a search finds nothing there, and `view_document` shows photos and drawings but no pages of a PDF. Settle this before the upload, because a stored PDF can't be replaced.
+
+- **Find the scans.** A page is one if no text on it can be selected or copied. A stamp or page number that can be selected doesn't count. For a file that is stored already, `read_document` names the pages without text.
+- **Give them a layer of searchable text** (OCR) with whatever tool you have. Ask the owner first, once for all of them. Never send papers to an online service without a yes to that service. The pages must look the same afterwards, with none missing.
+- **Leave the original file as it is.** Work on a copy, and upload the copy. Upload the original if it has a digital signature, which the text would break.
+- **Trust the page and not the text layer** for numbers. It is there to find the page.
+- **Store a page that is mainly a drawing or a diagram as a picture too,** such as a wiring diagram, an exploded view or a hose plan. Searchable text doesn't show what is connected to what. Save it as PNG or JPEG, large enough to read the smallest writing: 300 dots per inch usually does. ShipKeeper shows at most 50 million pixels, so save a large fold-out with fewer dots, or as several pictures that overlap. Name the manual and the page in the title, such as “Engine manual, page 84: wiring diagram”, use the type `drawing`, and link it where the manual is linked. In a long manual ask the owner which ones matter, and leave out equipment that isn't aboard.
+
+If there is no tool for it, upload the paper as it is and tell the owner which ones can't be searched.
+
 ## What a survey found
 
 A survey also lists faults to correct, and dates for the life raft, EPIRB battery, fire extinguishers and flares.

@@ -1,6 +1,6 @@
 # Manuals and schedules
 
-Store the manual once with `upload_document`, or index where it is kept with `put_document`. Link it to its model with `link_document`.
+Store the manual once with `upload_document`, or index where it is kept with `put_document`. Link it to its model with `link_document`. If it is a scan, or has wiring diagrams or exploded views, follow “Scans and drawings” in `references/papers.md` before you upload it.
 
 Check the manual against the nameplate first. A survey or a parts list can name a model that is no longer aboard.
 
