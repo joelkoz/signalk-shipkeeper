@@ -202,7 +202,9 @@ describe('tasks', () => {
     for (const id of [finished, dropped]) {
       const page = await app.open(`#/tasks/${id}`)
       await block(page, 'Details').getByText(/^Due \w{3} \d+, \d{4}\s*$/).waitFor()
-      expect(await block(page, 'Details').getByText(/overdue/).count()).toBe(0)
+      // What it says about the task. The explanation of Priority, which is beside its label, speaks of overdue work in general.
+      const values = await block(page, 'Details').locator('dd').allInnerTexts()
+      expect(values.filter((v) => /overdue/i.test(v))).toEqual([])
       await page.context().close()
     }
   })
@@ -566,7 +568,7 @@ describe('automatic tasks', () => {
       await route.fulfill({ response, json: { ...(await response.json()), total: 500 } })
     })
     await page.getByRole('button', { name: 'Past runs section' }).click()
-    await page.getByLabel('Days').fill('7')
+    await page.getByLabel('Days', { exact: true }).fill('7')
     await page.getByText(/Saving deletes any others older than 7 days/).waitFor()
     expect(await page.getByText(/at least 0/).count()).toBe(0)
     await page.context().close()

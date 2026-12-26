@@ -259,6 +259,8 @@ it('D99: picks and exports with the keyboard alone', async () => {
   const page = await open('desktop')
   await page.getByRole('button', { name: 'Export', exact: true }).focus()
   await page.keyboard.press('Enter')
+  // The dialog takes the focus shortly after it opens, and would take it back from the choices.
+  await settles(() => dialog(page).evaluate((e) => e.contains(document.activeElement))).toBe(true)
   await dialog(page).getByRole('radio', { name: /^Entire history/ }).focus()
   // The arrow keys go through the choices without leaving the dialog.
   await page.keyboard.press('ArrowDown')
