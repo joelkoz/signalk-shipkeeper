@@ -33,7 +33,7 @@ const NEWEST = 10
 const RUNS = 'runs'
 const idOf = (run: Result<'listGenerationRuns'>['items'][number]) => run.id
 
-/** Every run that is kept, and for how long (D71). Closed at first, and nothing but the count is read until it is opened (D124). */
+/** The last part of Automatic tasks: every run that is kept, and for how long (D71). Closed at first, and nothing but the count is read until it is opened (D124). */
 export function PastRuns({ settings }: { settings: GenerationStatus['settings'] }) {
   const closed = useClosed(FOLD)
   const count = useOperation('listGenerationRuns', { page: 1, pageSize: 1 })
@@ -44,7 +44,7 @@ export function PastRuns({ settings }: { settings: GenerationStatus['settings'] 
   useArrival(box, !list.query.isPending)
   return (
     <div ref={box}>
-      <Panel title="Past runs" count={count.data?.total} flush fold={FOLD} problem={<><QueryProblem query={count} what="past runs" /><SaveNotice save={save} /></>}>
+      <Panel title="Past runs" count={count.data?.total} flush part fold={FOLD} problem={<><QueryProblem query={count} what="past runs" /><SaveNotice save={save} /></>}>
         <Retention settings={settings} save={save} />
         <QueryState query={list.query} what="past runs">
           {({ items }) =>
@@ -129,7 +129,7 @@ function Retention({ settings, save }: { settings: GenerationStatus['settings'];
   const note = 'Only these summaries expire. Tasks, service history and meter readings are kept.'
   return (
     <section className={classes.retention} aria-labelledby={id}>
-      <Title order={3} size="h4" mb="sm" id={id}>How long to keep runs</Title>
+      <Title order={4} size="h5" mb="sm" id={id}>How long to keep runs</Title>
       {!canWrite ? <Text>{settings.retentionDays} days. {note}</Text> : (
         <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => draft.form.reset()} action="Save" blocked={!changed || (shorter && old === undefined && !runs.error)}>
           <NumberInput label="Days" size="md" maw={200} min={1} allowDecimal={false} allowNegative={false} {...draft.form.getInputProps('retentionDays')} />

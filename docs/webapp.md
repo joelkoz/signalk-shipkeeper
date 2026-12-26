@@ -122,7 +122,7 @@ On the page of a record, every section that can list any number of records can b
 | Incident | Still to do, Notes and repairs, Documents |
 | Document | Used by |
 | Person or organization | Assigned tasks, Services done, Documents |
-| Settings | Past runs |
+| Settings | Past runs, within Automatic tasks |
 
 - All start open, except **Past runs** (D124). The browser remembers which are closed, for each kind of page: closing **Documents** on a task closes it on every task, and not on a unit. A system and a location count as one kind.
 - A closed section keeps its heading, its count, the link in its heading and the action beside it. It still says what could not be loaded, and how a change made in it ended.
@@ -459,11 +459,11 @@ If the server date changes during editing, preserve the selected service date an
 
 ## Automatic tasks in Settings (D124)
 
-Settings has, in this order, **Appearance**, **Automatic tasks**, **Past runs**, **AI agents (MCP)** and **About**. Automatic tasks has the warning about a failure (D72), the switch with what it does, the last successful check, **Preview**, **Run now** and **Raise the priority of overdue tasks** (D125). There is no other page for it. Its old address, `#/settings/generation`, leads to Settings.
+Settings has, in this order, **Appearance**, **Automatic tasks**, **AI agents (MCP)** and **About**. Automatic tasks has the warning about a failure (D72), the switch with what it does, the last successful check, **Preview**, **Run now**, **Raise the priority of overdue tasks** (D125) and, as its last part, **Past runs**. There is no other page for it. Its old address, `#/settings/generation`, leads to Settings.
 
 What a preview found, and what a run did, opens in a dialog that is titled **Preview** or **Result**. So does the run that turning the switch on starts. On a phone the dialog fills the screen. It scrolls inside, closes with Escape and its button, and gives the focus back to what opened it. Its links lead to schedules and tasks, and Back from there returns to Settings.
 
-**Past runs** starts closed, and the browser remembers when someone opened it (D118). While it is closed only the number of runs is read. **See past runs** on the dashboard, and the way up from a run that was opened from a bookmark, lead to `#/settings?show=runs`, which opens the section and scrolls to it. Whoever looked at a run and goes back finds Settings as they left it.
+**Past runs** looks like a part of that group, with a heading one level below it, and not like a section of the page. It starts closed, and the browser remembers when someone opened it (D118). While it is closed only the number of runs is read. **See past runs** on the dashboard, and the way up from a run that was opened from a bookmark, lead to `#/settings?show=runs`, which opens the section and scrolls to it. Whoever looked at a run and goes back finds Settings as they left it.
 
 **Raise the priority of overdue tasks** takes a number of days, and is saved like how long runs are kept. An empty field shows **Never**. Refuse 0 with a message beside the field, and never turn it into 1. Say in one sentence which tasks it is about. An account that may only read sees the number.
 

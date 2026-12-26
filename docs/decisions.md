@@ -1757,7 +1757,9 @@ The rest was settled during implementation:
 
 Asked for by the owner on December 26, 2026. The switch, **Preview** and **Run now** had been on the main Settings page and then moved to a page of their own, which only a **Change** button led to.
 
-**Decision.** All of it is [back on the main Settings page](webapp.md#automatic-tasks-in-settings-d124), and the separate page is gone. **Preview** and **Run now** do not depend on the switch, which changes D70. The preview opens in a dialog. **Past runs** is a section that can be closed, and starts closed.
+**Decision.** All of it is [back on the main Settings page](webapp.md#automatic-tasks-in-settings-d124), and the separate page is gone. **Preview** and **Run now** do not depend on the switch, which changes D70. The preview opens in a dialog. **Past runs** can be closed, and starts closed.
+
+**Past runs** was at first a section of its own below **Automatic tasks**, where the owner nearly missed it. At their request it became the last part of that group on the same day.
 
 The owner said the same day what the switch is for: whether the run after midnight starts by itself, without anyone pressing **Run now**. It never decides whether the meters are read. **Run now** does everything that the run after midnight does.
 
@@ -1774,7 +1776,7 @@ The rest was chosen while building it:
 - **The webapp asks first while they are off,** if the run would add anything to the task list. It reads the meters, counts, and says how many tasks there will be, that automatic tasks stay off, and that past service should be entered first. On a new boat one click could otherwise create a hundred tasks for work that was done long ago (D36). If nothing would be added it just runs, unless a meter is still missing, whose reading could change that. While they are on, it never asks.
 - **The server asks nothing.** An agent is told to run it only when the owner wants that, after reading the meters and saying what the preview counts. Until now the refusal protected a boat whose records are still being entered. The setup toolkit never starts a run.
 - **The results of a run, and of turning the switch on, open in the same dialog** as the preview. The Settings page stays short.
-- **How long runs are kept is in Past runs,** above the list. The section shows the newest 10, and more only with a button, because other settings come after it. Nothing but the number of runs is read while it is closed.
+- **How long runs are kept is in Past runs,** above the list. The section shows the newest 10, and more only with a button, because other settings come after the group. Nothing but the number of runs is read while it is closed.
 - **A link to the past runs opens the section and goes there,** such as **See past runs** in the warning. The address of the old page leads to Settings.
 
 ## D125 · Raising the priority of overdue work (accepted)

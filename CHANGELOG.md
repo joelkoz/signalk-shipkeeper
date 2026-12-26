@@ -11,7 +11,7 @@ First version.
 - Meters read from Signal K or by hand, kept on the equipment they measure, with support for replaced counters. Schedules find their equipment's meter themselves, and a replaced unit's meters move to its replacement
 - Tasks that ask for the reading of any meter, and reminders to read a meter by hand
 - Schedules listed by rule, with a model's recommendation once and every unit beneath it
-- Automatic tasks are switched on, previewed and run in Settings, with the past runs in a section there. **Run now** also works while they are off, and then says first how many tasks it creates
+- Automatic tasks are switched on, previewed and run in Settings, which also lists the past runs. **Run now** also works while they are off, and then says first how many tasks it creates
 - Scheduled tasks that are critical or major go from Normal to High priority once they have been overdue for more than 30 days, or as many as you set. The task says so, and you can set it back
 - Work list with jobs, steps and automatic scheduled tasks, scheduled and one-off work each under a heading of its own
 - Service history with jobs and their steps, documents, costs and exports to CSV, PDF and ZIP, of everything, what the filters find or the services you pick. Documents can be found by text, type and who they are from. Markdown documents, images and PDFs can be viewed in the app, and a Markdown document can link to records and show uploaded images

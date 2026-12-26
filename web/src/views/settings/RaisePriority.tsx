@@ -31,7 +31,7 @@ export function RaisePriority({ settings }: { settings: GenerationStatus['settin
   }
   return (
     <section className={classes.raise} aria-labelledby={id}>
-      <Title order={3} size="h4" mb="sm" id={id}>Raise the priority of overdue tasks</Title>
+      <Title order={3} mb="sm" id={id}>Raise the priority of overdue tasks</Title>
       {!canWrite ? <Text>{stored === null ? 'Never.' : `After ${daysText(stored)}. ${WHAT}`}</Text> : (
         <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => draft.form.reset()} action="Save" blocked={draft.form.values.raisePriorityAfterDays === (stored ?? '')}>
           {/* A 0 stays, and is refused. Turned into 1 by itself, it would raise tasks after a day for someone who wants none raised. */}

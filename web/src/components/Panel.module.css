@@ -4,6 +4,14 @@
   border-radius: var(--mantine-radius-sm);
   min-width: 0;
 }
+/* Over the padding of the panel it ends, so that its line and its rows run to the edges. */
+.part {
+  margin-inline: calc(-1 * var(--mantine-spacing-md));
+  margin-bottom: calc(-1 * var(--mantine-spacing-md));
+  background: none;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
 /* Passes the height it is given on to a ListBody inside it. */
 .fill {
   display: flex;

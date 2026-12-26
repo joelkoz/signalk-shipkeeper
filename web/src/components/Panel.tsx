@@ -27,6 +27,8 @@ export interface PanelProps {
    * someone typed or opened in it is still there afterwards, and an upload goes on.
    */
   fold?: string
+  /** For the last part of another Panel, below a line. Its heading is one level lower, and a list in it still runs to the edges. */
+  part?: boolean
   /** What could not be loaded, if anything. Shown while the section is closed, as its content says so while it is open. */
   problem?: ReactNode
   /** What became of a change made here, and what is left to do about it, below the content. It stays when the section is closed. */
@@ -53,7 +55,7 @@ export const Shortened = ({ short, children }: { short: string; children: string
 )
 
 /** A titled block of related content. */
-export function Panel({ title, count, href, option, actions, shorten = false, flush, fill, fold, problem, notice, children }: PanelProps) {
+export function Panel({ title, count, href, option, actions, shorten = false, flush, fill, fold, part, problem, notice, children }: PanelProps) {
   const id = useId()
   const closed = useClosed(fold)
   const head = useRef<HTMLDivElement>(null)
@@ -66,7 +68,7 @@ export function Panel({ title, count, href, option, actions, shorten = false, fl
     </>
   )
   const name = title && (
-    <Title order={2} id={id}>
+    <Title order={part ? 3 : 2} id={id}>
       {href ? (
         <a href={href} className={classes.link}>
           {heading}
@@ -77,7 +79,7 @@ export function Panel({ title, count, href, option, actions, shorten = false, fl
     </Title>
   )
   return (
-    <section className={fill ? `${classes.panel} ${classes.fill}` : classes.panel} aria-labelledby={title ? id : undefined}>
+    <section className={fill ? `${classes.panel} ${classes.fill}` : part ? `${classes.panel} ${classes.part}` : classes.panel} aria-labelledby={title ? id : undefined}>
       {(title || actions) && (
         <div ref={head} className={classes.head} data-short={!fits || undefined}>
           {shorten && <span ref={ruler} className={classes.ruler} aria-hidden />}

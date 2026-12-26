@@ -12,6 +12,7 @@ import { useBackToButton } from '../../components/SectionAction'
 import { formatInstant, formatMoment } from '../../lib/dates'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
+import { PastRuns } from './PastRuns'
 import { RaisePriority } from './RaisePriority'
 import { RunResult } from './RunResult'
 import classes from './Settings.module.css'
@@ -23,7 +24,7 @@ type Shown = { kind: 'preview'; result: Result<'previewGeneration'> } | { kind: 
 /** "12:05 AM", in the way this device writes times. */
 const clock = (time: string) => new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`2000-01-01T${time}:00Z`))
 
-/** The switch, checking by hand, and an unresolved failure (D36, D69, D70, D72, D73, D124). */
+/** The switch, checking by hand, an unresolved failure, and what earlier checks did (D36, D69, D70, D71, D72, D73, D124). */
 export function AutomaticTasks({ status }: { status: GenerationStatus }) {
   const { settings, lastSuccessAt } = status
   const { enabled } = settings
@@ -91,6 +92,7 @@ export function AutomaticTasks({ status }: { status: GenerationStatus }) {
         <SaveNotice save={save} />
         {failed && <Alert color="red" title={failed.title} role="alert">{explain(failed.error)}</Alert>}
         <RaisePriority settings={settings} />
+        <PastRuns settings={settings} />
       </Stack>
       <Checked
         shown={shown} automatic={enabled}

@@ -401,7 +401,7 @@ it.each(ALL)('D71, D94, D124: shows more runs only when asked, to the oldest one
   await app.api.ok('runGeneration')
   await manyRuns(230)
   const page = await app.open('#/settings', { size })
-  await region(page, /^Past runs/).getByRole('heading', { level: 2 }).waitFor()
+  await region(page, /^Past runs/).getByRole('heading', { level: 3 }).waitFor()
   await openRuns(page)
   expect(await rows(page).count()).toBe(10)
   // What comes after them can be reached: nothing loads because of scrolling.
@@ -587,7 +587,10 @@ it.each(ALL)('D124: keeps past runs closed and unread until someone opens them, 
   page.on('request', (q) => void (q.url().includes('/generation/runs') && asked.push(new URL(q.url()).searchParams.get('pageSize')!)))
   await page.reload()
   await region(page, 'About').getByText('Time zone aboard').waitFor()
-  expect(await page.locator('main h2').allInnerTexts()).toEqual(['Appearance', 'Automatic tasks', expect.stringMatching(/^Past runs\s*\d+$/), 'AI agents (MCP)', 'About'])
+  expect(await page.locator('main h2').allInnerTexts()).toEqual(['Appearance', 'Automatic tasks', 'AI agents (MCP)', 'About'])
+  // The last part of the group, and not a section of the page.
+  const parts = region(page, 'Automatic tasks').getByRole('heading', { level: 3 })
+  expect(await parts.allInnerTexts()).toEqual(['Raise the priority of overdue tasks', expect.stringMatching(/^Past runs\s*\d+$/)])
   expect(await past(page).getAttribute('aria-expanded')).toBe('false')
   expect([await rows(page).count(), await page.getByLabel('Days', { exact: true }).isVisible(), [...new Set(asked)]]).toEqual([0, false, ['1']])
   await openRuns(page)
@@ -631,7 +634,7 @@ it.each(ALL)('D124: opens past runs in view for a link to them, and Settings for
   const page = await app.open(`#/settings/generation/${run.id}`, { size })
   await page.locator('[data-up]').getByText('Past runs').click()
   await rows(page).first().waitFor()
-  const heading = region(page, /^Past runs/).getByRole('heading', { level: 2 })
+  const heading = region(page, /^Past runs/).getByRole('heading', { level: 3 })
   const top = async () => (await heading.boundingBox())!.y
   await settles(async () => (await top()) >= 0 && (await top()) < SIZES[size].height / 3).toBe(true)
   await expectNoSideScroll(page)

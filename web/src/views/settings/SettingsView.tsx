@@ -15,7 +15,6 @@ import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { AutomaticTasks } from './AutomaticTasks'
 import { settingsIntent } from './intents'
-import { PastRuns } from './PastRuns'
 import classes from './Settings.module.css'
 
 export default function SettingsView() {
@@ -37,7 +36,6 @@ export default function SettingsView() {
           {(data) => (
             <>
               <AutomaticTasks status={data} />
-              <PastRuns settings={data.settings} />
               <Agents status={data} />
               <About status={data} />
             </>
