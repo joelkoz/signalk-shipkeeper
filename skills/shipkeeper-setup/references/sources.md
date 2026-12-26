@@ -2,11 +2,11 @@
 
 Owners differ. Some file every paper, some have only email, and some have nothing. Ask about all the sources at once, before you look at any of them:
 
-> Where might your boat's history be? Pick any that apply, and tell me which ones you'd like me to help gather.
+> Where might your boat's history be? Pick any that apply, and tell me which ones you'd like me to help gather. If some of it is in your email, I can search that for you through an email connector.
 
 | Source | Help to offer |
 |---|---|
-| Email | Search it, or help the owner search. See below. |
+| Email | Search it through an email connector, or help the owner search. See below. |
 | Scanned or filed documents, on a computer or cloud drive | Ask how the owner finds a paper: by folder, by file name or in an app. Then search only there. Few people tag files, and those who do may know it only as a feature of their app. |
 | Paper, aboard or at home | Say what to scan or photograph first: surveys, invoices and nameplates |
 | Text messages with a yard or mechanic | Ask who has worked on the boat. Messages often hold dates and details that no invoice has. Explain how to save them, as in `messages.md` |
@@ -23,9 +23,9 @@ Having none of these is normal. Start with the interview and the nameplates.
 
 ## Email
 
-If much of the history is in email, saving messages one at a time takes too long. Offer these:
+If much of the history is in email, saving messages one at a time takes too long. Offer these, and recommend the first:
 
-1. **You search it,** if you have a connection to the mailbox or the owner wants to add one.
+1. **You search it, through an email connector.** That is an add-on of the owner's AI app that lets you search and read their mail, for example in Gmail or Outlook. Look at your own tools before you ask. If you have one, say which mailbox it opens. If not, offer to help the owner add one, and look up where their app has its connectors now, because menus change. The owner signs in on the mail provider's own page. The connector may work only in a new session, so update the notes file first.
 2. **Another assistant that has access searches it** and saves what it finds in a folder.
 3. **The owner searches it,** with a list of names and words from you.
 
