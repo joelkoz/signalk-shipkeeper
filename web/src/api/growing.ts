@@ -31,6 +31,8 @@ interface Options {
   keepPrevious?: boolean
   /** The largest page of the operation, if it is not the usual 500. */
   largest?: number
+  /** How many to read at first, and with each `more()`. */
+  block?: number
 }
 
 /**
@@ -38,13 +40,13 @@ interface Options {
  * no further than it had come. `start` says how far to read at first, for a list
  * that is returned to.
  */
-export function useGrowing<K extends PagedId>(id: K, args: Omit<Args<K>, Paging>, idOf: (item: Item<K>) => string, start: () => number | undefined, { enabled = true, keepPrevious, largest }: Options = {}): Growing<Result<K>> {
+export function useGrowing<K extends PagedId>(id: K, args: Omit<Args<K>, Paging>, idOf: (item: Item<K>) => string, start: () => number | undefined, { enabled = true, keepPrevious, largest, block = BLOCK }: Options = {}): Growing<Result<K>> {
   const canRead = useCanRead()
   const client = useQueryClient()
   const queryKey = ['op', id, args, 'growing']
   const listed = JSON.stringify(queryKey)
   const [want] = useState({ listed: '', count: 0 })
-  if (want.listed !== listed) Object.assign(want, { listed, count: start() ?? BLOCK })
+  if (want.listed !== listed) Object.assign(want, { listed, count: start() ?? block })
 
   const query = useQuery<Result<K>, Error>({
     queryKey,
@@ -52,8 +54,8 @@ export function useGrowing<K extends PagedId>(id: K, args: Omit<Args<K>, Paging>
       const state = client.getQueryState<Result<K>>(queryKey)
       const read = (page: number, pageSize: number) => call(id, { ...args, page, pageSize } as unknown as Args<K>, { signal }) as Promise<Result<K> & Page>
       const loaded = state?.data as (Result<K> & Page) | undefined
-      const count = Math.max(want.listed === listed ? want.count : BLOCK, loaded ? counted(loaded.items) : 0)
-      return readUpTo(read, count, idOf as (item: unknown) => string, state?.isInvalidated ? undefined : loaded, largest)
+      const count = Math.max(want.listed === listed ? want.count : block, loaded ? counted(loaded.items) : 0)
+      return readUpTo(read, count, idOf as (item: unknown) => string, state?.isInvalidated ? undefined : loaded, largest, block)
     },
     enabled: canRead && enabled,
     placeholderData: keepPrevious ? (keepPreviousData as never) : undefined
@@ -68,7 +70,7 @@ export function useGrowing<K extends PagedId>(id: K, args: Omit<Args<K>, Paging>
   function more(upTo?: number) {
     const now = client.getQueryState<Page>(queryKey)
     if (!now?.data || !canRead) return
-    const count = upTo ?? counted(now.data.items) + BLOCK
+    const count = upTo ?? counted(now.data.items) + block
     // Already on its way. A refresh that goes less far starts again, so that one answer does for both.
     if (now.fetchStatus !== 'idle' && want.count >= count) return
     want.count = Math.max(want.count, count)

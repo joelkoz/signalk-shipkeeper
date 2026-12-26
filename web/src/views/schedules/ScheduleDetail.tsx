@@ -201,7 +201,7 @@ function Missing({ schedule, forecast, onStart, onMeter }: { schedule: Schedule;
     if (reason === 'conflictUnresolved') return <Anchor inherit href={link('reviewConflict', { id: schedule.id })}>Review it</Anchor>
     return null
   }
-  const reasons = forecast.reasons.filter((r) => r !== 'suspended' && r !== 'retired' && r !== 'generationDisabled')
+  const reasons = forecast.reasons.filter((r) => r !== 'suspended' && r !== 'retired')
   if (!reasons.length) return null
   return (
     <ul className={classes.reasons} aria-label="What is missing">
@@ -229,7 +229,7 @@ function NextActions({ schedule, forecast, save, offline, onNext }: { schedule: 
       ? 'This schedule is suspended, so it creates no tasks.'
       : open
         ? task?.state === 'returned' && 'Its task is back in the forecast, and returns to your task list when it is due.'
-        : due && !conflict && (generation?.settings.enabled === false ? 'No task has been created because automatic tasks are off.' : generation && 'No task has been created yet. One is created at the next check.')
+        : due && !conflict && (generation?.settings.enabled === false ? 'No task has been created yet. Automatic tasks are off, so none is created by itself.' : generation && 'No task has been created yet. One is created at the next check.')
   return (
     <Stack gap="sm" mt="sm">
       {text && <Text>{text}</Text>}

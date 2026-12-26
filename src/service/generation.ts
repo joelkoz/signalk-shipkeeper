@@ -4,7 +4,7 @@ import { addDays, dateAt } from '../domain/dates.js'
 import type { Instant, LocalDate } from '../domain/types.js'
 import type { Row } from '../storage/database.js'
 import type { Core } from './core.js'
-import { ServiceError, conflict, invalid, notFound } from './errors.js'
+import { ServiceError, invalid, notFound } from './errors.js'
 import { requireAmount } from './input.js'
 import type { EvaluationResult, Schedules } from './schedules.js'
 
@@ -210,6 +210,11 @@ export class Generation {
   #manual: Promise<RequestedRun> | null = null
   /** Set while Run Now waits for the meters. It checks every schedule after that. */
   #runFollows = false
+  /**
+   * Set after a Run Now that went on without some meters, until the reading that may still
+   * bring them is over. That also checks their schedules while generation is off (D124).
+   */
+  #isOwed = false
   /** Ends the wait of everyone who waits for the meters. */
   readonly #waiting = new Set<() => void>()
   /** Set while started. */
@@ -334,6 +339,7 @@ export class Generation {
     this.#unsubscribe = null
     this.#disarm()
     this.#reading = null
+    this.#isOwed = false
     for (const stop of this.#waiting) stop()
   }
 
@@ -463,6 +469,8 @@ export class Generation {
       })
       .finally(() => {
         if (this.#reading === reading) this.#reading = null
+        // Unless the meters are read once more, now that the history plugins have started.
+        if (this.#catchUpAt === Infinity) this.#isOwed = false
       })
     this.#reading = reading
     return reading
@@ -573,12 +581,12 @@ export class Generation {
   }
 
   /**
-   * Reads the meters, then checks every schedule (D70). Asking again meanwhile
-   * gives the same run.
+   * Reads the meters, then checks every schedule, whether or not generation is on
+   * (D70, D124). It does all that the nightly run does, but answers after 20 seconds
+   * and leaves slower meters for afterwards. Asking again meanwhile gives the same run.
    */
   async runNow(): Promise<RequestedRun> {
     this.#refuseTransaction()
-    if (!this.#enabled()) throw generationDisabled()
     this.#manual ??= this.#runManually().finally(() => (this.#manual = null))
     return this.#manual
   }
@@ -586,8 +594,9 @@ export class Generation {
   async #runManually(): Promise<RequestedRun> {
     this.#runFollows = true
     const read = await this.readMetersNow().finally(() => (this.#runFollows = false))
-    const run = this.#runVessel('manual')
-    if (!run) throw generationDisabled()
+    this.#core.write(() => this.#prune())
+    const run = this.#runVessel('manual')!
+    this.#isOwed = read.metersPending && (this.#reading !== null || this.#catchUpAt !== Infinity)
     return { ...run, ...read }
   }
 
@@ -601,17 +610,18 @@ export class Generation {
     )
     return this.evaluateDefinitions(
       bound.map((d) => d.id),
-      cause === 'offset' ? 'change' : 'meter'
+      cause === 'offset' ? 'change' : 'meter',
+      cause === 'feed' && this.#isOwed
     )
   }
 
-  /** Returns the run if one was recorded, which takes new work or a failure. */
-  evaluateDefinitions(ids: string[], trigger: 'meter' | 'change'): GenerationRun | null {
+  /** Returns the run if one was recorded, which takes new work or a failure. `asked` is for work that a Run Now left. */
+  evaluateDefinitions(ids: string[], trigger: 'meter' | 'change', asked = false): GenerationRun | null {
     this.#refuseTransaction()
-    if (!ids.length || !this.#enabled()) return null
+    if (!ids.length || !(asked || this.#enabled())) return null
     const now = this.#now()
     const run: NewRun = { id: this.#core.newId(), trigger, startedAt: now.instant, originRunId: null, attempt: 0 }
-    const result = this.#evaluate([...new Set(ids)], now)
+    const result = this.#evaluate([...new Set(ids)], now, asked)
     const worthRecording = result.details.some((d) => ['created', 'reactivated', 'failed'].includes(d.outcome))
     this.#core.write(() => {
       if (!worthRecording) return this.#settle(run.id, false, result.details, false)
@@ -621,7 +631,7 @@ export class Generation {
     return worthRecording ? this.run(run.id) : null
   }
 
-  /** Runs over the whole vessel, or returns null if there is nothing to claim. */
+  /** Runs over the whole vessel, or returns null if there is nothing to claim. There always is for one that someone asked for. */
   #runVessel(trigger: VesselTrigger, nightlyDate: LocalDate | null = null): GenerationRun | null {
     this.#refuseTransaction()
     const now = this.#now()
@@ -629,7 +639,7 @@ export class Generation {
     if (!run) return null
     let result: Evaluated
     try {
-      result = this.#evaluate(this.#definitionIds(), now)
+      result = this.#evaluate(this.#definitionIds(), now, trigger === 'manual')
     } catch (error) {
       result = { details: [], stopped: false, error: messageOf(error) }
     }
@@ -646,7 +656,7 @@ export class Generation {
    * that follows if it fails, so a crash partway through cannot lose the rest.
    */
   #claim(trigger: VesselTrigger, startedAt: Instant, nightlyDate: LocalDate | null): NewRun | null {
-    if (!this.#enabled()) return null
+    if (trigger !== 'manual' && !this.#enabled()) return null
     const run: NewRun = { id: this.#core.newId(), trigger, startedAt, originRunId: null, attempt: 0 }
     const { retry, lastNightlyDate } = this.#scheduler()
     if (trigger === 'nightly') {
@@ -663,13 +673,16 @@ export class Generation {
     return run
   }
 
-  /** Evaluates each definition in its own transaction, so one failure leaves the rest. */
-  #evaluate(ids: string[], now: { instant: Instant; date: LocalDate }): Evaluated {
+  /**
+   * Evaluates each definition in its own transaction, so one failure leaves the rest.
+   * Turning generation off stops it, unless someone asked for this run (D124).
+   */
+  #evaluate(ids: string[], now: { instant: Instant; date: LocalDate }, asked = false): Evaluated {
     const details: RunDetail[] = []
     for (const id of ids) {
       try {
         const result = this.#core.write(() => {
-          if (!this.#enabled()) return 'stopped'
+          if (!asked && !this.#enabled()) return 'stopped'
           return this.#isCurrent(id) ? this.#schedules.evaluate(id, now) : null
         })
         if (result === 'stopped') return { details, stopped: true }
@@ -891,8 +904,6 @@ export class Generation {
     return { ...summaryOf(row), ...countOutcomes(details), details }
   }
 }
-
-const generationDisabled = () => conflict('generationDisabled', 'Turn on automatic task generation first')
 
 const summaryOf = (row: Row) => ({
   id: row.id as string,

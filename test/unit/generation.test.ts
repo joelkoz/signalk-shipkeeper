@@ -495,11 +495,50 @@ describe('preview (D70)', () => {
 })
 
 describe('Run Now (D70)', () => {
-  it('is refused while generation is off, leaving no trace', async () => {
+  it('creates what is due once while generation is off, and nothing by itself after that (D124)', async () => {
     define('a')
-    await expect(generation.runNow()).rejects.toThrow(expect.objectContaining({ status: 409, code: 'generationDisabled' }))
-    expect(generation.runs().total).toBe(0)
+    define('b')
+    generation.start()
+    outcomes.set('a', 'created')
+    expect(await generation.runNow()).toMatchObject({ trigger: 'manual', outcome: 'succeeded', createdCount: 1, forecastCount: 1 })
+    expect([generation.settings().enabled, generation.status().lastSuccessAt]).toEqual([false, '2027-01-01T12:00:00.000Z'])
+    // The night, a restart, a reading and a change all leave it at that.
+    evaluated = []
+    timers.advanceTo('2027-01-03T12:00:00Z')
+    restart()
+    expect([generation.evaluateDefinitions(['a'], 'meter'), generation.evaluateDefinitions(['a'], 'change')]).toEqual([null, null])
     expect(evaluated).toEqual([])
+    expect(history()).toEqual(['12:00 manual succeeded'])
+    await generation.runNow()
+    expect(evaluated).toEqual(['a', 'b'])
+  })
+
+  it('warns after a failure while generation is off, plans no retry, and clears it with the next run (D124, D72, D73)', async () => {
+    define('a')
+    generation.start()
+    fail('a')
+    const run = await generation.runNow()
+    expect(run).toMatchObject({ outcome: 'failed', failedCount: 1 })
+    expect(generation.status()).toMatchObject({ lastSuccessAt: null, failure: { runId: run.id, vesselWide: true }, retry: null })
+    timers.advanceTo('2027-01-02T12:00:00Z')
+    expect(history()).toEqual(['12:00 manual failed'])
+    recover()
+    await generation.runNow()
+    expect(generation.status()).toMatchObject({ failure: null, retry: null })
+    expect(warnings.at(-1)).toBeNull()
+  })
+
+  it('clears a warning that was there when generation was turned off (D124, D72)', async () => {
+    define('a')
+    alreadyEnabled()
+    generation.start()
+    fail('a')
+    timers.advanceTo('2027-01-02T00:06:00Z')
+    void disable()
+    recover()
+    expect(generation.status().failure).not.toBeNull()
+    await generation.runNow()
+    expect(generation.status()).toMatchObject({ failure: null, retry: null })
   })
 
   it('leaves the nightly run where it was', async () => {
@@ -611,7 +650,13 @@ describe('outcomes', () => {
     expect((await generation.runNow()).details.map((d) => d.definitionId)).toEqual(['b'])
   })
 
-  it('stops creating work when turned off partway through (D22, D70)', async () => {
+  it.each([
+    ['stops creating work', 'the night', ['a'], { outcome: 'partial', error: expect.stringContaining('turned off') }],
+    ['goes on', 'someone who asked for it', ['a', 'b'], { outcome: 'succeeded', error: null }]
+  ])('%s when turned off partway through a run for %s (D22, D70, D124)', async (_does, who, expected, ended) => {
+    generation.start()
+    evaluated = []
+    if (who === 'the night') timers.advanceTo('2027-01-02T00:04:00Z')
     stub.evaluate.mockImplementation((id) => {
       core.touch('shipkeeperDefinitions', id)
       return evaluate(id)
@@ -620,10 +665,11 @@ describe('outcomes', () => {
       unsubscribe()
       disable()
     })
-    const run = await generation.runNow()
-    expect(run).toMatchObject({ outcome: 'partial', error: expect.stringContaining('turned off') })
-    expect(evaluated).toEqual(['a'])
-    expect(generation.status()).toEqual({ lastSuccessAt: null, failure: null, retry: null })
+    if (who === 'the night') timers.advanceTo('2027-01-02T00:06:00Z')
+    else await generation.runNow()
+    expect(generation.runs().items[0]).toMatchObject(ended)
+    expect(evaluated).toEqual(expected)
+    expect([generation.settings().enabled, generation.status()]).toMatchObject([false, { failure: null, retry: null }])
   })
 
   it('refuses to run inside a transaction, where a failure could not be undone alone (D72)', async () => {
@@ -1135,15 +1181,58 @@ describe('Run Now reads the meters first (D19, D70)', () => {
     expect(timers.pending.size).toBe(0)
   })
 
-  it('reads nothing while generation is off, and creates nothing if it is turned off meanwhile', async () => {
+  it('checks every schedule although generation is turned off while the meters are read (D124)', async () => {
     const run = generation.runNow()
-    const refused = expect(run).rejects.toThrow(refusal('generationDisabled'))
-    disable()
+    void disable()
+    outcomes.set('a', 'created')
     await finishReading()
-    await refused
-    await expect(generation.runNow()).rejects.toThrow(refusal('generationDisabled'))
-    expect(reads).toHaveLength(1)
+    expect(await run).toMatchObject({ outcome: 'succeeded', createdCount: 1, forecastCount: 1, error: null })
+    expect(evaluated).toEqual(['a', 'b'])
+  })
+
+  it('checks the schedules of slower meters when they answer while generation is off too, and of none after that (D124)', async () => {
+    void disable()
+    const run = generation.runNow()
+    timers.advanceTo('2027-01-01T12:00:20Z')
+    expect(await run).toMatchObject({ outcome: 'succeeded', forecastCount: 2, metersPending: true })
+    evaluated = []
+    outcomes.set('a', 'created')
+    // What a person enters meanwhile is no part of the run.
+    expect(generation.meterChanged('m')).toBeNull()
+    expect(generation.meterChanged('m', 'feed')).toMatchObject({ trigger: 'meter', createdCount: 1 })
+    expect(evaluated).toEqual(['a'])
+    await finishReading()
+    expect(generation.meterChanged('m', 'feed')).toBeNull()
+    expect(evaluated).toEqual(['a'])
+  })
+
+  it('forgets the slower meters when ShipKeeper stops, and starts none for a run that had them all (D124)', async () => {
+    void disable()
+    const run = generation.runNow()
+    await finishReading()
+    expect(await run).toMatchObject({ metersPending: false })
+    outcomes.set('a', 'created')
+    evaluated = []
+    expect(generation.meterChanged('m', 'feed')).toBeNull()
+    const late = generation.runNow()
+    timers.advanceTo('2027-01-01T12:00:20Z')
+    await late
+    generation.stop()
+    generation.start()
+    evaluated = evaluated.slice(2)
+    expect(generation.meterChanged('m', 'feed')).toBeNull()
     expect(evaluated).toEqual([])
+  })
+
+  it('deletes expired summaries, as the nightly run does (D124, D71)', async () => {
+    void disable()
+    const old = generation.runs().items[0]!.id
+    now += 31 * 86_400_000
+    const run = generation.runNow()
+    await tick()
+    await finishReading()
+    expect(generation.runs().items.map((r) => r.id)).toEqual([(await run).id])
+    expect(() => generation.run(old)).toThrow(refusal('notFound'))
   })
 })
 
@@ -1717,7 +1806,7 @@ describe('with real schedules', () => {
     generation = create(schedules)
   })
 
-  it('previews, refuses, enables and reuses the same task (D70, D36)', async () => {
+  it('previews, runs while off, enables and reuses the same task (D70, D36, D124)', async () => {
     annual('due', '2027-01-01')
     annual('future', '2027-06-01')
     schedules.put('unknown', {
@@ -1732,14 +1821,19 @@ describe('with real schedules', () => {
       { definitionId: 'future', outcome: 'forecast' },
       { definitionId: 'unknown', outcome: 'skipped', reasons: [expect.any(String)] }
     ])
-    await expect(generation.runNow()).rejects.toThrow(refusal('generationDisabled'))
     expect(tasks()).toEqual([])
     expect(changes).not.toHaveBeenCalled()
 
-    expect((await enable()).run).toMatchObject({ createdCount: 1, forecastCount: 1, skippedCount: 1 })
+    expect(await generation.runNow()).toMatchObject({ createdCount: 1, forecastCount: 1, skippedCount: 1 })
     const [id] = tasks()
-    expect((await generation.runNow()).details[0]).toMatchObject({ outcome: 'reused', taskId: id })
+    expect(tasks()).toHaveLength(1)
+    // Work that comes due later waits for someone, and turning generation on repeats nothing.
+    annual('later', '2027-01-01')
     expect(tasks()).toEqual([id])
+    expect((await enable()).run).toMatchObject({ createdCount: 1, reusedCount: 1, forecastCount: 1, skippedCount: 1 })
+    expect(tasks()).toHaveLength(2)
+    expect((await generation.runNow()).details[0]).toMatchObject({ outcome: 'reused', taskId: id })
+    expect(tasks()).toHaveLength(2)
   })
 
   it('creates work due at midnight in the nightly run, and keeps it after a restart (D69, D22)', () => {

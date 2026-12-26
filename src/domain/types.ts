@@ -449,7 +449,6 @@ export const REASONS = [
   'meterUnderReview',
   'conflictUnresolved',
   'suspended',
-  'retired',
-  'generationDisabled'
+  'retired'
 ] as const
 export type Reason = (typeof REASONS)[number]

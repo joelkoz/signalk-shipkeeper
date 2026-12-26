@@ -95,12 +95,12 @@ it('Run Now reads the meters from the history first, and creates the work that h
   const run = await s.request(`${PLUGIN_BASE}/generation/run`, { as: 'writer', method: 'POST', body: {} })
   expect(run).toMatchObject({ status: 200, body: { trigger: 'manual', outcome: 'succeeded', createdCount: 1, metersPending: false } })
   expect(await meter()).toMatchObject({ physicalReading: 1001 * HOUR, observedAt: '2027-03-01T16:30:12.000Z' })
-  // Refused before anything is read.
+  // The same while generation is off (D124). The task is there already.
   record({ [PATH]: [['2027-03-01T16:40:00.000Z', 1002 * HOUR]] })
   const { settings } = await get(`${PLUGIN_BASE}/generation`)
   await s.request(`${PLUGIN_BASE}/generation/settings`, { as: 'writer', method: 'POST', body: { expectedRevision: settings.revision, enabled: false } })
-  expect((await s.request(`${PLUGIN_BASE}/generation/run`, { as: 'writer', method: 'POST', body: {} })).status).toBe(409)
-  expect((await meter()).physicalReading).toBe(1001 * HOUR)
+  expect(await s.request(`${PLUGIN_BASE}/generation/run`, { as: 'writer', method: 'POST', body: {} })).toMatchObject({ status: 200, body: { outcome: 'succeeded', createdCount: 0, reusedCount: 1 } })
+  expect((await meter()).physicalReading).toBe(1002 * HOUR)
 
   // The engine ran while generation was off. A preview counts with current readings once they were asked for.
   record({ [PATH]: [['2027-03-01T16:45:00.000Z', 1003 * HOUR]] })

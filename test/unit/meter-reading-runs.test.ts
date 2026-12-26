@@ -216,6 +216,79 @@ it.each([
   expect(db.get("SELECT count(*) AS n FROM tasks WHERE state = 'pending'")!.n).toBe(3)
 })
 
+it('adds the work of a slow meter to a run while generation is off, and nothing by itself after that (D124)', async () => {
+  const [port, starboard] = [await add(PORT), await add(STARBOARD)]
+  for (const id of [port, starboard]) oil(id)
+  await advance(600)
+  const { generation } = running.services
+  const due = () => db.get("SELECT count(*) AS n FROM tasks WHERE state = 'pending'")!.n
+  history = new FakeHistory()
+  for (const path of [PORT, STARBOARD]) history.add(path, now - 60_000, 1001 * H)
+  let answer = () => {}
+  history.fail = (path) => (path === STARBOARD ? new Promise<void>((done) => (answer = done)) : undefined)
+  const waiting = generation.runNow()
+  await expect.poll(() => hours(port)).toBe(1001)
+  await advance(20)
+  expect(await waiting).toMatchObject({ trigger: 'manual', createdCount: 1, metersPending: true })
+  expect([generation.settings().enabled, due()]).toEqual([false, 1])
+  history.fail = undefined
+  await new Promise((done) => setTimeout(done, 150))
+  answer()
+  await expect.poll(() => [hours(starboard), due()]).toEqual([1001, 2])
+  // The nights go on reading, and create nothing.
+  oil(port)
+  await advance(86_400)
+  await expect.poll(() => db.get('SELECT last_reading_date AS d FROM scheduler')!.d).toBe('2027-01-16')
+  expect(due()).toBe(2)
+})
+
+it('adds the work of a run in the first two minutes with the late reading, also while generation is off (D124)', async () => {
+  const port = await add(PORT)
+  oil(port)
+  await advance(30)
+  expect(await running.services.generation.runNow()).toMatchObject({ createdCount: 0, metersPending: true })
+  history = new FakeHistory()
+  history.add(PORT, START - 60_000, 1001 * H)
+  await advance(90)
+  expect(hours(port)).toBe(1001)
+  expect(running.services.generation.runs().items.map((r) => [r.trigger, r.createdCount])).toEqual([['meter', 1], ['manual', 0]])
+})
+
+it('creates nothing by itself for a meter without a reading, once a run while generation is off has looked for one (D124)', async () => {
+  const port = await add(PORT)
+  oil(port)
+  await advance(600)
+  const { generation } = running.services
+  expect(await generation.runNow()).toMatchObject({ createdCount: 0, metersPending: true })
+  await advance(60)
+  // The engine is started.
+  deliver(PORT, 1001)
+  await expect.poll(() => hours(port)).toBe(1001)
+  expect(generation.runs().items.map((r) => r.trigger)).toEqual(['manual'])
+  expect(await generation.runNow()).toMatchObject({ createdCount: 1, metersPending: false })
+})
+
+it('waits for the late reading after a startup too, if the one that a run began while generation is off finds nothing (D124)', async () => {
+  const port = await add(PORT)
+  oil(port)
+  stop()
+  history = new FakeHistory()
+  history.add(PORT, START - 60_000, 1001 * H)
+  // The reading that the run begins tries the meter twice, and fails both times.
+  let [asked, give] = [0, () => {}]
+  history.fail = () => (++asked > 2 ? undefined : new Promise<void>((_, fail) => (give = () => fail(new Error('Not started yet')))))
+  start()
+  await advance(110)
+  const run = running.services.generation.runNow()
+  await advance(20)
+  expect(await run).toMatchObject({ createdCount: 0, metersPending: true })
+  await expect.poll(() => asked).toBe(2)
+  give()
+  await expect.poll(() => hours(port)).toBe(1001)
+  expect(running.services.generation.runs().items.map((r) => [r.trigger, r.createdCount])).toEqual([['meter', 1], ['manual', 0]])
+  problems = []
+})
+
 it('uses what Signal K shows when no history answers', async () => {
   const id = await add(PORT)
   oil(id)

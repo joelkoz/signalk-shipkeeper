@@ -148,8 +148,8 @@ function Ready({ items }: { items: UpcomingItem[] }) {
             ? 'The last check for due tasks failed, so some are missing. '
             : generation.settings.enabled
               ? 'A task is created at the next check, unless something below needs your attention first. '
-              : 'Automatic tasks are off, so nothing is created until you turn them on. You can also create a task yourself. '}
-          <Anchor inherit href={link('generation')}>Open the setting</Anchor>
+              : 'Automatic tasks are off, so nothing is created by itself. Turn them on or choose Run now in Settings, or create a task here. '}
+          <Anchor inherit href={link('settings')}>Open Settings</Anchor>
         </Alert>
       )}
       <SaveNotice save={save} />

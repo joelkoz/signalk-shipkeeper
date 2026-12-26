@@ -534,7 +534,7 @@ export const OPERATIONS: Operation[] = [
     id: 'readMeters', method: 'post', path: '/meters/read', access: 'write', tag: 'Meters',
     summary: 'Read every meter connected to Signal K now, and store the readings. Safe to repeat.',
     description:
-      'Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.',
+      'Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, or to run it while it is off, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.',
     response: obj({
       metersPending: bool('True if some of them could not be read, or not in time, or have never had a reading. A reading that arrives later is stored too.')
     }),
@@ -1048,8 +1048,8 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'runGeneration', method: 'post', path: '/generation/run', access: 'write', tag: 'Generation',
-    summary: 'Read the meters connected to Signal K, then evaluate every schedule. Refused while generation is off. Safe to repeat.',
-    description: 'Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.',
+    summary: 'Read the meters connected to Signal K, then evaluate every schedule and create the tasks that are due, also while generation is off. Safe to repeat.',
+    description: 'While generation is off, run it only when the owner asks. First call readMeters and previewGeneration, and tell them how many tasks it creates. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.',
     response: ref('GenerationRun'),
     agent: { page: 'details', brief: { details: 'runDetail' }, rest: 'getGenerationRun' },
     run: ({ services }) => services.generation.runNow()

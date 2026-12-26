@@ -151,7 +151,7 @@ describe('on a secured server', () => {
     expect((await agent.call('list_service_history', { componentId: ids.port })).total).toBe(1)
   })
 
-  it('previews, refuses to run while off, then creates only port work when turned on', async () => {
+  it('previews, creates only port work with a run while off, and repeats nothing when turned on', async () => {
     for (const side of ['port', 'starboard']) {
       await agent.call('record_reading', {
         requestId: randomUUID(), meterId: ids[`${side}Meter`], physicalReading: 1025 * HOUR, observedAt: new Date().toISOString()
@@ -162,8 +162,9 @@ describe('on a secured server', () => {
     expect(await agent.call('read_meters')).toEqual({ metersPending: expect.any(Boolean) })
     expect(await agent.call('preview_generation')).toMatchObject({ createdCount: 1, forecastCount: 1 })
     expect((await agent.call('list_outstanding_tasks')).total).toBe(0)
-    expect((await agent.refusal('run_generation')).code).toBe('generationDisabled')
+    expect(await agent.call('run_generation')).toMatchObject({ createdCount: 1, forecastCount: 1 })
     const { settings } = await agent.call('get_generation_status')
+    expect(settings.enabled).toBe(false)
     await agent.call('update_generation_settings', { expectedRevision: settings.revision, enabled: true })
     const { items } = await agent.call('list_outstanding_tasks')
     expect(items.map((i: any) => i.targetName)).toEqual(['Port Engine'])

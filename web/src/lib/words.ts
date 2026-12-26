@@ -35,8 +35,7 @@ export const REASON: Record<Forecast['reasons'][number] | 'serviceReadingUnderRe
   meterUnderReview: 'A lower meter reading needs review',
   conflictUnresolved: 'A past service needs review',
   suspended: 'Suspended',
-  retired: 'Retired',
-  generationDisabled: 'Automatic tasks are off'
+  retired: 'Retired'
 }
 
 export const options = <K extends string>(words: Record<K, string>, extra: { value: string; label: string }[] = []) => [

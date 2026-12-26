@@ -37,9 +37,11 @@ export function SectionMenu({ label, disabled, ref, children }: Named & { disabl
  * is only there while it is open. Call `back` when it goes. Someone who has done anything else by
  * then stays where they are.
  */
-export function useBackToButton() {
-  const button = useRef<HTMLButtonElement>(null)
+export function useBackToButton<T extends HTMLButtonElement | HTMLInputElement = HTMLButtonElement>() {
+  const button = useRef<T>(null)
   const wanted = useRef(false)
+  // Often nothing else changes, as when a question was answered with no.
+  const [, look] = useState(0)
   useEffect(() => {
     const drop = () => void (wanted.current = false)
     for (const event of ['pointerdown', 'keydown']) window.addEventListener(event, drop, true)
@@ -55,7 +57,13 @@ export function useBackToButton() {
     // A question about closing the dialog still has the focus while it fades out.
     if (at === document.body || at?.closest('[role=dialog]')) button.current.focus({ preventScroll: true })
   })
-  return { button, back: () => void (wanted.current = true) }
+  return {
+    button,
+    back() {
+      wanted.current = true
+      look((n) => n + 1)
+    }
+  }
 }
 
 /**

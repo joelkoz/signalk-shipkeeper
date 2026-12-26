@@ -1,10 +1,9 @@
 import { Alert, Button, Stack, Switch, Text } from '@mantine/core'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOperation } from '../../api/queries'
 import type { GenerationStatus } from '../../api/types'
 import { Appearance } from '../../app/Account'
-import { link } from '../../app/router'
-import { useVessel } from '../../app/vessel-day'
+import { link, navigate, useRoute } from '../../app/router'
 import { Facts } from '../../components/Facts'
 import { PageHeader, PageTop } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
@@ -12,13 +11,19 @@ import { SaveNotice } from '../../components/SaveNotice'
 import { QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
-import { formatMoment } from '../../lib/dates'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
+import { AutomaticTasks } from './AutomaticTasks'
 import { settingsIntent } from './intents'
+import { PastRuns } from './PastRuns'
 import classes from './Settings.module.css'
 
 export default function SettingsView() {
+  const { name } = useRoute('settings', 'generation')
+  // A bookmark of the page that automatic tasks used to have.
+  useEffect(() => {
+    if (name === 'generation') navigate(link('settings'), { replace: true })
+  }, [name])
   const status = useOperation('getGenerationStatus', {})
   return (
     <div className={classes.page}>
@@ -31,7 +36,8 @@ export default function SettingsView() {
         <QueryState query={status} what="the settings">
           {(data) => (
             <>
-              <Generation status={data} />
+              <AutomaticTasks status={data} />
+              <PastRuns settings={data.settings} />
               <Agents status={data} />
               <About status={data} />
             </>
@@ -50,24 +56,6 @@ function Theme() {
         <div style={{ maxWidth: '24rem' }}>
           <Appearance />
         </div>
-      </Stack>
-    </Panel>
-  )
-}
-
-function Generation({ status: { settings, failure, lastSuccessAt } }: { status: GenerationStatus }) {
-  const vessel = useVessel()
-  return (
-    <Panel title="Automatic tasks" actions={<Button variant="default" component="a" href={link('generation')}>Change</Button>}>
-      <Stack gap="sm" pb="xs">
-        {failure && <Text className={classes.failed}>The last check failed. Open this setting for details.</Text>}
-        <Facts
-          items={[
-            ['Status', settings.enabled ? 'On' : 'Off'],
-            ['Last successful check', vessel && (lastSuccessAt ? formatMoment(lastSuccessAt, vessel) : 'Never')],
-            ['Run history', `Kept for ${settings.retentionDays} ${settings.retentionDays === 1 ? 'day' : 'days'}`]
-          ]}
-        />
       </Stack>
     </Panel>
   )

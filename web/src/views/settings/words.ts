@@ -1,11 +1,28 @@
-import type { GenerationRun } from '../../api/types'
+import type { GenerationRun, GenerationStatus } from '../../api/types'
 
 type Counts = Pick<GenerationRun, 'createdCount' | 'reactivatedCount' | 'reusedCount' | 'forecastCount' | 'skippedCount' | 'failedCount'>
 
 /** While Run now, or turning automatic tasks on, is under way. Either waits up to 20 seconds for the meters (D70). */
 export const READING = 'Reading the meters connected to Signal K, then checking every schedule. This can take up to 20 seconds.'
-/** After a run that went on without some meters. */
-export const PENDING = 'Some meters have not been read yet, so their last known readings were used, if any. Their schedules are checked again if a new reading arrives.'
+/** After a run that went on without some meters. While automatic tasks are off, only those that the run is still waiting for check their schedules (D124). */
+export const pendingText = (automatic: boolean) =>
+  `Some meters have not been read yet, so their last known readings were used, if any. ${automatic ? 'Their schedules are checked again if a new reading arrives.' : 'If one is still being read, its schedules are checked when it answers. For any other, choose Run now again once it has a reading.'}`
+
+/** What a run would add to the task list, as the start of a sentence. */
+export function dueText({ createdCount: made, reactivatedCount: back }: Pick<Counts, 'createdCount' | 'reactivatedCount'>): string {
+  const tasks = (n: number, one: string, more: string) => `${n} ${n === 1 ? `task ${one}` : `tasks ${more}`}`
+  const parts = [made > 0 && `${tasks(made, 'is', 'are')} created now`, back > 0 && `${tasks(back, 'comes', 'come')} back to the task list`]
+  return parts.filter(Boolean).join(' and ') || 'No tasks are due now'
+}
+
+/** What happens next after a failure, such as "Retry 2 of 3 at 12:35 AM." Null when that is only the next check (D73). */
+export function nextText({ settings, retry }: Pick<GenerationStatus, 'settings' | 'retry'>, at: (instant: string) => string): string | null {
+  // Nothing comes by itself then (D124).
+  if (!settings.enabled) return 'Automatic tasks are off, so nothing is checked again until someone chooses Run now or turns them on.'
+  if (!retry) return null
+  if (retry.nextRetryAt === null || retry.nextAttempt === null) return 'Automatic retries are used up.'
+  return `Retry ${retry.nextAttempt} of 3 at ${at(retry.nextRetryAt)}.`
+}
 
 export function triggerText({ trigger, attempt }: Pick<GenerationRun, 'trigger' | 'attempt'>): string {
   if (trigger === 'retry') return `Automatic retry ${attempt} of 3`

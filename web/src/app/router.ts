@@ -150,7 +150,9 @@ export const ROUTES = {
   incident: route('/incidents/:id', incidentSearch),
   people: route('/people', peopleSearch),
   person: route('/people/:id', peopleSearch),
-  settings: route('/settings'),
+  /** `show` opens a section that starts closed, and goes there. */
+  settings: route('/settings', { show: oneOf(['runs']) }),
+  /** Automatic tasks had a page of their own until December 26, 2026 (D124). It leads to the settings. */
   generation: route('/settings/generation'),
   generationRun: route('/settings/generation/:id')
 } as const

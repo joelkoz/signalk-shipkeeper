@@ -55,6 +55,13 @@ describe('credentials', () => {
   })
 })
 
+it('never starts a run, and never turns automatic tasks on, which are for the owner to ask for (D70, D124)', () => {
+  const lib = join(__dirname, '../../toolkit/lib')
+  const code = readdirSync(lib).map((file) => readFileSync(join(lib, file), 'utf8')).join('\n')
+  // It reads both of the others.
+  expect([...new Set(code.match(/\/generation[\w/]*/g))].sort()).toEqual(['/generation', '/generation/preview'])
+})
+
 describe('the workspace', () => {
   it('stays out of the package, is private, and is used by one command at a time', async () => {
     expect(() => new Workspace(join(__dirname, '..'))).toThrow(/outside the ShipKeeper package/)

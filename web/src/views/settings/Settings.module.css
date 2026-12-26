@@ -37,3 +37,8 @@
   color: var(--status-overdue);
   font-weight: 600;
 }
+/* In a section whose rows run to the edges, and apart from them. */
+.retention {
+  padding: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--line);
+}

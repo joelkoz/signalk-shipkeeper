@@ -114,7 +114,7 @@ describe('D72, D73: the generation warning', () => {
     const page = await app.open('#/more', { timezone: 'UTC' })
     await page.route('**/plugins/signalk-shipkeeper/generation', async (route) => {
       const answer = await (await route.fetch()).json()
-      await route.fulfill({ json: { ...answer, settings: { ...answer.settings, serverTimeZone: 'UTC' }, failure, retry: state } })
+      await route.fulfill({ json: { ...answer, settings: { ...answer.settings, serverTimeZone: 'UTC', enabled: true }, failure, retry: state } })
     })
     await page.reload()
     await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/`)
@@ -122,9 +122,42 @@ describe('D72, D73: the generation warning', () => {
     await alert.getByText(text).waitFor()
     await alert.getByText('Outstanding tasks may be incomplete').waitFor()
     await shot(page, 'warning')
-    expect(await alert.getByRole('link', { name: 'See past runs' }).getAttribute('href')).toBe('#/settings/generation')
+    expect(await alert.getByRole('link', { name: 'See past runs' }).getAttribute('href')).toBe('#/settings?show=runs')
     await page.context().close()
   })
+})
+
+it('D124, D72: asks before a run from the warning while automatic tasks are off, and promises no retry', async () => {
+  const { create, day, ok } = app.api
+  const id = await create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: { title: 'Rinse the watermaker', calendar: { kind: 'elapsed', interval: 1, unit: 'month' } } })
+  await ok('recordService', { definitionId: id, completion: { serviceDate: day(-60), dateQuality: 'actual' } })
+  const { settings } = await ok('getGenerationStatus')
+  expect(settings.enabled).toBe(false)
+  const { createdCount } = await ok('previewGeneration')
+  let failure: object | null = { failedAt: new Date().toISOString(), runId: randomUUID(), vesselWide: true, definitionIds: [], message: 'Some maintenance schedules could not be checked.' }
+  const page = await app.open('#/more')
+  await page.route('**/plugins/signalk-shipkeeper/generation', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), ...(failure && { failure }) } }))
+  await page.reload()
+  await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/`)
+  const alert = page.getByRole('alert').filter({ hasText: 'Task generation failed' })
+  await alert.getByText(/nothing is checked again until someone chooses Run now or turns them on/).waitFor()
+  expect(await alert.getByText(/Retry|retries/).count()).toBe(0)
+  await shot(page, 'warning-while-off')
+  const button = alert.getByRole('button', { name: 'Run now' })
+  await button.click()
+  const ask = page.getByRole('dialog', { name: 'Run now while automatic tasks are off?' })
+  await ask.getByText(`${createdCount} ${createdCount === 1 ? 'task is' : 'tasks are'} created now`).waitFor()
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await settles(() => button.evaluate((e) => e === document.activeElement)).toBe(true)
+  expect((await ok('listGenerationRuns')).items.filter((r: any) => r.trigger === 'manual')).toEqual([])
+  await button.click()
+  failure = null
+  await ask.getByRole('button', { name: 'Run now' }).click()
+  await page.getByText('Every schedule was checked.').waitFor()
+  await alert.waitFor({ state: 'hidden' })
+  await page.getByText(/no tasks are created by themselves/).waitFor()
+  expect([(await ok('getGenerationStatus')).settings.enabled, (await ok('previewGeneration')).createdCount]).toEqual([false, 0])
+  await page.context().close()
 })
 
 it('D70, D72: Run now in the warning says that it reads the meters, and what became of it', async () => {

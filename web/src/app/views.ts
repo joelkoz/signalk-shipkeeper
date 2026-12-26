@@ -26,7 +26,6 @@ const documents = view(() => import('../views/documents/DocumentsView'))
 const incidents = view(() => import('../views/incidents/IncidentsView'))
 const people = view(() => import('../views/people/PeopleView'))
 const settings = view(() => import('../views/settings/SettingsView'))
-const generation = view(() => import('../views/settings/GenerationView'))
 const generationRun = view(() => import('../views/settings/RunView'))
 
 /** Fetches every view once the first is up, so they still open if the connection drops later. */
@@ -74,6 +73,6 @@ export const VIEWS: Record<RouteName, View> = {
   people,
   person: people,
   settings,
-  generation,
+  generation: settings,
   generationRun
 }

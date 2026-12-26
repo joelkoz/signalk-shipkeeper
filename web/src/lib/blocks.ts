@@ -43,18 +43,18 @@ function join<P extends Page>(parts: P[], idOf: (item: P['items'][number]) => st
  * right already, so that only the next block has to be read. Anything else is read
  * again from the start in as few answers as possible: an answer is right in itself,
  * but between two of them an entry can move from one to the other. `largest` is the
- * most the operation gives in one.
+ * most the operation gives in one. `block` is what is read at a time, if not the usual.
  */
 export async function readUpTo<P extends Page>(
-  read: (page: number, pageSize: number) => Promise<P>, want: number, idOf: (item: P['items'][number]) => string, loaded?: P, largest = LARGEST
+  read: (page: number, pageSize: number) => Promise<P>, want: number, idOf: (item: P['items'][number]) => string, loaded?: P, largest = LARGEST, block = BLOCK
 ): Promise<P> {
   const have = loaded ? counted(loaded.items) : 0
-  if (loaded && have > 0 && have % BLOCK === 0 && want > have && want <= have + BLOCK) {
-    const { all, fits } = join([loaded, await read(have / BLOCK + 1, BLOCK)], idOf)
+  if (loaded && have > 0 && have % block === 0 && want > have && want <= have + block) {
+    const { all, fits } = join([loaded, await read(have / block + 1, block)], idOf)
     if (fits) return all
   }
   // Parts of one size, as few as possible and no larger than they have to be.
-  const size = Math.max(1, Math.ceil(want / Math.ceil(want / largest) / BLOCK)) * BLOCK
+  const size = Math.max(1, Math.ceil(want / Math.ceil(want / largest) / block)) * block
   for (let attempt = 1; ; attempt++) {
     const parts = [await read(1, size)]
     while (parts.length * size < Math.min(want, parts.at(-1)!.total)) parts.push(await read(parts.length + 1, size))

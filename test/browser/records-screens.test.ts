@@ -76,10 +76,11 @@ const SCREENS: [name: string, path: (ids: Record<string, string>) => string, rea
     await p.getByRole('button', { name: 'Save', exact: true }).waitFor()
   }],
   ['settings', () => '#/settings', (p) => p.getByText('Address for the agent').waitFor()],
-  ['generation', () => '#/settings/generation', async (p) => {
+  ['preview', () => '#/settings', async (p) => {
     await p.getByRole('button', { name: 'Preview' }).click()
     await p.getByText('Preview only. Nothing was changed.').waitFor()
-  }],
+  }, true],
+  ['past-runs', () => '#/settings?show=runs', (p) => p.getByText('How long to keep runs').waitFor()],
   ['run', (i) => `#/settings/generation/${i.run}`, (p) => p.getByRole('heading', { name: /^Skipped/ }).waitFor()]
 ]
 
@@ -117,7 +118,7 @@ it('D53: keeps the list beside an open service, and an unsaved edit through ever
 })
 
 it('D53: fits 320 pixels', async () => {
-  for (const path of ['#/history', '#/history/new', '#/documents', '#/people', '#/settings', '#/settings/generation', `#/documents/${ids.report}`]) {
+  for (const path of ['#/history', '#/history/new', '#/documents', '#/people', '#/settings', '#/settings?show=runs', `#/documents/${ids.report}`]) {
     const page = await app.open(path, { size: 'phone' })
     await page.setViewportSize({ width: 320, height: 700 })
     await page.getByRole('heading', { level: 1 }).waitFor()

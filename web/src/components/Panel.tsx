@@ -1,8 +1,7 @@
 import { ActionIcon, Title } from '@mantine/core'
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { type ReactNode, createContext, useContext, useId, useLayoutEffect, useRef } from 'react'
-import { closedSections, setClosed } from '../lib/closed-sections'
-import { useStore } from '../lib/store'
+import { setClosed, useClosed } from '../lib/closed-sections'
 import classes from './Panel.module.css'
 import { useFits } from './useFits'
 
@@ -56,8 +55,7 @@ export const Shortened = ({ short, children }: { short: string; children: string
 /** A titled block of related content. */
 export function Panel({ title, count, href, option, actions, shorten = false, flush, fill, fold, problem, notice, children }: PanelProps) {
   const id = useId()
-  const names = useStore(closedSections)
-  const closed = fold !== undefined && names.has(fold)
+  const closed = useClosed(fold)
   const head = useRef<HTMLDivElement>(null)
   const ruler = useRef<HTMLSpanElement>(null)
   const fits = useFits(head, ruler, shorten)

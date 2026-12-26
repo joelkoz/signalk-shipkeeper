@@ -90,7 +90,7 @@ describe('D14: where a schedule starts', () => {
     await start()
     await page.getByRole('radio', { name: 'It is due now' }).check()
     await page.getByRole('button', { name: 'Save starting point' }).click()
-    await block(page, 'Next due').getByText('No task has been created because automatic tasks are off.').waitFor()
+    await block(page, 'Next due').getByText('No task has been created yet. Automatic tasks are off, so none is created by itself.').waitFor()
 
     await start()
     await page.getByRole('radio', { name: 'Not decided yet' }).check()

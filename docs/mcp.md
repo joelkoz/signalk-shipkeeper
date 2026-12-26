@@ -18,7 +18,7 @@ Enable MCP when ShipKeeper starts, including on a fresh installation. No extra c
 
 Allow the transport to accept discovery and read calls under the server's read policy. Filter tool discovery by effective permissions and independently enforce access when a tool is invoked, including calls by name from a stale catalog. Apply the corresponding Signal K resource access checks and plugin route requirements. A read-only principal must never become a writer through an MCP POST. For a tool that is run through another one, the access of the tool that is run decides. A disabled security strategy leaves MCP operations accessible to any client that can reach the server. Explain this in installation instructions.
 
-Keep the D22 generation switch independent. Starting the adapter, loading a skill or populating equipment does not authorize automatic generation.
+Keep the D22 generation switch independent. Starting the adapter, loading a skill or populating equipment does not authorize automatic generation, nor a run while it is off (D124).
 
 ### Acceptance checks
 
@@ -102,5 +102,5 @@ Use an isolated installation with generation off, a synthetic interview transcri
 - Attach the manual to the engine model and create one recommendation. Give each engine its own hours meter. Verify exactly two inherited definitions, each bound to its own engine's meter without binding it by hand. Enter port service at 920 hours and starboard at 960 hours against the same invoice.
 - Interrupt after a successful save but before its acknowledgement. Resume using the retry identifier or a readback of the same record. Expect one invoice, two service records and zero generated tasks.
 - Change an equipment label in the setup input and rerun before activation. Verify the same component ID, schedule links, service count and invoice links. Repeat without changes and verify no extra records. Confirm an intervening manual edit is surfaced.
-- Set both meters to 1,025 hours. Before enabling generation, verify thresholds of 1,020 and 1,060 hours. With zero lead times, preview one proposed port task and a future starboard forecast. Confirm zero pending tasks and reject Run Now while disabled. Explicitly enable generation and expect only port to have pending tasks. Invoke Run Now and verify the same pending ID.
+- Set both meters to 1,025 hours. Before enabling generation, verify thresholds of 1,020 and 1,060 hours. With zero lead times, preview one proposed port task and a future starboard forecast. Confirm zero pending tasks. Invoke Run Now while generation is off and expect only port to have a pending task (D124). Explicitly enable generation, invoke Run Now again and verify the same pending ID.
 - Open the webapp and compare its catalog, document links, history and forecasts with MCP and REST. Verify unauthorized mutations fail without side effects. Exercise administrative and deletion tools against disposable test records.

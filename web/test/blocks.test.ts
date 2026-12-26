@@ -26,6 +26,16 @@ it('reads one block at first, and then only the next one', async () => {
   expect(third.items).toEqual(names(130))
 })
 
+it('reads smaller blocks for a list that starts short, and never more answers than it needs', async () => {
+  const { asked, read } = serving(names(230))
+  const few = await readUpTo(read, 10, idOf, undefined, 200, 10)
+  expect(few.items).toEqual(names(10))
+  const more = await readUpTo(read, 50, idOf, few, 200, 10)
+  expect((await readUpTo(read, 100, idOf, more, 200, 10)).items).toEqual(names(100))
+  expect((await readUpTo(read, 230, idOf, undefined, 200, 10)).items).toEqual(names(230))
+  expect(asked).toEqual([[1, 10], [1, 50], [1, 100], [1, 120], [2, 120]])
+})
+
 it('reads what was loaded again in one answer, in whole blocks', async () => {
   const { asked, read } = serving(names(131))
   expect((await readUpTo(read, 100, idOf)).items).toHaveLength(100)

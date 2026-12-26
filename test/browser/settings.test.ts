@@ -9,7 +9,7 @@ import { type App, SIZES, expectNoSideScroll, startApp } from './app.js'
 import { contrast, settles, shot } from './helpers.js'
 import type { Locator, Page } from './playwright.js'
 import { ALL, region, question } from './records.js'
-import { at, listed, row, rows, scroller, toEnd } from './scrolling.js'
+import { at, listed, row, rows, scroller } from './scrolling.js'
 
 let app: App
 const ids: Record<string, string> = {}
@@ -43,16 +43,35 @@ async function rewrite(change: (db: DatabaseSync) => void) {
   await app.signalk.start()
 }
 
+/** What a preview or a run found. It opens over the page. */
+const checked = (page: Page, name: 'Preview' | 'Result') => page.getByRole('dialog', { name, exact: true })
+async function close(page: Page) {
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await settles(() => page.getByRole('dialog').count()).toBe(0)
+}
+const toggle = (page: Page) => page.getByRole('switch', { name: 'Create tasks automatically' })
+const runNow = (page: Page) => page.getByRole('button', { name: 'Run now' })
+const past = (page: Page) => page.getByRole('button', { name: 'Past runs section' })
+/** Past runs start closed (D124). */
+async function openRuns(page: Page) {
+  await past(page).click()
+  await rows(page).first().waitFor()
+}
+/** A schedule that has come due, for which no task is created while automatic tasks are off. */
+async function dueOnce(title: string) {
+  const id = await app.api.create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: { title, calendar: { kind: 'elapsed', interval: 1, unit: 'month' } } })
+  await app.api.ok('recordService', { definitionId: id, completion: { serviceDate: app.api.day(-60), dateQuality: 'actual' } })
+}
+const isFocused = (control: Locator) => control.evaluate((e) => e === document.activeElement)
+
 it.each(ALL)('D70, D36: previews while off, turns on with the numbers shown, and runs now, on a %s', async (size) => {
   const tasksBefore = (await app.api.ok('listOutstandingTasks')).total
   const page = await app.open('#/settings', { size })
-  await page.getByRole('link', { name: 'Change' }).click()
-  expect(await page.getByRole('button', { name: 'Run now' }).isDisabled()).toBe(true)
-  await page.getByText(/Run now works once automatic tasks are on/).waitFor()
+  await page.getByText(/Run now reads .* then creates the tasks that are due now\. Automatic tasks stay off\./).waitFor()
   await page.getByText(/every night at 12:05\sAM \(/).waitFor()
   const runs = (await app.api.ok('listGenerationRuns')).total
   await page.getByRole('button', { name: 'Preview' }).click()
-  const preview = region(page, 'Preview')
+  const preview = checked(page, 'Preview')
   await preview.getByText('Preview only. Nothing was changed.').waitFor()
   const group = (name: string) => preview.getByRole('region', { name: new RegExp(`^${name}`) })
   await group(tasksBefore ? 'Already a task' : 'Would be created').getByText('Service the windlass').waitFor()
@@ -61,6 +80,7 @@ it.each(ALL)('D70, D36: previews while off, turns on with the numbers shown, and
   await expectNoSideScroll(page)
   expect((await app.api.ok('listGenerationRuns')).total).toBe(runs)
   expect((await app.api.ok('listOutstandingTasks')).total).toBe(tasksBefore)
+  await close(page)
 
   await page.getByRole('switch', { name: 'Create tasks automatically' }).click({ force: true })
   const asked = question(page)
@@ -70,13 +90,16 @@ it.each(ALL)('D70, D36: previews while off, turns on with the numbers shown, and
   expect((await status()).settings.enabled).toBe(false)
   await page.getByRole('switch', { name: 'Create tasks automatically' }).click({ force: true })
   await asked.getByRole('button', { name: 'Turn on' }).click()
-  const result = region(page, 'Result')
+  const result = checked(page, 'Result')
   await result.getByRole('region', { name: tasksBefore ? /^Already a task/ : /^Created/ }).getByText('Service the windlass').waitFor()
   expect((await status()).settings.enabled).toBe(true)
   const [task] = (await app.api.ok('listOutstandingTasks')).items
+  await close(page)
   await page.getByRole('button', { name: 'Run now' }).click()
   await result.getByRole('region', { name: /^Already a task/ }).getByRole('link', { name: /Service the windlass/ }).waitFor()
   expect((await app.api.ok('listOutstandingTasks')).items.map((i: any) => i.task.id)).toEqual([task.task.id])
+  await close(page)
+  await openRuns(page)
   await region(page, /^Past runs/).getByRole('link', { name: /^Run now/ }).first().click()
   await page.getByRole('heading', { name: 'Run now', level: 1 }).waitFor()
   await region(page, /^Skipped/).getByText('Check the anchor chain').waitFor()
@@ -88,18 +111,19 @@ it('D70: Run Now uses what is recorded at that moment, not the preview', async (
   const { create, ok, day } = app.api
   const id = await create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: { title: 'Test the horn', calendar: { kind: 'elapsed', interval: 1, unit: 'month' } } })
   await configure({ enabled: true })
-  const page = await app.open('#/settings/generation')
+  const page = await app.open('#/settings')
   await page.getByRole('button', { name: 'Preview' }).click()
-  await region(page, 'Preview').getByRole('region', { name: /^Skipped/ }).getByText('Test the horn').waitFor()
+  await checked(page, 'Preview').getByRole('region', { name: /^Skipped/ }).getByText('Test the horn').waitFor()
+  await close(page)
   await ok('recordService', { definitionId: id, completion: { serviceDate: day(), dateQuality: 'actual' } })
   await page.getByRole('button', { name: 'Run now' }).click()
-  await region(page, 'Result').getByRole('region', { name: /^Not due yet/ }).getByText('Test the horn').waitFor()
+  await checked(page, 'Result').getByRole('region', { name: /^Not due yet/ }).getByText('Test the horn').waitFor()
   await page.context().close()
 })
 
 it('D70, D19: says that the meters are read first, and which run did not wait for them all', async () => {
   await configure({ enabled: true })
-  const page = await app.open('#/settings/generation')
+  const page = await app.open('#/settings')
   await page.getByText('Run now reads the meters connected to Signal K first.').waitFor()
   let answer = () => {}
   let sent = 0
@@ -116,19 +140,22 @@ it('D70, D19: says that the meters are read first, and which run did not wait fo
   expect(await button.isDisabled()).toBe(true)
   await shot(page, 'run-now-reading')
   answer()
-  await region(page, 'Result').getByText(/^Some meters have not been read yet/).waitFor()
-  await page.getByText('Run now reads the meters connected to Signal K first.').waitFor()
+  await checked(page, 'Result').getByText(/^Some meters have not been read yet/).waitFor()
+  await checked(page, 'Result').getByText('Their schedules are checked again if a new reading arrives.').waitFor()
   await shot(page, 'run-now-pending')
+  await close(page)
+  await page.getByText('Run now reads the meters connected to Signal K first.').waitFor()
   expect(sent).toBe(1)
   await page.unroute(`**${PLUGIN_BASE}/generation/run`)
   await button.click()
-  await settles(() => region(page, 'Result').getByText(/^Some meters have not been read yet/).count()).toBe(0)
+  await checked(page, 'Result').getByText(/^Checked /).waitFor()
+  expect(await checked(page, 'Result').getByText(/^Some meters have not been read yet/).count()).toBe(0)
   await page.context().close()
 })
 
 it('D70: says so when ShipKeeper stops during a run', async () => {
   await configure({ enabled: true })
-  const page = await app.open('#/settings/generation')
+  const page = await app.open('#/settings')
   await page.route(`**${PLUGIN_BASE}/generation/run`, (route) => route.fulfill({ status: 503, json: { code: 'stopped', message: 'ShipKeeper stopped before it had read the meters' } }))
   await page.getByRole('button', { name: 'Run now' }).click()
   await page.getByRole('alert').getByText('ShipKeeper stopped before it had read the meters').waitFor()
@@ -138,7 +165,7 @@ it('D70: says so when ShipKeeper stops during a run', async () => {
 })
 
 it('D36, D70, D19: turning on reads the meters before it counts, and says which are missing', async () => {
-  const page = await app.open('#/settings/generation')
+  const page = await app.open('#/settings')
   const steps: string[] = []
   let answer = () => {}
   /** Lets the request through once the test says so, as after a slow history. */
@@ -152,12 +179,11 @@ it('D36, D70, D19: turning on reads the meters before it counts, and says which 
   await hold('/meters/read', () => ({ metersPending: true }))
   await hold('/generation/settings', (body) => ({ ...body, run: { ...body.run, metersPending: true } }))
   await page.route(`**${PLUGIN_BASE}/generation/preview`, (route) => (steps.push('preview'), route.continue()))
-  const toggle = page.getByRole('switch', { name: 'Create tasks automatically' })
   const reading = page.getByRole('status').getByText(/^Reading the meters connected to Signal K/)
-  await page.getByText(/Turning it on reads the meters connected to Signal K/).waitFor()
-  await toggle.click({ force: true })
+  await page.getByText(/^The meters connected to Signal K are read every night either way\./).waitFor()
+  await toggle(page).click({ force: true })
   await reading.waitFor()
-  expect(await toggle.isDisabled()).toBe(true)
+  expect(await toggle(page).isDisabled()).toBe(true)
   expect([steps, await question(page).count()]).toEqual([['/meters/read'], 0])
   answer()
   const asked = question(page)
@@ -168,13 +194,13 @@ it('D36, D70, D19: turning on reads the meters before it counts, and says which 
   await settles(() => steps).toEqual(['/meters/read', 'preview', '/generation/settings'])
   await shot(page, 'turn-on-reading')
   answer()
-  await region(page, 'Result').getByText(/^Some meters have not been read yet/).waitFor()
-  expect(await toggle.isChecked()).toBe(true)
+  await checked(page, 'Result').getByText(/^Some meters have not been read yet/).waitFor()
+  expect(await toggle(page).isChecked()).toBe(true)
   await page.context().close()
 })
 
 it('D36, D70: never asks about turning on, or turns on, behind the back of someone who left', async () => {
-  const page = await app.open('#/settings/generation')
+  const page = await app.open('#/settings')
   let answer = () => {}
   for (const path of ['/meters/read', '/generation/settings']) {
     await page.route(`**${PLUGIN_BASE}${path}`, async (route) => {
@@ -186,9 +212,10 @@ it('D36, D70: never asks about turning on, or turns on, behind the back of someo
     await page.getByRole('switch', { name: 'Create tasks automatically' }).click({ force: true })
     await page.getByRole('status').getByText(/^Reading the meters/).waitFor()
   }
+  const menu = (name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name })
   const leave = async () => {
-    await page.getByRole('link', { name: 'Settings' }).first().click()
-    await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
+    await menu('People').click()
+    await page.getByRole('heading', { name: 'People', level: 1 }).waitFor()
     answer()
   }
   await start()
@@ -202,8 +229,8 @@ it('D36, D70: never asks about turning on, or turns on, behind the back of someo
     await new Promise<void>((done) => (answer = done))
     await route.continue()
   })
+  await menu('Settings').click()
   await page.reload()
-  await page.getByRole('link', { name: 'Change' }).click()
   await start()
   answer()
   await settles(() => counting).toBe(true)
@@ -212,12 +239,12 @@ it('D36, D70: never asks about turning on, or turns on, behind the back of someo
   expect(await question(page).count()).toBe(0)
   // Also for someone who left and is back by then, on a page that knows nothing of it.
   await page.unroute(`**${PLUGIN_BASE}/generation/preview`)
+  await menu('Settings').click()
   await page.reload()
-  await page.getByRole('link', { name: 'Change' }).click()
   await start()
-  await page.getByRole('link', { name: 'Settings' }).first().click()
-  await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
-  await page.getByRole('link', { name: 'Change' }).click()
+  await menu('People').click()
+  await page.getByRole('heading', { name: 'People', level: 1 }).waitFor()
+  await menu('Settings').click()
   await page.getByText(/^Preview shows what would happen/).waitFor()
   answer()
   await page.getByText('Automatic tasks are still off').waitFor()
@@ -235,7 +262,7 @@ it('D36, D70: never asks about turning on, or turns on, behind the back of someo
 })
 
 it('D36, D70: stays off, and says so, when the meters cannot be read', async () => {
-  const page = await app.open('#/settings/generation')
+  const page = await app.open('#/settings')
   await page.route(`**${PLUGIN_BASE}/meters/read`, (route) => route.abort())
   await page.getByRole('switch', { name: 'Create tasks automatically' }).click({ force: true })
   const alert = page.getByRole('alert').filter({ hasText: 'Automatic tasks are still off' })
@@ -256,7 +283,7 @@ it('D36, D70: stays off, and says so, when the meters cannot be read', async () 
 
 it('D70: tells someone who leaves during a run how it ended', async () => {
   await configure({ enabled: true })
-  const page = await app.open('#/settings/generation')
+  const page = await app.open('#/settings')
   let answer = () => {}
   const held = new Promise<void>((done) => (answer = done))
   await page.route(`**${PLUGIN_BASE}/generation/run`, async (route) => {
@@ -265,8 +292,8 @@ it('D70: tells someone who leaves during a run how it ended', async () => {
   })
   await page.getByRole('button', { name: 'Run now' }).click()
   await page.getByRole('status').getByText(/^Reading the meters/).waitFor()
-  await page.getByRole('link', { name: 'Settings' }).first().click()
-  await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'People' }).click()
+  await page.getByRole('heading', { name: 'People', level: 1 }).waitFor()
   answer()
   await page.getByText('Every schedule was checked.').waitFor()
   await page.context().close()
@@ -285,7 +312,8 @@ it('D71: says what a shorter retention deletes, then deletes only that', async (
     }
   })
   const { total } = await app.api.ok('listGenerationRuns')
-  const page = await app.open('#/settings/generation')
+  const page = await app.open('#/settings')
+  await openRuns(page)
   await page.getByLabel('Days', { exact: true }).fill('7')
   await page.getByText('Saving deletes 1 run older than 7 days.').waitFor()
   await page.getByRole('button', { name: 'Save' }).click()
@@ -304,8 +332,8 @@ it('D72, D73: keeps an unresolved failure in view with its retry, until a run su
   await configure({ enabled: true })
   const failure = { failedAt: new Date().toISOString(), runId: randomUUID(), vesselWide: true, definitionIds: [], message: 'The database was locked.' }
   // The server is simulated here, because a real failure needs a broken disk.
-  const page = await app.open('#/settings/generation')
-  let retry: object = { originRunId: failure.runId, attemptsUsed: 1, nextRetryAt: new Date(Date.now() + 900_000).toISOString(), nextAttempt: 2 }
+  const page = await app.open('#/settings')
+  let retry: object | null = { originRunId: failure.runId, attemptsUsed: 1, nextRetryAt: new Date(Date.now() + 900_000).toISOString(), nextAttempt: 2 }
   await page.route(`**${PLUGIN_BASE}/generation`, async (route) => {
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...(await response.json()), failure, retry } })
@@ -319,8 +347,16 @@ it('D72, D73: keeps an unresolved failure in view with its retry, until a run su
   await page.reload()
   await alert.getByText('Automatic retries are used up.').waitFor()
   expect(await page.getByRole('button', { name: 'Run now' }).isEnabled()).toBe(true)
+  // While they are off nothing comes by itself, so nothing says that it will (D124).
+  retry = null
+  await configure({ enabled: false })
+  await alert.getByText('Automatic tasks are off, so nothing is checked again until someone chooses Run now or turns them on.').waitFor()
+  expect(await alert.getByText(/Retry|retries|next check/).count()).toBe(0)
+  await dueOnce('Check the horn')
   await page.unroute(`**${PLUGIN_BASE}/generation`)
-  await page.getByRole('button', { name: 'Run now' }).click()
+  await runNow(page).click()
+  await question(page).getByRole('button', { name: 'Run now' }).click()
+  await checked(page, 'Result').waitFor()
   await settles(() => alert.count()).toBe(0)
   await page.context().close()
 })
@@ -338,11 +374,11 @@ it('D46, D47: switches agent access, with its address and what it means', async 
   await toggle.click({ force: true })
   await settles(async () => (await status()).settings.mcpEnabled).toBe(true)
   await page.context().close()
-  const guest = await app.open('#/settings/generation', { as: 'reader' })
+  const guest = await app.open('#/settings', { as: 'reader' })
   expect(await guest.getByRole('switch', { name: 'Create tasks automatically' }).isDisabled()).toBe(true)
   expect(await guest.getByRole('button', { name: 'Run now' }).count()).toBe(0)
   await guest.getByRole('button', { name: 'Preview' }).click()
-  await region(guest, 'Preview').waitFor()
+  await checked(guest, 'Preview').waitFor()
   await guest.context().close()
 })
 
@@ -360,33 +396,38 @@ async function manyRuns(count: number) {
     }
   })
 }
-it.each(ALL)('D71, D94: goes on to the oldest run without a break, and returns to its place, on a %s', async (size) => {
+it.each(ALL)('D71, D94, D124: shows more runs only when asked, to the oldest one without a break, and returns to its place, on a %s', async (size) => {
   await configure({ enabled: true, retentionDays: 90 })
   await app.api.ok('runGeneration')
   await manyRuns(230)
-  const page = await app.open('#/settings/generation', { size })
-  await rows(page).first().waitFor()
-  await settles(() => rows(page).count()).toBe(50)
-  // Nothing is out of reach below a list that goes on.
-  const [keep, past] = await Promise.all(['How long to keep runs', /^Past runs/].map((name) => region(page, name).boundingBox()))
-  expect(keep!.y).toBeLessThan(past!.y)
+  const page = await app.open('#/settings', { size })
+  await region(page, /^Past runs/).getByRole('heading', { level: 2 }).waitFor()
+  await openRuns(page)
+  expect(await rows(page).count()).toBe(10)
+  // What comes after them can be reached: nothing loads because of scrolling.
   await scroller(page, 'end')
-  await settles(() => rows(page).count()).toBe(100)
-  await shot(page, `runs-middle-${size}`)
-  const order = async (): Promise<string[]> => (await Promise.all(['1', '2'].map((n) => app.api.ok('listGenerationRuns', { page: n, pageSize: '200' })))).flatMap((r) => r.items.map((i: any) => i.id))
-  const all = await order()
-  await toEnd(page, all.length)
-  expect(await listed(page)).toEqual(all)
-  await page.getByText(`All ${all.length} runs are loaded`).waitFor()
+  await region(page, 'About').getByText('Time zone aboard').waitFor()
+  await page.waitForTimeout(300)
+  expect(await rows(page).count()).toBe(10)
   await expectNoSideScroll(page)
-  await scroller(page, 'end')
-  await shot(page, `runs-end-${size}`)
+  const all = (await Promise.all(['1', '2'].map((n) => app.api.ok('listGenerationRuns', { page: n, pageSize: '200' })))).flatMap((r) => r.items.map((i: any) => i.id)) as string[]
+  const more = page.getByRole('button', { name: 'Show more' })
+  for (let count = 50; count < all.length; count += 50) {
+    await more.click()
+    await settles(() => rows(page).count()).toBe(count)
+    // The keyboard goes on from the first of the new ones.
+    if (count === 50) expect(await isFocused(rows(page).nth(10).getByRole('link'))).toBe(true)
+  }
+  await more.click()
+  await page.getByText(`All ${all.length} runs are loaded`).waitFor()
+  expect(await listed(page)).toEqual(all)
+  await expectNoSideScroll(page)
 
   const id = all[210]!
   await row(page, id).evaluate((e) => e.scrollIntoView({ block: 'center' }))
   const top = await at(page, id)
   await row(page, id).getByRole('link').click()
-  await page.getByRole('link', { name: 'Automatic tasks' }).first().waitFor()
+  await page.getByText('Outcome', { exact: true }).waitFor()
   await page.reload()
   await page.goBack()
   await settles(() => rows(page).count()).toBeGreaterThan(200)
@@ -398,11 +439,12 @@ it('D71, D94: keeps only the runs that are left when they are kept for less time
   await configure({ enabled: true, retentionDays: 90 })
   await app.api.ok('runGeneration')
   await manyRuns(130)
-  const page = await app.open('#/settings/generation')
-  await rows(page).first().waitFor()
-  await scroller(page, 'end')
-  await settles(() => rows(page).count()).toBeGreaterThanOrEqual(100)
-  await scroller(page, 0)
+  const page = await app.open('#/settings')
+  await openRuns(page)
+  for (const count of [50, 100]) {
+    await page.getByRole('button', { name: 'Show more' }).click()
+    await settles(() => rows(page).count()).toBe(count)
+  }
   await page.getByLabel('Days', { exact: true }).fill('9')
   await page.getByText(/^Saving deletes .*older than 9 days\.$/).waitFor()
   await page.getByRole('button', { name: 'Save' }).click()
@@ -411,6 +453,208 @@ it('D71, D94: keeps only the runs that are left when they are kept for less time
   expect(left.length).toBeLessThan(50)
   await settles(() => listed(page)).toEqual(left)
   await page.context().close()
+})
+
+it.each(ALL)('D124: runs while automatic tasks are off once someone agrees to the number of tasks, on a %s', async (size) => {
+  const { ok } = app.api
+  const title = `Rinse the bilge, ${size}`
+  await dueOnce(title)
+  const expected = (await ok('previewGeneration')).createdCount
+  expect(expected).toBeGreaterThan(0)
+  const before = (await ok('listGenerationRuns')).total
+  const page = await app.open('#/settings', { size })
+  await page.route(`**${PLUGIN_BASE}/generation/run`, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), metersPending: true } })
+  })
+  await runNow(page).click()
+  const asked = question(page)
+  await asked.getByText(`${expected} ${expected === 1 ? 'task is' : 'tasks are'} created now`).waitFor()
+  await asked.getByText(/^Do this once you have entered the past service/).waitFor()
+  await asked.getByText(/^Automatic tasks stay off/).waitFor()
+  await expectNoSideScroll(page)
+  await shot(page, `run-while-off-${size}`)
+  await asked.getByRole('button', { name: 'Cancel' }).click()
+  expect((await ok('listGenerationRuns')).total).toBe(before)
+  await settles(() => isFocused(runNow(page))).toBe(true)
+
+  await runNow(page).click()
+  await asked.getByRole('button', { name: 'Run now' }).click()
+  const result = checked(page, 'Result')
+  await result.getByRole('region', { name: /^Created/ }).getByText(title).waitFor()
+  await result.getByText(/If one is still being read, its schedules are checked when it answers\. For any other, choose Run now again once it has a reading\./).waitFor()
+  expect((await status()).settings.enabled).toBe(false)
+  await close(page)
+  await settles(() => isFocused(runNow(page))).toBe(true)
+  // Nothing is left to create, so there is nothing to agree to.
+  await runNow(page).click()
+  await result.getByText('Succeeded, no new tasks').waitFor()
+  await page.keyboard.press('Escape')
+  await settles(() => page.getByRole('dialog').count()).toBe(0)
+  // Turning them on repeats nothing.
+  const tasks = (await ok('listOutstandingTasks')).total
+  await toggle(page).click({ force: true })
+  await asked.getByText('No tasks are due now').waitFor()
+  await asked.getByRole('button', { name: 'Turn on' }).click()
+  await result.getByRole('region', { name: /^Already a task/ }).getByText(title).waitFor()
+  expect((await ok('listOutstandingTasks')).total).toBe(tasks)
+  await page.context().close()
+})
+
+it('D124: asks although nothing is due yet while a meter is still being read, which could change that', async () => {
+  await app.api.ok('runGeneration')
+  const before = (await app.api.ok('listGenerationRuns')).total
+  const page = await app.open('#/settings')
+  await page.route(`**${PLUGIN_BASE}/meters/read`, (route) => route.fulfill({ json: { metersPending: true } }))
+  await runNow(page).click()
+  await question(page).getByText('No tasks are due now').waitFor()
+  await question(page).getByText('Some meters have not been read yet, so more work may be due.').waitFor()
+  await question(page).getByRole('button', { name: 'Cancel' }).click()
+  expect((await app.api.ok('listGenerationRuns')).total).toBe(before)
+  await page.context().close()
+})
+
+it('D124: creates nothing while off when the meters cannot be read, or for someone who left', async () => {
+  const { ok } = app.api
+  await dueOnce('Rinse the deck')
+  const before = (await ok('listGenerationRuns')).total
+  const page = await app.open('#/settings')
+  await page.route(`**${PLUGIN_BASE}/meters/read`, (route) => route.abort())
+  await runNow(page).click()
+  await page.getByRole('alert').getByText('Could not read the meters. No tasks were created.').waitFor()
+  await settles(() => isFocused(runNow(page))).toBe(true)
+  await page.unroute(`**${PLUGIN_BASE}/meters/read`)
+  await page.route(`**${PLUGIN_BASE}/generation/preview`, (route) => route.abort())
+  await runNow(page).click()
+  await page.getByRole('alert').getByText('Could not count the tasks. No tasks were created.').waitFor()
+  await page.unroute(`**${PLUGIN_BASE}/generation/preview`)
+  let answer = () => {}
+  await page.route(`**${PLUGIN_BASE}/meters/read`, async (route) => {
+    await new Promise<void>((done) => (answer = done))
+    await route.continue()
+  })
+  await runNow(page).click()
+  await page.getByRole('status').getByText(/^Reading the meters/).waitFor()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'People' }).click()
+  await page.getByRole('heading', { name: 'People', level: 1 }).waitFor()
+  answer()
+  await page.getByText('No tasks were created').waitFor()
+  expect([await question(page).count(), (await ok('listGenerationRuns')).total]).toEqual([0, before])
+  await page.context().close()
+})
+
+it.each(ALL)('D124: shows the preview in a dialog that scrolls, closes with Escape or its button, and leads to schedules and back, on a %s', async (size) => {
+  for (let i = 1; i <= 24; i++) await app.api.create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: { title: `Locker check ${i}, ${size}`, calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+  const page = await app.open('#/settings', { size })
+  const open = page.getByRole('button', { name: 'Preview' })
+  const dialog = checked(page, 'Preview')
+  await open.focus()
+  await page.keyboard.press('Enter')
+  await dialog.getByText('Preview only. Nothing was changed.').waitFor()
+  await dialog.getByText(/^Checked /).waitFor()
+  await dialog.getByRole('region', { name: /^Skipped/ }).getByRole('listitem').first().waitFor()
+  await shot(page, `preview-${size}`)
+  const last = dialog.getByRole('listitem').last()
+  await last.scrollIntoViewIfNeeded()
+  const inside = (await last.boundingBox())!
+  expect(inside.y + inside.height).toBeLessThanOrEqual(SIZES[size].height + 1)
+  // Its button stays in reach, and what is behind it has not moved.
+  const x = (await dialog.getByRole('button', { name: 'Close' }).boundingBox())!
+  expect([x.y >= 0, x.width >= 44, x.height >= 44, await page.evaluate(() => scrollY)]).toEqual([true, true, true, 0])
+  await expectNoSideScroll(page)
+  await page.keyboard.press('Escape')
+  await settles(() => page.getByRole('dialog').count()).toBe(0)
+  await settles(() => isFocused(open)).toBe(true)
+  await page.keyboard.press('Enter')
+  await close(page)
+  await settles(() => isFocused(open)).toBe(true)
+  await open.click()
+  await dialog.getByRole('link', { name: `Locker check 24, ${size}` }).click()
+  await page.getByRole('heading', { name: `Locker check 24, ${size}`, level: 1 }).waitFor()
+  expect(await page.getByRole('dialog').count()).toBe(0)
+  await page.goBack()
+  await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
+  // The page can be scrolled again.
+  await settles(async () => scroller(page, 'end')).toBeGreaterThan(0)
+  await page.context().close()
+})
+
+it.each(ALL)('D124: keeps past runs closed and unread until someone opens them, and remembers that, on a %s', async (size) => {
+  await configure({ enabled: true })
+  await app.api.ok('runGeneration')
+  const page = await app.open('#/settings', { size })
+  const asked: string[] = []
+  page.on('request', (q) => void (q.url().includes('/generation/runs') && asked.push(new URL(q.url()).searchParams.get('pageSize')!)))
+  await page.reload()
+  await region(page, 'About').getByText('Time zone aboard').waitFor()
+  expect(await page.locator('main h2').allInnerTexts()).toEqual(['Appearance', 'Automatic tasks', expect.stringMatching(/^Past runs\s*\d+$/), 'AI agents (MCP)', 'About'])
+  expect(await past(page).getAttribute('aria-expanded')).toBe('false')
+  expect([await rows(page).count(), await page.getByLabel('Days', { exact: true }).isVisible(), [...new Set(asked)]]).toEqual([0, false, ['1']])
+  await openRuns(page)
+  const [keep, first] = [(await region(page, 'How long to keep runs').boundingBox())!, (await rows(page).first().boundingBox())!]
+  expect(keep.y + keep.height).toBeLessThanOrEqual(first.y)
+  await page.getByLabel('Days', { exact: true }).fill('77')
+  await past(page).click()
+  await past(page).click()
+  expect(await page.getByLabel('Days', { exact: true }).inputValue()).toBe('77')
+  await region(page, 'How long to keep runs').getByRole('button', { name: 'Cancel' }).click()
+  await page.reload()
+  await rows(page).first().waitFor()
+  await past(page).click()
+  await page.reload()
+  await region(page, 'About').getByText('Time zone aboard').waitFor()
+  expect(await past(page).getAttribute('aria-expanded')).toBe('false')
+  await page.context().close()
+})
+
+it('D124, D71: says in the closed section that the retention could not be saved', async () => {
+  const page = await app.open('#/settings')
+  await openRuns(page)
+  let answer = () => {}
+  await page.route(`**${PLUGIN_BASE}/generation/settings`, async (route) => {
+    await new Promise<void>((done) => (answer = done))
+    await route.fulfill({ status: 400, json: { code: 'refused', message: 'Refused for this test.' } })
+  })
+  await page.getByLabel('Days', { exact: true }).fill('88')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await past(page).click()
+  answer()
+  await region(page, /^Past runs/).getByRole('alert').filter({ visible: true }).getByText('Refused for this test.').waitFor()
+  await page.context().close()
+})
+
+it.each(ALL)('D124: opens past runs in view for a link to them, and Settings for the old address, on a %s', async (size) => {
+  await configure({ enabled: true, retentionDays: 90 })
+  await manyRuns(60)
+  const [run] = (await app.api.ok('listGenerationRuns')).items
+  // As from a bookmark, a run leads up to the others.
+  const page = await app.open(`#/settings/generation/${run.id}`, { size })
+  await page.locator('[data-up]').getByText('Past runs').click()
+  await rows(page).first().waitFor()
+  const heading = region(page, /^Past runs/).getByRole('heading', { level: 2 })
+  const top = async () => (await heading.boundingBox())!.y
+  await settles(async () => (await top()) >= 0 && (await top()) < SIZES[size].height / 3).toBe(true)
+  await expectNoSideScroll(page)
+  await shot(page, `past-runs-${size}`)
+  // It is where it was left after looking at one of them.
+  await page.keyboard.press('Shift')
+  const id = (await listed(page))[8]!
+  await row(page, id).evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  const place = await at(page, id)
+  await row(page, id).getByRole('link').click()
+  await settles(() => page.url()).toContain(id)
+  await page.goBack()
+  await settles(() => at(page, id)).toBe(place)
+  await page.context().close()
+
+  const old = await app.open('#/people', { size })
+  await old.evaluate(() => void (location.hash = '#/settings/generation'))
+  await region(old, 'Automatic tasks').waitFor()
+  await settles(() => old.evaluate(() => location.hash)).toBe('#/settings')
+  expect(await past(old).getAttribute('aria-expanded')).toBe('false')
+  await old.goBack()
+  await old.getByRole('heading', { name: 'People', level: 1 }).waitFor()
+  await old.context().close()
 })
 
 const scheme = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)

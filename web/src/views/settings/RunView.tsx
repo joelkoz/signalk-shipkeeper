@@ -17,13 +17,13 @@ export default function RunView() {
   const run = useOperation('getGenerationRun', { runId: params.id })
   const vessel = useVessel()
   const at = (instant: string) => vessel && formatInstant(instant, vessel.timeZone)
-  const back = { label: 'Automatic tasks', href: link('generation') }
+  const back = { label: 'Past runs', href: link('settings', { show: 'runs' }) }
   if (run.error instanceof ApiError && run.error.code === 'notFound') {
     return (
       <div className={classes.page}>
         <PageHeader title="Past run" back={back} />
         <Panel flush>
-          <EmptyState title="This run is no longer kept">Run summaries expire after the time set under Automatic tasks. Any tasks it created are still there.</EmptyState>
+          <EmptyState title="This run is no longer kept">Run summaries expire after the time set in Settings, under Past runs. Any tasks it created are still there.</EmptyState>
         </Panel>
       </div>
     )

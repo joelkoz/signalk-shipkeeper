@@ -968,7 +968,7 @@ export interface paths {
         put?: never;
         /**
          * Read every meter connected to Signal K now, and store the readings. Safe to repeat.
-         * @description Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.
+         * @description Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, or to run it while it is off, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.
          */
         post: operations["readMeters"];
         delete?: never;
@@ -1626,8 +1626,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Read the meters connected to Signal K, then evaluate every schedule. Refused while generation is off. Safe to repeat.
-         * @description Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
+         * Read the meters connected to Signal K, then evaluate every schedule and create the tasks that are due, also while generation is off. Safe to repeat.
+         * @description While generation is off, run it only when the owner asks. First call readMeters and previewGeneration, and tell them how many tasks it creates. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
          */
         post: operations["runGeneration"];
         delete?: never;
@@ -3324,7 +3324,7 @@ export interface components {
             /** @description When the next cycle is due. */
             due: components["schemas"]["DuePoints"];
             /** @description Why the forecast is incomplete. */
-            reasons: ("missingCalendarBaseline" | "missingUsageBaseline" | "latestServiceHasNoReading" | "serviceReadingUnderReview" | "serviceReadingDismissed" | "ambiguousServiceOrder" | "missingMeterBinding" | "missingReading" | "staleReading" | "meterUnderReview" | "conflictUnresolved" | "suspended" | "retired" | "generationDisabled")[];
+            reasons: ("missingCalendarBaseline" | "missingUsageBaseline" | "latestServiceHasNoReading" | "serviceReadingUnderReview" | "serviceReadingDismissed" | "ambiguousServiceOrder" | "missingMeterBinding" | "missingReading" | "staleReading" | "meterUnderReview" | "conflictUnresolved" | "suspended" | "retired")[];
         };
         /** @description A schedule coming due. */
         UpcomingItem: {
@@ -3509,7 +3509,7 @@ export interface components {
             /** @description Usage left before the threshold. Negative is overdue. */
             remainingUsage?: number;
             /** @description Why it cannot be told when it is due, or not fully. */
-            missing?: ("missingCalendarBaseline" | "missingUsageBaseline" | "latestServiceHasNoReading" | "serviceReadingUnderReview" | "serviceReadingDismissed" | "ambiguousServiceOrder" | "missingMeterBinding" | "missingReading" | "staleReading" | "meterUnderReview" | "conflictUnresolved" | "suspended" | "retired" | "generationDisabled")[];
+            missing?: ("missingCalendarBaseline" | "missingUsageBaseline" | "latestServiceHasNoReading" | "serviceReadingUnderReview" | "serviceReadingDismissed" | "ambiguousServiceOrder" | "missingMeterBinding" | "missingReading" | "staleReading" | "meterUnderReview" | "conflictUnresolved" | "suspended" | "retired")[];
             /**
              * Format: uuid
              * @description Its open task.
@@ -4847,7 +4847,7 @@ export interface components {
             failedCount: number;
             /** @description One entry for each schedule evaluated. */
             details?: components["schemas"]["RunDetail"][];
-            /** @description Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings, and are evaluated again if a new one arrives. */
+            /** @description Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings. If one is still being read, its schedules are evaluated again when it answers. Any other new reading evaluates them only while generation is on. While it is off, that takes another run. */
             metersPending?: boolean;
         };
         /** @description What a run would do now. Nothing is saved. */

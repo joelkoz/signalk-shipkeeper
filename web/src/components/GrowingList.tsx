@@ -26,9 +26,10 @@ export function viewOf(box: Element) {
 
 /**
  * The entries of a list that `useGrowing` reads, inside a `ListBody` or at the end of
- * a page. The next ones load as the end comes near. Each entry carries `entry(id)`.
+ * a page. The next ones load as the end comes near, or only when asked if something
+ * comes after the list (`byHand`). Each entry carries `entry(id)`.
  */
-export function GrowingList<P extends { items: unknown[]; total: number }>({ list, listed, what, next, boxes = false, children }: {
+export function GrowingList<P extends { items: unknown[]; total: number }>({ list, listed, what, next, byHand = false, boxes = false, children }: {
   list: Growing<P>
   /** The filters and the order. The list starts at the top again when they change. */
   listed: string
@@ -36,6 +37,8 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
   what: string
   /** How far to read next, if not just one more block. Null when all that is left would be hidden. */
   next?: number | null
+  /** Nothing loads by itself, or what comes after the list could never be reached. */
+  byHand?: boolean
   /** The entries have check boxes now. What is being read stays where it is when they come and go. */
   boxes?: boolean
   children: ReactNode
@@ -57,7 +60,7 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
   const near = useRef(() => {})
   near.current = () => {
     // Nothing is measured while the page is hidden, as when signed out.
-    if (old || next === null || count >= total || list.failed || !box.current?.getClientRects().length) return
+    if (byHand || old || next === null || count >= total || list.failed || !box.current?.getClientRects().length) return
     if (box.current.getBoundingClientRect().bottom < viewOf(box.current).bottom + NEAR) list.more(next)
   }
   /** Where it was left, until as much of the list is there again. */

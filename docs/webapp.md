@@ -65,7 +65,7 @@ While any of these is there, an empty section says **No task is overdue.**, **No
 
 ### Setup and failure states
 
-On a new vessel, provide entry points for equipment setup and historical service entry. While automatic generation is off, explain that forecasts remain available and link to generation settings. Opening the dashboard never enables generation.
+On a new vessel, provide entry points for equipment setup and historical service entry. While automatic generation is off, explain that forecasts remain available, that nothing is created by itself, and link to Settings. Opening the dashboard never enables generation.
 
 Show loading, unavailable and empty states separately. A failed query must not display zero as a successful count. Identify loss of connection, stop writes and refetch on reconnect under D01.
 
@@ -122,8 +122,9 @@ On the page of a record, every section that can list any number of records can b
 | Incident | Still to do, Notes and repairs, Documents |
 | Document | Used by |
 | Person or organization | Assigned tasks, Services done, Documents |
+| Settings | Past runs |
 
-- All start open. The browser remembers which are closed, for each kind of page: closing **Documents** on a task closes it on every task, and not on a unit. A system and a location count as one kind.
+- All start open, except **Past runs** (D124). The browser remembers which are closed, for each kind of page: closing **Documents** on a task closes it on every task, and not on a unit. A system and a location count as one kind.
 - A closed section keeps its heading, its count, the link in its heading and the action beside it. It still says what could not be loaded, and how a change made in it ended.
 - What adds to a section is a button in its heading, never in its content, so it is there while the section is closed too. See the next table.
 - Closing a section loses nothing. An entry that was begun, a note that was opened and a choice of what to list are there when it is opened again, and an upload goes on.
@@ -151,7 +152,7 @@ Facts, descriptions, previews, forms and the ways to change or remove a record a
 
 ### A list that loads as it is scrolled (D94)
 
-No list has pages. History, Tasks, Canceled tasks and the past runs in Settings can grow long, so they load as they are scrolled. The next 50 entries load when the end of the list is less than 800 px away, whether the entries scroll or the whole page does, as on a phone.
+No list has pages. History, Tasks and Canceled tasks can grow long, so they load as they are scrolled. The next 50 entries load when the end of the list is less than 800 px away, whether the entries scroll or the whole page does, as on a phone.
 
 - Show the totals of every match above the list, however much of it has loaded. Say at the end of a long list that all of it is loaded, because some can be inside closed jobs.
 - Back and a reload return to the same place, however far down. The history entry remembers how much had loaded, and that is read in one request. The address does not say it. A `page` or `size` in an older address is ignored, and the list starts at the top.
@@ -161,9 +162,9 @@ No list has pages. History, Tasks, Canceled tasks and the past runs in Settings 
 - The end of what has loaded has a **Show more** button, which the keyboard and screen readers reach after the last entry. From there the focus goes to the first new entry. If the entry with the focus is removed, the next one gets it. Announce how many have loaded once for each part, and nothing while it loads.
 - Beside a record, the first stop in the list is **Skip to the open record**, because with Tab the way past the entries is as long as the list. It shows only while it has the focus.
 - In the hierarchy of Tasks and of History (D97), the server repeats a job with every part that has steps of it. Show the job once, with all its loaded steps under it. A job shown only for context is in no count, so 50 matches can take more than 50 rows. The steps of a closed job load as well, and stay hidden. If that leaves the list short, the next entries load by themselves.
-- Nothing comes below such a list on its page, because it would be out of reach. So the past runs are the last thing on the page for automatic tasks.
+- Nothing comes below such a list on its page, because it would be out of reach. The past runs in Settings are a list of this kind with other settings after it. So they start with the newest 10, and more load only with **Show more** (D124).
 
-A list like this reads with `useGrowing` and puts its entries in `GrowingList`, inside `ListBody` if it has a record beside it.
+A list like this reads with `useGrowing` and puts its entries in `GrowingList`, inside `ListBody` if it has a record beside it. One that has something after it is `byHand`.
 
 ### Interaction rules
 
@@ -454,15 +455,25 @@ Use the date supplied by the provider for **Today**, dashboard filters and compl
 
 If the server date changes during editing, preserve the selected service date and recheck whether the current meter may be updated. Refresh date-sensitive views on the server’s date change and after reconnecting.
 
+## Automatic tasks in Settings (D124)
+
+Settings has, in this order, **Appearance**, **Automatic tasks**, **Past runs**, **AI agents (MCP)** and **About**. Automatic tasks has the warning about a failure (D72), the switch with what it does, the last successful check, **Preview** and **Run now**. There is no other page for it. Its old address, `#/settings/generation`, leads to Settings.
+
+What a preview found, and what a run did, opens in a dialog that is titled **Preview** or **Result**. So does the run that turning the switch on starts. On a phone the dialog fills the screen. It scrolls inside, closes with Escape and its button, and gives the focus back to what opened it. Its links lead to schedules and tasks, and Back from there returns to Settings.
+
+**Past runs** starts closed, and the browser remembers when someone opened it (D118). While it is closed only the number of runs is read. **See past runs** on the dashboard, and the way up from a run that was opened from a bookmark, lead to `#/settings?show=runs`, which opens the section and scrolls to it. Whoever looked at a run and goes back finds Settings as they left it.
+
 ## Nightly reconciliation (D69)
 
-Show the fixed schedule as **12:05 AM** with the server time zone beside the automatic generation switch. Provide no time picker. Say that the meters connected to Signal K are read first. When a forecast becomes due before the nightly run, keep it visible under D52 until the corresponding task appears.
+Show the fixed schedule as **12:05 AM** with the server time zone beside the automatic generation switch. Provide no time picker. Say that the meters connected to Signal K are read first, and while generation is off, that they are read every night either way. When a forecast becomes due before the nightly run, keep it visible under D52 until the corresponding task appears.
 
 ## Manual reconciliation (D70)
 
-Place **Preview** and **Run Now** beside the generation switch. Keep Preview available during backfill. Disable Run Now when generation is off and explain why. Neither action requires toggling the switch.
+Place **Preview** and **Run Now** below the generation switch. Both work whether generation is on or off (D124), and neither changes the switch. An account that may only read has Preview and no Run Now.
 
-Say that Run Now reads the meters connected to Signal K first. While it does, which takes up to 20 seconds, show that instead, with the button busy. If some meters could not be read, or not in time, or have never had a reading, say so with the result, and that their schedules are checked again if a new reading arrives. Someone who leaves the page meanwhile gets a brief message with the outcome. The warning on the dashboard also shows that the meters are being read, and a brief message when the run succeeded. After another failure the warning stays.
+While generation is off, Run Now first reads the meters and counts, as turning it on does. If the run would create tasks or bring some back, ask: say how many, that past service should be entered first, and that automatic tasks stay off, so that nothing is created by itself afterwards. If there would be none, run without asking and say so. Ask all the same if some meters are missing, because their readings can arrive during the run. While generation is on, never ask. If the meters cannot be read, say that no tasks were created. Someone who leaves before the question appears is told the same, and is not asked elsewhere. **Run now** in the warning on the dashboard asks in the same way.
+
+Say that Run Now reads the meters connected to Signal K first. While it does, which takes up to 20 seconds, show that instead, with the button busy. If some meters could not be read, or not in time, or have never had a reading, say so with the result. While generation is on, add that their schedules are checked again if a new reading arrives. While it is off that holds only for a meter that is still being read. For any other, such as one that never had a reading, say to choose Run now again once it has one. Someone who leaves the page meanwhile gets a brief message with the outcome. The warning on the dashboard also shows that the meters are being read, and a brief message when the run succeeded. After another failure the warning stays.
 
 Turning automatic tasks on reads the meters twice, in the same way and with the same message. It first reads them before counting, so that the confirmation shows what the run will do, and says there if some are missing. After **Turn on** it reads them again, since the question may have been open for a while, and shows the result of the run. If the request to read the meters fails, say that automatic tasks are still off. Someone who leaves before the question appears is told that automatic tasks are still off, and is not asked elsewhere. Someone who leaves after it gets a brief message with the outcome.
 
@@ -474,7 +485,7 @@ With generation enabled, preview a due service before the nightly run. Record th
 
 ## Reconciliation history (D71)
 
-In generation settings, show the vessel-wide retention period in days. List actual runs newest first with their trigger, time, outcome and task counts. They load [as the page is scrolled](#a-list-that-loads-as-it-is-scrolled-d94), below the retention period. Open a run to inspect the tasks affected, skipped definitions and reasons, and any errors. Distinguish a successful run with no work due from a failed run.
+In **Past runs** in Settings (D124), show the vessel-wide retention period in days. Below it, list actual runs newest first with their trigger, time, outcome and task counts. Show the newest 10 at first, and more with **Show more**. Open a run to inspect the tasks affected, skipped definitions and reasons, and any errors. Distinguish a successful run with no work due from a failed run.
 
 When shortening retention, explain that older summaries will expire and that service history is unaffected. Keep the last successful evaluation time visible even if the associated summary has expired.
 
@@ -484,7 +495,7 @@ Show **Task generation failed** on the dashboard with the time of the latest fai
 
 ## Retry progress (D73)
 
-Show the next retry time and attempt number in the generation warning, for example **Retry 2 of 3 at 12:35 AM**. After the final failure, show that automatic retries are exhausted. Keep **Run Now** available while generation is enabled. Remove the retry time when no retry is pending.
+Show the next retry time and attempt number in the generation warning, for example **Retry 2 of 3 at 12:35 AM**. After the final failure, show that automatic retries are exhausted. Keep **Run Now** available. Remove the retry time when no retry is pending. While generation is off, say that nothing is checked again until someone chooses Run now or turns it on (D124).
 
 ## Service history exports (D74)
 

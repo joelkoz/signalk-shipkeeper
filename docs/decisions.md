@@ -25,7 +25,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
 | D100–D111 | Searching, notes and links on equipment, and MCP for agents |
-| D112–D123 | Texts with versions, incidents, sections that close, optional wiring records, names beside IDs, counts that say what they leave out, corrections of finished work, and the roots of the task list |
+| D112–D124 | Texts with versions, incidents, sections that close, optional wiring records, names beside IDs, counts that say what they leave out, corrections of finished work, the roots of the task list, and automatic tasks in Settings |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -870,6 +870,8 @@ Amended again by the owner on December 23, 2026: turning generation on also read
 - The webapp shows what will be created before it asks for confirmation (D36). It therefore has the meters read before it counts. A separate operation, `readMeters`, does this for every client. Readings are facts, kept while generation is off and also if the owner then declines. Preview itself still reads and stores nothing, so an account that can only view may use it.
 - Turning on reads the meters again after the confirmation, which may have been open for a long time. So its run never uses older readings than the numbers shown. It can still differ from them if Signal K has something newer by then, or someone changed the records meanwhile. The result shows what it did.
 
+Amended by the owner on December 26, 2026: Run Now no longer requires generation to be enabled. See [D124](#d124--automatic-tasks-in-settings-and-run-now-while-they-are-off-accepted).
+
 How fresh the readings are for each trigger (D22):
 
 | Trigger | Readings |
@@ -1113,6 +1115,8 @@ A page number in an address meant another part of the list each time an entry wa
 The API still gives pages, for every client. In the hierarchy of Tasks, each page repeats the jobs above its steps, so that it can be read by itself (D63). The webapp joins them.
 
 What comes after a list that goes on cannot be reached. So **How long to keep runs** moved above **Past runs** in Settings.
+
+Since December 26, 2026 the past runs are a section with other settings after it (D124). They are the one list that loads only with its **Show more** button.
 
 ## D95 · Viewing PDFs (accepted)
 
@@ -1603,7 +1607,7 @@ Extended by the owner on December 25, 2026, from the page of a unit to the detai
 - **It is remembered for each kind of page.** Whoever closes the documents of tasks may still want those of a unit. A system and a location are one kind, because their pages are the same.
 - **The content is hidden and not taken away.** Some of these sections hold a form, a note that was opened or an upload, and closing one must not cost anybody their entries.
 - **The main list of a page can be closed too,** such as the notes of an incident, or the schedules of a unit. The rule is then the same everywhere, and it starts open.
-- **Upcoming, the dashboard and Settings stay as they are.** They have no details beside a list. The groups of Upcoming are the list itself, which its own choice of what to show narrows down, and links lead right to one group.
+- **Upcoming, the dashboard and Settings stay as they are,** except for the past runs in Settings since December 26, 2026 (D124). They have no details beside a list. The groups of Upcoming are the list itself, which its own choice of what to show narrows down, and links lead right to one group.
 
 Extended by the owner on December 25, 2026: what adds to a section is in its heading. **Add task** of an incident was in the content of **Still to do**, and once that was closed it looked as if an incident could have no tasks. The [button in the heading](webapp.md#sections-that-can-be-closed-d118) stays in sight, as it already did on the page of a unit. Chosen while building it:
 
@@ -1745,6 +1749,30 @@ The rest was settled during implementation:
 - **What is in a closed root is not read, unless something that can be seen comes after it.** Closing **Scheduled** reads all of its tasks in as few requests as possible, to get to the first one-off task. With both closed, nothing more is read.
 - **An open task can be in a closed root.** The root says so and stays closed, as a job in History does (D97).
 
+## D124 · Automatic tasks in Settings, and Run Now while they are off (accepted)
+
+Asked for by the owner on December 26, 2026. The switch, **Preview** and **Run now** had been on the main Settings page and then moved to a page of their own, which only a **Change** button led to.
+
+**Decision.** All of it is [back on the main Settings page](webapp.md#automatic-tasks-in-settings-d124), and the separate page is gone. **Preview** and **Run now** do not depend on the switch, which changes D70. The preview opens in a dialog. **Past runs** is a section that can be closed, and starts closed.
+
+The owner said the same day what the switch is for: whether the run after midnight starts by itself, without anyone pressing **Run now**. It never decides whether the meters are read. **Run now** does everything that the run after midnight does.
+
+What follows for a run while automatic tasks are off:
+
+- **It creates what is due, and nothing starts by itself after that.** The nightly run, startup, retries, new readings and changes still need the switch, so that entering the history of a boat creates no tasks. Turning it on later finds the tasks that are there and repeats none.
+- **Turning the switch off does not stop a run that someone asked for.** It still stops the others partway.
+- **A meter that answers after the 20 seconds still has its schedules checked,** as at night, when the run waits for every meter. That lasts until the reading that the run began is over, at most five minutes, or the one that follows a startup. A reading that comes by itself later needs the switch.
+- **It deletes expired summaries (D71),** as the nightly run does. It does not count as the reading or the run of the day (D69, D70), so the next night is as it would have been.
+- **A failure shows the warning of D72, and no retry is planned.** Retries are for a night when nobody is there (D73). The next run clears it, as before. The warning says that nothing is checked again until someone runs it or turns the switch on, and no longer speaks of a next check. A warning from before the switch was turned off can now be cleared without turning it on.
+
+The rest was chosen while building it:
+
+- **The webapp asks first while they are off,** if the run would add anything to the task list. It reads the meters, counts, and says how many tasks there will be, that automatic tasks stay off, and that past service should be entered first. On a new boat one click could otherwise create a hundred tasks for work that was done long ago (D36). If nothing would be added it just runs, unless a meter is still missing, whose reading could change that. While they are on, it never asks.
+- **The server asks nothing.** An agent is told to run it only when the owner wants that, after reading the meters and saying what the preview counts. Until now the refusal protected a boat whose records are still being entered. The setup toolkit never starts a run.
+- **The results of a run, and of turning the switch on, open in the same dialog** as the preview. The Settings page stays short.
+- **How long runs are kept is in Past runs,** above the list. The section shows the newest 10, and more only with a button, because other settings come after it. Nothing but the number of runs is read while it is closed.
+- **A link to the past runs opens the section and goes there,** such as **See past runs** in the warning. The address of the old page leads to Settings.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity and then set the priority, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as a place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, D116 says what an agent may write about them without asking, D117 previews texts and images on the page of their document, D118 lets the sections that list records be closed and leaves the retired subcomponents of a unit out until asked, D119 makes sure that nothing assumes the owner has wiring records, D120 names what the IDs in a record stand for and gives all notes of an incident at once, D121 has counts and totals say what they leave out, D122 lets the owner correct what finished work was for, and D123 puts scheduled and one-off tasks under roots of their own. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity and then set the priority, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as a place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, D116 says what an agent may write about them without asking, D117 previews texts and images on the page of their document, D118 lets the sections that list records be closed and leaves the retired subcomponents of a unit out until asked, D119 makes sure that nothing assumes the owner has wiring records, D120 names what the IDs in a record stand for and gives all notes of an incident at once, D121 has counts and totals say what they leave out, D122 lets the owner correct what finished work was for, D123 puts scheduled and one-off tasks under roots of their own, and D124 brings automatic tasks back to the Settings page and lets Run Now work while they are off. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

@@ -1481,7 +1481,7 @@ export const SCHEMAS: Record<string, Schema> = {
       error: nStr('What went wrong, for a partial or failed run. Shown to every reader, so it never holds credentials or private content.'),
       ...outcomeCounts,
       details: opt(list(ref('RunDetail'), 'One entry for each schedule evaluated.')),
-      metersPending: opt(bool('Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings, and are evaluated again if a new one arrives.'))
+      metersPending: opt(bool('Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings. If one is still being read, its schedules are evaluated again when it answers. Any other new reading evaluates them only while generation is on. While it is off, that takes another run.'))
     },
     'One evaluation of the schedules. Summaries are kept for the configured number of days.'
   ),

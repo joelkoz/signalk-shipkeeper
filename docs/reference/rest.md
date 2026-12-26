@@ -1344,7 +1344,7 @@ Returns `application/json`: list of [MeterOffset](#meteroffset)
 
 `POST /plugins/signalk-shipkeeper/meters/read`
 
-Read every meter connected to Signal K now, and store the readings. Safe to repeat. Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.
+Read every meter connected to Signal K now, and store the readings. Safe to repeat. Works while generation is off. Use it before previewGeneration if the owner is about to turn generation on, or to run it while it is off, so that the preview counts with current readings. Otherwise it is rarely needed: the meters are read every night, and runGeneration and turning generation on read them first. Waits up to 20 seconds, so allow 30 for the answer. Slower meters are read afterwards. A meter that cannot be read does not make it fail. While generation is on, new readings evaluate the schedules that use them.
 
 Access: write. MCP tool: `read_meters`.
 
@@ -2218,7 +2218,7 @@ Returns `application/json`: [GenerationPreview](#generationpreview)
 
 `POST /plugins/signalk-shipkeeper/generation/run`
 
-Read the meters connected to Signal K, then evaluate every schedule. Refused while generation is off. Safe to repeat. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
+Read the meters connected to Signal K, then evaluate every schedule and create the tasks that are due, also while generation is off. Safe to repeat. While generation is off, run it only when the owner asks. First call readMeters and previewGeneration, and tell them how many tasks it creates. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
 
 Access: write. MCP tool: `run_generation`.
 
@@ -2997,7 +2997,7 @@ Where the next cycle of a schedule stands. The dashboard, the scheduler and prev
 | `taskId` | string (uuid) or null | Yes | Its pending or returned task, if any. |
 | `evaluatedAt` | string (date-time) | Yes | The instant it was evaluated at. |
 | `due` | [DuePoints](#duepoints) | Yes | When the next cycle is due. |
-| `reasons` | list of `missingCalendarBaseline`, `missingUsageBaseline`, `latestServiceHasNoReading`, `serviceReadingUnderReview`, `serviceReadingDismissed`, `ambiguousServiceOrder`, `missingMeterBinding`, `missingReading`, `staleReading`, `meterUnderReview`, `conflictUnresolved`, `suspended`, `retired`, `generationDisabled` | Yes | Why the forecast is incomplete. |
+| `reasons` | list of `missingCalendarBaseline`, `missingUsageBaseline`, `latestServiceHasNoReading`, `serviceReadingUnderReview`, `serviceReadingDismissed`, `ambiguousServiceOrder`, `missingMeterBinding`, `missingReading`, `staleReading`, `meterUnderReview`, `conflictUnresolved`, `suspended`, `retired` | Yes | Why the forecast is incomplete. |
 
 ### UpcomingItem
 
@@ -3077,7 +3077,7 @@ A schedule in a short row.
 | `dueDate` | string (date) |  | When it is next due. |
 | `dueUsage` | number |  | Cumulative threshold in the meter unit. |
 | `remainingUsage` | number |  | Usage left before the threshold. Negative is overdue. |
-| `missing` | list of `missingCalendarBaseline`, `missingUsageBaseline`, `latestServiceHasNoReading`, `serviceReadingUnderReview`, `serviceReadingDismissed`, `ambiguousServiceOrder`, `missingMeterBinding`, `missingReading`, `staleReading`, `meterUnderReview`, `conflictUnresolved`, `suspended`, `retired`, `generationDisabled` |  | Why it cannot be told when it is due, or not fully. |
+| `missing` | list of `missingCalendarBaseline`, `missingUsageBaseline`, `latestServiceHasNoReading`, `serviceReadingUnderReview`, `serviceReadingDismissed`, `ambiguousServiceOrder`, `missingMeterBinding`, `missingReading`, `staleReading`, `meterUnderReview`, `conflictUnresolved`, `suspended`, `retired` |  | Why it cannot be told when it is due, or not fully. |
 | `taskId` | string (uuid) |  | Its open task. |
 | `meterId` | string (uuid) |  | The meter it counts by. |
 | `readingMeterId` | string (uuid) |  | A meter to read when the work is done. |
@@ -3615,7 +3615,7 @@ One evaluation of the schedules. Summaries are kept for the configured number of
 | `skippedCount` | integer | Yes | Schedules that could not be evaluated. The details give the reasons. |
 | `failedCount` | integer | Yes | Schedules whose evaluation failed. A run that failed as a whole may count none. |
 | `details` | list of [RunDetail](#rundetail) |  | One entry for each schedule evaluated. |
-| `metersPending` | boolean |  | Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings, and are evaluated again if a new one arrives. |
+| `metersPending` | boolean |  | Only in the answers to runGeneration and updateGenerationSettings. True if some meters connected to Signal K could not be read, or not in time, or have never had a reading. Their schedules were evaluated with any stored readings. If one is still being read, its schedules are evaluated again when it answers. Any other new reading evaluates them only while generation is on. While it is off, that takes another run. |
 
 ### GenerationPreview
 

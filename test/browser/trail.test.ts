@@ -63,7 +63,7 @@ const SCREENS: [string, () => string][] = [
   ['incident', () => `#/incidents/${ids.incident}`],
   ['person', () => `#/people/${ids.yard}`],
   ['settings', () => '#/settings'],
-  ['generation', () => '#/settings/generation'],
+  ['past runs', () => '#/settings?show=runs'],
   ['editing a recommendation', () => `#/equipment/models/${ids.model}/recommendations/${ids.oil}`],
   ['changing a model', () => `#/equipment/${ids.port}/model`],
   ['retiring', () => `#/equipment/${ids.port}/retire`],
@@ -420,13 +420,15 @@ describe('D82: the breadcrumb', () => {
   })
 
   it('counts Settings as a page, not as a list', async () => {
+    await app.api.ok('runGeneration')
     const page = await app.open('#/settings')
     await title(page, 'Settings').waitFor()
-    await go(page, '#/settings/generation')
-    await title(page, 'Automatic tasks').waitFor()
+    const [run] = (await app.api.ok('listGenerationRuns')).items
+    await go(page, `#/settings/generation/${run.id}`)
+    await title(page, 'Run now').waitFor()
     await settles(() => names(page)).toEqual(['Settings'])
     await menu(page, 'People')
-    await settles(() => names(page)).toEqual(['Settings', 'Automatic tasks'])
+    await settles(() => names(page)).toEqual(['Settings', 'Run now'])
     await page.context().close()
   })
 
