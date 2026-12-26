@@ -153,7 +153,8 @@ it('D126: puts the window away with what was typed in it, and lets go of an app 
 
 it('D126: rests although it was closed before it had loaded', async () => {
   const { page, panel, streams } = await openPlotter(app, { closed: true })
-  await page.waitForTimeout(1500)
+  // By then it has loaded, and hears that nobody sees it.
+  await settles(() => plotter(page, (p) => p.asked)).toBe(true)
   await settles(streams).toBe(0)
   await plotter(page, (p) => p.show(true))
   await settles(streams).toBe(1)
@@ -212,16 +213,37 @@ it('D126: has targets for a thumb, and nothing wider than a phone allows', async
   await check('close')
 })
 
-it('D126, D01: says when the boat is out of reach, and goes on once it is back', async () => {
-  const { page, panel } = await openPlotter(app)
+/** A panel whose server went away and is there again. Its clock stands still, so it cannot have tried by itself yet. */
+async function cutOff() {
+  const plotter = await openPlotter(app, { clock: true })
+  const { page, panel } = plotter
   await panel.getByRole('list', { name: 'Tasks' }).waitFor()
   await app.signalk.stop()
-  await panel.getByText('No connection. This may be old.').waitFor()
-  expect(await panel.getByRole('button', { name: 'Add new task' }).isDisabled()).toBe(true)
+  const notice = panel.getByText('No connection. This may be old.')
+  await notice.waitFor()
+  // The clock can only be stopped at a time to come. What is tried until then still finds no server.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+  return { ...plotter, notice, add: panel.getByRole('button', { name: 'Add new task' }) }
+}
+
+it('D126, D01: says when the boat is out of reach, and is back at once when someone tries now', async () => {
+  const { page, panel, notice, add } = await cutOff()
+  expect(await add.isDisabled()).toBe(true)
   await panel.getByText('Test the bilge alarm').waitFor()
   await shot(page, 'panel-offline')
   await app.signalk.start()
+  expect(await notice.isVisible()).toBe(true)
   await panel.getByRole('button', { name: 'Try now' }).click()
-  await panel.getByText('No connection. This may be old.').waitFor({ state: 'detached' })
-  expect(await panel.getByRole('button', { name: 'Add new task' }).isEnabled()).toBe(true)
+  await notice.waitFor({ state: 'detached' })
+  expect(await add.isEnabled()).toBe(true)
+})
+
+it('D126, D01: comes back by itself once the boat can be reached again', async () => {
+  const { page, notice, add } = await cutOff()
+  await app.signalk.start()
+  expect(await notice.isVisible()).toBe(true)
+  // Longer than it ever waits before the next try.
+  await page.clock.fastForward(40_000)
+  await notice.waitFor({ state: 'detached' })
+  expect(await add.isEnabled()).toBe(true)
 })

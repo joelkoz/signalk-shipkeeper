@@ -47,8 +47,11 @@ it('D126: lists each job once, in the order that the full app keeps too', async 
   const sort = panel.getByLabel('Sort')
   await sort.selectOption('severity')
   await settles(() => titles(panel, 'Tasks')).toEqual(['Test the bilge alarm', 'Replace the impeller', 'Yearly rig inspection', 'Read the outboard meter'])
+  // The full app reads this as it starts, so it has to be stored by then.
+  const stored = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/applicationData/') && r.request().postData()!.includes('"sort":"due"'))
   await sort.selectOption('due')
   await settles(async () => (await titles(panel, 'Tasks'))[1]).toBe('Read the outboard meter')
+  await stored
   const full = await page.context().newPage()
   await full.goto(`${app.signalk.origin}/signalk-shipkeeper/#/tasks`)
   await settles(() => full.getByLabel('Sort').inputValue()).toBe('due')

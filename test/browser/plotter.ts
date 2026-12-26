@@ -21,12 +21,12 @@ import { HostConnection, windowPort } from '/bus/host.js'
 const can = ${JSON.stringify(can)}
 const manifest = (await (await fetch('/signalk/v2/api/resources/plotterExtensions')).json())['signalk-shipkeeper']
 const all = []
-const plotter = { manifest, badge: null, opened: [], display: { panelOpacity: null, colorScheme: '${scheme}' }, night: { enabled: false, auto: false }, shown: true }
+const plotter = { manifest, badge: null, asked: false, opened: [], display: { panelOpacity: null, colorScheme: '${scheme}' }, night: { enabled: false, auto: false }, shown: true }
 const tell = (event, params) => all.forEach((c) => c.publish(event, params))
 const methods = {
   'display.get': () => plotter.display,
   'nightMode.get': () => plotter.night,
-  'ui.listPanels': () => ({ panels: [{ panel: 'panel', visible: plotter.shown, collapsed: false }] }),
+  'ui.listPanels': () => (plotter.asked = true, { panels: [{ panel: 'panel', visible: plotter.shown, collapsed: false }] }),
   'buttons.decorate': ({ ids, badge }) => (ids.includes(manifest.buttons[0].id) && (plotter.badge = badge), {}),
   'events.publish': ({ topic, params }) => (tell(topic, params), {}),
   'ui.openWindow': (request) => {
@@ -68,7 +68,7 @@ export interface Plotter {
   streams(): number
 }
 /** Opens the stand-in with the panel at the width of Freeboard's drawer, or narrower as on a phone. */
-export async function openPlotter(app: App, { as = 'writer', size = 'desktop', can = ALL, scheme = 'dark', width = 390, closed = false }: { as?: User | null; size?: Size; can?: string[]; scheme?: 'dark' | 'light'; width?: number; closed?: boolean } = {}): Promise<Plotter> {
+export async function openPlotter(app: App, { as = 'writer', size = 'desktop', can = ALL, scheme = 'dark', width = 390, closed = false, clock = false }: { as?: User | null; size?: Size; can?: string[]; scheme?: 'dark' | 'light'; width?: number; closed?: boolean; /** The test can stop the clock of the pages, and with it all that they do by themselves. */ clock?: boolean } = {}): Promise<Plotter> {
   const page = await app.open('assets/icon.svg', { as, size })
   await page.route('**/bus/*', async (route) => route.fulfill({ contentType: 'text/javascript', body: await readFile(join(BUS, basename(new URL(route.request().url()).pathname))) }))
   await page.route('**/plotter-stand-in', (route) => route.fulfill({ contentType: 'text/html', body: host(can, scheme).replace('shown: true }', `shown: ${!closed} }`).replace('#drawer{', `#drawer{width:${width}px;`) }))
@@ -77,6 +77,7 @@ export async function openPlotter(app: App, { as = 'writer', size = 'desktop', c
     open++
     socket.on('close', () => open--)
   })
+  if (clock) await page.clock.install()
   await page.goto(`${app.signalk.origin}/plotter-stand-in`)
   return { page, panel: page.frameLocator('iframe[title=panel]'), full: page.frameLocator('iframe[title=window]').frameLocator('iframe'), streams: () => open }
 }
