@@ -49,8 +49,11 @@ it.each([
   const parts = ['[data-list-pane] header', `[data-list-pane] ${control}`]
   const before = await Promise.all(parts.map((p) => top(page, p)))
   await body(page).hover()
-  await page.mouse.wheel(0, 50_000)
-  await settles(() => body(page).evaluate((e) => Math.round(e.scrollHeight - e.clientHeight - e.scrollTop))).toBeLessThan(2)
+  // On a slow computer the list can still grow after it was scrolled to its end.
+  await settles(async () => {
+    await page.mouse.wheel(0, 50_000)
+    return body(page).evaluate((e) => Math.round(e.scrollHeight - e.clientHeight - e.scrollTop))
+  }).toBeLessThan(2)
   expect(await Promise.all(parts.map((p) => top(page, p))), name).toEqual(before)
   expect(await pane.evaluate((e) => [e.scrollTop, e.scrollHeight - e.clientHeight])).toEqual([0, 0])
   // Its last entry can be read to the end.
