@@ -326,9 +326,9 @@ Completing the task records one actual service. Preserve the original due date a
 
 ## Task classification (D39)
 
-Keep three independent fields on task instances. Category describes the kind of work. Severity describes what could happen if it is left undone. Priority describes how soon the owner wants it done. Explain both beside their labels ([D90](docs/webapp.md#severity-and-priority-d90)). Expose all three in the API and allow the work list to filter on them individually or in combination. A severity without a value is not assessed yet. An agent can suggest one, and only the owner decides (D107).
+Keep three independent fields on task instances. Category describes the kind of work. Severity describes what could happen if it is left undone. Priority describes how soon the owner wants it done. Explain both beside their labels ([D90](docs/webapp.md#severity-and-priority-d90)). Expose all three in the API and allow the work list to filter on them individually or in combination. A severity without a value is not assessed yet. An agent can suggest one, and offer to raise the priority of what is critical or major, but only the owner decides (D107).
 
-Changing one classification must leave the other two unchanged. Do not derive priority from severity or overdue status. Changing a classification does not change due points, completion state or scheduling eligibility. Departure restrictions remain outside v1.
+Changing one classification must leave the other two unchanged. ShipKeeper does not derive priority from severity or overdue status. Changing a classification does not change due points, completion state or scheduling eligibility. Departure restrictions remain outside v1.
 
 ### Fixed classifications (D40)
 

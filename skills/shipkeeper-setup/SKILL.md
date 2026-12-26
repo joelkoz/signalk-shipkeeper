@@ -29,8 +29,8 @@ An incident is something that went wrong. A task is something to do. A service i
 3. Create systems, locations, models and components. See [equipment](references/equipment.md).
 4. Enter recommendations from manuals, bind meters and add the owner's own schedules. See [manuals](references/manuals.md).
 5. Sort what the papers and the owner say with the table in [incidents](references/incidents.md), and show the owner the incidents that you propose. Then enter the past services, one job at a time, as in [history](references/history.md), after them the open tasks, and last the incidents.
-6. Go through the schedules and open tasks without a severity: suggest levels for groups of them, with reasons, and let the owner decide. See [severity](references/severity.md).
-7. Review with the owner. Call `preview_generation` and go through every skipped schedule and its reason. Then go through what is overdue or has no history, to find work that was done without papers. Last, look for problems that were never solved and for services in which nothing was done: “Before you finish” in [incidents](references/incidents.md), and [corrections](references/corrections.md) for the entries that are wrong. Ask for the severity of any task that this adds.
+6. Suggest a severity, with a reason, for every schedule and open task that has none, and have the owner review the list. Then offer to set the priority of what is critical or major. See [severity and priority](references/severity.md).
+7. Review with the owner. Call `preview_generation` and go through every skipped schedule and its reason. Then go through what is overdue or has no history, to find work that was done without papers. Last, look for problems that were never solved and for services in which nothing was done: “Before you finish” in [incidents](references/incidents.md), and [corrections](references/corrections.md) for the entries that are wrong. Ask for the severity of any task that this adds, and then its priority.
 8. Report what you entered by system, which incidents are open, what is still missing and what you were unsure about.
 
 ## Wiring records are optional
@@ -57,7 +57,7 @@ Your tool list has only the everyday tools. The others, named below, are reached
 | Past service | `put_party`, `put_document`, `correct_service`, `list_meter_offsets`, `set_schedule_baseline`, `resolve_schedule_conflict`, `undo_completion`, `delete_service_entry` |
 | Incidents | `link_incident_task` |
 | Corrections | `delete_service_entry`, `undo_completion`, `resolve_schedule_conflict`, `set_schedule_baseline`, `create_next_occurrence` |
-| Severity | `put_schedule` |
+| Severity and priority | `put_schedule` |
 | Review | `read_meters`, `preview_generation`, `update_generation_settings` |
 
 If a call fails or the connection drops, read [recovery](references/recovery.md) before you repeat anything.
