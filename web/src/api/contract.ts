@@ -554,7 +554,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Count overdue, due, critical and uncertain tasks on each unit. */
+        /** Count what is overdue, due, critical, unassessed and uncertain on each unit. */
         get: operations["getMaintenanceSummaries"];
         put?: never;
         post?: never;
@@ -3341,6 +3341,11 @@ export interface components {
              * @enum {string|null}
              */
             taskState: "pending" | "returned" | null;
+            /**
+             * @description That of its task, or without one what its next task gets. Null is unassessed.
+             * @enum {string|null}
+             */
+            severity: "cosmetic" | "minor" | "major" | "critical" | null;
         };
         /** @description A piece of a record in which words of a search were found. */
         Excerpt: {
@@ -3485,7 +3490,7 @@ export interface components {
             /** @description How often, in words. Whichever comes first applies. */
             every: string;
             /**
-             * @description What its tasks get, as the consequence of leaving them. Left out if it is not assessed yet.
+             * @description What its tasks get, as the consequence of leaving them, or that of its open task where the row says when it is coming up. Left out if it is not assessed yet.
              * @enum {string}
              */
             severity?: "cosmetic" | "minor" | "major" | "critical";
@@ -3764,8 +3769,10 @@ export interface components {
             overdue: number;
             /** @description Tasks due, and schedules due without a pending task. */
             due: number;
-            /** @description Outstanding tasks of critical severity. */
+            /** @description Outstanding tasks of critical severity, and schedules of critical severity that are overdue or due without a pending task. */
             critical: number;
+            /** @description The same without a severity. While there are any, a critical of 0 does not mean that nothing serious is open. */
+            unassessed: number;
             /** @description Schedules whose status cannot be told, or that have no date. */
             uncertain: number;
         };
@@ -3975,6 +3982,10 @@ export interface components {
             openTasks: {
                 /** @description How many there are in all. */
                 total: number;
+                /** @description How many of them are of critical severity. */
+                critical: number;
+                /** @description How many of them have no severity, so nobody has said how serious they are. */
+                unassessed: number;
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["TaskBrief"][];
             };
@@ -3991,6 +4002,14 @@ export interface components {
             comingUp: {
                 /** @description How many there are in all. */
                 total: number;
+                /** @description How many of them are overdue. */
+                overdue: number;
+                /** @description How many of them are due and not overdue. */
+                due: number;
+                /** @description How many of those overdue or due are of critical severity. */
+                critical: number;
+                /** @description How many of those overdue or due have no severity, so nobody has said how serious they are. */
+                unassessed: number;
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["ScheduleBrief"][];
             };
@@ -4211,6 +4230,42 @@ export interface components {
             };
             /** @description Matches with no recorded cost. */
             missingCosts: number;
+            /** @description How many of those are steps of a job that has a cost. Whether it covers them is not recorded. */
+            missingInJobs: number;
+            /** @description Jobs with a cost that do not match themselves, although steps of theirs do, such as a yard visit to the whole system in the history of one engine. They are not in costs. Such a job can cover other equipment too and is then reported for each, so never add these up across units. */
+            sharedJobs: {
+                /** @description How many such jobs there are. */
+                total: number;
+                /** @description How many of the services are part of one. */
+                services: number;
+                /** @description What the jobs cost, by currency. Each counts once, however many of its steps there are. */
+                costs: {
+                    [key: string]: string;
+                };
+                /** @description The first five, in the order of the matches. */
+                items: {
+                    /**
+                     * Format: uuid
+                     * @description The job.
+                     */
+                    taskId: string;
+                    /** @description Name of the job. */
+                    title: string;
+                    /** @description Name of what it was for. */
+                    targetName: string;
+                    /**
+                     * Format: date
+                     * @description When it was done, if known.
+                     */
+                    serviceDate: string | null;
+                    /** @description Its own cost, as a decimal amount. */
+                    cost: string;
+                    /** @description ISO 4217 code of that cost. */
+                    currency: string;
+                    /** @description How many of the matches are part of it. */
+                    services: number;
+                }[];
+            };
         };
         /** @description One page of equipment. */
         ComponentPage: {
@@ -4241,8 +4296,10 @@ export interface components {
             overdue: number;
             /** @description Tasks due, and schedules due without a pending task. */
             due: number;
-            /** @description Outstanding tasks of critical severity. */
+            /** @description Outstanding tasks of critical severity, and schedules of critical severity that are overdue or due without a pending task. */
             critical: number;
+            /** @description The same without a severity. While there are any, a critical of 0 does not mean that nothing serious is open. */
+            unassessed: number;
             /** @description Schedules whose status cannot be told, or that have no date. */
             uncertain: number;
         };
@@ -4260,14 +4317,14 @@ export interface components {
             vesselDate: string;
             /** @description Outstanding tasks. */
             outstanding: number;
-            /** @description Overdue tasks. */
+            /** @description Overdue tasks. Schedules that are overdue without a task are in dueWithoutTask. */
             overdue: {
                 /** @description How many there are in all. */
                 total: number;
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["TaskItem"][];
             };
-            /** @description Tasks due. */
+            /** @description Tasks due. Schedules that are due without a task are in dueWithoutTask. */
             due: {
                 /** @description How many there are in all. */
                 total: number;
@@ -4281,6 +4338,8 @@ export interface components {
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["TaskItem"][];
             };
+            /** @description Outstanding tasks without a severity, which critical cannot count. While there are any, a critical total of 0 does not mean that nothing serious is open. */
+            unassessed: number;
             /** @description Incidents that are open or being watched, open ones first. */
             incidents: {
                 /** @description How many there are in all. */
@@ -4299,6 +4358,14 @@ export interface components {
             dueWithoutTask: {
                 /** @description How many there are in all. */
                 total: number;
+                /** @description How many of them are overdue. */
+                overdue: number;
+                /** @description How many of them are due and not overdue. */
+                due: number;
+                /** @description How many of those overdue or due are of critical severity. */
+                critical: number;
+                /** @description How many of those overdue or due have no severity, so nobody has said how serious they are. */
+                unassessed: number;
                 /** @description The first of them, in the order shown. */
                 items: components["schemas"]["UpcomingItem"][];
             };
@@ -4635,6 +4702,17 @@ export interface components {
             };
             /** @description Services with no recorded cost. */
             missingCosts?: number;
+            /** @description Jobs with a cost that are not in the export, although steps of theirs are. They are not in costs. The PDF gives their total without naming them, and the CSV marks their steps, without the amount. */
+            sharedJobs?: {
+                /** @description How many such jobs there are. */
+                total: number;
+                /** @description How many of the services are part of one. */
+                services: number;
+                /** @description What the jobs cost, by currency. Each counts once, however many of its steps there are. */
+                costs: {
+                    [key: string]: string;
+                };
+            };
             /** @description Documents linked to these services. */
             documents: {
                 /**

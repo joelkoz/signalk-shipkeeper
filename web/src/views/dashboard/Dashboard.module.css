@@ -13,6 +13,19 @@
   padding: 0.75rem var(--mantine-spacing-md);
   color: var(--mantine-color-dimmed);
 }
+.about {
+  margin: 0;
+  padding: 0.75rem var(--mantine-spacing-md) 0.25rem;
+  color: var(--mantine-color-dimmed);
+}
+.beyond {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.25rem var(--mantine-spacing-md);
+  border-top: 1px solid var(--line);
+  color: var(--mantine-color-anchor);
+}
 @media (min-width: 48em) {
   /* Two balanced columns, filled from the top in reading order. */
   .columns {

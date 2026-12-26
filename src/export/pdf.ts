@@ -95,10 +95,16 @@ export async function reportPdf(report: Report, about: { vessel: string | null; 
     entry(r)
   }
   if (report.costs) {
-    const { totals, missing } = report.costs
+    const { totals, missing, sharedJobs } = report.costs
     heading('Recorded costs')
     for (const [currency, amount] of Object.entries(totals)) line(`${amount} ${currency}`, 'bold', 10.5)
     if (missing) line(`${missing} ${missing === 1 ? 'service has' : 'services have'} no recorded cost.`, 'body', 9, QUIET)
+    if (sharedJobs.total) {
+      const { total, services, costs } = sharedJobs
+      const amounts = Object.entries(costs).map(([currency, amount]) => `${amount} ${currency}`).join(' and ')
+      const jobs = total === 1 ? ['1 job', 'it', 'it is'] : [`${total} jobs`, 'them', 'they are']
+      line(`Not included: ${amounts} for ${jobs[0]}. ${services} of these services ${services === 1 ? 'is' : 'are'} part of ${jobs[1]}, but ${jobs[2]} not in this report.`, 'body', 9, QUIET)
+    }
     if (!missing && !Object.keys(totals).length) line('None.', 'body', 9, QUIET)
   }
 

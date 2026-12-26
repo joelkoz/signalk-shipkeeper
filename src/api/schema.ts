@@ -133,8 +133,27 @@ const foundIn = opt(
     'Only for a search. Where its words were found, for those that are not in the title or the name of the target. Left out when all of them are.'
   )
 )
-const section = (item: string, description: string) =>
-  obj({ total: int('How many there are in all.', { minimum: 0 }), items: list(ref(item), 'The first of them, in the order shown.') }, description)
+const section = (item: string, description: string, counts: Record<string, Property> = {}) =>
+  obj({ total: int('How many there are in all.', { minimum: 0 }), ...counts, items: list(ref(item), 'The first of them, in the order shown.') }, description)
+/** A total says how many there are, and these how many of them can't wait (D121). */
+const pressing = {
+  overdue: int('How many of them are overdue.', { minimum: 0 }),
+  due: int('How many of them are due and not overdue.', { minimum: 0 }),
+  critical: int('How many of those overdue or due are of critical severity.', { minimum: 0 }),
+  unassessed: int('How many of those overdue or due have no severity, so nobody has said how serious they are.', { minimum: 0 })
+}
+const sharedJobs = {
+  total: int('How many such jobs there are.', { minimum: 0 }),
+  services: int('How many of the services are part of one.', { minimum: 0 }),
+  costs: { type: 'object', additionalProperties: str(), description: 'What the jobs cost, by currency. Each counts once, however many of its steps there are.' }
+}
+const summaryCounts = {
+  overdue: int('Overdue tasks, and schedules overdue without a pending task.'),
+  due: int('Tasks due, and schedules due without a pending task.'),
+  critical: int('Outstanding tasks of critical severity, and schedules of critical severity that are overdue or due without a pending task.'),
+  unassessed: int('The same without a severity. While there are any, a critical of 0 does not mean that nothing serious is open.'),
+  uncertain: int('Schedules whose status cannot be told, or that have no date.')
+}
 const outcomeCounts = {
   createdCount: int('Tasks created.'),
   reactivatedCount: int('Tasks returned to pending from the forecast.'),
@@ -869,7 +888,8 @@ export const SCHEMAS: Record<string, Schema> = {
       procedure: refTo('Procedure', 'Its terms.'),
       target: refTo('TaskTarget', 'What it is for.'),
       targetName: str('Name of what it is for.'),
-      taskState: nullable(oneOf(['pending', 'returned'], 'The state of its task. Null without one.'))
+      taskState: nullable(oneOf(['pending', 'returned'], 'The state of its task. Null without one.')),
+      severity: nullable(oneOf(SEVERITIES, 'That of its task, or without one what its next task gets. Null is unassessed.'))
     },
     'A schedule coming due.'
   ),
@@ -926,7 +946,7 @@ export const SCHEMAS: Record<string, Schema> = {
       targetId: opt(uuid('What it is for. Left out for the vessel.')),
       targetName: str('Name of what it is for.'),
       every: str('How often, in words. Whichever comes first applies.'),
-      severity: opt(oneOf(SEVERITIES, 'What its tasks get, as the consequence of leaving them. Left out if it is not assessed yet.')),
+      severity: opt(oneOf(SEVERITIES, 'What its tasks get, as the consequence of leaving them, or that of its open task where the row says when it is coming up. Left out if it is not assessed yet.')),
       dueStatus: opt(oneOf(['overdue', 'due', 'uncertain', 'upcoming', 'undated'], 'Where it stands now. Left out for a retired schedule.')),
       dueDate: opt(date('When it is next due.')),
       dueUsage: opt(num('Cumulative threshold in the meter unit.')),
@@ -1004,10 +1024,7 @@ export const SCHEMAS: Record<string, Schema> = {
     {
       componentId: uuid('The unit.'),
       displayName: str('Its name.'),
-      overdue: int('Overdue tasks, and schedules overdue without a pending task.'),
-      due: int('Tasks due, and schedules due without a pending task.'),
-      critical: int('Outstanding tasks of critical severity.'),
-      uncertain: int('Schedules whose status cannot be told, or that have no date.')
+      ...summaryCounts
     },
     "Counts of one unit's own outstanding work, with its name."
   ),
@@ -1091,7 +1108,10 @@ export const SCHEMAS: Record<string, Schema> = {
       replacedBy: opt(refTo('ComponentBrief', 'The unit that took its place.')),
       parts: section('ComponentBrief', 'Its parts and theirs, retired ones last.'),
       incidents: section('IncidentBrief', 'What went wrong with it, with its parts, or on a system or unit it belongs to. Open ones first, then those being watched. listIncidents has the rest.'),
-      openTasks: section('TaskBrief', 'Outstanding tasks. listOutstandingTasks has the rest.'),
+      openTasks: section('TaskBrief', 'Outstanding tasks. listOutstandingTasks has the rest.', {
+        critical: int('How many of them are of critical severity.', { minimum: 0 }),
+        unassessed: int('How many of them have no severity, so nobody has said how serious they are.', { minimum: 0 })
+      }),
       relatedOpenTasks: obj(
         {
           about: str('What these tasks are for, in words.'),
@@ -1100,7 +1120,7 @@ export const SCHEMAS: Record<string, Schema> = {
         },
         'Outstanding tasks that are not on this unit, but on a system it belongs to, on one above that, or on a unit it is part of. For the rest, use listOutstandingTasks with the targetKind and targetId of each.'
       ),
-      comingUp: section('ScheduleBrief', 'The next time each schedule is due, unless its task is already due. listUpcoming has the rest.'),
+      comingUp: section('ScheduleBrief', 'The next time each schedule is due, unless its task is already due. listUpcoming has the rest.', pressing),
       services: section('TaskBrief', 'Services, the latest first. listServiceHistory has the rest.'),
       canceledTasks: int('How many tasks were canceled. listCanceledTasks has them.'),
       meters: opt(list(ref('MeterBrief'), 'The meters on it, on its parts and on the units it is part of.')),
@@ -1182,7 +1202,26 @@ export const SCHEMAS: Record<string, Schema> = {
       ...pageFields,
       undated: int('Matching services without a date.'),
       costs: { type: 'object', additionalProperties: str(), description: 'Totals by currency for all matches.' },
-      missingCosts: int('Matches with no recorded cost.')
+      missingCosts: int('Matches with no recorded cost.'),
+      missingInJobs: int('How many of those are steps of a job that has a cost. Whether it covers them is not recorded.'),
+      sharedJobs: obj(
+        {
+          ...sharedJobs,
+          items: list(
+            obj({
+              taskId: uuid('The job.'),
+              title: str('Name of the job.'),
+              targetName: str('Name of what it was for.'),
+              serviceDate: nDate('When it was done, if known.'),
+              cost: str('Its own cost, as a decimal amount.'),
+              currency: str('ISO 4217 code of that cost.'),
+              services: int('How many of the matches are part of it.')
+            }),
+            'The first five, in the order of the matches.'
+          )
+        },
+        'Jobs with a cost that do not match themselves, although steps of theirs do, such as a yard visit to the whole system in the history of one engine. They are not in costs. Such a job can cover other equipment too and is then reported for each, so never add these up across units.'
+      )
     },
     'One page of the service history, with totals for every match.'
   ),
@@ -1200,10 +1239,7 @@ export const SCHEMAS: Record<string, Schema> = {
   MaintenanceSummary: obj(
     {
       componentId: uuid('The unit.'),
-      overdue: int('Overdue tasks, and schedules overdue without a pending task.'),
-      due: int('Tasks due, and schedules due without a pending task.'),
-      critical: int('Outstanding tasks of critical severity.'),
-      uncertain: int('Schedules whose status cannot be told, or that have no date.')
+      ...summaryCounts
     },
     "Counts of one unit's own outstanding work, not its parts'."
   ),
@@ -1212,12 +1248,13 @@ export const SCHEMAS: Record<string, Schema> = {
       evaluatedAt: instant('The instant everything was evaluated at.'),
       vesselDate: date("Today in the vessel's time zone."),
       outstanding: int('Outstanding tasks.'),
-      overdue: section('TaskItem', 'Overdue tasks.'),
-      due: section('TaskItem', 'Tasks due.'),
+      overdue: section('TaskItem', 'Overdue tasks. Schedules that are overdue without a task are in dueWithoutTask.'),
+      due: section('TaskItem', 'Tasks due. Schedules that are due without a task are in dueWithoutTask.'),
       critical: section('TaskItem', 'Outstanding tasks of critical severity.'),
+      unassessed: int('Outstanding tasks without a severity, which critical cannot count. While there are any, a critical total of 0 does not mean that nothing serious is open.'),
       incidents: section('Incident', 'Incidents that are open or being watched, open ones first.'),
       upcoming: section('UpcomingItem', 'Schedules coming due.'),
-      dueWithoutTask: section('UpcomingItem', 'Schedules due or overdue that have no pending task. Usually automatic generation is off.'),
+      dueWithoutTask: section('UpcomingItem', 'Schedules due or overdue that have no pending task. Usually automatic generation is off.', pressing),
       uncertain: section('UpcomingItem', 'Schedules whose status cannot be told, or that have no date.'),
       conflicts: list(uuid(), 'Schedules waiting for review.'),
       recent: section('HistoryItem', 'Services with the latest service dates, in the order of the flat service history. Undated ones come last.'),
@@ -1374,6 +1411,7 @@ export const SCHEMAS: Record<string, Schema> = {
       servicesVersion: str('Send it with the export, so the file covers exactly these services.'),
       costs: opt({ type: 'object', additionalProperties: str(), description: 'Totals by currency.' }),
       missingCosts: opt(int('Services with no recorded cost.')),
+      sharedJobs: opt(obj(sharedJobs, 'Jobs with a cost that are not in the export, although steps of theirs are. They are not in costs. The PDF gives their total without naming them, and the CSV marks their steps, without the amount.')),
       documents: list(
         obj({
           documentId: uuid('The document.'),

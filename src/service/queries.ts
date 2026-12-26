@@ -117,8 +117,19 @@ export interface HistoryPage {
   /** Exact decimal totals by currency. */
   costs: Record<string, string>
   missingCosts: number
+  missingInJobs: number
+  sharedJobs: SharedJobs
   page: number
   pageSize: number
+}
+/** Jobs with a cost that did not match, although some of their steps did (D121). They are in no other total. */
+export interface SharedJobs {
+  total: number
+  /** Matching services that are part of one. */
+  services: number
+  costs: Record<string, string>
+  /** The first of them, each with the matching services that are part of it. */
+  items: Array<{ taskId: string; title: string; targetName: string; serviceDate: LocalDate | null; cost: string; currency: string; services: number }>
 }
 /** A document with every use that ties it to the equipment or place asked about (D89). */
 export interface RelatedDocument {
@@ -139,14 +150,27 @@ export interface UpcomingItem {
   target: TaskTarget
   targetName: string
   taskState: 'pending' | 'returned' | null
+  /** That of its open task, or else what its next task gets. */
+  severity: Severity | null
 }
 export interface MaintenanceSummary {
   componentId: string
   overdue: number
   due: number
   critical: number
+  unassessed: number
   uncertain: number
 }
+
+/** What a completed task cost, if that is known. */
+interface Priced {
+  id: string
+  service_date: LocalDate | null
+  cost: string | null
+  currency: string | null
+}
+export type CostedJob = Priced & { cost: string; currency: string }
+const hasCost = (service: Priced): service is CostedJob => service.cost !== null
 
 /** What orders a service. */
 interface ServicePlace {
@@ -160,6 +184,8 @@ interface Branch {
   /** False for a job shown only for context. */
   matches: boolean
 }
+/** Shared jobs that are listed beside their totals. */
+const SHARED_ROWS = 5
 const STATUS_ORDER: WorkStatus[] = ['overdue', 'due', 'uncertain', 'upcoming', 'undated']
 /** Where the words of a search were found, on an item whose title and target do not show all of them (D100). */
 const foundIn = (excerpts: Excerpt[]) => (excerpts.length ? { foundIn: excerpts } : {})
@@ -182,6 +208,29 @@ export function addMoney(amounts: string[]): string {
   }
   const digits = sum.toString().padStart(5, '0')
   return `${digits.slice(0, -4)}.${digits.slice(-4).slice(0, places)}`
+}
+
+/** Totals by currency, which are never added to each other (D28). */
+function sumByCurrency(rows: Iterable<{ cost: string; currency: string }>): Record<string, string> {
+  const amounts: Record<string, string[]> = {}
+  for (const { cost, currency } of rows) (amounts[currency] ??= []).push(cost)
+  return Object.fromEntries(
+    Object.entries(amounts)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([currency, list]) => [currency, addMoney(list)])
+  )
+}
+
+const isDue = ({ forecast }: UpcomingItem) => forecast.status === 'due' || forecast.status === 'overdue'
+/** What a total of schedules does not tell: how many are late, and how serious those are that are due (D121). */
+export function pressing(items: UpcomingItem[]) {
+  const due = items.filter(isDue)
+  return {
+    overdue: due.filter((i) => i.forecast.status === 'overdue').length,
+    due: due.filter((i) => i.forecast.status === 'due').length,
+    critical: due.filter((i) => i.severity === 'critical').length,
+    unassessed: due.filter((i) => i.severity === null).length
+  }
 }
 
 export class Queries {
@@ -290,6 +339,11 @@ export class Queries {
     return { ...result, items: items.map(({ item, matches }) => ({ ...item, matches })) }
   }
 
+  /** How many matching tasks are critical, and how many nobody has assessed (D121). */
+  severities(criteria: WorkCriteria): { critical: number; unassessed: number } {
+    return countSeverities(this.#work(criteria, 'priority'))
+  }
+
   // Forecasts
 
   /** One row per cycle of every schedule in scope that is not already due work. */
@@ -312,16 +366,18 @@ export class Queries {
       .map((row): UpcomingItem => {
         const id = row.id as string
         const target = targetOf(row)
+        const task = this.schedules.outstanding(id)
         return {
           forecast: this.schedules.forecast(id, now),
           procedure: this.schedules.procedure(row),
           target,
           targetName: this.targetName(target),
-          taskState: this.schedules.outstanding(id)?.state ?? null
+          taskState: task?.state ?? null,
+          severity: task ? this.tasks.get(task.id).severity : (row.severity as Severity | null)
         }
       })
       // Due pending work belongs to the work list. A due forecast without work stays visible.
-      .filter(({ forecast: f, taskState }) => !(taskState === 'pending' && (f.status === 'due' || f.status === 'overdue')))
+      .filter((item) => !(item.taskState === 'pending' && isDue(item)))
       .filter(({ forecast }) => criteria.status === undefined || forecast.status === criteria.status)
     return items.sort(compareUpcoming)
   }
@@ -422,24 +478,66 @@ export class Queries {
     return { task: task as Service['task'], targetName: this.targetName(task.target), matches: true }
   }
 
-  /** Totals for a set of services, each counted once (D28). */
+  /**
+   * Totals for a set of services, each counted once (D28). A job outside the set
+   * is reported apart when some of its steps are in it, because its cost can also
+   * cover work that is not (D121).
+   */
   totals(ids: string[]) {
     const wanted = new Set(ids)
-    const amounts: Record<string, string[]> = {}
-    let missingCosts = 0
-    let undated = 0
-    for (const r of this.core.db.all('SELECT task_id, service_date, cost, currency FROM completions')) {
-      if (!wanted.has(r.task_id as string)) continue
-      if (r.service_date === null) undated++
-      if (r.cost === null) missingCosts++
-      else (amounts[r.currency as string] ??= []).push(r.cost as string)
-    }
-    const costs = Object.fromEntries(
-      Object.entries(amounts)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([currency, list]) => [currency, addMoney(list)])
+    const jobsAbove = this.costedJobs()
+    const completed = new Map(
+      this.core.db.all<Priced>('SELECT task_id AS id, service_date, cost, currency FROM completions').map((r) => [r.id, r])
     )
-    return { undated, costs, missingCosts }
+    const services = ids.map((id) => completed.get(id)!)
+    const shared = new Map<string, { job: CostedJob; services: number }>()
+    let missingInJobs = 0
+    let partOfShared = 0
+    for (const { id, cost } of services) {
+      const jobs = jobsAbove(id)
+      if (cost === null && jobs.length) missingInJobs++
+      // A job that was free leaves nothing out.
+      const outside = jobs.filter((job) => !wanted.has(job.id) && Number(job.cost) > 0)
+      if (outside.length) partOfShared++
+      for (const job of outside) {
+        const entry = shared.get(job.id) ?? { job, services: 0 }
+        entry.services++
+        shared.set(job.id, entry)
+      }
+    }
+    const jobs = [...shared.values()]
+    const sharedJobs: SharedJobs = {
+      total: jobs.length,
+      services: partOfShared,
+      costs: sumByCurrency(jobs.map(({ job }) => job)),
+      items: jobs.slice(0, SHARED_ROWS).map(({ job, services }) => {
+        const { title, target } = this.tasks.get(job.id)
+        return { taskId: job.id, title, targetName: this.targetName(target), serviceDate: job.service_date, cost: job.cost, currency: job.currency, services }
+      })
+    }
+    return {
+      undated: services.filter((r) => r.service_date === null).length,
+      costs: sumByCurrency(services.filter(hasCost)),
+      missingCosts: services.filter((r) => !hasCost(r)).length,
+      missingInJobs,
+      sharedJobs
+    }
+  }
+
+  /** Finds the completed jobs above a task that have a cost of their own, the nearest first. */
+  costedJobs(): (id: string) => CostedJob[] {
+    const parents = new Map(this.core.db.all<{ id: string; parent_id: string }>('SELECT id, parent_id FROM tasks WHERE parent_id IS NOT NULL').map((t) => [t.id, t.parent_id]))
+    const costed = new Map(
+      this.core.db.all<CostedJob>('SELECT task_id AS id, service_date, cost, currency FROM completions WHERE cost IS NOT NULL').map((r) => [r.id, r])
+    )
+    return (id) => {
+      const jobs: CostedJob[] = []
+      for (let up = parents.get(id); up !== undefined; up = parents.get(up)) {
+        const job = costed.get(up)
+        if (job) jobs.push(job)
+      }
+      return jobs
+    }
   }
 
   /**
@@ -540,7 +638,7 @@ export class Queries {
 
   #componentSummaries(componentIds: string[]): MaintenanceSummary[] {
     const summary = new Map(
-      componentIds.map((id) => [id, { componentId: id, overdue: 0, due: 0, critical: 0, uncertain: 0 }])
+      componentIds.map((id) => [id, { componentId: id, overdue: 0, due: 0, critical: 0, unassessed: 0, uncertain: 0 }])
     )
     for (const { task, evaluation } of this.#work({}, 'priority')) {
       const entry = task.target.kind === 'component' ? summary.get(task.target.id) : undefined
@@ -548,12 +646,18 @@ export class Queries {
       if (evaluation.status === 'overdue') entry.overdue++
       if (evaluation.status === 'due') entry.due++
       if (task.severity === 'critical') entry.critical++
+      if (task.severity === null) entry.unassessed++
     }
-    for (const { target, forecast } of this.#upcoming()) {
+    // All of the counts cover schedules that are due without a task, not only the first two (D121).
+    for (const item of this.#upcoming()) {
+      const { target, forecast, severity } = item
       const entry = target.kind === 'component' ? summary.get(target.id) : undefined
       if (!entry) continue
       if (forecast.status === 'uncertain' || forecast.status === 'undated') entry.uncertain++
       else if (forecast.status !== 'upcoming') entry[forecast.status]++
+      if (!isDue(item)) continue
+      if (severity === 'critical') entry.critical++
+      if (severity === null) entry.unassessed++
     }
     return [...summary.values()]
   }
@@ -569,6 +673,7 @@ export class Queries {
     const forecasts = this.#upcoming({}, now)
     const future = forecasts.filter((i) => i.forecast.status === 'upcoming')
     const forecastList = (items: UpcomingItem[]) => ({ total: items.length, items: items.slice(0, limit) })
+    const withoutTask = forecasts.filter(isDue)
     const recent = this.historyIds()
     const meters: Meter[] = this.meters.list()
     return {
@@ -578,11 +683,11 @@ export class Queries {
       overdue: section(work.filter((i) => i.evaluation.status === 'overdue')),
       due: section(work.filter((i) => i.evaluation.status === 'due')),
       critical: section(work.filter((i) => i.task.severity === 'critical')),
+      /** Beside the critical ones, so that none of those can't pass for a boat without a serious problem (D90, D121). */
+      unassessed: countSeverities(work).unassessed,
       upcoming: forecastList(future),
       /** Due by forecast, but not on the work list. Usually generation is off. */
-      dueWithoutTask: forecastList(
-        forecasts.filter((i) => ['due', 'overdue'].includes(i.forecast.status))
-      ),
+      dueWithoutTask: { ...forecastList(withoutTask), ...pressing(withoutTask) },
       uncertain: forecastList(forecasts.filter((i) => ['uncertain', 'undated'].includes(i.forecast.status))),
       conflicts: this.core.db.all<{ id: string }>('SELECT id FROM definitions WHERE conflict IS NOT NULL ORDER BY id').map((d) => d.id),
       recent: { total: recent.length, items: recent.slice(0, limit).map((id) => this.historyItem(id)) },
@@ -642,6 +747,11 @@ const comparePlaces = (sort: HistorySort) => (a: ServicePlace, b: ServicePlace):
 /** Ties go by entry, the latest first, and then by ID. */
 const byPlace = (sort: HistorySort) => (a: { id: string; place?: ServicePlace }, b: { id: string; place?: ServicePlace }) =>
   comparePlaces(sort)(a.place!, b.place!) || comparePlaces('recorded')(a.place!, b.place!) || (a.id < b.id ? -1 : 1)
+
+const countSeverities = (items: TaskItem[]) => ({
+  critical: items.filter((i) => i.task.severity === 'critical').length,
+  unassessed: items.filter((i) => i.task.severity === null).length
+})
 
 function compareWork(sort: WorkSort) {
   const priority = (i: TaskItem) => -PRIORITIES.indexOf(i.task.priority)

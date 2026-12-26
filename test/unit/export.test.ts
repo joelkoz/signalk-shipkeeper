@@ -133,6 +133,33 @@ describe('reports (D74)', () => {
     }
   })
 
+  it('gives the cost of a job that is not in the report without naming it, and leaves it out with the costs (D121)', async () => {
+    const job = service('Secret yard visit', '2027-01-05', [], { cost: '900', currency: 'USD' })
+    const steps = ['Oil', 'Filter'].map((title) => service(title, '2027-01-05', [], {}, { parentTaskId: job }))
+    const some = { scope: 'selected', taskIds: steps } as const
+    const seen = previewExport(s, { format: 'pdf', ...some })
+    expect(seen).toMatchObject({ costs: {}, missingCosts: 2, sharedJobs: { total: 1, services: 2, costs: { USD: '900.00' } } })
+    const text = await pdfText(await run({ format: 'pdf', ...some }))
+    expect(text).toContain('Not included: 900.00 USD for 1 job. 2 of these services are part of it, but it is not in this report.')
+    expect(text).not.toContain('Secret')
+    const table = (await run({ ...some })).toString()
+    expect(parseCsv(table).map((r) => r['Part of a job with a cost'])).toEqual(['yes, not in this file', 'yes, not in this file'])
+    expect(table).not.toMatch(/Secret|900/)
+
+    expect(previewExport(s, { format: 'pdf', ...some, exclude: ['costs'] })).not.toHaveProperty('sharedJobs')
+    expect(await pdfText(await run({ format: 'pdf', ...some, exclude: ['costs'] }))).not.toMatch(/Not included|900/)
+    expect((await run({ ...some, exclude: ['costs'] })).toString()).not.toContain('Part of a job')
+
+    // With the job in it, nothing is left out. A free job leaves nothing out either.
+    const free = service('Warranty visit', '2027-01-04', [], { cost: '0', currency: 'USD' })
+    service('Belt', '2027-01-04', [], {}, { parentTaskId: free })
+    expect(Object.fromEntries((await csv()).map((r) => [r.Task, r['Part of a job with a cost']]))).toEqual({ 'Secret yard visit': '', Oil: 'yes', Filter: 'yes', 'Warranty visit': '', Belt: '' })
+    expect(await pdfText(await run({ format: 'pdf' }))).not.toContain('Not included')
+    // The file has the cost that the preview counted, or none.
+    s.tasks.correct({ principal: null }, job, 1, { cost: '950' })
+    await expect(run({ ...some, servicesVersion: seen.servicesVersion })).rejects.toMatchObject({ code: 'servicesOutdated' })
+  })
+
   it('has the second reading that a task asked for, and nothing where there was none', async () => {
     const meter = (displayName: string) => {
       const id = s.core.newId()
@@ -329,7 +356,7 @@ describe('privacy (D77)', () => {
       { assigneeId: party('Asa Signee'), notes: 'TASKNOTE' })
     const b = service('B', '2027-01-03')
     const marks: Record<Exclusion, { text: string[]; columns: string[]; pdf: string[] }> = {
-      costs: { text: ['777.00'], columns: ['Cost', 'Currency'], pdf: ['777.00', 'Recorded costs'] },
+      costs: { text: ['777.00'], columns: ['Cost', 'Currency', 'Part of a job with a cost'], pdf: ['777.00', 'Recorded costs'] },
       notes: { text: ['SERVICENOTE', 'TASKNOTE'], columns: ['Task notes', 'Service notes'], pdf: ['SERVICENOTE', 'TASKNOTE'] },
       assignees: { text: ['Asa Signee'], columns: ['Assignee'], pdf: ['Asa Signee', 'Assigned to'] },
       performers: { text: ['Perry Former'], columns: ['Performed by'], pdf: ['Perry Former', 'Performed by'] }

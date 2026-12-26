@@ -128,7 +128,8 @@ export class Briefs {
       targetId: 'id' in item.target ? item.target.id : null,
       targetName: queries.targetName(item.target),
       every: everyText(item.procedure),
-      severity: row.severity,
+      // Of its open task if it has one, as the counts of due schedules have it (D121).
+      severity: 'forecast' in item ? item.severity : row.severity,
       dueStatus: forecast?.status,
       ...(forecast ? this.#due(forecast.due, forecast) : {}),
       missing: forecast?.reasons,
@@ -222,7 +223,7 @@ export class Briefs {
   recommendation = ({ id, modelId, procedure, sourceDocumentIds }: ScheduleTemplate): Row =>
     compact({ id, title: procedure.title, modelId, modelName: this.#model(modelId), every: everyText(procedure), sources: sourceDocumentIds.length || null })
 
-  summary = (row: MaintenanceSummary): Row => ({ componentId: row.componentId, displayName: this.#unit(row.componentId), overdue: row.overdue, due: row.due, critical: row.critical, uncertain: row.uncertain })
+  summary = (row: MaintenanceSummary): Row => ({ componentId: row.componentId, displayName: this.#unit(row.componentId), overdue: row.overdue, due: row.due, critical: row.critical, unassessed: row.unassessed, uncertain: row.uncertain })
 
   runDetail = ({ definitionId, outcome, taskId, due, reasons }: RunDetail): Row => {
     const { core, schedules, queries } = this.services

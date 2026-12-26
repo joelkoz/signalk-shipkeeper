@@ -83,7 +83,7 @@ function forReading(tool: Tool, { page: paged, brief, rest, all, aside }: AgentV
   return {
     ...tool,
     input,
-    output: outputOf(tool.output!, { page: paged, brief }, own !== undefined),
+    output: outputOf(tool.output!, { page: paged, brief, aside }, own !== undefined),
     ...(paged ? { pages: paged } : {}),
     async run(services, caller, args) {
       const chosen = Object.fromEntries(names.filter((name) => args[name] !== undefined).map((name) => [name, args[name]]))
@@ -100,6 +100,9 @@ function forReading(tool: Tool, { page: paged, brief, rest, all, aside }: AgentV
         const place = { total, page, pageSize }
         head = { shown: [shownText(total, page, pageSize, rest), aside?.(result)].filter(Boolean).join(' '), ...(own ? {} : paged === 'items' ? place : { listed: place }) }
         if (!own) result = replaceAt(result, paged, () => rows.slice((page - 1) * pageSize, page * pageSize))
+      } else {
+        const said = paged ? null : aside?.(result)
+        if (said) head = { about: said }
       }
       if (brief && !full) {
         const briefs = new Briefs(services)
@@ -125,7 +128,7 @@ function withNames(schema: string): Schema {
 }
 
 /** What a tool returns by default, for the reference. */
-function outputOf(output: Schema, { page, brief }: AgentView, own: boolean): Schema {
+function outputOf(output: Schema, { page, brief, aside }: AgentView, own: boolean): Schema {
   const open = (schema: Schema): Schema => {
     const name = schema.$ref ?? (schema.allOf?.length === 1 ? schema.allOf[0]!.$ref : undefined)
     return name ? { ...SCHEMAS[name.split('/').at(-1)!]!, ...(schema.nullable ? { nullable: true } : {}) } : schema
@@ -138,7 +141,7 @@ function outputOf(output: Schema, { page, brief }: AgentView, own: boolean): Sch
   }
   let result = open(output)
   for (const [field, name] of Object.entries(brief ?? {})) result = change(result, field.split('.'), name)
-  if (!page) return result
+  if (!page) return aside ? { ...result, properties: { about: str('What the numbers below leave out, in words. Left out itself when that is nothing.'), ...result.properties } } : result
   const place = {
     total: int('Matching rows on all pages.'),
     page: int('This page, from 1.'),

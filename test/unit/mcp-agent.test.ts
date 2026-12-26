@@ -242,6 +242,60 @@ describe('lists (D102)', () => {
     expect(items).toEqual(boat.services.tasks.list())
   })
 
+  it('says first what the numbers of the dashboard and of a history leave out, and nothing when that is nothing (D121)', async () => {
+    const engine = boat.component('Port Engine')
+    const on = { kind: 'component', id: engine } as const
+    const ask = async () => {
+      const dashboard = await agent.call('get_dashboard')
+      return { first: Object.keys(dashboard)[0], about: dashboard.about }
+    }
+    boat.create('shipkeeperTasks', { title: 'Stop a leak', target: on, severity: 'minor' })
+    expect(await ask()).toEqual({ first: 'evaluatedAt', about: undefined })
+    expect((await agent.call('list_service_history', { componentId: engine })).shown).toBe('Nothing to list.')
+
+    const pump = boat.create('shipkeeperDefinitions', { target: on, severity: 'critical', ownProcedure: { title: 'Test the pump', calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+    boat.services.schedules.setBaseline(pump, 1, { choice: 'baseline', date: '2020-01-01' })
+    boat.create('shipkeeperTasks', { title: 'Look at the hose', target: on })
+    expect(await ask()).toEqual({
+      first: 'about',
+      about:
+        'overdue and due count tasks only (0 and 0). Of the schedules without a pending task, 1 is overdue and 0 are due: see dueWithoutTask. ' +
+        'critical counts tasks only (0). 1 schedule of critical severity is overdue or due without a pending task. ' +
+        'Nobody has said how serious some of the work is: 1 of 2 open tasks has no severity. So critical can leave out something serious.'
+    })
+    expect(await agent.call('get_equipment_overview', { componentId: engine, limit: 1 })).toMatchObject({
+      openTasks: { total: 2, critical: 0, unassessed: 1 }, comingUp: { total: 1, overdue: 1, due: 0, critical: 1, unassessed: 0 }
+    })
+    expect((await agent.call('get_maintenance_summaries', { componentIds: [engine] })).items).toEqual([
+      { componentId: engine, displayName: 'Port Engine', overdue: 1, due: 0, critical: 1, unassessed: 1, uncertain: 0 }
+    ])
+
+    // A task that went back to the forecast counts by its own severity, and its row says the same.
+    const belt = boat.create('shipkeeperDefinitions', { target: on, severity: 'critical', ownProcedure: { title: 'Change the belt', calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+    boat.services.schedules.setBaseline(belt, 1, { choice: 'baseline', date: '2026-01-20' })
+    const taskId = boat.services.tasks.createNext(belt).task.id!
+    boat.services.tasks.put(taskId, { ...boat.services.tasks.get(taskId), severity: 'minor' } as never)
+    boat.services.tasks.returnToForecast(taskId, boat.services.tasks.get(taskId).revision)
+    boat.at('2027-01-25T12:00:00Z')
+    expect((await agent.call('get_dashboard')).dueWithoutTask).toMatchObject({
+      total: 2, critical: 1, items: [{ title: 'Test the pump', severity: 'critical' }, { title: 'Change the belt', severity: 'minor', taskId }]
+    })
+
+    const record = (title: string, target: object, more: object, parentTaskId: string | null = null) =>
+      (boat.services.tasks.backfill(ann, { title, target, parentTaskId, completion: { serviceDate: '2026-05-01', dateQuality: 'actual', ...more } } as never) as { task: { id: string } }).task.id
+    const visit = record('Yard visit', vessel, { cost: '900', currency: 'USD' })
+    record('Change oil', on, {}, visit)
+    const { shown, costs, sharedJobs } = await agent.call('list_service_history', { componentId: engine })
+    expect(shown).toBe(
+      'All 1. costs leaves out 900.00 USD for 1 job. 1 of these services is part of it, but it is not among them: see sharedJobs. ' +
+      'Such a job can cover other equipment too, so never add it up across units. Of the 1 without a cost, 1 is a step of a job that has one.'
+    )
+    expect([costs, sharedJobs.items[0].title]).toEqual([{}, 'Yard visit'])
+    const preview = { format: 'csv', scope: 'filtered', filters: { componentId: engine } }
+    expect((await agent.call('preview_history_export', { export: preview })).shown).toContain('costs leaves out 900.00 USD for 1 job.')
+    expect((await agent.call('preview_history_export', { export: { ...preview, exclude: ['costs'] } })).shown).toBe('Nothing to list.')
+  })
+
   it('names people and things, and leaves out what has no value', async () => {
     const { engine, service, invoice } = populate()
     expect((await agent.call('list_service_history', { search: 'vane' })).items).toEqual([

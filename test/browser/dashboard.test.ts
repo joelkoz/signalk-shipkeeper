@@ -74,7 +74,9 @@ describe('D52: with work outstanding', () => {
     await block(page, 'Overdue').getByRole('link', { name: 'Overdue 1' }).waitFor()
     const { revision } = await read('shipkeeperTasks', ids.repair!)
     await ok('completeTask', { taskId: ids.repair, expectedRevision: revision, completion: { dateQuality: 'unknown' } }, 'second')
-    await block(page, 'Overdue').getByText('Nothing is overdue.').waitFor()
+    // A schedule without a task is still overdue (D121).
+    await block(page, 'Overdue').getByText('No task is overdue.').waitFor()
+    await block(page, 'Overdue').getByRole('link', { name: '1 overdue schedule has no task yet' }).waitFor()
     await block(page, 'Critical issues').getByRole('link', { name: 'Critical issues 1' }).waitFor()
     await page.context().close()
   })

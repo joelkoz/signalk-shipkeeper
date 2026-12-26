@@ -3436,7 +3436,7 @@
         "tags": [
           "Equipment"
         ],
-        "summary": "Count overdue, due, critical and uncertain tasks on each unit.",
+        "summary": "Count what is overdue, due, critical, unassessed and uncertain on each unit.",
         "x-mcp": {
           "name": "get_maintenance_summaries",
           "access": "read",
@@ -15774,6 +15774,18 @@
               null
             ],
             "nullable": true
+          },
+          "severity": {
+            "type": "string",
+            "description": "That of its task, or without one what its next task gets. Null is unassessed.",
+            "enum": [
+              "cosmetic",
+              "minor",
+              "major",
+              "critical",
+              null
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -15781,7 +15793,8 @@
           "procedure",
           "target",
           "targetName",
-          "taskState"
+          "taskState",
+          "severity"
         ],
         "additionalProperties": false
       },
@@ -16052,7 +16065,7 @@
           },
           "severity": {
             "type": "string",
-            "description": "What its tasks get, as the consequence of leaving them. Left out if it is not assessed yet.",
+            "description": "What its tasks get, as the consequence of leaving them, or that of its open task where the row says when it is coming up. Left out if it is not assessed yet.",
             "enum": [
               "cosmetic",
               "minor",
@@ -16662,7 +16675,11 @@
           },
           "critical": {
             "type": "integer",
-            "description": "Outstanding tasks of critical severity."
+            "description": "Outstanding tasks of critical severity, and schedules of critical severity that are overdue or due without a pending task."
+          },
+          "unassessed": {
+            "type": "integer",
+            "description": "The same without a severity. While there are any, a critical of 0 does not mean that nothing serious is open."
           },
           "uncertain": {
             "type": "integer",
@@ -16675,6 +16692,7 @@
           "overdue",
           "due",
           "critical",
+          "unassessed",
           "uncertain"
         ],
         "additionalProperties": false
@@ -17162,6 +17180,16 @@
                 "description": "How many there are in all.",
                 "minimum": 0
               },
+              "critical": {
+                "type": "integer",
+                "description": "How many of them are of critical severity.",
+                "minimum": 0
+              },
+              "unassessed": {
+                "type": "integer",
+                "description": "How many of them have no severity, so nobody has said how serious they are.",
+                "minimum": 0
+              },
               "items": {
                 "type": "array",
                 "items": {
@@ -17172,6 +17200,8 @@
             },
             "required": [
               "total",
+              "critical",
+              "unassessed",
               "items"
             ],
             "additionalProperties": false
@@ -17214,6 +17244,26 @@
                 "description": "How many there are in all.",
                 "minimum": 0
               },
+              "overdue": {
+                "type": "integer",
+                "description": "How many of them are overdue.",
+                "minimum": 0
+              },
+              "due": {
+                "type": "integer",
+                "description": "How many of them are due and not overdue.",
+                "minimum": 0
+              },
+              "critical": {
+                "type": "integer",
+                "description": "How many of those overdue or due are of critical severity.",
+                "minimum": 0
+              },
+              "unassessed": {
+                "type": "integer",
+                "description": "How many of those overdue or due have no severity, so nobody has said how serious they are.",
+                "minimum": 0
+              },
               "items": {
                 "type": "array",
                 "items": {
@@ -17224,6 +17274,10 @@
             },
             "required": [
               "total",
+              "overdue",
+              "due",
+              "critical",
+              "unassessed",
               "items"
             ],
             "additionalProperties": false
@@ -17886,6 +17940,95 @@
           "missingCosts": {
             "type": "integer",
             "description": "Matches with no recorded cost."
+          },
+          "missingInJobs": {
+            "type": "integer",
+            "description": "How many of those are steps of a job that has a cost. Whether it covers them is not recorded."
+          },
+          "sharedJobs": {
+            "type": "object",
+            "description": "Jobs with a cost that do not match themselves, although steps of theirs do, such as a yard visit to the whole system in the history of one engine. They are not in costs. Such a job can cover other equipment too and is then reported for each, so never add these up across units.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many such jobs there are.",
+                "minimum": 0
+              },
+              "services": {
+                "type": "integer",
+                "description": "How many of the services are part of one.",
+                "minimum": 0
+              },
+              "costs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 20000
+                },
+                "description": "What the jobs cost, by currency. Each counts once, however many of its steps there are."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "taskId": {
+                      "type": "string",
+                      "description": "The job.",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Name of the job.",
+                      "maxLength": 20000
+                    },
+                    "targetName": {
+                      "type": "string",
+                      "description": "Name of what it was for.",
+                      "maxLength": 20000
+                    },
+                    "serviceDate": {
+                      "type": "string",
+                      "description": "When it was done, if known.",
+                      "format": "date",
+                      "nullable": true
+                    },
+                    "cost": {
+                      "type": "string",
+                      "description": "Its own cost, as a decimal amount.",
+                      "maxLength": 20000
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "ISO 4217 code of that cost.",
+                      "maxLength": 20000
+                    },
+                    "services": {
+                      "type": "integer",
+                      "description": "How many of the matches are part of it."
+                    }
+                  },
+                  "required": [
+                    "taskId",
+                    "title",
+                    "targetName",
+                    "serviceDate",
+                    "cost",
+                    "currency",
+                    "services"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The first five, in the order of the matches."
+              }
+            },
+            "required": [
+              "total",
+              "services",
+              "costs",
+              "items"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -17895,7 +18038,9 @@
           "pageSize",
           "undated",
           "costs",
-          "missingCosts"
+          "missingCosts",
+          "missingInJobs",
+          "sharedJobs"
         ],
         "additionalProperties": false
       },
@@ -17975,7 +18120,11 @@
           },
           "critical": {
             "type": "integer",
-            "description": "Outstanding tasks of critical severity."
+            "description": "Outstanding tasks of critical severity, and schedules of critical severity that are overdue or due without a pending task."
+          },
+          "unassessed": {
+            "type": "integer",
+            "description": "The same without a severity. While there are any, a critical of 0 does not mean that nothing serious is open."
           },
           "uncertain": {
             "type": "integer",
@@ -17987,6 +18136,7 @@
           "overdue",
           "due",
           "critical",
+          "unassessed",
           "uncertain"
         ],
         "additionalProperties": false
@@ -18011,7 +18161,7 @@
           },
           "overdue": {
             "type": "object",
-            "description": "Overdue tasks.",
+            "description": "Overdue tasks. Schedules that are overdue without a task are in dueWithoutTask.",
             "properties": {
               "total": {
                 "type": "integer",
@@ -18034,7 +18184,7 @@
           },
           "due": {
             "type": "object",
-            "description": "Tasks due.",
+            "description": "Tasks due. Schedules that are due without a task are in dueWithoutTask.",
             "properties": {
               "total": {
                 "type": "integer",
@@ -18077,6 +18227,10 @@
               "items"
             ],
             "additionalProperties": false
+          },
+          "unassessed": {
+            "type": "integer",
+            "description": "Outstanding tasks without a severity, which critical cannot count. While there are any, a critical total of 0 does not mean that nothing serious is open."
           },
           "incidents": {
             "type": "object",
@@ -18133,6 +18287,26 @@
                 "description": "How many there are in all.",
                 "minimum": 0
               },
+              "overdue": {
+                "type": "integer",
+                "description": "How many of them are overdue.",
+                "minimum": 0
+              },
+              "due": {
+                "type": "integer",
+                "description": "How many of them are due and not overdue.",
+                "minimum": 0
+              },
+              "critical": {
+                "type": "integer",
+                "description": "How many of those overdue or due are of critical severity.",
+                "minimum": 0
+              },
+              "unassessed": {
+                "type": "integer",
+                "description": "How many of those overdue or due have no severity, so nobody has said how serious they are.",
+                "minimum": 0
+              },
               "items": {
                 "type": "array",
                 "items": {
@@ -18143,6 +18317,10 @@
             },
             "required": [
               "total",
+              "overdue",
+              "due",
+              "critical",
+              "unassessed",
               "items"
             ],
             "additionalProperties": false
@@ -18220,6 +18398,7 @@
           "overdue",
           "due",
           "critical",
+          "unassessed",
           "incidents",
           "upcoming",
           "dueWithoutTask",
@@ -18969,6 +19148,36 @@
           "missingCosts": {
             "type": "integer",
             "description": "Services with no recorded cost."
+          },
+          "sharedJobs": {
+            "type": "object",
+            "description": "Jobs with a cost that are not in the export, although steps of theirs are. They are not in costs. The PDF gives their total without naming them, and the CSV marks their steps, without the amount.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many such jobs there are.",
+                "minimum": 0
+              },
+              "services": {
+                "type": "integer",
+                "description": "How many of the services are part of one.",
+                "minimum": 0
+              },
+              "costs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 20000
+                },
+                "description": "What the jobs cost, by currency. Each counts once, however many of its steps there are."
+              }
+            },
+            "required": [
+              "total",
+              "services",
+              "costs"
+            ],
+            "additionalProperties": false
           },
           "documents": {
             "type": "array",

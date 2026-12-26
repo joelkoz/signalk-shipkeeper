@@ -56,13 +56,27 @@ export default function DashboardView() {
 
 function Sections({ data }: { data: Dashboard }) {
   const { conflicts, dueWithoutTask, uncertain, upcoming, recent, meters } = data
+  const waiting = link('upcoming', { show: 'ready' })
   return (
     <div className={classes.columns}>
       <div className={classes.column}>
         <Incidents section={data.incidents} />
-        <Work title="Overdue" section={data.overdue} href={link('work', { status: 'overdue' })} none="Nothing is overdue." hideStatus />
-        <Work title="Due now" section={data.due} href={link('work', { status: 'due' })} none="Nothing is due now." hideStatus />
-        <Work title="Critical issues" section={data.critical} href={link('work', { severity: 'critical' })} none="No critical issues." />
+        <Work
+          title="Overdue" section={data.overdue} href={link('work', { status: 'overdue' })} none="Nothing is overdue." noTask="No task is overdue." hideStatus
+          beyond={[{ count: dueWithoutTask.overdue, href: waiting, text: (n) => (n === 1 ? '1 overdue schedule has no task yet' : `${n} overdue schedules have no task yet`) }]}
+        />
+        <Work
+          title="Due now" section={data.due} href={link('work', { status: 'due' })} none="Nothing is due now." noTask="No task is due now." hideStatus
+          beyond={[{ count: dueWithoutTask.due, href: waiting, text: (n) => (n === 1 ? '1 schedule due now has no task yet' : `${n} schedules due now have no task yet`) }]}
+        />
+        <Work
+          title="Critical issues" section={data.critical} href={link('work', { severity: 'critical' })} none="No critical issues." noTask="No task is marked critical."
+          beyond={[
+            { count: dueWithoutTask.critical, href: waiting, text: (n) => (n === 1 ? '1 critical schedule is due and has no task yet' : `${n} critical schedules are due and have no task yet`) },
+            { count: data.unassessed, href: link('work', { severity: 'none' }), text: (n) => `${n} of ${data.outstanding} open ${data.outstanding === 1 ? 'task' : 'tasks'} ${n === 1 ? 'has' : 'have'} no severity yet` },
+            { count: dueWithoutTask.unassessed, href: waiting, text: (n) => (n === 1 ? '1 due schedule has no severity yet' : `${n} due schedules have no severity yet`) }
+          ]}
+        />
       </div>
       <div className={classes.column}>
         {conflicts.length > 0 && (
@@ -71,7 +85,11 @@ function Sections({ data }: { data: Dashboard }) {
           </Section>
         )}
         {dueWithoutTask.total > 0 && (
-          <Section title="Due, with no task yet" total={dueWithoutTask.total} href={link('upcoming', { show: 'ready' })}>
+          <Section
+            title="Due, with no task yet" total={dueWithoutTask.total} href={waiting}
+            // The heading says "due", and years can have passed since.
+            about={dueWithoutTask.overdue > 0 && [`${dueWithoutTask.overdue} overdue`, dueWithoutTask.due > 0 && `${dueWithoutTask.due} due now`].filter(Boolean).join(' · ')}
+          >
             {dueWithoutTask.items.map((i) => <ForecastRow key={i.forecast.definitionId} item={i} />)}
           </Section>
         )}
@@ -115,34 +133,50 @@ function Incidents({ section }: { section: Dashboard['incidents'] }) {
 }
 
 /** A summary of one list. The total covers every match, not just the rows shown. */
-function Section({ title, total, href, none, children }: {
+function Section({ title, total, href, none, about, beyond, children }: {
   title: string
   total: number
   href?: string
   none?: string
+  /** What the total leaves open, before the rows. */
+  about?: ReactNode
+  /** Links to what the total does not count, after the rows. */
+  beyond?: ReactNode
   children: ReactNode[] | ReactNode
 }) {
   const shown = Array.isArray(children) ? children : [children]
   return (
     <Panel title={title} count={total} href={href} flush>
+      {about && <p className={classes.about}>{about}</p>}
       {total === 0 ? (
         <p className={classes.none}>{none}</p>
       ) : (
         <ul className={rows.list}>{shown.map((child, i) => <li key={i}>{child}</li>)}</ul>
       )}
+      {beyond}
     </Panel>
   )
 }
 
-function Work({ section, hideStatus, ...props }: {
+/**
+ * Tasks of one kind. `beyond` is what belongs to the same question without being
+ * such a task. While there is any, an empty list only says so of tasks (D121).
+ */
+function Work({ section, hideStatus, none, noTask, beyond, ...props }: {
   title: string
   section: { total: number; items: TaskItem[] }
   href: string
   none: string
+  noTask: string
+  beyond: { count: number; href: string; text(count: number): string }[]
   hideStatus?: boolean
 }) {
+  const more = beyond.filter(({ count }) => count > 0)
   return (
-    <Section {...props} total={section.total}>
+    <Section
+      {...props} total={section.total} none={more.length ? noTask : none}
+      beyond={more.map(({ count, href, text }) => <a key={text(count)} className={classes.beyond} href={href}>{text(count)}</a>)}
+    >
       {section.items.map((item) => (
         <WorkRow key={item.task.id} item={item} href={link('task', { id: item.task.id })} hideStatus={hideStatus} />
       ))}

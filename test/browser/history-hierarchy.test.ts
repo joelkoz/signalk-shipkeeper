@@ -191,7 +191,9 @@ it('D97, D63: shows a job that does not match for context, with its date but not
   await settles(() => names(page)).toEqual(['job', 'belts', 'bolt'])
   expect(await page.getByText('Context only').count()).toBe(2)
   await page.getByText('$4.50', { exact: true }).first().waitFor()
-  expect(await page.getByText('$2,992.61').count()).toBe(0)
+  // Its row does not say so, as the total does not have it. The line about jobs that are not included does (D121).
+  expect(await row(page, ids.job!).getByText('$2,992.61').count()).toBe(0)
+  await page.getByText('Not included: $2,992.61 for 1 job that 1 of these services is part of').waitFor()
   // What opens beside the list is the match, not the job above it.
   await page.getByRole('heading', { level: 1, name: 'Yearly belt bolt' }).waitFor()
   await startPicking(page)

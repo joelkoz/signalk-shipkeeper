@@ -43,6 +43,8 @@ export function reportCsv(report: Report): string {
     ['Document IDs', (r) => r.documents.map((d) => d.documentId).join('; ')],
     ['Recorded at', (r) => r.recordedAt]
   )
+  // Without the amount, so that nobody adds it up once for each step (D121).
+  if (report.has('costs')) columns.push(['Part of a job with a cost', (r) => (r.costedJob === 'notIncluded' ? 'yes, not in this file' : r.costedJob ? 'yes' : null)])
   return toCsv(
     columns.map(([name]) => name),
     report.rows.map((r) => columns.map(([, value]) => value(r)))

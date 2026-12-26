@@ -19,7 +19,7 @@ import {
 } from './export'
 import classes from './History.module.css'
 import { deselect, noteExport, usePicking, useSelection } from './selection'
-import { dateWords, missingText, services, totalText } from './ServiceText'
+import { dateWords, missingText, services, sharedText, totalText } from './ServiceText'
 
 /** Chooses what goes into a CSV, PDF or ZIP, shows what that covers, and downloads it. */
 export function ExportDialog({ search, onPick, onClose }: {
@@ -186,7 +186,7 @@ function Form({ search, onPick, onClose }: { search: HistorySearch; onPick(choic
             ) : request === null ? (
               'No services are selected.'
             ) : ready ? (
-              <Covers preview={preview.data!} costs={!exclude.includes('costs')} archive={archive} documents={chosen(preview.data!.documents, left)} />
+              <Covers preview={preview.data!} costs={!exclude.includes('costs')} format={format} archive={archive} documents={chosen(preview.data!.documents, left)} />
             ) : problem ? null : (
               'Counting…'
             )}
@@ -210,7 +210,7 @@ const leftOut = ({ exclude, left }: ExportChoices) => JSON.stringify([[...exclud
 const LARGE = 300_000_000
 
 /** What the file will hold, right above the button that makes it. */
-function Covers({ preview, costs, archive, documents }: { preview: ExportPreview; costs: boolean; archive: boolean; documents: ExportDocument[] }) {
+function Covers({ preview, costs, format, archive, documents }: { preview: ExportPreview; costs: boolean; format: ExportChoices['format']; archive: boolean; documents: ExportDocument[] }) {
   const { files, bytes, references, missing } = countDocuments(documents)
   const parts = [
     costs && preview.costs && Object.keys(preview.costs).length > 0 && totalText(preview.costs),
@@ -227,6 +227,12 @@ function Covers({ preview, costs, archive, documents }: { preview: ExportPreview
     <>
       <Text span fw={600}>{services(preview.total)}</Text>
       {parts.length > 0 && ` · ${parts.join(' · ')}`}
+      {costs && preview.sharedJobs && preview.sharedJobs.total > 0 && (
+        <Text c="dimmed">
+          {sharedText(preview.sharedJobs)}.{' '}
+          {format === 'pdf' ? 'The PDF says so' : 'The spreadsheet marks these services, without the amount and'} without naming the {preview.sharedJobs.total === 1 ? 'job' : 'jobs'}.
+        </Text>
+      )}
       {archive && bytes > LARGE && <Text c="dimmed">This is a large file. A computer handles it better than a phone or tablet.</Text>}
     </>
   )

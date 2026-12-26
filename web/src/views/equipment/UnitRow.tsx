@@ -40,14 +40,16 @@ export function UnitRow({ unit, place, summary, href }: {
 /** What needs attention on this unit alone, each linked to the matching list. */
 function Marks({ unit, summary }: { unit: Component; summary: Summary }) {
   // A due forecast without a task is counted too, and the work list would not show it.
-  const ready = useOperation('listUpcoming', {}, { enabled: summary.overdue + summary.due > 0 }).data?.filter(
+  const ready = useOperation('listUpcoming', {}, { enabled: summary.overdue + summary.due + summary.critical > 0 }).data?.filter(
     (i) => i.target.kind === 'component' && i.target.id === unit.id
   )
   const target = targetValue({ kind: 'component', id: unit.id })
-  const list = (status: 'overdue' | 'due') => {
-    const waiting = ready?.filter((i) => i.forecast.status === status).length ?? 0
-    if (waiting === 0) return link('work', { target, exact: true, status })
-    if (waiting === summary[status]) return link('upcoming', { show: 'ready', component: unit.id, exact: true })
+  const list = (kind: 'overdue' | 'due' | 'critical') => {
+    // Until that is known, or if it can't be read, the unit itself has all of it.
+    if (!ready) return link('component', { id: unit.id, exact: true })
+    const waiting = ready.filter(({ forecast: { status }, severity }) => (kind === 'critical' ? severity === kind && (status === 'overdue' || status === 'due') : status === kind)).length
+    if (waiting === 0) return link('work', { target, exact: true, ...(kind === 'critical' ? { severity: kind } : { status: kind }) })
+    if (waiting === summary[kind]) return link('upcoming', { show: 'ready', component: unit.id, exact: true })
     return link('component', { id: unit.id, exact: true })
   }
   return (
@@ -65,7 +67,7 @@ function Marks({ unit, summary }: { unit: Component; summary: Summary }) {
         </a>
       )}
       {summary.critical > 0 && (
-        <a className={classes.mark} style={{ color: 'var(--status-overdue)' }} href={link('work', { target, exact: true, severity: 'critical' })}>
+        <a className={classes.mark} style={{ color: 'var(--status-overdue)' }} href={list('critical')}>
           <IconAlertTriangle size={18} stroke={1.9} aria-hidden />
           {summary.critical} critical
         </a>

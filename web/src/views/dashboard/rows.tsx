@@ -4,7 +4,7 @@ import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { DateText } from '../../components/DateField'
 import { DueText } from '../../components/DueText'
-import { Tag } from '../../components/labels'
+import { SeverityLabel, Tag } from '../../components/labels'
 import { useTargets, targetValue } from '../../components/names'
 import { ReadingText } from '../../components/ReadingField'
 import classes from '../../components/Row.module.css'
@@ -14,7 +14,8 @@ import { REASON } from '../../lib/words'
 
 /** The next occurrence of a schedule. One that already has a task opens that task. */
 export function ForecastRow({ item }: { item: UpcomingItem }) {
-  const { forecast, procedure, targetName, taskState } = item
+  const { forecast, procedure, targetName, taskState, severity } = item
+  const due = forecast.status === 'due' || forecast.status === 'overdue'
   const href = forecast.taskId && taskState ? link('task', { id: forecast.taskId }) : link('schedule', { id: forecast.definitionId })
   return (
     <a href={href} className={classes.row}>
@@ -27,6 +28,8 @@ export function ForecastRow({ item }: { item: UpcomingItem }) {
       )}
       <span className={classes.marks}>
         {taskState === 'pending' && <Tag>Task created</Tag>}
+        {/* What the counts of critical work and of work that is not assessed refer to (D121). */}
+        {((due && severity === null) || (forecast.status !== 'upcoming' && severity === 'critical')) && <SeverityLabel severity={severity} always />}
         {forecast.reasons.map((r) => <span key={r}>{REASON[r]}</span>)}
       </span>
     </a>

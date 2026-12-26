@@ -101,8 +101,8 @@ describe('D56, D83: finding equipment', () => {
     await page.getByRole('heading', { name: 'Upcoming' }).waitFor()
     await block(page, 'Not clear when due').getByRole('link', { name: /Grease the windlass/ }).waitFor()
     await page.goBack()
-    expect(await page.getByRole('link', { name: '1 overdue' }).getAttribute('href')).toContain('#/tasks?status=overdue&target=component')
-    expect(await page.getByRole('link', { name: '1 critical' }).getAttribute('href')).toContain('severity=critical')
+    await settles(() => page.getByRole('link', { name: '1 overdue' }).getAttribute('href')).toContain('#/tasks?status=overdue&target=component')
+    await settles(() => page.getByRole('link', { name: '1 critical' }).getAttribute('href')).toContain('severity=critical')
 
     // Due, but with no task: the work list would be empty, so the link goes to the schedule's side.
     const { revision } = await app.api.read('shipkeeperDefinitions', greasing)

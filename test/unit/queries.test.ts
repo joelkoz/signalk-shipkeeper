@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildReport } from '../../src/export/report.js'
 import { type HistoryItem, Queries, addMoney } from '../../src/service/queries.js'
+import type { Severity } from '../../src/domain/types.js'
 import type { BackfillInput, TaskInput } from '../../src/service/tasks.js'
 import { type Services, createServices, hours } from './harness.js'
 
@@ -160,6 +161,47 @@ describe('history', () => {
     s.catalog.components.put(alternator, { revision: 1, parentComponentId: starboard })
     expect([cost(port), cost(starboard), cost(alternator)]).toEqual([{ USD: '300.00' }, { USD: '120.50' }, { USD: '120.50' }])
     expect(q.history().costs).toEqual({ USD: '420.50' })
+  })
+
+  it('D121: reports the cost of a job that is not listed apart, once, whatever is nested in it', () => {
+    const port = unit('Port')
+    const starboard = unit('Starboard')
+    const whole = { kind: 'system' as const, id: system }
+    const visit = service('visit', '2027-01-05', { target: whole, cost: '900' })
+    const step = (title: string, target: string, parentTaskId = visit, cost?: string) => service(title, '2027-01-05', { target: on(target), parentTaskId, cost })
+    step('oil', port)
+    step('belt', port, visit, '40')
+    const section = step('section', port)
+    step('impeller', port, section)
+    step('other oil', starboard)
+    service('own', '2027-01-06', { target: on(port), cost: '100' })
+    const seen = (componentId: string) => q.history({ componentId })
+    const shared = { total: 1, costs: { USD: '900.00' } }
+    expect(seen(port)).toMatchObject({ total: 5, costs: { USD: '140.00' }, missingCosts: 3, missingInJobs: 3, sharedJobs: { ...shared, services: 4 } })
+    expect(seen(port).sharedJobs.items).toEqual([{ taskId: visit, title: 'visit', targetName: 'Propulsion', serviceDate: '2027-01-05', cost: '900', currency: 'USD', services: 4 }])
+    expect(seen(starboard)).toMatchObject({ costs: {}, missingCosts: 1, missingInJobs: 1, sharedJobs: { ...shared, services: 1 } })
+    // Where the job itself is listed, it is in the total and nowhere else.
+    for (const all of [q.history(), q.history({ systemId: system }), q.history({}, { view: 'hierarchy', pageSize: 1 })]) {
+      expect(all).toMatchObject({ costs: { USD: '1040.00' }, missingCosts: 4, missingInJobs: 4, sharedJobs: { total: 0, services: 0, costs: {}, items: [] } })
+    }
+
+    // Jobs at two levels are two costs. Currencies stay apart, and a free job leaves nothing out.
+    const euros = service('euros', '2027-01-07', { target: on(starboard), parentTaskId: visit, completion: { dateQuality: 'actual', serviceDate: '2027-01-07', cost: '70', currency: 'EUR' } })
+    step('deep', port, euros)
+    const free = service('free', '2027-01-08', { target: whole, cost: '0' })
+    step('warranty', port, free)
+    expect(seen(port)).toMatchObject({ missingCosts: 5, missingInJobs: 5, sharedJobs: { total: 2, services: 5, costs: { EUR: '70.00', USD: '900.00' } } })
+  })
+
+  it('D121: names five shared jobs and counts all of them, and none that is open', () => {
+    const port = unit('Port')
+    const whole = { kind: 'system' as const, id: system }
+    for (let i = 1; i <= 7; i++) service(`step ${i}`, `2027-01-0${i}`, { target: on(port), parentTaskId: service(`job ${i}`, `2027-01-0${i}`, { target: whole, cost: '10' }) })
+    service('step of open', '2027-01-09', { target: on(port), parentTaskId: task('open job', { target: whole }) })
+    const { sharedJobs, missingCosts, missingInJobs } = q.history({ componentId: port })
+    expect(sharedJobs).toMatchObject({ total: 7, services: 7, costs: { USD: '70.00' } })
+    expect(sharedJobs.items.map((j) => j.title)).toEqual(['job 7', 'job 6', 'job 5', 'job 4', 'job 3'])
+    expect([missingCosts, missingInJobs]).toEqual([8, 7])
   })
 
   it('D28: keeps currencies apart and counts missing costs separately from zero', () => {
@@ -393,7 +435,42 @@ describe('dashboard and forecasts', () => {
     const d = q.dashboard()
     expect(d.dueWithoutTask.items.map((i) => i.procedure.title)).toEqual(['late'])
     expect(d.uncertain.items.map((i) => i.procedure.title)).toEqual(['unresolved'])
-    expect(q.componentSummaries([engine])).toEqual([{ componentId: engine, overdue: 1, due: 0, critical: 0, uncertain: 1 }])
+    expect(q.componentSummaries([engine])).toEqual([{ componentId: engine, overdue: 1, due: 0, critical: 0, unassessed: 1, uncertain: 1 }])
+  })
+
+  it('D121: counts what is late, critical or not assessed among schedules without a task, apart from the tasks', () => {
+    const engine = unit('Engine')
+    const put = (title: string, date: string, severity: Severity | null = null) => {
+      const id = s.id()
+      s.schedules.put(id, { target: on(engine), severity, ownProcedure: { title, calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+      s.schedules.setBaseline(id, 1, { choice: 'baseline', date })
+      return id
+    }
+    const counts = () => {
+      const { outstanding, unassessed, overdue, due, critical, dueWithoutTask: { items: _, ...without } } = q.dashboard()
+      return { outstanding, unassessed, overdue: overdue.total, due: due.total, critical: critical.total, without }
+    }
+    const old = put('Critical and years late', '2020-01-01', 'critical')
+    put('Late', '2021-01-01')
+    put('Today', '2026-01-15', 'minor')
+    // Not due, so its severity is in no count.
+    put('Next year', '2027-01-10', 'critical')
+    put('Not assessed, next year', '2027-01-10')
+    task('Assessed', { target: on(engine), severity: 'minor' })
+    task('Not assessed', { target: on(engine) })
+    expect(counts()).toEqual({
+      outstanding: 2, unassessed: 1, overdue: 0, due: 0, critical: 0,
+      without: { total: 3, overdue: 2, due: 1, critical: 1, unassessed: 1 }
+    })
+    expect(q.componentSummaries([engine])).toEqual([{ componentId: engine, overdue: 2, due: 1, critical: 1, unassessed: 2, uncertain: 0 }])
+    expect(q.severities({ target: on(engine) })).toEqual({ critical: 0, unassessed: 1 })
+
+    // With a task it is counted once, as a task, by the severity of the task.
+    const { task: created } = s.tasks.createNext(old)
+    expect(counts()).toMatchObject({ outstanding: 3, overdue: 1, critical: 1, without: { total: 2, overdue: 1, critical: 0 } })
+    expect(q.componentSummaries([engine])).toMatchObject([{ overdue: 2, critical: 1, unassessed: 2 }])
+    s.tasks.put(created.id!, { ...s.tasks.get(created.id!), severity: 'cosmetic' } as never)
+    expect(counts()).toMatchObject({ critical: 0 })
   })
 
   it('never compares hours with dates when ordering', () => {

@@ -61,4 +61,7 @@ export const services = (n: number) => `${n} ${n === 1 ? 'service' : 'services'}
 /** "$600.00 and €40.00", never added across currencies. */
 export const totalText = (costs: Record<string, string>) =>
   new Intl.ListFormat(undefined, { type: 'conjunction' }).format(Object.entries(costs).map(([currency, amount]) => formatMoney(amount, currency)))
+/** Jobs that these services are part of, without being among them. Their cost is in no total, as it can cover other work too (D121). */
+export const sharedText = ({ total, services: n, costs }: { total: number; services: number; costs: Record<string, string> }) =>
+  `Not included: ${totalText(costs)} for ${total === 1 ? '1 job' : `${total} jobs`} that ${n} of these services ${n === 1 ? 'is' : 'are'} part of`
 export const missingText = (n: number) => `${n} without a recorded cost`

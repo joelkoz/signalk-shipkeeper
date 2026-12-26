@@ -2,7 +2,7 @@ import { Button, Checkbox, Menu, Switch, Text } from '@mantine/core'
 import { IconChevronDown } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { useOperation, useRecord, useRecords } from '../../api/queries'
-import type { Component } from '../../api/types'
+import type { Component, Result } from '../../api/types'
 import { type Search, link, listPart, navigate } from '../../app/router'
 import { useConfirm } from '../../components/confirm'
 import { Facts } from '../../components/Facts'
@@ -26,6 +26,7 @@ import { UnitMeters } from './UnitMeters'
 import classes from './Equipment.module.css'
 import { UnitLinks, UnitNotes } from './UnitNotes'
 import { ServiceRow } from './ServiceRow'
+import { sharedText } from '../history/ServiceText'
 import { IncidentsPanel } from '../incidents/IncidentsPanel'
 
 const SHOWN = 10
@@ -221,14 +222,14 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
       <RelatedDocuments target={{ kind: 'component', id: unit.id }} exact={exact} fold="unit/documents" />
       <Panel title="Costs" fold="unit/costs" problem={<QueryProblem query={history} what="costs" />}>
         <QueryState query={history} what="costs" rows={1}>
-          {({ costs, missingCosts, total }) => (
+          {({ costs, missingCosts, total, sharedJobs }) => (
             <>
               {Object.keys(costs).length > 0 ? (
                 <ul className={classes.totals}>
                   {Object.entries(costs).map(([currency, amount]) => <li key={currency}>{formatMoney(amount, currency)}</li>)}
                 </ul>
               ) : (
-                <Text c="dimmed">No costs recorded.</Text>
+                <Text c="dimmed">{sharedJobs.total > 0 ? 'No costs recorded for these services themselves.' : 'No costs recorded.'}</Text>
               )}
               {total > 0 && (
                 <Text c="dimmed">
@@ -236,10 +237,30 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
                   {missingCosts > 0 && `, ${missingCosts} with no cost recorded`}
                 </Text>
               )}
+              {sharedJobs.total > 0 && <SharedJobs jobs={sharedJobs} />}
             </>
           )}
         </QueryState>
       </Panel>
+    </>
+  )
+}
+
+/** Jobs for something else that work on this unit was part of. The same one is shown for every unit it covered (D121). */
+function SharedJobs({ jobs }: { jobs: Result<'listServiceHistory'>['sharedJobs'] }) {
+  const more = jobs.total - jobs.items.length
+  return (
+    <>
+      <Text mt="sm">{sharedText(jobs)}. {jobs.total === 1 ? 'It' : 'They'} can also cover other work.</Text>
+      <ul className={classes.shared} aria-label="Jobs not included">
+        {jobs.items.map((job) => (
+          <li key={job.taskId}>
+            <a href={link('service', { id: job.taskId })}>{job.title}</a>
+            <span>{job.targetName} · {job.serviceDate ? formatDate(job.serviceDate) : 'Date unknown'} · <span className="numbers">{formatMoney(job.cost, job.currency)}</span></span>
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <Text c="dimmed">and {more} more</Text>}
     </>
   )
 }

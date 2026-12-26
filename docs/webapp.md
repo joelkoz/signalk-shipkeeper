@@ -46,6 +46,15 @@ Open the dashboard at the webapp root. Preserve direct links to records and filt
 | Recent activity | Completions by service date, newest first, in the order of Flat in History. Undated ones come last. Show the service date | History in Flat, by service date |
 | Meter status | Latest observation per meter with source, time, freshness and unresolved decreases | That meter's page, under its equipment |
 
+**Overdue**, **Due now** and **Critical issues** count tasks, so that each count matches the list it opens. Beneath the tasks, a link says what belongs to the same question without being such a task (D121). It leads there, and is left out when there is none:
+
+| Section | Also says |
+|---|---|
+| Overdue, Due now | How many schedules are overdue, or due, with no task yet |
+| Critical issues | How many critical schedules are due with no task yet, how many of the open tasks have no severity, and how many due schedules have none |
+
+While any of these is there, an empty section says **No task is overdue.**, **No task is due now.** or **No task is marked critical.** Otherwise it says **Nothing is overdue.**, **Nothing is due now.** or **No critical issues.** **Due, with no task yet** says how many are overdue and how many due now, unless none is overdue. In every list, a schedule that is due is marked if it is critical or **Unassessed**, and one that is missing information if it is critical.
+
 ### Navigation and counts
 
 - Lead with overdue, due and critical work. Each row shows the task or procedure, target and relevant due or service information. Open the underlying record on selection. Provide direct actions for adding a task and recording completed work.
@@ -165,7 +174,7 @@ List a unit under the unit it belongs to. List it also under each of its own sys
 
 Search and the **Installed**, **Retired** and **All** filter apply to the tree. Search finds units with every word of the text in their display name, manufacturer, model number, variant, serial number or notes, and systems and locations with every word in their name (D100, D110). Punctuation around a word does not count, here, in every other search box and in the boxes to choose a record from (D111). A field to type a value in, such as a document's type, suggests values that contain the text as it is. Quote the notes in the row when nothing else about the unit has one of the words. Keep the rows that lead to a match, dimmed, and hide places with nothing to show. State how many units match, counting each once.
 
-A unit row shows the current reading of each meter that measures the unit, for example **Port Engine · 1,234 h**, so metered equipment stands out from the rest. Mark the most pressing known state of a unit: overdue, critical, due or uncertain. A folded row also counts overdue, critical and due work of the units in it. The unit rows in the details link each count to the corresponding work or schedule view.
+A unit row shows the current reading of each meter that measures the unit, for example **Port Engine · 1,234 h**, so metered equipment stands out from the rest. Mark the most pressing known state of a unit: overdue, critical, due or uncertain. A folded row also counts overdue, critical and due work of the units in it. The unit rows in the details link each count to the corresponding work or schedule view. All of these counts include schedules that are due without a task (D121), and lead to the unit itself when neither list has everything counted, or while that is not known. Nothing marks work without a severity here.
 
 **Add** offers a system or a location, depending on the tree, and equipment. New equipment starts with the system or location of the selected row. Show **Edit** on the details of every kind of row.
 
@@ -196,12 +205,16 @@ Every section below **Details** [can be closed](#sections-that-can-be-closed-d11
 | Outstanding tasks | Show pending tasks targeted to the selected unit and, when enabled, its physical descendants. |
 | Upcoming maintenance | Include forecasts and advance tasks in scope. Represent each occurrence once under D23–D24. |
 | Service history | Show completed instances in scope with actual component names and links. Preserve date quality and performer information. |
-| Costs | Sum the same filtered completions once per task ID, separately by currency. Show the number of missing costs separately. |
+| Costs | Sum the same filtered completions once per task ID, separately by currency. Show the number of missing costs separately. Below that, show jobs with a cost that are for something else but have steps here, as [not included](#costs-of-shared-jobs-d121). |
 | Documents | Show the [documents](#documents-of-tasks-and-equipment-d89) of the work in scope, and the manuals of the units in scope. |
 
 Disabling the toggle restricts all five views to the selected component ID. Shared models, locations, systems, meters, invoices and task parentage do not extend this scope. Aggregation never changes ownership, stored cost or service credit. Choosing a child task opens that task with its actual target.
 
 When **Include subcomponents** is on, label history and cost totals as covering the current assembly (D58). Date filters select services within that assembly. After a transfer, refresh both affected branches, including views filtered to periods before the move.
+
+### Costs of shared jobs (D121)
+
+A yard visit to a whole system can have the only price for work on both engines. In the costs of one engine, say **Not included**, with the amount, how many of its services are part of the job, and that it can also cover other work. Link up to five such jobs, each with what it was for, its date and its cost, and say how many more there are. History gives the amount and the number of services in its summary, for any filter that leaves a job out, and so does the export dialog. Say nothing where there is no such job.
 
 ### Component detail acceptance
 
@@ -658,7 +671,7 @@ Exclude unchecked document references from the report and index as well as the f
 
 ## Export privacy (D77)
 
-Provide four independent checkboxes for **Costs**, **Notes**, **Assignees** and **Performers**. The ZIP index says who each document is from only while both **Assignees** and **Performers** are selected (D98). Start each export with all four selected. Preserve the choices when switching formats or adding a ZIP within that export.
+Provide four independent checkboxes for **Costs**, **Notes**, **Assignees** and **Performers**. The ZIP index says who each document is from only while both **Assignees** and **Performers** are selected (D98). Start each export with all four selected. Preserve the choices when switching formats or adding a ZIP within that export. With **Costs**, the PDF says what jobs cost that these services are part of but that are not in the export, without naming them, and the last column of the CSV says which services are part of a job with a cost, and whether that job is in the file (D121). The dialog says what the chosen format does.
 
 Explain that excluding a field does not redact mentions in other text, document titles or attachments. When exporting a ZIP, remind the user to review the original documents and deselect any sensitive files under D76.
 

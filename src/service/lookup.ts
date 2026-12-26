@@ -6,6 +6,7 @@ import { Briefs, compact } from './briefs.js'
 import { invalid } from './errors.js'
 import { documentFields } from './filters.js'
 import { type Contents, MAX_TEXT_BYTES, memoParts } from './reading.js'
+import { pressing } from './queries.js'
 import { finder, fold, wordsOf } from './search.js'
 import type { Services } from './services.js'
 
@@ -59,6 +60,7 @@ export function equipmentOverview(services: Services, componentId: string, { lim
   return schedules.reading(() => {
     const work = queries.work({ target, includeSubcomponents }, { view: 'flat', sort: 'due', pageSize: limit })
     const related = queries.work({ targets: around }, { view: 'flat', sort: 'due', pageSize: limit })
+    const ahead = queries.upcoming({ componentId, includeSubcomponents })
     const done = queries.history({ componentId, includeSubcomponents }, { pageSize: limit })
     const parts = below.map((id) => catalog.components.get(id)).sort((a, b) => Number(a.status === 'retired') - Number(b.status === 'retired') || a.displayName.localeCompare(b.displayName))
     // A part counts on the meter of the unit it is in, so those above count too (D84).
@@ -80,9 +82,9 @@ export function equipmentOverview(services: Services, componentId: string, { lim
       replaced: unit.replacesId && other(unit.replacesId),
       replacedBy: successor && other(successor.id),
       parts: section(parts, limit, briefs.component),
-      openTasks: section(work.items, limit, briefs.task, work.total),
+      openTasks: { ...queries.severities({ target, includeSubcomponents }), ...section(work.items, limit, briefs.task, work.total) },
       relatedOpenTasks: { about: RELATED, ...section(related.items, limit, briefs.task, related.total) },
-      comingUp: section(queries.upcoming({ componentId, includeSubcomponents }), limit, briefs.schedule),
+      comingUp: { ...pressing(ahead), ...section(ahead, limit, briefs.schedule) },
       services: section(done.items, limit, briefs.task, done.total),
       canceledTasks: queries.canceledWork({ target, includeSubcomponents }, { pageSize: 1 }).total,
       incidents: section(incidentsAbout(services, [componentId, ...(includeSubcomponents ? below : [])], around), limit, briefs.incident),

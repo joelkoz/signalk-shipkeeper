@@ -181,6 +181,26 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.shared {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shared > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mantine-spacing-md);
+}
+.shared a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--mantine-color-anchor);
+}
+.shared span {
+  color: var(--mantine-color-dimmed);
+}
 /* A meter row with its actions beside it */
 .meter {
   display: grid;

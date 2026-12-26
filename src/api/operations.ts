@@ -61,7 +61,7 @@ export interface AgentView {
   brief?: Record<string, BriefName>
   /** For a write, which must not be repeated to see the next page: the operation that reads the rest. */
   rest?: string
-  /** What else to say beside which rows these are, such as matches that a default left out. */
+  /** What else to say beside which rows these are, such as matches that a default left out. A result without pages says it first, as `about`: an agent is not sent what the fields mean (D101). */
   aside?(result: Args): string | null
   /** Arguments that make the operation return every row. They take the place of its own limit. */
   all?: Args
@@ -193,6 +193,34 @@ function currentIncidents({ incidents }: Services, limit = 5) {
   return { total: current.length, items: current.slice(0, limit) }
 }
 
+type Counted = Record<'overdue' | 'due' | 'critical' | 'unassessed', number>
+/** What the first numbers of the dashboard leave out, so that a 0 there is not taken for good news (D121). */
+function aboutDashboard({ outstanding, unassessed, overdue, due, critical, dueWithoutTask: waiting }: Args): string | null {
+  const { overdue: late, due: now, critical: serious, unassessed: unknown } = waiting as Counted
+  const some = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
+  const said = [
+    late + now > 0 &&
+      `overdue and due count tasks only (${overdue.total} and ${due.total}). Of the schedules without a pending task, ${late} ${late === 1 ? 'is' : 'are'} overdue and ${now} ${now === 1 ? 'is' : 'are'} due: see dueWithoutTask.`,
+    serious > 0 && `critical counts tasks only (${critical.total}). ${some(serious, 'schedule')} of critical severity ${serious === 1 ? 'is' : 'are'} overdue or due without a pending task.`,
+    unassessed + unknown > 0 &&
+      `Nobody has said how serious some of the work is: ${unassessed} of ${some(outstanding, 'open task')}${unknown ? ` and ${unknown} of the schedules due without a pending task` : ''} ${unassessed + unknown === 1 ? 'has' : 'have'} no severity. So critical can leave out something serious.`
+  ].filter(Boolean)
+  return said.length ? said.join(' ') : null
+}
+/** Costs that a list of services leaves out, because they are on a job that is not in it (D121). An export without costs has none. */
+function aboutSharedJobs({ sharedJobs }: Args): string | null {
+  if (!sharedJobs?.total) return null
+  const { total, services, costs } = sharedJobs
+  const [jobs, them, they] = total === 1 ? ['1 job', 'it', 'it is'] : [`${total} jobs`, 'them', 'they are']
+  const amounts = Object.entries(costs as Record<string, string>).map(([currency, amount]) => `${amount} ${currency}`).join(' and ')
+  return `costs leaves out ${amounts} for ${jobs}. ${services} of these services ${services === 1 ? 'is' : 'are'} part of ${them}, but ${they} not among them: see sharedJobs. Such a job can cover other equipment too, so never add it up across units.`
+}
+function aboutCosts(history: Args): string | null {
+  const { missingCosts, missingInJobs } = history
+  const steps = missingInJobs > 0 && `Of the ${missingCosts} without a cost, ${missingInJobs} ${missingInJobs === 1 ? 'is a step' : 'are steps'} of a job that has one.`
+  return [aboutSharedJobs(history), steps].filter(Boolean).join(' ') || null
+}
+
 export const OPERATIONS: Operation[] = [
   // Overview
   {
@@ -209,7 +237,8 @@ export const OPERATIONS: Operation[] = [
     agent: {
       brief: {
         overdue: 'task', due: 'task', critical: 'task', incidents: 'incident', recent: 'task', upcoming: 'schedule', dueWithoutTask: 'schedule', uncertain: 'schedule', meters: 'meter'
-      }
+      },
+      aside: aboutDashboard
     },
     run: ({ services }, a) => ({ ...services.queries.dashboard(a.limit), incidents: currentIncidents(services, a.limit) })
   },
@@ -273,7 +302,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'getMaintenanceSummaries', method: 'get', path: '/equipment/summaries', access: 'read', tag: 'Equipment',
-    summary: 'Count overdue, due, critical and uncertain tasks on each unit.',
+    summary: 'Count what is overdue, due, critical, unassessed and uncertain on each unit.',
     query: { componentIds: opt(inputList(uuid(), 'The units to count. Every unit when left out.')) },
     response: list(ref('MaintenanceSummary')),
     agent: { page: 'items', brief: { items: 'summary' } },
@@ -685,7 +714,7 @@ export const OPERATIONS: Operation[] = [
       ...page
     },
     response: ref('HistoryPage'),
-    agent: { page: 'items', brief: { items: 'task' } },
+    agent: { page: 'items', brief: { items: 'task' }, aside: aboutCosts },
     run: ({ services }, a) => services.queries.history(toHistoryCriteria(a), a)
   },
   {
@@ -969,7 +998,7 @@ export const OPERATIONS: Operation[] = [
     summary: 'Count the services an export would cover, and list the documents that support them.',
     body: { export: refTo('ExportRequest', 'What to export, and how.') },
     response: ref('ExportPreview'),
-    agent: { page: 'documents' },
+    agent: { page: 'documents', aside: aboutSharedJobs },
     run: ({ services }, a) => previewExport(services, a.export)
   },
   {

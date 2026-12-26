@@ -819,7 +819,7 @@ Returns `application/json`: [ComponentPage](#componentpage)
 
 `GET /plugins/signalk-shipkeeper/equipment/summaries`
 
-Count overdue, due, critical and uncertain tasks on each unit.
+Count what is overdue, due, critical, unassessed and uncertain on each unit.
 
 Access: read. MCP tool: `get_maintenance_summaries`.
 
@@ -3008,6 +3008,7 @@ A schedule coming due.
 | `target` | [TaskTarget](#tasktarget) | Yes | What it is for. |
 | `targetName` | string | Yes | Name of what it is for. |
 | `taskState` | `pending`, `returned` or null | Yes | The state of its task. Null without one. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | That of its task, or without one what its next task gets. Null is unassessed. |
 
 ### Excerpt
 
@@ -3069,7 +3070,7 @@ A schedule in a short row.
 | `targetId` | string (uuid) |  | What it is for. Left out for the vessel. |
 | `targetName` | string | Yes | Name of what it is for. |
 | `every` | string | Yes | How often, in words. Whichever comes first applies. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` |  | What its tasks get, as the consequence of leaving them. Left out if it is not assessed yet. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` |  | What its tasks get, as the consequence of leaving them, or that of its open task where the row says when it is coming up. Left out if it is not assessed yet. |
 | `dueStatus` | `overdue`, `due`, `uncertain`, `upcoming`, `undated` |  | Where it stands now. Left out for a retired schedule. |
 | `dueDate` | string (date) |  | When it is next due. |
 | `dueUsage` | number |  | Cumulative threshold in the meter unit. |
@@ -3206,7 +3207,8 @@ Counts of one unit's own outstanding work, with its name.
 | `displayName` | string | Yes | Its name. |
 | `overdue` | integer | Yes | Overdue tasks, and schedules overdue without a pending task. |
 | `due` | integer | Yes | Tasks due, and schedules due without a pending task. |
-| `critical` | integer | Yes | Outstanding tasks of critical severity. |
+| `critical` | integer | Yes | Outstanding tasks of critical severity, and schedules of critical severity that are overdue or due without a pending task. |
+| `unassessed` | integer | Yes | The same without a severity. While there are any, a critical of 0 does not mean that nothing serious is open. |
 | `uncertain` | integer | Yes | Schedules whose status cannot be told, or that have no date. |
 
 ### RunDetailBrief
@@ -3269,9 +3271,9 @@ Everything about one unit, the first rows of each kind. Totals count all of them
 | `replacedBy` | [ComponentBrief](#componentbrief) |  | The unit that took its place. |
 | `parts` | { total: integer; items: list of [ComponentBrief](#componentbrief) } | Yes | Its parts and theirs, retired ones last. |
 | `incidents` | { total: integer; items: list of [IncidentBrief](#incidentbrief) } | Yes | What went wrong with it, with its parts, or on a system or unit it belongs to. Open ones first, then those being watched. listIncidents has the rest. |
-| `openTasks` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks. listOutstandingTasks has the rest. |
+| `openTasks` | { total: integer; critical: integer; unassessed: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks. listOutstandingTasks has the rest. |
 | `relatedOpenTasks` | { about: string; total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Outstanding tasks that are not on this unit, but on a system it belongs to, on one above that, or on a unit it is part of. For the rest, use listOutstandingTasks with the targetKind and targetId of each. |
-| `comingUp` | { total: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | The next time each schedule is due, unless its task is already due. listUpcoming has the rest. |
+| `comingUp` | { total: integer; overdue: integer; due: integer; critical: integer; unassessed: integer; items: list of [ScheduleBrief](#schedulebrief) } | Yes | The next time each schedule is due, unless its task is already due. listUpcoming has the rest. |
 | `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Services, the latest first. listServiceHistory has the rest. |
 | `canceledTasks` | integer | Yes | How many tasks were canceled. listCanceledTasks has them. |
 | `meters` | list of [MeterBrief](#meterbrief) |  | The meters on it, on its parts and on the units it is part of. |
@@ -3372,6 +3374,8 @@ One page of the service history, with totals for every match.
 | `undated` | integer | Yes | Matching services without a date. |
 | `costs` | object | Yes | Totals by currency for all matches. |
 | `missingCosts` | integer | Yes | Matches with no recorded cost. |
+| `missingInJobs` | integer | Yes | How many of those are steps of a job that has a cost. Whether it covers them is not recorded. |
+| `sharedJobs` | { total: integer; services: integer; costs: object; items: list of { taskId: string (uuid); title: string; targetName: string; serviceDate: string (date) or null; cost: string; currency: string; services: integer } } | Yes | Jobs with a cost that do not match themselves, although steps of theirs do, such as a yard visit to the whole system in the history of one engine. They are not in costs. Such a job can cover other equipment too and is then reported for each, so never add these up across units. |
 
 ### ComponentPage
 
@@ -3394,7 +3398,8 @@ Counts of one unit's own outstanding work, not its parts'.
 | `componentId` | string (uuid) | Yes | The unit. |
 | `overdue` | integer | Yes | Overdue tasks, and schedules overdue without a pending task. |
 | `due` | integer | Yes | Tasks due, and schedules due without a pending task. |
-| `critical` | integer | Yes | Outstanding tasks of critical severity. |
+| `critical` | integer | Yes | Outstanding tasks of critical severity, and schedules of critical severity that are overdue or due without a pending task. |
+| `unassessed` | integer | Yes | The same without a severity. While there are any, a critical of 0 does not mean that nothing serious is open. |
 | `uncertain` | integer | Yes | Schedules whose status cannot be told, or that have no date. |
 
 ### Dashboard
@@ -3406,12 +3411,13 @@ The overview of outstanding work, upcoming maintenance, recent service and meter
 | `evaluatedAt` | string (date-time) | Yes | The instant everything was evaluated at. |
 | `vesselDate` | string (date) | Yes | Today in the vessel's time zone. |
 | `outstanding` | integer | Yes | Outstanding tasks. |
-| `overdue` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes | Overdue tasks. |
-| `due` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes | Tasks due. |
+| `overdue` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes | Overdue tasks. Schedules that are overdue without a task are in dueWithoutTask. |
+| `due` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes | Tasks due. Schedules that are due without a task are in dueWithoutTask. |
 | `critical` | { total: integer; items: list of [TaskItem](#taskitem) } | Yes | Outstanding tasks of critical severity. |
+| `unassessed` | integer | Yes | Outstanding tasks without a severity, which critical cannot count. While there are any, a critical total of 0 does not mean that nothing serious is open. |
 | `incidents` | { total: integer; items: list of [Incident](#incident) } | Yes | Incidents that are open or being watched, open ones first. |
 | `upcoming` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules coming due. |
-| `dueWithoutTask` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules due or overdue that have no pending task. Usually automatic generation is off. |
+| `dueWithoutTask` | { total: integer; overdue: integer; due: integer; critical: integer; unassessed: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules due or overdue that have no pending task. Usually automatic generation is off. |
 | `uncertain` | { total: integer; items: list of [UpcomingItem](#upcomingitem) } | Yes | Schedules whose status cannot be told, or that have no date. |
 | `conflicts` | list of string (uuid) | Yes | Schedules waiting for review. |
 | `recent` | { total: integer; items: list of [HistoryItem](#historyitem) } | Yes | Services with the latest service dates, in the order of the flat service history. Undated ones come last. |
@@ -3555,6 +3561,7 @@ What an export would contain.
 | `servicesVersion` | string | Yes | Send it with the export, so the file covers exactly these services. |
 | `costs` | object |  | Totals by currency. |
 | `missingCosts` | integer |  | Services with no recorded cost. |
+| `sharedJobs` | { total: integer; services: integer; costs: object } |  | Jobs with a cost that are not in the export, although steps of theirs are. They are not in costs. The PDF gives their total without naming them, and the CSV marks their steps, without the amount. |
 | `documents` | list of { documentId: string (uuid); title: string; type: string; sourceKind: `upload`, `external`, `memo`; locator: string or null; originalFilename: string or null; byteLength: integer or null; available: boolean; party: string or null; serviceIds: list of string (uuid) } | Yes | Documents linked to these services. |
 
 ### GenerationSettings

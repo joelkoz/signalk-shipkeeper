@@ -2,7 +2,7 @@
 // renders this same report (D74 to D78).
 import { createHash } from 'node:crypto'
 import type { Quantity } from '../domain/types.js'
-import { type HistoryCriteria, type Service, addMoney } from '../service/queries.js'
+import type { HistoryCriteria, Service, SharedJobs } from '../service/queries.js'
 import { ServiceError, invalid } from '../service/errors.js'
 import type { Services } from '../service/services.js'
 
@@ -57,6 +57,8 @@ export interface ReportRow {
   performer?: string | null
   cost?: string | null
   currency?: string | null
+  /** It is a step of a job that cost something, and whether every such job is in the export too (D121). */
+  costedJob?: 'included' | 'notIncluded' | null
   notes?: string | null
   serviceNotes?: string | null
   documents: ReportDocument[]
@@ -67,7 +69,7 @@ export interface Report {
   rows: ReportRow[]
   documents: ReportDocument[]
   /** Absent when costs are excluded. */
-  costs?: { totals: Record<string, string>; missing: number }
+  costs?: { totals: Record<string, string>; missing: number; sharedJobs: Omit<SharedJobs, 'items'> }
   has(field: Exclusion): boolean
 }
 /** Who sent a bill often tells who did the work, or was to do it, so it is left out with either of them (D77, D98). */
@@ -110,7 +112,8 @@ export function buildReport(services: Services, request: ExportRequest): Report 
   const excluded = new Set(request.exclude ?? [])
   const has = (field: Exclusion) => !excluded.has(field)
   const items = resolveScope(services, request).map((id) => services.queries.historyItem(id))
-  const servicesVersion = versionOf(items)
+  const costedJobs = services.queries.costedJobs()
+  const servicesVersion = versionOf(items, costedJobs)
   if (request.servicesVersion !== undefined && request.servicesVersion !== servicesVersion) {
     throw new ServiceError(409, 'servicesOutdated', 'The services to export changed since they were counted. Check the new count, then download again.')
   }
@@ -133,6 +136,11 @@ export function buildReport(services: Services, request: ExportRequest): Report 
     for (const id of eligible.keys()) if (!chosen.has(id)) eligible.delete(id)
   }
 
+  const included = new Set(items.map(({ task }) => task.id))
+  const costedJob = (id: string) => {
+    const jobs = costedJobs(id).filter(({ cost }) => Number(cost) > 0)
+    return jobs.length === 0 ? null : jobs.every((job) => included.has(job.id)) ? 'included' : 'notIncluded'
+  }
   const rows = items.map(({ task, targetName }: Service): ReportRow => {
     const { completion: c } = task
     const meter = c.reading && services.meters.get(c.reading.meterId)
@@ -158,7 +166,7 @@ export function buildReport(services: Services, request: ExportRequest): Report 
       secondReadingUnit: second ? unitOf(second.quantity) : null,
       ...(has('assignees') ? { assignee: party(task.assigneeId) } : {}),
       ...(has('performers') ? { performer: party(c.performerId) } : {}),
-      ...(has('costs') ? { cost: c.cost, currency: c.currency } : {}),
+      ...(has('costs') ? { cost: c.cost, currency: c.currency, costedJob: costedJob(task.id) } : {}),
       ...(has('notes') ? { notes: task.notes, serviceNotes: c.notes } : {}),
       documents: task.documentIds.flatMap((id) => eligible.get(id) ?? [])
     }
@@ -167,22 +175,21 @@ export function buildReport(services: Services, request: ExportRequest): Report 
     servicesVersion,
     rows,
     documents: [...eligible.values()],
-    ...(has('costs') ? { costs: totals(rows) } : {}),
+    ...(has('costs') ? { costs: costsOf(services, items) } : {}),
     has
   }
 }
 
-/** Changes when a service joins, leaves or is corrected, whatever order they are in. */
-const versionOf = (items: Service[]) =>
-  createHash('sha256').update(items.map(({ task }) => `${task.id}:${task.revision}`).sort().join()).digest('hex')
+/** Changes when a service joins, leaves or is corrected, or when the cost of a job above one does, whatever order they are in. */
+function versionOf(items: Service[], costedJobs: ReturnType<Services['queries']['costedJobs']>) {
+  const jobs = new Set(items.flatMap(({ task }) => costedJobs(task.id).map((job) => `${job.id}:${job.cost}:${job.currency}`)))
+  return createHash('sha256').update([...items.map(({ task }) => `${task.id}:${task.revision}`), ...jobs].sort().join()).digest('hex')
+}
 
-function totals(rows: ReportRow[]) {
-  const amounts: Record<string, string[]> = {}
-  for (const r of rows) if (r.cost != null) (amounts[r.currency!] ??= []).push(r.cost)
-  return {
-    totals: Object.fromEntries(Object.entries(amounts).sort().map(([currency, list]) => [currency, addMoney(list)])),
-    missing: rows.filter((r) => r.cost === null).length
-  }
+/** Without the names of the shared jobs, because the owner did not choose to export those (D121). */
+function costsOf({ queries }: Services, items: Service[]): Report['costs'] {
+  const { costs, missingCosts, sharedJobs: { items: _named, ...sharedJobs } } = queries.totals(items.map(({ task }) => task.id))
+  return { totals: costs, missing: missingCosts, sharedJobs }
 }
 
 function describe(services: Services, id: string, party: ((id: string | null) => string | null) | null): ReportDocument {

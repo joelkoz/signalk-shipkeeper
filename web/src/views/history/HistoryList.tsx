@@ -24,7 +24,7 @@ import classes from './History.module.css'
 import { HistoryRows, SelectAll } from './HistoryRows'
 import { SelectionBar } from './SelectionBar'
 import { justAsked, usePicking } from './selection'
-import { missingText, services, totalText } from './ServiceText'
+import { missingText, services, sharedText, totalText } from './ServiceText'
 import { useLastTask } from '../work/useLastTask'
 
 const SORTS = [
@@ -156,6 +156,7 @@ function Summary({ page, assembly }: { page: Result<'listServiceHistory'>; assem
       <strong>{services(page.total)}</strong>
       {Object.keys(page.costs).length > 0 && <strong className="numbers">{totalText(page.costs)}</strong>}
       {page.missingCosts > 0 && <span>{missingText(page.missingCosts)}</span>}
+      {page.sharedJobs.total > 0 && <span>{sharedText(page.sharedJobs)}</span>}
       {page.undated > 0 && <span>{page.undated} undated</span>}
       {assembly && <span>Covers this unit and the subcomponents on it now</span>}
     </div>

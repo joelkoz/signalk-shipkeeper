@@ -19,7 +19,7 @@ export function previewExport(services: Services, request: ExportRequest) {
   return {
     total: report.rows.length,
     servicesVersion: report.servicesVersion,
-    ...(report.costs ? { costs: report.costs.totals, missingCosts: report.costs.missing } : {}),
+    ...(report.costs ? { costs: report.costs.totals, missingCosts: report.costs.missing, sharedJobs: report.costs.sharedJobs } : {}),
     documents: report.documents
   }
 }
