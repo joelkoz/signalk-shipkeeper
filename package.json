@@ -41,10 +41,12 @@
       "signalk-wiring"
     ],
     "screenshots": [
-      "./docs/screenshots/1_dashboard.png",
-      "./docs/screenshots/2_equipment.png",
-      "./docs/screenshots/3_history.png",
-      "./docs/screenshots/4_phone.png"
+      "./docs/screenshots/1_dashboard.jpg",
+      "./docs/screenshots/2_upcoming.jpg",
+      "./docs/screenshots/3_equipment.jpg",
+      "./docs/screenshots/4_manual.jpg",
+      "./docs/screenshots/5_panel-tasks.jpg",
+      "./docs/screenshots/6_panel-incidents.jpg"
     ],
     "appstore": {
       "displayName": "ShipKeeper",

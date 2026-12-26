@@ -4,7 +4,7 @@ ShipKeeper keeps your boat's equipment list, maintenance schedules and service h
 
 Everything works aboard without internet access. Your records stay on your server.
 
-![The dashboard, with overdue tasks, upcoming maintenance and recent activity](docs/screenshots/1_dashboard.png)
+![The dashboard, with open incidents, upcoming maintenance and recent activity](docs/screenshots/1_dashboard.jpg)
 
 ## What it does
 
