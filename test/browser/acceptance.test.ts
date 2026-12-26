@@ -76,7 +76,7 @@ describe('due points', () => {
     const page = await app.open(`#/tasks/${task}`, { size: 'phone' })
     await page.getByText('3 more dates missed since').waitFor()
     const list = await app.open('#/tasks?all=true')
-    const row = list.getByRole('region', { name: 'Task list' }).getByRole('listitem').filter({ hasText: 'Test the alarms' })
+    const row = list.getByRole('region', { name: 'Task list' }).locator('[data-entry]').filter({ hasText: 'Test the alarms' })
     await row.getByText('3 more dates missed since').waitFor()
     expect(await row.count()).toBe(1)
     await list.context().close()

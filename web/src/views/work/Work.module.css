@@ -35,6 +35,8 @@
 .item {
   display: flex;
   align-items: stretch;
+  /* In large text on a phone, a word of a deep step can be wider than what is left for it. */
+  overflow-wrap: anywhere;
 }
 .itemBody {
   flex: 1;
@@ -45,4 +47,57 @@
   align-items: center;
   min-height: 44px;
   padding-inline: var(--mantine-spacing-md);
+}
+/* A root of the hierarchy, over the jobs under it. */
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.25rem 0 0.25rem var(--mantine-spacing-md);
+  border: 0;
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.root {
+  cursor: pointer;
+}
+button.root:hover {
+  background: var(--hover);
+}
+.root:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.root[data-holding] {
+  box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
+}
+.rootText {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--mantine-spacing-sm);
+  min-width: 0;
+}
+.rootCount {
+  color: var(--mantine-color-dimmed);
+  font-size: 0.9375rem;
+}
+.rootHolding {
+  font-size: 0.9375rem;
+}
+/* Above the arrows of the jobs, which are in buttons 44 px wide. */
+.rootArrow {
+  flex: none;
+  margin-inline: 12px;
+}
+/* Less than the step from a job to its steps, because every task on a small phone gives up this much. In large text it does not grow. */
+.branch {
+  padding-inline-start: min(0.75rem, 3vw);
+  border-top: 1px solid var(--line);
 }

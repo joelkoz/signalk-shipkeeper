@@ -315,6 +315,18 @@ describe('lists (D102)', () => {
     expect((await agent.call('list_outstanding_tasks')).items.map((i: any) => [i.title, i.context, i.steps, i.assignedTo])).toEqual([['Spring work', undefined, 1, undefined], ['Wax the hull', undefined, undefined, 'Harbor Yard']])
   })
 
+  it('D123: keeps one order for an agent, whether a task comes from a schedule or not', async () => {
+    boat.create('shipkeeperDefinitions', { target: vessel, ownProcedure: { title: 'Yearly check', calendar: { kind: 'fixedAnnual', firstDate: '2027-01-10' } } })
+    boat.create('shipkeeperTasks', { title: 'Stop the leak', target: vessel, priority: 'urgent' })
+    await boat.enable()
+    const list = await agent.call('list_outstanding_tasks')
+    expect(list.items.map((i: any) => i.title)).toEqual(['Stop the leak', 'Yearly check'])
+    expect(list).not.toHaveProperty('origins')
+    const { tools } = await agent.client.listTools()
+    expect(Object.keys(tools.find((t) => t.name === 'list_outstanding_tasks')!.inputSchema.properties!)).not.toContain('origins')
+    expect((await agent.refusal('list_outstanding_tasks', { origins: true })).fields).toHaveProperty('origins')
+  })
+
   it('D103: answers with everything about a unit, and finds the word that a search has too many of', async () => {
     const { engine, service } = populate()
     const unit = await agent.call('get_equipment_overview', { component_id: engine }).catch((error) => String(error))

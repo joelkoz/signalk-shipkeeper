@@ -1482,6 +1482,7 @@ Parameters
 | `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, the name of the target, the description or the notes. |
 | `sort` | `priority`, `due`, `severity` |  | What comes first. Defaults to priority, then due status. |
 | `view` | `hierarchy`, `flat` |  | Defaults to hierarchy, which adds parent jobs for context. |
+| `origins` | boolean |  | Puts the jobs that come from a schedule before all others, each in the chosen order, and counts both in origins. Only in the hierarchy. |
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  | Rows on each page. |
 
@@ -3329,6 +3330,7 @@ One page of tasks.
 | `page` | integer | Yes | Page number, from 1. |
 | `pageSize` | integer | Yes | Records per page. |
 | `evaluatedAt` | string (date-time) | Yes | The instant their status was evaluated at. |
+| `origins` | { scheduled: integer; oneOff: integer } |  | Only if asked for: where all matches come from, whatever the page. The top task of a job decides for all of its steps. Together they are the total. |
 
 ### CanceledItem
 

@@ -116,6 +116,60 @@ describe('work list', () => {
     expect([all.total, all.items.filter((i) => i.matches).length, all.items.length]).toEqual([3, 3, 4])
   })
 
+  describe('D123: scheduled jobs before one-off ones', () => {
+    /** A task of its own that comes from a schedule. */
+    const scheduled = (title: string, input: Partial<TaskInput> = {}) => {
+      const id = s.id()
+      s.schedules.put(id, { target: vessel, ownProcedure: { title, calendar: { kind: 'fixedAnnual', firstDate: '2027-01-10' } } })
+      s.enable()
+      const made = s.schedules.outstanding(id)!.id
+      if (Object.keys(input).length) s.tasks.put(made, { revision: s.tasks.get(made).revision, ...input })
+      return made
+    }
+    const rows = (options: Parameters<Queries['work']>[1] = {}, criteria: Parameters<Queries['work']>[0] = {}) => q.work(criteria, { origins: true, ...options })
+
+    it('puts them first, each in the chosen order, and only if asked to', () => {
+      task('urgent leak', { priority: 'urgent' })
+      task('late paint', { due: past })
+      scheduled('oil', { priority: 'low' })
+      scheduled('zincs', { priority: 'high' })
+      expect(titles(rows().items)).toEqual(['zincs', 'oil', 'urgent leak', 'late paint'])
+      expect(titles(rows({ sort: 'due' }).items)).toEqual(['zincs', 'oil', 'late paint', 'urgent leak'])
+      expect(rows().origins).toEqual({ scheduled: 2, oneOff: 2 })
+      expect(titles(q.work({}, { sort: 'priority' }).items)).toEqual(['urgent leak', 'zincs', 'late paint', 'oil'])
+      for (const view of ['hierarchy', 'flat'] as const) expect(q.work({}, { view })).not.toHaveProperty('origins')
+      expect(() => rows({ view: 'flat' })).toThrow(/Only in the hierarchy/)
+    })
+
+    it('lets only the top of a job decide, whatever its steps are', () => {
+      const refit = task('refit')
+      const section = task('section', { parentTaskId: refit })
+      scheduled('oil in the refit', { parentTaskId: section })
+      const yearly = scheduled('yearly', { priority: 'low' })
+      task('belt', { parentTaskId: yearly, priority: 'urgent' })
+      expect(titles(rows().items)).toEqual(['yearly', 'belt', 'refit', 'section', 'oil in the refit'])
+      expect(rows().origins).toEqual({ scheduled: 2, oneOff: 3 })
+      // Also when the job itself does not match, and is there for context.
+      expect(rows({}, { search: 'oil' })).toMatchObject({ total: 1, origins: { scheduled: 0, oneOff: 1 } })
+      expect(rows({}, { search: 'belt' })).toMatchObject({ total: 1, origins: { scheduled: 1, oneOff: 0 }, items: [{ matches: false }, { matches: true }] })
+      expect(rows({}, { search: 'nothing' })).toMatchObject({ total: 0, origins: { scheduled: 0, oneOff: 0 }, items: [] })
+    })
+
+    it('keeps one order and the same counts over all pages', () => {
+      const jobs = [scheduled('s1'), task('o1'), scheduled('s2'), task('o2')]
+      for (let i = 0; i < 24; i++) jobs.push(i % 5 ? task(`step ${i}`, { parentTaskId: jobs[(i * 7) % jobs.length]!, priority: i % 3 ? 'normal' : 'high' }) : scheduled(`s${i}`))
+      const whole = rows({ pageSize: 500 })
+      const pages = Array.from({ length: Math.ceil(whole.total / 5) }, (_, n) => rows({ page: n + 1, pageSize: 5 }))
+      const matching = (items: typeof whole.items) => items.filter((i) => i.matches).map((i) => i.task.id)
+      expect(pages.flatMap((p) => matching(p.items))).toEqual(matching(whole.items))
+      for (const p of pages) expect(p.origins).toEqual(whole.origins)
+      expect(whole.origins!.scheduled + whole.origins!.oneOff).toBe(whole.total)
+      const tops = whole.items.filter((i) => i.task.parentTaskId === null).map((i) => i.task.definitionId === null)
+      expect(tops).toEqual([...tops].sort())
+      expect(matching(whole.items).sort()).toEqual(matching(q.work({}, { pageSize: 500 }).items).sort())
+    })
+  })
+
   it('D100, D63: a search adds the job of a match for context, without counting or explaining it', () => {
     const job = task('Annual service', { notes: 'Order early' })
     task('Impeller', { parentTaskId: job, notes: 'Grease it' })

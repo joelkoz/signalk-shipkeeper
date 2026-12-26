@@ -48,5 +48,5 @@ export function useNodes<T extends { task: { id: string; parentTaskId: string | 
   }
   return { all, nodes: flat ? all : visible(all, closed), closed, fold, flat }
 }
-/** How far a step is indented under its job. */
-export const indent = (depth: number) => ({ paddingInlineStart: `${Math.min(depth, 4)}rem` })
+/** How far a step is indented under its job. Large text on a phone needs the room itself, so there it does not grow with the text. */
+export const indent = (depth: number) => ({ paddingInlineStart: `min(${Math.min(depth, 4)}rem, ${Math.min(depth, 4) * 4.2}vw)` })

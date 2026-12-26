@@ -12,6 +12,7 @@ const criteria = await import('../src/views/work/criteria')
 const { checkTask, showsTask, toRecord, toValues } = await import('../src/views/work/task-values')
 const { savePreference, parsePreferences, DEFAULTS } = await import('../src/views/work/preferences')
 const { closedIn, foldsOf, groupsOf, hiddenIn, setOpen, toNodes, visible } = await import('../src/lib/hierarchy')
+const { byOrigin, placed, readTo } = await import('../src/views/work/roots')
 const completion = await import('../src/views/work/completion')
 const { toSession } = await import('../src/session/session')
 
@@ -151,6 +152,47 @@ describe('jobs with steps (D62, D63)', () => {
       expect(foldsOf('history').get().size).toBe(0)
     }
     vi.unstubAllGlobals()
+  })
+})
+
+describe('the roots of the hierarchy (D123)', () => {
+  const none = new Set<'scheduled' | 'oneOff'>()
+  const scheduled = new Set(['scheduled'] as const)
+  const oneOff = new Set(['oneOff'] as const)
+  const both = new Set(['scheduled', 'oneOff'] as const)
+
+  it('puts each job with all its steps under the root of its top task', () => {
+    const item = (id: string, parentTaskId: string | null, definitionId: string | null) => ({ task: { id, parentTaskId, definitionId } })
+    const nodes = toNodes([item('yearly', null, 'd1'), item('belt', 'yearly', null), item('refit', null, null), item('oil', 'refit', 'd2'), item('late', null, null)])
+    const found = byOrigin(nodes)
+    expect(found.scheduled.map((n) => n.item.task.id)).toEqual(['yearly', 'belt'])
+    expect(found.oneOff.map((n) => n.item.task.id)).toEqual(['refit', 'oil', 'late'])
+  })
+  it('reads only what can be seen, or what is before it', () => {
+    const counts = { scheduled: 120, oneOff: 60 }
+    // Open: a block at a time.
+    expect([50, 120, 150].map((n) => readTo(counts, n, none))).toEqual([undefined, undefined, undefined])
+    // Past everything in the closed one at once, and then as usual.
+    expect([50, 100, 150].map((n) => readTo(counts, n, scheduled))).toEqual([170, 170, undefined])
+    expect([50, 100, 150].map((n) => readTo(counts, n, oneOff))).toEqual([undefined, undefined, null])
+    expect([50, 150].map((n) => readTo(counts, n, both))).toEqual([null, null])
+    // An empty root has nothing to read on for.
+    expect(readTo({ scheduled: 120, oneOff: 0 }, 50, scheduled)).toBeNull()
+    expect(readTo({ scheduled: 120, oneOff: 0 }, 50, none)).toBeUndefined()
+    expect(readTo({ scheduled: 0, oneOff: 120 }, 50, none)).toBeUndefined()
+    expect(readTo({ scheduled: 0, oneOff: 120 }, 50, oneOff)).toBeNull()
+  })
+  it('shows the second root where it stays: after all of the first, or right after it when that is closed', () => {
+    const counts = { scheduled: 120, oneOff: 60 }
+    expect([50, 120].map((n) => placed('oneOff', counts, n, none))).toEqual([false, true])
+    expect(placed('oneOff', counts, 50, scheduled)).toBe(true)
+    expect(placed('scheduled', counts, 0, none)).toBe(true)
+    expect(placed('oneOff', { scheduled: 0, oneOff: 60 }, 50, none)).toBe(true)
+  })
+  it('asks the provider for the roots only in the hierarchy', () => {
+    expect(criteria.toArguments({}, 'due')).toEqual({ sort: 'due', view: 'hierarchy', origins: true })
+    expect(criteria.toArguments({ view: 'flat' }, 'due')).toEqual({ sort: 'due', view: 'flat' })
+    expect(criteria.toCanceledArguments({ search: 'oil' })).toEqual({ search: 'oil' })
   })
 })
 

@@ -1182,7 +1182,20 @@ export const SCHEMAS: Record<string, Schema> = {
     'A task in a list.'
   ),
   TaskPage: obj(
-    { items: list(ref('TaskItem'), 'The tasks on this page.'), ...pageFields, evaluatedAt: instant('The instant their status was evaluated at.') },
+    {
+      items: list(ref('TaskItem'), 'The tasks on this page.'),
+      ...pageFields,
+      evaluatedAt: instant('The instant their status was evaluated at.'),
+      origins: opt(
+        obj(
+          {
+            scheduled: int('Those that come from a schedule, with the steps of such jobs.'),
+            oneOff: int('The others, with their steps.')
+          },
+          'Only if asked for: where all matches come from, whatever the page. The top task of a job decides for all of its steps. Together they are the total.'
+        )
+      )
+    },
     'One page of tasks.'
   ),
   CanceledItem: obj({ task: refTo('TaskInstance', 'The task.'), targetName: str('Name of what it was for.'), foundIn }, 'A canceled task in a list.'),

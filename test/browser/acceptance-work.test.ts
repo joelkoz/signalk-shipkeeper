@@ -37,7 +37,7 @@ it('counts one overdue step of a job that is not overdue, on the dashboard and i
   expect(await overdue.getByText('Annual engine service').count()).toBe(0)
   await overdue.getByRole('link', { name: 'Overdue 1' }).click()
   await page.getByText('1 matching task').waitFor()
-  const rows = page.getByRole('region', { name: 'Task list' }).getByRole('listitem')
+  const rows = page.getByRole('region', { name: 'Task list' }).locator('[data-entry]')
   const context = rows.filter({ hasText: 'Context only' })
   await settles(() => context.count()).toBe(1)
   expect(await context.innerText()).toContain('Annual engine service')

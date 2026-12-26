@@ -65,6 +65,8 @@ export interface AgentView {
   aside?(result: Args): string | null
   /** Arguments that make the operation return every row. They take the place of its own limit. */
   all?: Args
+  /** An argument and the field it adds to the result, both of this name, that only a screen has a use for. An agent is not told about them. */
+  without?: string
 }
 
 const requestId = uuid('New for each intent. Send the same one again to retry safely.')
@@ -600,10 +602,11 @@ export const OPERATIONS: Operation[] = [
       ...workCriteria,
       sort: opt(oneOf(['priority', 'due', 'severity'], 'What comes first. Defaults to priority, then due status.')),
       view: opt(oneOf(['hierarchy', 'flat'], 'Defaults to hierarchy, which adds parent jobs for context.')),
+      origins: opt(bool('Puts the jobs that come from a schedule before all others, each in the chosen order, and counts both in origins. Only in the hierarchy.')),
       ...page
     },
     response: ref('TaskPage'),
-    agent: { page: 'items', brief: { items: 'task' } },
+    agent: { page: 'items', brief: { items: 'task' }, without: 'origins' },
     run: ({ services }, a) =>
       services.queries.work(
         {

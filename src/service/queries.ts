@@ -72,6 +72,8 @@ export interface TaskPage {
   page: number
   pageSize: number
   evaluatedAt: Instant
+  /** Only if asked for. Together they are the total (D123). */
+  origins?: { scheduled: number; oneOff: number }
 }
 /** The search looks at the reason too. */
 export type CanceledCriteria = Omit<WorkCriteria, 'status'>
@@ -323,20 +325,43 @@ export class Queries {
 
   /**
    * One page of matches. In the hierarchy, matches follow their jobs, siblings
-   * are sorted together, and each page adds the ancestors its rows need.
+   * are sorted together, and each page adds the ancestors its rows need. With
+   * `origins`, the jobs that come from a schedule go before the others (D123).
    */
-  work(criteria: WorkCriteria = {}, options: Page & { sort?: WorkSort; view?: 'hierarchy' | 'flat' } = {}): TaskPage {
+  work(criteria: WorkCriteria = {}, options: Page & { sort?: WorkSort; view?: 'hierarchy' | 'flat'; origins?: boolean } = {}): TaskPage {
     const { page, pageSize, skip } = this.#page(options)
     const sort = options.sort ?? 'priority'
+    if (options.origins && options.view === 'flat') throw invalid('origins', 'Only in the hierarchy')
     const now = this.schedules.now()
     const matches = this.#work(criteria, sort, now)
     const result = { total: matches.length, page, pageSize, evaluatedAt: now.instant }
     if (options.view === 'flat') return { ...result, items: matches.slice(skip, skip + pageSize) }
 
     const branch = (item: TaskItem) => ({ id: item.task.id, parentId: item.task.parentTaskId, matches: item.matches, item })
+    const byOrigin = options.origins === true
     const compare = compareWork(sort)
-    const items = hierarchyPage(matches.map(branch), (id) => branch(this.workItem(id, now, false)), (a, b) => compare(a.item, b.item), skip, pageSize)
-    return { ...result, items: items.map(({ item, matches }) => ({ ...item, matches })) }
+    const items = hierarchyPage(
+      matches.map(branch),
+      (id) => branch(this.workItem(id, now, false)),
+      // Only the top of a job decides. Its steps stay with it, wherever they come from.
+      (a, b) => (byOrigin && a.parentId === null ? Number(isOneOff(a.item.task)) - Number(isOneOff(b.item.task)) : 0) || compare(a.item, b.item),
+      skip,
+      pageSize
+    )
+    return { ...result, ...(byOrigin ? { origins: this.#origins(matches) } : {}), items: items.map(({ item, matches }) => ({ ...item, matches })) }
+  }
+
+  /** How many of these belong to a job that comes from a schedule, and how many do not (D123). */
+  #origins(items: TaskItem[]): { scheduled: number; oneOff: number } {
+    const known = new Map(items.map(({ task }) => [task.id, task]))
+    const top = (task: TaskInstance): TaskInstance => {
+      if (task.parentTaskId === null) return task
+      const job = known.get(task.parentTaskId) ?? this.tasks.get(task.parentTaskId)
+      known.set(job.id, job)
+      return top(job)
+    }
+    const oneOff = items.filter(({ task }) => isOneOff(top(task))).length
+    return { scheduled: items.length - oneOff, oneOff }
   }
 
   /** How many matching tasks are critical, and how many nobody has assessed (D121). */
@@ -752,6 +777,8 @@ const countSeverities = (items: TaskItem[]) => ({
   critical: items.filter((i) => i.task.severity === 'critical').length,
   unassessed: items.filter((i) => i.task.severity === null).length
 })
+
+const isOneOff = (task: TaskInstance) => task.definitionId === null
 
 function compareWork(sort: WorkSort) {
   const priority = (i: TaskItem) => -PRIORITIES.indexOf(i.task.priority)

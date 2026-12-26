@@ -1,6 +1,6 @@
 import { Button, NativeSelect, Text } from '@mantine/core'
 import { IconFilter, IconPlus } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useGrowing } from '../../api/growing'
 import { useRecords } from '../../api/queries'
 import type { TaskItem } from '../../api/types'
@@ -15,12 +15,14 @@ import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import { EmptyState, LoadingState, QueryState } from '../../components/states'
 import { ViewControl } from '../../components/useNodes'
+import { toNodes } from '../../lib/hierarchy'
 import { useSession } from '../../session/session'
 import { type Narrowing, type WorkSearch, describe, filtersOf, hasFilters, narrowingOf, toArguments } from './criteria'
 import { FilterPanel } from './Filters'
 import type { PreferencesState, WorkSort } from './preferences'
 import { SavedFilters } from './SavedFilters'
 import classes from './Work.module.css'
+import { ORIGINS, type Roots, byOrigin, useRoots } from './roots'
 import { useLastTask } from './useLastTask'
 import { WorkRows } from './WorkRows'
 
@@ -51,9 +53,14 @@ export function WorkList({ search, preferences, selected, waiting }: {
   const filters = filtersOf(search)
   const narrowing = narrowingOf(search)
   const active = describe(narrowing, { parties, targets })
+  // Until the new answer comes, the rows are the old ones, open and closed as they were.
+  const shownBy = useRef(narrowing)
+  if (!work.isPlaceholderData) shownBy.current = narrowing
+  const roots = useRoots(work.data, shownBy.current, search.view === 'flat')
   // The task viewed last can be further down than was read.
   const last = useLastTask(
-    waiting || work.isPlaceholderData ? undefined : work.data?.items.filter((i) => i.matches).map(idOf),
+    // With a root closed, the first one in sight may be yet to come.
+    waiting || work.isPlaceholderData || !work.data || (typeof roots?.next === 'number' && !growing.failed) ? undefined : inSightFirst(work.data.items, roots).filter((i) => i.matches).map(idOf),
     !hasFilters(search),
     (task) => task.state === 'pending'
   )
@@ -105,8 +112,8 @@ export function WorkList({ search, preferences, selected, waiting }: {
                 {page.items.length === 0 ? (
                   <NoTasks filtered={active.length > 0} onClear={clear} />
                 ) : (
-                  <GrowingList list={growing} listed={listed} what="tasks">
-                    <WorkRows page={page} search={search} selected={selected} />
+                  <GrowingList list={growing} listed={listed} what="tasks" next={roots?.next}>
+                    <WorkRows page={page} roots={roots} narrowing={shownBy.current} old={work.isPlaceholderData} search={search} selected={selected} />
                   </GrowingList>
                 )}
               </ListBody>
@@ -144,6 +151,14 @@ export function WorkList({ search, preferences, selected, waiting }: {
       />
     </>
   )
+}
+
+/** The first of these opens by itself, so those in a closed root come last. */
+function inSightFirst(items: TaskItem[], roots: Roots | null) {
+  if (!roots?.closed.size) return items
+  const inside = byOrigin(toNodes(items))
+  const [open, closed] = [ORIGINS.filter((o) => !roots.closed.has(o)), ORIGINS.filter((o) => roots.closed.has(o))]
+  return [...open, ...closed].flatMap((o) => inside[o].map((n) => n.item))
 }
 
 function NoTasks({ filtered, onClear }: { filtered: boolean; onClear(): void }) {

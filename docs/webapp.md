@@ -311,7 +311,7 @@ Save different filters and sorts under two accounts and in anonymous mode on the
 
 Offer **Hierarchy** and **Flat** on every layout. Start in Hierarchy. Use the task parent links from D10, independently of the physical equipment tree. Keep the active filters and sort choice when switching views.
 
-- **Hierarchy** groups children beneath expandable parent rows. Apply the D59 sort to top-level tasks and separately to each set of siblings. Collapsing a branch hides rows without changing the matching task count.
+- **Hierarchy** groups children beneath expandable parent rows. The jobs are under two roots (D123). Apply the D59 sort to the top-level tasks under each root and separately to each set of siblings. Collapsing a branch hides rows without changing the matching task count.
 - **Flat** shows each matching task once in the selected order across the entire result. Link each child to its parent job.
 
 In both views, show progress on each parent row, such as **3 of 5 completed**. Count all direct children regardless of filtering, expansion or how much of the list has loaded. Show cancellations separately and never credit them as completions. A child returned to forecast still blocks closure. When every child is completed or canceled, the parent remains pending until explicitly closed.
@@ -319,6 +319,22 @@ In both views, show progress on each parent row, such as **3 of 5 completed**. C
 ### Multi-step job acceptance
 
 Create Annual Engine Service with five pending children. Expand the parent and compare the six task IDs with Flat. Collapse the branch and verify the count stays six. Complete three children and cancel one. Expect two outstanding tasks, with parent progress showing **3 of 5 completed** and **1 canceled**. Complete the last child and verify the parent can now be closed explicitly without duplicating service credit.
+
+## Scheduled and one-off tasks (D123)
+
+The hierarchy of Tasks has two roots, and every job is under one of them:
+
+- **Scheduled** has the tasks that come from a schedule, and **One-off** has all others. The top task of a job decides, and its steps stay with it. A step that comes from a schedule is under **One-off** if its job is.
+- **Scheduled** comes first. The D59 sort applies to the jobs under each root by itself.
+- Each root counts the tasks under it that match, as the total above the list does (D63), so the two add up to that total. A job shown only for context is not counted.
+- Both start open. The whole row opens and closes a root, with the same arrow as a job. What was opened or closed is kept as for a job: for each set of filters, until the browser tab is closed. So a search shows what it finds, also if the root was closed before.
+- A root without tasks says **0 tasks** and has no arrow. If nothing matches at all, there are no roots, only the message that says so. If the last task of a root goes while its button has the focus, the focus stays on that row.
+- While a new filter loads, the old tasks stay open and closed as they were, and the roots have no counts.
+- A closed root says **Open task inside** if the task beside the list is among those read so far. The list scrolls to it as to the task itself, but does not open it. If nothing has been viewed yet, the first task in an open root opens beside the list.
+
+The list still loads as it is scrolled (D94). **One-off** appears once every scheduled task above it has loaded, so that it never moves down. With **Scheduled** closed it is there at once, and its tasks follow when the hidden ones have been read, in one request for up to 500. With **One-off** closed, loading stops after the last scheduled task. With both closed it stops at once, and there is no **Show more**.
+
+Flat, History and the canceled tasks have no roots.
 
 ## Filtered task hierarchy (D63)
 

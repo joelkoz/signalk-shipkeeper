@@ -150,7 +150,7 @@ describe('D10, D62, D63: jobs with steps', () => {
   it('shows a job for context only, without counting it', async () => {
     const page = await app.open('#/tasks?status=overdue')
     await page.getByText('2 matching tasks').waitFor()
-    const row = page.getByRole('listitem').filter({ hasText: 'Context only' })
+    const row = page.locator('[data-entry]').filter({ hasText: 'Context only' })
     await settles(() => row.count()).toBe(1)
     expect(await row.innerText()).toContain('Annual engine service')
     await page.getByText('Flat', { exact: true }).click()

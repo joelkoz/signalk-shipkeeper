@@ -69,7 +69,7 @@ function shownText(total: number, page: number, pageSize: number, rest: string |
 }
 
 /** Sends the rows of a result in pages, and short ones unless whole ones are asked for (D102). */
-function forReading(tool: Tool, { page: paged, brief, rest, all, aside }: AgentView): Tool {
+function forReading(tool: Tool, { page: paged, brief, rest, all, aside, without }: AgentView): Tool {
   const { page: _page, pageSize: own, ...given } = tool.input.properties ?? {}
   const options = {
     ...(brief ? { full: opt(bool(`Whole records in place of short rows.${paged && !rest ? ` At most ${MAX_WHOLE} on a page.` : ''}`)) } : {}),
@@ -79,11 +79,11 @@ function forReading(tool: Tool, { page: paged, brief, rest, all, aside }: AgentV
   }
   const checked = obj(options)
   const names = Object.keys(options)
-  const input = { ...tool.input, properties: { ...Object.fromEntries(Object.entries(given).filter(([name]) => !(all && name in all))), ...checked.properties } }
+  const input = { ...tool.input, properties: { ...Object.fromEntries(Object.entries(given).filter(([name]) => !(all && name in all) && name !== without)), ...checked.properties } }
   return {
     ...tool,
     input,
-    output: outputOf(tool.output!, { page: paged, brief, aside }, own !== undefined),
+    output: outputOf(tool.output!, { page: paged, brief, aside, without }, own !== undefined),
     ...(paged ? { pages: paged } : {}),
     async run(services, caller, args) {
       const chosen = Object.fromEntries(names.filter((name) => args[name] !== undefined).map((name) => [name, args[name]]))
@@ -92,6 +92,7 @@ function forReading(tool: Tool, { page: paged, brief, rest, all, aside }: AgentV
       if (full && pageSize > MAX_WHOLE) throw invalid('pageSize', `At most ${MAX_WHOLE} whole records fit on a page`)
       const others = Object.fromEntries(Object.entries(args).filter(([name]) => !names.includes(name)))
       for (const name of Object.keys(all ?? {})) if (name in others) throw invalid(name, 'Use page and pageSize')
+      if (without && without in others) throw invalid(without, 'Unknown field')
       let result = (await tool.run(services, caller, { ...others, ...all, ...(own && paged ? { page, pageSize } : {}) })) as Json
       const rows = paged && (at(result, paged) as unknown[] | null | undefined)
       let head: Json = {}
@@ -128,7 +129,7 @@ function withNames(schema: string): Schema {
 }
 
 /** What a tool returns by default, for the reference. */
-function outputOf(output: Schema, { page, brief, aside }: AgentView, own: boolean): Schema {
+function outputOf(output: Schema, { page, brief, aside, without }: AgentView, own: boolean): Schema {
   const open = (schema: Schema): Schema => {
     const name = schema.$ref ?? (schema.allOf?.length === 1 ? schema.allOf[0]!.$ref : undefined)
     return name ? { ...SCHEMAS[name.split('/').at(-1)!]!, ...(schema.nullable ? { nullable: true } : {}) } : schema
@@ -141,6 +142,7 @@ function outputOf(output: Schema, { page, brief, aside }: AgentView, own: boolea
   }
   let result = open(output)
   for (const [field, name] of Object.entries(brief ?? {})) result = change(result, field.split('.'), name)
+  if (without) result = { ...result, properties: Object.fromEntries(Object.entries(result.properties!).filter(([name]) => name !== without)) }
   if (!page) return aside ? { ...result, properties: { about: str('What the numbers below leave out, in words. Left out itself when that is nothing.'), ...result.properties } } : result
   const place = {
     total: int('Matching rows on all pages.'),

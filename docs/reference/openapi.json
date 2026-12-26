@@ -7202,6 +7202,15 @@
             }
           },
           {
+            "name": "origins",
+            "in": "query",
+            "required": false,
+            "description": "Puts the jobs that come from a schedule before all others, each in the chosen order, and counts both in origins. Only in the hierarchy.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -17794,6 +17803,25 @@
             "type": "string",
             "description": "The instant their status was evaluated at.",
             "format": "date-time"
+          },
+          "origins": {
+            "type": "object",
+            "description": "Only if asked for: where all matches come from, whatever the page. The top task of a job decides for all of its steps. Together they are the total.",
+            "properties": {
+              "scheduled": {
+                "type": "integer",
+                "description": "Those that come from a schedule, with the steps of such jobs."
+              },
+              "oneOff": {
+                "type": "integer",
+                "description": "The others, with their steps."
+              }
+            },
+            "required": [
+              "scheduled",
+              "oneOff"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

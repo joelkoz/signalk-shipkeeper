@@ -28,12 +28,14 @@ export function viewOf(box: Element) {
  * The entries of a list that `useGrowing` reads, inside a `ListBody` or at the end of
  * a page. The next ones load as the end comes near. Each entry carries `entry(id)`.
  */
-export function GrowingList<P extends { items: unknown[]; total: number }>({ list, listed, what, boxes = false, children }: {
+export function GrowingList<P extends { items: unknown[]; total: number }>({ list, listed, what, next, boxes = false, children }: {
   list: Growing<P>
   /** The filters and the order. The list starts at the top again when they change. */
   listed: string
   /** What the entries are: "services". */
   what: string
+  /** How far to read next, if not just one more block. Null when all that is left would be hidden. */
+  next?: number | null
   /** The entries have check boxes now. What is being read stays where it is when they come and go. */
   boxes?: boolean
   children: ReactNode
@@ -55,8 +57,8 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
   const near = useRef(() => {})
   near.current = () => {
     // Nothing is measured while the page is hidden, as when signed out.
-    if (old || count >= total || list.failed || !box.current?.getClientRects().length) return
-    if (box.current.getBoundingClientRect().bottom < viewOf(box.current).bottom + NEAR) list.more()
+    if (old || next === null || count >= total || list.failed || !box.current?.getClientRects().length) return
+    if (box.current.getBoundingClientRect().bottom < viewOf(box.current).bottom + NEAR) list.more(next)
   }
   /** Where it was left, until as much of the list is there again. */
   const returning = useRef<ReturnType<typeof listPlace>>(undefined)
@@ -136,7 +138,7 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
       )}
       <InPlace key={old ? 'old' : listed} items={items} total={total} boxes={boxes} onGrew={grew}>
         {children}
-        <End list={list} what={what} />
+        <End list={list} what={what} next={next} />
       </InPlace>
       <VisuallyHidden role="status">{said}</VisuallyHidden>
     </div>
@@ -144,10 +146,11 @@ export function GrowingList<P extends { items: unknown[]; total: number }>({ lis
 }
 
 /** The last thing in the list: a way to more of it, what went wrong, or that this is all. */
-function End<P extends { items: unknown[]; total: number }>({ list, what }: { list: Growing<P>; what: string }) {
+function End<P extends { items: unknown[]; total: number }>({ list, what, next }: { list: Growing<P>; what: string; next: number | null | undefined }) {
   const offline = useOffline()
   const { items, total } = list.query.data!
   if (counted(items) >= total) return total > BLOCK ? <div className={classes.end}>All {total} {what} are loaded</div> : null
+  if (next === null) return null
   return (
     <div className={classes.end}>
       {list.failed && (
@@ -157,7 +160,7 @@ function End<P extends { items: unknown[]; total: number }>({ list, what }: { li
         </div>
       )}
       {/* It stays the same button while it works, so that it keeps the focus. */}
-      <Button variant="default" data-more aria-disabled={list.loading || undefined} onClick={() => !list.loading && list.more()}>
+      <Button variant="default" data-more aria-disabled={list.loading || undefined} onClick={() => !list.loading && list.more(next ?? undefined)}>
         {list.loading ? 'Loading more…' : list.failed ? 'Try again' : 'Show more'}
       </Button>
     </div>
@@ -177,6 +180,8 @@ interface Before {
   /** Every entry there was. */
   ids: Set<string | undefined>
   focused: HTMLElement | null
+  /** The part of the list whose heading has the focus, if it has parts. Its heading is no entry. */
+  part: HTMLElement | null
   /** The entry with the focus, and its place in the list. */
   row: number
 }
@@ -202,7 +207,8 @@ class InPlace extends Component<InPlaceProps, object, Before | null> {
     // At the start of the list, a new first entry is to be seen, and so is what comes with the boxes.
     if (rows[0] && !(previous.boxes && !boxes) && rows[0].getBoundingClientRect().top >= top) tops.clear()
     const focused = box.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
-    return { tops, ids: new Set(rows.map((r) => r.dataset.entry)), focused, row: focused ? rows.findIndex((r) => r.contains(focused)) : -1 }
+    const part = focused?.closest('[data-entry]') ? null : (focused?.closest<HTMLElement>('[data-root]') ?? null)
+    return { tops, ids: new Set(rows.map((r) => r.dataset.entry)), focused, part, row: focused ? rows.findIndex((r) => r.contains(focused)) : -1 }
   }
 
   override componentDidUpdate(previous: InPlaceProps, _: object, before: Before | null) {
@@ -226,8 +232,11 @@ class InPlace extends Component<InPlaceProps, object, Before | null> {
       const button = before.focused.matches('[data-more]')
       // From the button at the end, the next stop is the first of the new entries. They can all be steps of a closed job.
       const first = more && button ? rows[rows.map((r) => before.ids.has(r.dataset.entry)).lastIndexOf(true) + 1] : undefined
-      const next = first ?? (before.focused.isConnected ? null : rows[button ? rows.length - 1 : Math.min(Math.max(before.row, 0), rows.length - 1)])
-      const to = next ? firstControl(next) : before.focused
+      // A part that has just become empty keeps its heading. One that went was after all that is left.
+      const heading = !before.focused.isConnected && before.part?.isConnected ? (before.part.firstElementChild as HTMLElement) : null
+      const last = button || before.part !== null
+      const next = first ?? (before.focused.isConnected ? null : rows[last ? rows.length - 1 : Math.min(Math.max(before.row, 0), rows.length - 1)])
+      const to = heading ?? (next ? firstControl(next) : before.focused)
       if (to?.isConnected && to !== document.activeElement) to.focus({ preventScroll: true })
     }
     if (more) this.props.onGrew(has)

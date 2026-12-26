@@ -90,13 +90,15 @@ export function toArguments(search: WorkSearch, sort: NonNullable<Args<'listOuts
     includeSubcomponents: search.exact ? false : undefined,
     search: search.search,
     sort,
-    view: search.view ?? ('hierarchy' as const)
+    view: search.view ?? ('hierarchy' as const),
+    // The scheduled jobs are under one root and the others under another (D123).
+    origins: search.view === 'flat' ? undefined : true
   })
 }
 
 /** Canceled work has no due status, saved filters, sort or hierarchy. */
 export function toCanceledArguments(search: WorkSearch): Args<'listCanceledTasks'> {
-  const { status: _status, sort: _sort, view: _view, ...shared } = toArguments(search, 'priority')
+  const { status: _status, sort: _sort, view: _view, origins: _origins, ...shared } = toArguments(search, 'priority')
   return shared
 }
 

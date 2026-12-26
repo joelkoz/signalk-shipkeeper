@@ -71,7 +71,7 @@ describe.each(ALL)('on a %s', (size) => {
     await list.getByText('Notes: Only when the pump is under pressure').waitFor()
     // Only what is out of sight is explained, and the job is there only for its step.
     expect(await list.getByText(/^(Description|Notes): /).count()).toBe(2)
-    expect(await list.getByRole('listitem').filter({ hasText: 'Context only' }).innerText()).toContain('Spring launch')
+    expect(await list.locator('[data-entry]').filter({ hasText: 'Context only' }).innerText()).toContain('Spring launch')
     expect(await contrast(list.getByText(/^Notes: /))).toBeGreaterThan(4.5)
     await expectNoSideScroll(page)
     await shot(page, `tasks-search-${size}-${dark ? 'dark' : 'light'}`)

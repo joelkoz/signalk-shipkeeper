@@ -4180,6 +4180,13 @@ export interface components {
              * @description The instant their status was evaluated at.
              */
             evaluatedAt: string;
+            /** @description Only if asked for: where all matches come from, whatever the page. The top task of a job decides for all of its steps. Together they are the total. */
+            origins?: {
+                /** @description Those that come from a schedule, with the steps of such jobs. */
+                scheduled: number;
+                /** @description The others, with their steps. */
+                oneOff: number;
+            };
         };
         /** @description A canceled task in a list. */
         CanceledItem: {
@@ -9559,6 +9566,8 @@ export interface operations {
                 sort?: "priority" | "due" | "severity";
                 /** @description Defaults to hierarchy, which adds parent jobs for context. */
                 view?: "hierarchy" | "flat";
+                /** @description Puts the jobs that come from a schedule before all others, each in the chosen order, and counts both in origins. Only in the hierarchy. */
+                origins?: boolean;
                 /** @description From 1. */
                 page?: number;
                 /** @description Rows on each page. */

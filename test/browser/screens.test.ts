@@ -2,7 +2,7 @@
 // keep pictures of them.
 import { afterAll, beforeAll, describe, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, seedBoat, startApp } from './app.js'
-import { shot } from './helpers.js'
+import { DETAIL, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 
 let app: App
@@ -39,7 +39,7 @@ const SCREENS: [name: string, path: (ids: Record<string, string>) => string, rea
     await p.getByRole('radio', { name: 'Skip this one' }).waitFor()
   }],
   ['conflict', (i) => `#/schedules/${i.starboardOil}/review`, (p) => p.getByText('Due at 1,015 h').waitFor()],
-  ['new-task', (i) => `#/tasks/new?parent=${i.job}`, (p) => p.getByText('Part of Annual engine service').waitFor()],
+  ['new-task', (i) => `#/tasks/new?parent=${i.job}`, (p) => p.locator(DETAIL).getByText('Part of Annual engine service').waitFor()],
   ['filters', () => '#/tasks?severity=critical', async (p) => {
     const button = p.getByRole('button', { name: 'Filters (1)' })
     await p.getByText('2 matching tasks').waitFor()

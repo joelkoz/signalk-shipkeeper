@@ -15,6 +15,8 @@ export const STATE: Record<Task['state'], string> = {
   pending: 'To do', returned: 'Back in the forecast', completed: 'Completed', canceled: 'Canceled'
 }
 export const QUALITY: Record<Quality, string> = { actual: 'Actual', estimated: 'Estimated', unknown: 'Unknown' }
+/** The two roots of the hierarchy in Tasks (D123). These words are nowhere else in the list. */
+export const ORIGIN = { scheduled: 'Scheduled', oneOff: 'One-off' }
 export const UNCLASSIFIED = 'Unclassified'
 export const UNASSESSED = 'Unassessed'
 export const UNASSIGNED = 'Unassigned'

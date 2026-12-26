@@ -7,8 +7,8 @@ import classes from './ListDetail.module.css'
 const ROOM = 180
 /** What someone does to use the page. A screen reader can click without any of the others. */
 export const USES = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'click']
-/** The open entry, or the closed job it is in. */
-const OPEN = '[aria-current="true"], a[data-holding]'
+/** The open entry, or the closed job or root it is in. */
+const OPEN = '[aria-current="true"], a[data-holding], button[data-holding]'
 interface Place {
   /** The open entry, which stays in sight until someone uses the list. */
   held?: Element

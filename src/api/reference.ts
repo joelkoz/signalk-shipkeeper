@@ -2,6 +2,7 @@
 import { DESCRIBE, RUN_TEXT, RUNNERS, describeInput, runInput, runnerOf } from '../mcp/on-demand.js'
 import { TOOLS } from '../mcp/tools.js'
 import { buildOpenApi } from './openapi.js'
+import { OPERATIONS } from './operations.js'
 import { NAMES, SCHEMAS, type Schema, ref } from './schema.js'
 
 const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ')
@@ -29,7 +30,7 @@ function fields(schema: Schema): string {
   return rows.length ? ['| Name | Type | Required | Notes |', '|---|---|---|---|', ...rows].join('\n') : 'None.'
 }
 const GENERATED = 'Generated from the API contract by `npm run docs:api`. Do not edit.'
-const shapes = () => ['## Shapes', ...Object.entries(SCHEMAS).map(([name, s]) => `### ${name}\n\n${s.description ? `${s.description}\n\n` : ''}${fields(s)}`)]
+const shapes = (schemas: Record<string, Schema> = SCHEMAS) => ['## Shapes', ...Object.entries(schemas).map(([name, s]) => `### ${name}\n\n${s.description ? `${s.description}\n\n` : ''}${fields(s)}`)]
 
 export function restReference(version: string): string {
   const { paths, info } = buildOpenApi(version) as any
@@ -63,6 +64,18 @@ export function restReference(version: string): string {
   ].join('\n\n')}\n`
 }
 
+/** The shapes without the fields that no tool gives. */
+function agentShapes(): Record<string, Schema> {
+  const schemas = { ...SCHEMAS }
+  for (const { agent, response } of OPERATIONS) {
+    const name = response.$ref?.split('/').at(-1)
+    if (!agent?.without || !name) continue
+    const { [agent.without]: _left, ...properties } = SCHEMAS[name]!.properties!
+    schemas[name] = { ...SCHEMAS[name]!, properties }
+  }
+  return schemas
+}
+
 export function mcpReference(): string {
   const sections = TOOLS.map((t) =>
     [
@@ -86,6 +99,6 @@ export function mcpReference(): string {
     ...RUNNERS.flatMap((runner) => [`### ${runner}`, RUN_TEXT[runner], fields(runInput)]),
     '## Tools',
     ...sections,
-    ...shapes()
+    ...shapes(agentShapes())
   ].join('\n\n')}\n`
 }
