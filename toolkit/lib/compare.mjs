@@ -356,10 +356,10 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
       if (proposed === undefined || actual === undefined || skip.has(group)) continue
       // Work that completed an occurrence keeps the date of that occurrence.
       if (group === 'fixedDate' && !current.info.backfilled) continue
-      // Wanted as high, and raised to that already.
-      if (group === 'priority' && has(current, group, proposed)) proposed = actual
       let s = was(sourceBase, type, id, group) ?? spec.fallback
       let d = was(destBase, type, id, group) ?? spec.fallback
+      // Wanted as high, or agreed on as high before, and raised to that by ShipKeeper.
+      if (group === 'priority') [proposed, d] = [proposed, d].map((v) => (has(current, group, v) ? actual : v))
       if (type === 'shipkeeperDefinitions' && SETTINGS.includes(group)) {
         // Judged by the terms and the meter it will have, which are settled before these.
         const recurrence = termsAfter(current)

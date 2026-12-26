@@ -67,7 +67,7 @@ const isFocused = (control: Locator) => control.evaluate((e) => e === document.a
 it.each(ALL)('D70, D36: previews while off, turns on with the numbers shown, and runs now, on a %s', async (size) => {
   const tasksBefore = (await app.api.ok('listOutstandingTasks')).total
   const page = await app.open('#/settings', { size })
-  await page.getByText(/Run now reads .* then creates the tasks that are due now\. Automatic tasks stay off\./).waitFor()
+  await page.getByText(/Run now reads .* then creates the tasks that are due now and raises serious ones that are long overdue\. Automatic tasks stay off\./).waitFor()
   await page.getByText(/every night at 12:05\sAM \(/).waitFor()
   const runs = (await app.api.ok('listGenerationRuns')).total
   await page.getByRole('button', { name: 'Preview' }).click()

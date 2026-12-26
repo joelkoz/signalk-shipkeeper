@@ -9,12 +9,13 @@ import {
   type SkipState,
   UNRESOLVED,
   computeSchedule,
+  daysOverdue,
   evaluateDue,
   isDue,
+  isRaisable,
   passedAt,
   sameDue,
-  shouldCreate,
-  shouldRaise
+  shouldCreate
 } from '../domain/schedule.js'
 import type {
   CalendarRule,
@@ -812,17 +813,12 @@ export class Schedules {
   #raise(taskId: string, forecast: Forecast, now: { instant: string; date: LocalDate }, afterDays: number | null): boolean {
     if (afterDays === null || forecast.status !== 'overdue') return false
     const row = this.core.row('shipkeeperTasks', taskId)
+    if (!isRaisable({ priority: row.priority as Priority, severity: row.severity as Severity | null, wasRaised: row.raised_at !== null })) return false
     const dayOf = (instant: string) => dateAt(instant, this.core.clock.timeZone())
     const { due, dateStatus, usageStatus } = forecast
     const passed = usageStatus === 'overdue' ? passedAt(this.meters.totals(due.meterId!), due.usage!) : null
-    const task = {
-      priority: row.priority as Priority,
-      severity: row.severity as Severity | null,
-      wasRaised: row.raised_at !== null,
-      createdOn: dayOf(row.created_at as string),
-      overdueSince: { date: dateStatus === 'overdue' ? due.date : null, usage: passed && dayOf(passed) }
-    }
-    if (!shouldRaise(task, afterDays, now.date)) return false
+    const days = daysOverdue([dateStatus === 'overdue' ? due.date : null, passed && dayOf(passed)], dayOf(row.created_at as string), now.date)
+    if (days === null || days <= afterDays) return false
     this.core.db.run("UPDATE tasks SET priority = 'high', raised_at = ?, raised_after = ? WHERE id = ?", now.instant, afterDays, taskId)
     this.core.bump('shipkeeperTasks', taskId)
     return true

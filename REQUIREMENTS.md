@@ -334,7 +334,7 @@ Changing one classification must leave the other two unchanged. ShipKeeper never
 
 In every vessel-wide run, raise a task from `normal` to `high` priority if it is pending, comes from a schedule, has a severity of its own of `major` or `critical`, and has been overdue for more than a configurable number of days. That covers the nightly run, its retries, startup, enablement and Run Now, also while generation is off. Leave every other task and the priority of the schedule alone. Never raise a priority when a single reading or change is evaluated, nor while a review of the schedule is pending (D25).
 
-Count the days in vessel-local time from the day the task became overdue or was created, whichever is later. It became overdue on its due date, or on the day of the first reading above its usage threshold, by the totals that readings have now. With both, use the earlier day. Never raise a task whose day cannot be known.
+Count the days in vessel-local time from the day the task became overdue or was created, whichever is later. It became overdue on its due date, or on the day of the first reading above its usage threshold, counting each reading with the last adjustment of its counter. With both, use the earlier day. Never raise a task whose day cannot be known.
 
 Raise each task at most once, also after someone sets it back. Persist that with the task. Keep the number of days with the other generation settings: 30 at first, 1 or more, and null for never. Report raised tasks as an outcome of their own in previews, results and run history. Show when and why on the task for as long as nobody has changed its priority since.
 

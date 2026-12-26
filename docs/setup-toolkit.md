@@ -60,6 +60,7 @@ Compare the original pull, current vessel and reviewed sandbox for each editable
 Treat these related values as single decisions during comparison.
 
 - Money consists of amount and currency. A task target consists of kind and ID. That of finished one-off work is corrected like a service detail (D122).
+- A priority that ShipKeeper raised by itself (D125) counts as `normal`, because nobody edited it. It is never set back, and any other priority from the sandbox replaces it. If `high` is wanted, it is there already.
 - A service date includes its quality. A service reading includes its meter, value, units and quality. Normalize compatible units before comparing values. Never combine a change of meter identity on one side with a reading for the old meter on the other.
 - A recurrence rule includes its kind, intervals, units and fixed-date anchor. Apply model impact review when required. Treat a lifecycle transition and its required details as one operation.
 - Compare system memberships and evidence links by stable link identity. Validate the resulting set and all hierarchy constraints. Escalate deletion versus modification, retirement versus new tasks and invalid combined relationships for review.

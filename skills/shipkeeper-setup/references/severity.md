@@ -35,7 +35,7 @@ Offer this as soon as the severities are in. Open tasks and schedules are two qu
 **First the open tasks.** The task list starts with the highest priority, so while everything is `normal`, a critical repair is somewhere among the nuisances. Open tasks that somebody entered often have no due date either.
 
 1. **Offer one rule:** `high` for every open task that is critical or major, and the rest as it is. Say how many that changes. The owner may want another rule, such as `urgent` for what is critical.
-2. **Name the exceptions with the offer.** If the priority of a critical or major task isn't `normal`, somebody chose it. Say which ones, and leave them unless the owner says otherwise. A short row shows the priority unless it is `normal`. Ask whether any of the major work can wait, for example until the next haul-out.
+2. **Name the exceptions with the offer.** If the priority of a critical or major task isn't `normal`, somebody chose it, unless `priorityRaised` in `get_task` says that ShipKeeper raised it. Say which ones, and leave them unless the owner says otherwise. A short row shows the priority unless it is `normal`. Ask whether any of the major work can wait, for example until the next haul-out.
 3. **Look at the steps of jobs.** The list places a job by its own priority, not by that of its steps. If a critical step is in a job that stays `normal`, say so, and ask whether to raise the job too.
 
 **Then the schedules.** The priority of a schedule is what each new task from it starts with. It changes no task that exists already.

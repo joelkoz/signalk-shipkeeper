@@ -416,38 +416,22 @@ export function shouldCreate(
   )
 }
 
-/** When a meter first showed more than a due point, from its totals with the newest first. Null if it does not now. */
-export function passedAt(totals: Iterable<{ at: Instant; total: number }>, threshold: number): Instant | null {
-  let since: Instant | null = null
-  for (const { at, total } of totals) {
-    if (reached(threshold, total)) break
-    since = at
-  }
-  return since
-}
+/** When a meter first showed more than a due point. Null if it never did. */
+export const passedAt = (totals: Array<{ at: Instant; total: number }>, threshold: number): Instant | null =>
+  totals.filter(({ total }) => !reached(threshold, total)).map(({ at }) => at).sort()[0] ?? null
 
-/** Open work of a schedule, as far as raising its priority depends on it. */
-export interface Raisable {
-  priority: Priority
-  severity: Severity | null
-  /** Whether a run raised it before, whatever became of that. */
-  wasRaised: boolean
-  createdOn: LocalDate
-  /** Its due date, and the day its meter first showed more than its due point. Null for one that is not overdue. */
-  overdueSince: { date: LocalDate | null; usage: LocalDate | null }
-}
+/** Whether a run may raise the priority of open work of a schedule at all, however late it is (D125). */
+export const isRaisable = (task: { priority: Priority; severity: Severity | null; wasRaised: boolean }): boolean =>
+  !task.wasRaised && task.priority === 'normal' && (task.severity === 'major' || task.severity === 'critical')
 
 /**
- * Whether serious work has been overdue for more than so many days and goes from
- * normal to high priority (D125). The days count from the task's own first day at
- * the earliest, or a backlog would be raised as soon as its tasks are created.
+ * For how many days work has been overdue, given each day that made it so. They
+ * count from its own first day at the earliest, or a backlog would be raised as
+ * soon as its tasks are created (D125). Null if no such day is known.
  */
-export function shouldRaise(task: Raisable, afterDays: number, vesselDate: LocalDate): boolean {
-  if (task.wasRaised || task.priority !== 'normal') return false
-  if (task.severity !== 'major' && task.severity !== 'critical') return false
-  const [since] = Object.values(task.overdueSince).filter((day) => day !== null).sort()
-  if (since === undefined) return false
-  return daysBetween(since > task.createdOn ? since : task.createdOn, vesselDate) > afterDays
+export function daysOverdue(since: Array<LocalDate | null>, createdOn: LocalDate, vesselDate: LocalDate): number | null {
+  const [first] = since.filter((day) => day !== null).sort()
+  return first === undefined ? null : daysBetween(first > createdOn ? first : createdOn, vesselDate)
 }
 
 /**

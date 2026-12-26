@@ -225,16 +225,56 @@ describe('meters (D125)', () => {
     await run()
     boat.at('2027-02-01T12:00:00Z')
     read(meters[0]!, 1001)
-    boat.at('2027-03-20T12:00:00Z')
-    read(meters[1]!, 1001)
     // 31 days after February 1.
     boat.at('2027-03-04T12:30:00Z')
     await run()
     expect(ids.map(priority)).toEqual(['high', 'normal'])
+    boat.at('2027-03-20T12:00:00Z')
+    read(meters[1]!, 1001)
     // 31 days after March 1.
     boat.at('2027-04-01T12:30:00Z')
     await run()
     expect(ids.map(priority)).toEqual(['high', 'high'])
+  })
+
+  it('counts every reading with the last adjustment of its counter', async () => {
+    const [shifted, discarded] = [oil({ usageLead: 100 * HOUR }), oil({ usageLead: 100 * HOUR })]
+    const { meters } = boat.services
+    const adjust = (meterId: string, offset: number) => meters.adjustOffset(ann, meterId, { expectedRevision: meters.get(meterId).revision, offset: offset * HOUR, reason: 'Wrong start' })
+    read(shifted.meterId, 1040)
+    read(discarded.meterId, 900)
+    await run()
+    boat.at('2027-01-20T12:00:00Z')
+    // So it was at 990 h on the 15th, and first over 1,000 h today.
+    read(shifted.meterId, 1100)
+    adjust(shifted.meterId, -50)
+    // The reading that was adjusted goes. The one before it counts 1,050 h with that adjustment.
+    const { observationId } = read(discarded.meterId, 950)
+    adjust(discarded.meterId, 150)
+    meters.dismissReadings(discarded.meterId, meters.get(discarded.meterId).revision, 'lastAccepted', observationId)
+    expect(meters.get(discarded.meterId).cumulativeReading).toBe(1050 * HOUR)
+    boat.at('2027-02-15T14:00:00Z')
+    await run()
+    expect([shifted.id, discarded.id].map(priority)).toEqual(['normal', 'high'])
+    boat.at('2027-02-20T14:00:00Z')
+    await run()
+    expect(priority(shifted.id)).toBe('high')
+  })
+
+  it('is not put off by a lower reading that was entered late', async () => {
+    const { id, meterId } = oil()
+    boat.at('2027-01-20T12:00:00Z')
+    read(meterId, 1010)
+    boat.at('2027-02-10T12:00:00Z')
+    read(meterId, 1020)
+    // Mistyped, for a day between the two.
+    read(meterId, 101, '2027-02-01T12:00:00Z')
+    boat.at('2027-02-20T12:00:00Z')
+    await run()
+    expect(priority(id)).toBe('normal')
+    boat.at('2027-03-23T12:00:00Z')
+    await run()
+    expect(priority(id)).toBe('high')
   })
 
   it('reads old numbers as they count now, and a changed counter by its final total', async () => {

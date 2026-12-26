@@ -85,7 +85,7 @@ export function AutomaticTasks({ status }: { status: GenerationStatus }) {
           <Text c="dimmed" mt="xs" id="run-note" role="status">
             {reading
               ? READING
-              : `Preview shows what would happen and changes nothing.${!canWrite ? '' : enabled ? ' Run now reads the meters connected to Signal K first.' : ' Run now reads the meters connected to Signal K, then creates the tasks that are due now. Automatic tasks stay off.'}`}
+              : `Preview shows what would happen and changes nothing.${!canWrite ? '' : enabled ? ' Run now reads the meters connected to Signal K first.' : ' Run now reads the meters connected to Signal K, then creates the tasks that are due now' + (settings.raisePriorityAfterDays === null ? '' : ' and raises serious ones that are long overdue') + '. Automatic tasks stay off.'}`}
           </Text>
         </div>
         <SaveNotice save={save} />

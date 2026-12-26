@@ -69,6 +69,13 @@ describe('comparing one value', () => {
     // Any other choice of the owner goes through, and nobody has to be asked.
     expect(changed(three(normal, raised, job('urgent')))).toEqual({ t: { priority: 'urgent' } })
     expect(changed(three(normal, raised, job('low')))).toEqual({ t: { priority: 'low' } })
+    // The same in a later round, after both sides agreed on high.
+    const agreed = { 'shipkeeperTasks/t': { priority: 'high' } }
+    expect(three(normal, raised, job('high'), { agreed })).toMatchObject({ changes: [], conflicts: [], kept: [] })
+    const later = three(normal, raised, job('urgent'), { agreed })
+    expect([changed(later), later.conflicts]).toEqual([{ t: { priority: 'urgent' } }, []])
+    // Set back aboard since, which is somebody's choice.
+    expect(three(normal, normal, job('high'), { agreed })).toMatchObject({ changes: [], kept: [{ group: 'priority', vessel: 'normal' }] })
     // What someone aboard chose is still theirs.
     expect(three(normal, job('high'), normal).kept).toMatchObject([{ group: 'priority', vessel: 'high' }])
     expect(three(normal, job('low'), job('high')).conflicts).toHaveLength(1)
