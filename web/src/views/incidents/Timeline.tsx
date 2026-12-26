@@ -3,7 +3,7 @@ import { Button, CloseButton, Group, Stack, Text, TextInput } from '@mantine/cor
 import { IconPencil, IconSettings, IconVersions } from '@tabler/icons-react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
-import { useOperation, useRecords } from '../../api/queries'
+import { useRecords } from '../../api/queries'
 import type { Incident, IncidentNote, Task } from '../../api/types'
 import { useVessel } from '../../app/vessel-day'
 import { useConfirm } from '../../components/confirm'
@@ -23,10 +23,10 @@ import { useSession } from '../../session/session'
 import { EditMemo } from '../documents/editor/EditMemo'
 import { MarkdownEditor } from '../documents/editor/MarkdownEditor'
 import { Versions } from '../documents/editor/Versions'
-import { useMarkdown } from '../documents/markdown-code'
 import equipment from '../equipment/Equipment.module.css'
 import { ServiceRow } from '../equipment/ServiceRow'
 import classes from './Incidents.module.css'
+import { NoteText } from './NoteText'
 import { useLinkTask } from './useLinkTask'
 
 type Entry = { day: string | null; key: string } & ({ note: IncidentNote } | { service: Task })
@@ -97,7 +97,7 @@ function Note({ note: n, onOpen }: { note: IncidentNote; onOpen(open: Opened): v
       <div id={id} className={classes.body} hidden={!shown}>
         {shown && (
           <Stack gap="sm">
-            <Content memoId={n.memoId} document={document} />
+            <NoteText memoId={n.memoId} document={document} />
             <Group gap="sm">
               {canWrite && <Button variant="default" onClick={() => onOpen({ what: 'edit', note: n })} leftSection={<IconPencil size={18} aria-hidden />} aria-label={`Edit ${n.title}`}>Edit</Button>}
               <Button variant="default" onClick={() => onOpen({ what: 'versions', note: n })} leftSection={<IconVersions size={18} aria-hidden />} aria-label={`Versions of ${n.title}`}>Versions ({n.revision})</Button>
@@ -108,14 +108,6 @@ function Note({ note: n, onOpen }: { note: IncidentNote; onOpen(open: Opened): v
       </div>
     </>
   )
-}
-
-function Content({ memoId, document }: { memoId: string; document: { id: string; title: string } }) {
-  const text = useOperation('readMemo', { memoId })
-  const formatter = useMarkdown()
-  if (!text.data || !formatter.data) return <PendingState queries={[text, formatter]} what="this note" />
-  const Formatted = formatter.data.MarkdownText
-  return <Formatted text={text.data.content} document={document} />
 }
 
 interface NoteValues extends Record<string, unknown> {

@@ -1,9 +1,11 @@
 // A dialog that holds a form. It never closes by accident: not on a tap outside,
 // and not with entries in it unless the person agrees.
 import { Modal, type ModalProps } from '@mantine/core'
+import { IconChevronLeft } from '@tabler/icons-react'
 import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useLayout } from '../app/layout'
 import { ApiError } from '../api/errors'
+import { inPanel } from '../lib/embedded'
 import { justAnswered, useConfirm } from './confirm'
 import { toast } from './toast'
 
@@ -115,7 +117,7 @@ export function FormDialog({ onClose, locked = false, closeOnEscape = true, chil
   return (
     <Modal
       {...props} onClose={() => void close()} closeOnClickOutside={false} fullScreen={compact}
-      closeOnEscape={closeOnEscape && !locked} withCloseButton={!locked} closeButtonProps={{ 'aria-label': 'Close', size: 44 }}
+      closeOnEscape={closeOnEscape && !locked} withCloseButton={!locked} closeButtonProps={{ 'aria-label': inPanel.yes ? 'Back' : 'Close', size: 44, ...(inPanel.yes ? { icon: <IconChevronLeft size={22} aria-hidden /> } : {}) }}
       transitionProps={TRANSITION}
     >
       <Context

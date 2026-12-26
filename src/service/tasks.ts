@@ -659,6 +659,12 @@ export class Tasks {
       ...completionColumns(d),
       d.secondObservationId ?? null
     )
+    this.#touchIncidents(id)
+  }
+
+  /** What was last done about an incident can be this work (D126). */
+  #touchIncidents(taskId: string) {
+    for (const { id } of this.core.db.all<{ id: string }>('SELECT incident_id AS id FROM incident_tasks WHERE task_id = ?', taskId)) this.core.touch('shipkeeperIncidents', id)
   }
 
   // Past work (D43)
@@ -796,6 +802,7 @@ export class Tasks {
         isFixed(rule) ? missed(rule, fixedDate, details) : null,
         id
       )
+      if (details.serviceDate !== old.serviceDate) this.#touchIncidents(id)
       if (input.documentIds) {
         // Links that stay keep their origin, so a later undo still knows which came first.
         this.core.db.run(
@@ -931,6 +938,7 @@ export class Tasks {
       }
       const later = this.#recordedAfter(id, definitionId)
       this.core.db.run('DELETE FROM completions WHERE task_id = ?', id)
+      this.#touchIncidents(id)
       this.core.db.run('DELETE FROM document_links WHERE task_id = ? AND evidence = 1', id)
       this.core.db.run("UPDATE tasks SET state = 'pending', backfilled = 0 WHERE id = ?", id)
       if (row.parent_id) this.core.touch('shipkeeperTasks', row.parent_id as string)

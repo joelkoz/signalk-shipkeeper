@@ -200,6 +200,12 @@ export interface IncidentNote {
   savedAt: Instant | null
   byteLength: number
 }
+/** What was last done about an incident (D126). `at` is null if only the day is known. */
+export interface IncidentActivity {
+  kind: 'started' | 'status' | 'note' | 'task'
+  on: LocalDate
+  at: Instant | null
+}
 /** Something that went wrong, with everything about it (D115). */
 export interface Incident {
   id: string
@@ -216,6 +222,8 @@ export interface Incident {
   taskIds: string[]
   documentIds: string[]
   notes: IncidentNote[]
+  /** Null while nothing about it has a date. */
+  lastActivity: IncidentActivity | null
 }
 
 export type LinkOwnerKind = 'model' | 'template' | 'task' | 'incident'

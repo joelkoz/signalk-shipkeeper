@@ -465,6 +465,13 @@ export const SCHEMAS: Record<string, Schema> = {
           byteLength: int('Size of the text in bytes.')
         }),
         'Derived. Its notes by date, those without one last. Use addIncidentNote for a new one.'
+      ),
+      lastActivity: nullable(
+        obj({
+          kind: oneOf(['started', 'status', 'note', 'task'], 'started: it began. status: it was opened again, watched or closed. note: one was added or its text changed. task: linked work was completed.'),
+          on: date('The day.'),
+          at: nInstant('The moment. Null if only the day is known.')
+        }, 'Derived. What was last done about it. A new note, a completed task and the start count on the day they are about, and not on the day they were entered. Null if nothing has a date.')
       )
     },
     'Something that went wrong, and how it was worked out. A task is something to do, and an incident is something that happened.'

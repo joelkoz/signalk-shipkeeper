@@ -2292,6 +2292,24 @@ export interface components {
                 /** @description Size of the text in bytes. */
                 byteLength: number;
             }[];
+            /** @description Derived. What was last done about it. A new note, a completed task and the start count on the day they are about, and not on the day they were entered. Null if nothing has a date. */
+            lastActivity: {
+                /**
+                 * @description started: it began. status: it was opened again, watched or closed. note: one was added or its text changed. task: linked work was completed.
+                 * @enum {string}
+                 */
+                kind: "started" | "status" | "note" | "task";
+                /**
+                 * Format: date
+                 * @description The day.
+                 */
+                on: string;
+                /**
+                 * Format: date-time
+                 * @description The moment. Null if only the day is known.
+                 */
+                at: string | null;
+            } | null;
         };
         /** @description The notes of an incident with their texts, as they are now. */
         IncidentNotes: {
@@ -6475,6 +6493,24 @@ export interface operations {
                         /** @description Size of the text in bytes. */
                         byteLength: number;
                     }[];
+                    /** @description Derived. What was last done about it. A new note, a completed task and the start count on the day they are about, and not on the day they were entered. Null if nothing has a date. */
+                    lastActivity?: {
+                        /**
+                         * @description started: it began. status: it was opened again, watched or closed. note: one was added or its text changed. task: linked work was completed.
+                         * @enum {string}
+                         */
+                        kind: "started" | "status" | "note" | "task";
+                        /**
+                         * Format: date
+                         * @description The day.
+                         */
+                        on: string;
+                        /**
+                         * Format: date-time
+                         * @description The moment. Null if only the day is known.
+                         */
+                        at: string | null;
+                    } | null;
                 };
             };
         };

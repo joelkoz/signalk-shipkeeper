@@ -711,6 +711,50 @@ The page of an incident has, from the top:
 - The dashboard starts with the open and watched incidents. Without any it shows only the heading with **Log incident**.
 - A unit, system or location lists its incidents above its documents. **Include subcomponents** applies. A task or service lists those it belongs to, and shows nothing if there are none.
 
+## Beside the chart (D126)
+
+A chart plotter such as Freeboard-SK can show ShipKeeper in a panel. The wrench on its toolbar opens it, with the number of critical open tasks on it. The panel is made for one thumb at 359 px, the width of the drawer of Freeboard-SK on a phone. On larger screens the drawer has 390 px. It is no smaller copy of the app. What it leaves out is in the full app, which **Open ShipKeeper** shows in a window over the chart.
+
+| Tab | Its list | Its rows |
+|---|---|---|
+| **Tasks** | Outstanding tasks by priority, severity or due. The order is the one that Tasks remembers (D59, D61) | What it is for, what matters about its due point, severity and priority. The round button completes it. A job has one row, which says how many steps are done and whether one is overdue or due. Its button leads to the steps |
+| **Incidents** | Open and watched ones, the latest activity first. **Show closed incidents** adds the others | Status, what is involved and the latest activity. The round button closes it, and **Note** adds a note |
+
+- At the top of each tab, **Add new task** or **Add new incident** and **Open ShipKeeper** have half of the width each. An account that can't write has only the second, and a plotter without windows only the first.
+- **Search** takes the place of the order. It finds steps too, and shows their job. In Incidents it finds closed ones as well.
+- A row opens the details over the list, with **Back** at the top and what can be done at the bottom. The list keeps its place. The details link to the same record in the full app.
+- The panel opens on the tab that was used last.
+
+Forms fill the panel and ask before entries are lost:
+
+| Form | At first | Under **More details** |
+|---|---|---|
+| New task | What needs doing, what it is for, priority and severity. Only the first has to be filled in | Due date, description |
+| New incident | What went wrong, date and time, what happened, equipment and places. Only the first has to be filled in | |
+| Complete task | The service date and the readings, by the same rules as [everywhere](#completion-dialog-d64) | How well the date is known, performer, cost, notes |
+| Close incident | Whether it is over or only watched, the cause, an optional note, and how many of its tasks are open | |
+| Add note | The text, and a title that is filled in | |
+
+There are no documents and photos in the panel. A task whose schedule waits for a review (D25) can't be completed there, and links to the review.
+
+### The panel as a guest
+
+- It follows the plotter's theme, and is dark while the plotter's night mode is on. Without word from the plotter it follows the device. It never changes the theme of the full app.
+- What was typed stays while the panel is closed or another one is open. Meanwhile it has no connection to the server. It reads everything again when it is shown.
+- Nobody signs in here. The panel uses the account of the plotter, says so if there is none, and says if that account may only look.
+- The browser's history belongs to the plotter, so the panel adds nothing to it.
+- If the window for the full app is open, **Open ShipKeeper** brings it to the front as it was left. A link to a record goes to that record there. If the panel leaves less than 340 px beside it, as on a phone, it closes to make room.
+- The close button of that window only puts it away, because no page can ask about entries then. An app with entries stays as it is and comes back with the window. Any other is unloaded, and opens at the same page the next time.
+- In a plotter's window the browser blocks downloads, new tabs and PDFs. The full app then says so when one is chosen, offers no viewer for PDFs, and asks in the page itself before someone leaves a form with entries.
+
+### Panel acceptance
+
+1. In a plotter, compare the order of the list with Tasks in all three orders. Complete a task with a reading, one that asks for a reading, and a job after its last step. Compare the records with the same work done in the full app.
+2. Log an incident with only a title, add a note to an older one and close it with a cause and a note. Expect the last one touched at the top each time. Lose the answer to the closing, and expect one note.
+3. Type into a form, hide the panel, change something elsewhere and show it again. Expect the entries, the change and one connection.
+4. Type into a form of the full app in its window, close the window and open it again. Expect the entries. Send the window to another record, and expect to be asked.
+5. Repeat with a plotter that has only panels and buttons, with a read-only account, signed out and without a connection.
+
 ## Document selection (D76)
 
 Show one checked row per distinct eligible document, with or without a ZIP, because the report names them too. Identify the linked services so that the effect of excluding a shared invoice is clear. Recalculate file and reference counts as the selection changes. Keep the selection for this export only.

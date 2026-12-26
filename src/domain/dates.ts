@@ -19,16 +19,20 @@ export function isLocalDate(value: unknown): value is LocalDate {
   return y >= 1900 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m)
 }
 
+/** Making one takes far longer than using it, and a list of incidents asks for the day of every note. */
+const formats = new Map<string, Intl.DateTimeFormat>()
+function formatIn(timeZone: string): Intl.DateTimeFormat {
+  let found = formats.get(timeZone)
+  if (!found) {
+    found = new Intl.DateTimeFormat('en-US', { timeZone, calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit' })
+    formats.set(timeZone, found)
+  }
+  return found
+}
+
 /** The calendar date at an instant in an IANA time zone. */
 export function dateAt(instant: Instant | Date, timeZone: string): LocalDate {
-  const fields = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    calendar: 'gregory',
-    numberingSystem: 'latn',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).formatToParts(new Date(instant))
+  const fields = formatIn(timeZone).formatToParts(new Date(instant))
   const get = (type: string) => Number(fields.find((f) => f.type === type)!.value)
   return format(get('year'), get('month'), get('day'))
 }

@@ -1179,7 +1179,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
     writes: 'Everything but its notes, which have addIncidentNote. As an agent, ask the owner before you open one, call a cause confirmed, or set watching or closed.',
     reads: 'readIncidentNotes gives the text of its notes.',
     lists: 'Open ones first, then those being watched. Look at closed ones too: the same symptom may have been explained before.',
-    managed: ['notes'],
+    managed: ['notes', 'lastActivity'],
     brief: 'incident',
     query: {
       status: opt(oneOf(INCIDENT_STATUSES, 'Only those with this status.')),

@@ -1,0 +1,266 @@
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--mantine-color-body);
+  border-bottom: 1px solid var(--line);
+}
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  flex: 1;
+  min-height: 48px;
+  padding: 0 0.25rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--mantine-color-dimmed);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--mantine-primary-color-filled);
+  color: var(--mantine-color-text);
+}
+.count {
+  font-weight: 400;
+}
+.tools {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem;
+}
+/* Half each. One that is alone has all of it. */
+.halves {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+/* A wide font needs two lines, as on a Raspberry Pi. */
+.halves button {
+  height: auto;
+  min-height: 44px;
+  padding-block: 0.25rem;
+}
+.halves button :global(.mantine-Button-label) {
+  line-height: 1.2;
+  white-space: normal;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  min-height: 44px;
+  background: var(--warning);
+  border-bottom: 1px solid var(--warning-line);
+}
+.notice > span {
+  flex: 1;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  background: var(--mantine-color-body);
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+}
+.check,
+.note {
+  flex: none;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 52px;
+  min-height: 60px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mantine-color-dimmed);
+  font: inherit;
+  cursor: pointer;
+}
+.note {
+  color: var(--mantine-color-anchor);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.check:disabled,
+.note:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+span.check {
+  cursor: default;
+}
+.gap {
+  flex: none;
+  width: 0.75rem;
+}
+.body {
+  flex: 1;
+  display: block;
+  min-width: 0;
+  padding: 0.5rem 0.625rem 0.5rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.check:hover:not(:disabled, span),
+.note:hover:not(:disabled),
+.body:hover,
+.tab:hover {
+  background: var(--hover);
+}
+.check:focus-visible,
+.note:focus-visible,
+.body:focus-visible,
+.tab:focus-visible,
+.choice:focus-visible,
+.fold:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.title {
+  display: block;
+  font-weight: 600;
+}
+.quiet {
+  display: block;
+  color: var(--mantine-color-dimmed);
+  font-size: 0.9375rem;
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6875rem;
+  font-size: 0.9375rem;
+}
+.foot {
+  display: grid;
+  justify-items: center;
+  padding: 0.75rem;
+  background: var(--mantine-color-body);
+}
+/* Over the list, which keeps its place beneath. */
+.page {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--mantine-color-body);
+}
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 52px;
+  padding: 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.kind {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.part {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem;
+}
+.part > * {
+  min-width: 0;
+}
+.section {
+  border-top: 1px solid var(--line);
+}
+.section > h3 {
+  padding: 0.75rem 0.875rem 0.25rem;
+}
+.section .list > :last-child {
+  border-bottom: 0;
+}
+.long {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.actions {
+  flex: none;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.actions > :last-child {
+  flex: 1;
+}
+.fold {
+  display: grid;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.5rem 0.875rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.text {
+  padding: 0 0.875rem 0.875rem;
+}
+.choices {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--page);
+}
+.choice {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.choice[aria-pressed='true'] {
+  border-color: var(--mantine-color-default-border);
+  background: var(--mantine-color-default);
+}
+.signedOut {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+}

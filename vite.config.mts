@@ -23,7 +23,12 @@ export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/signalk-shipkeeper/' : '/',
   plugins: [react(), copyAssets],
   // Stated in the README. A chart plotter's browser is often years old.
-  build: { outDir: '../public', emptyOutDir: true, target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] },
+  build: {
+    outDir: '../public', emptyOutDir: true,
+    // The other three are for a chart plotter (D126).
+    rollupOptions: { input: ['index', 'panel', 'panel-count', 'panel-window'].map((page) => resolve(import.meta.dirname, `web/${page}.html`)) },
+    target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4']
+  },
   server: {
     proxy: {
       '/signalk': { target, ws: true },

@@ -385,3 +385,85 @@ describe('over MCP (D116)', () => {
     await reader.close()
   })
 })
+
+describe('its latest activity (D126)', () => {
+  const activity = (id: string) => get(id).lastActivity
+  const task = (id: string, more: object = {}) => {
+    const taskId = boat.create('shipkeeperTasks', { title: 'Fit a new seal', target: vessel, ...more })
+    boat.services.incidents.linkTask(id, taskId, true)
+    return taskId
+  }
+
+  it('is the start at first, and unknown if nothing has a date', () => {
+    expect(activity(incident())).toBeNull()
+    expect(activity(incident({ startedOn: '2027-03-01' }))).toEqual({ kind: 'started', on: '2027-03-01', at: null })
+    expect(activity(incident({ startedAt: '2027-03-04T10:00:00Z' }))).toEqual({ kind: 'started', on: '2027-03-04', at: '2027-03-04T10:00:00.000Z' })
+    // Logged only now, about something long ago.
+    expect(activity(incident({ startedOn: '2026-08-01', status: 'closed' }))).toEqual({ kind: 'started', on: '2026-08-01', at: null })
+  })
+
+  it('is a note on the day it is about, and its text when that changes', () => {
+    const id = incident({ startedOn: '2027-02-01' })
+    note(id, 'Undated')
+    expect(activity(id)).toMatchObject({ kind: 'started' })
+    note(id, 'From the old log', 'Text', '2027-02-20')
+    expect(activity(id)).toEqual({ kind: 'note', on: '2027-02-20', at: null })
+    const { memoId, noteId } = note(id, 'Today', 'Text', '2027-03-05')
+    expect(activity(id)).toEqual({ kind: 'note', on: '2027-03-05', at: '2027-03-05T12:00:00.000Z' })
+    boat.at('2027-03-06T12:00:00Z')
+    boat.services.incidents.changeNote(noteId, { notedOn: '2027-03-06' })
+    expect(activity(id)).toEqual({ kind: 'note', on: '2027-03-06', at: null })
+    boat.at('2027-03-07T09:00:00Z')
+    boat.services.memos.save(ann, memoId, 1, { content: 'More' })
+    expect(activity(id)).toEqual({ kind: 'note', on: '2027-03-07', at: '2027-03-07T09:00:00.000Z' })
+  })
+
+  it.each([['America/New_York', '2027-03-04'], ['Pacific/Auckland', '2027-03-05']])('goes by the calendar aboard, in %s', (timeZone, day) => {
+    const away = new Boat('2027-03-05T03:00:00Z', timeZone)
+    const id = away.create('shipkeeperIncidents', { title: 'Alarm', startedOn: '2027-03-01' })
+    away.services.incidents.addNote(ann, id, { title: 'Found', content: 'Text', notedOn: day })
+    expect(away.services.incidents.get(id).lastActivity).toEqual({ kind: 'note', on: day, at: '2027-03-05T03:00:00.000Z' })
+    away.at('2027-03-05T03:01:00Z')
+    away.services.put('shipkeeperIncidents', id, { revision: 2, status: 'closed' })
+    expect(away.services.incidents.get(id).lastActivity).toEqual({ kind: 'status', on: day, at: '2027-03-05T03:01:00.000Z' })
+    away.services.texts.stop()
+    away.dispose()
+  })
+
+  it('is a change of the status, and of nothing else about it', () => {
+    const id = incident({ startedOn: '2027-02-01' })
+    edit(id, { summary: 'Water in the bilge', causeCertainty: 'suspected', cause: 'Shaft seal' })
+    edit(id, { status: 'open' })
+    expect(activity(id)).toMatchObject({ kind: 'started' })
+    edit(id, { status: 'watching' })
+    boat.at('2027-03-06T08:00:00Z')
+    edit(id, { title: 'Flooded' })
+    expect(activity(id)).toEqual({ kind: 'status', on: '2027-03-05', at: '2027-03-05T12:00:00.000Z' })
+    // What is sent back as it was read is not taken for a change.
+    edit(id, { lastActivity: null, status: 'closed' })
+    expect(activity(id)).toEqual({ kind: 'status', on: '2027-03-06', at: '2027-03-06T08:00:00.000Z' })
+  })
+
+  it('is linked work on the day it was done, and says so when that is taken back', () => {
+    const id = incident({ startedOn: '2027-02-01' })
+    const taskId = task(id)
+    expect(activity(id)).toMatchObject({ kind: 'started' })
+    const revision = () => boat.services.tasks.get(taskId).revision
+    const heard: unknown[] = []
+    boat.services.core.onChanges((changes) => heard.push(...changes.filter((c) => c.type === 'shipkeeperIncidents').map((c) => (c.value as Incident).lastActivity?.kind)))
+    const before = get(id).revision
+    boat.services.tasks.complete(ann, taskId, revision(), { serviceDate: '2027-03-05', dateQuality: 'actual' })
+    expect(activity(id)).toEqual({ kind: 'task', on: '2027-03-05', at: '2027-03-05T12:00:00.000Z' })
+    boat.services.tasks.undo(taskId, revision())
+    expect(activity(id)).toMatchObject({ kind: 'started' })
+    boat.services.tasks.complete(ann, taskId, revision(), { serviceDate: '2027-02-10', dateQuality: 'actual' })
+    expect(activity(id)).toEqual({ kind: 'task', on: '2027-02-10', at: null })
+    // Corrected to another day, it no longer has the moment it was entered at.
+    boat.at('2027-03-08T12:00:00Z')
+    boat.services.tasks.correct(ann, taskId, revision(), { serviceDate: '2027-03-07' })
+    expect(activity(id)).toEqual({ kind: 'task', on: '2027-03-07', at: null })
+    expect(heard).toEqual(['task', 'started', 'task', 'task'])
+    // The incident itself was not edited.
+    expect(get(id).revision).toBe(before)
+  })
+})

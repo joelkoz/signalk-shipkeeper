@@ -12,8 +12,8 @@ const isComment = (line: string) => /^\s*(\/\/|\*|\/\*)/.test(line)
 
 it('uses nothing the oldest supported browsers lack', () => {
   const root = 'web'
-  // index.html has a script and styles of its own, which the build leaves as they are.
-  const files = ['index.html', ...readdirSync(join(root, 'src'), { recursive: true }).map((f) => join('src', String(f))).filter((f) => /\.(tsx?|css)$/.test(f))]
+  // The pages have scripts and styles of their own, which the build leaves as they are.
+  const files = [...readdirSync(root).filter((f) => f.endsWith('.html')), ...readdirSync(join(root, 'src'), { recursive: true }).map((f) => join('src', String(f))).filter((f) => /\.(tsx?|css)$/.test(f))]
   expect(files.filter((f) => f.endsWith('.css')).length).toBeGreaterThan(5)
   const found = files.flatMap((f) =>
     readFileSync(join(root, f), 'utf8').split('\n').filter((line) => TOO_NEW.test(line) && !isComment(line) && !HARMLESS.includes(line)).map((line) => `${f}: ${line.trim()}`)

@@ -21,8 +21,10 @@ export function DateWithQuality(props: {
   error?: ReactNode
   /** Leave out where an unknown date makes no sense. */
   allowUnknown?: boolean
+  /** Shows how well it is known elsewhere, as a `DateQuality`. */
+  dateOnly?: boolean
 }) {
-  const { label, value, onChange, error, allowUnknown = true } = props
+  const { label, value, onChange, error, allowUnknown = true, dateOnly = false } = props
   const vessel = useVessel()
   const id = useId()
   return (
@@ -30,17 +32,7 @@ export function DateWithQuality(props: {
       <Input.Label htmlFor={value.quality === 'unknown' ? undefined : id} size="md">
         {label}
       </Input.Label>
-      <SegmentedControl
-        aria-label={`How well the ${label.toLowerCase()} is known`}
-        fullWidth
-        value={value.quality}
-        onChange={(quality) => onChange({ date: value.date, quality: quality as Quality })}
-        data={[
-          { value: 'actual', label: 'Exact date' },
-          { value: 'estimated', label: 'Estimate' },
-          ...(allowUnknown ? [{ value: 'unknown', label: 'Unknown' }] : [])
-        ]}
-      />
+      {!dateOnly && <DateQuality label={label} value={value} onChange={onChange} allowUnknown={allowUnknown} />}
       {value.quality === 'unknown' ? (
         <Input.Wrapper error={error}>
           <Text c="dimmed">No date will be recorded.</Text>
@@ -58,6 +50,23 @@ export function DateWithQuality(props: {
         />
       )}
     </Stack>
+  )
+}
+
+/** Whether a date is exact, an estimate or unknown. */
+export function DateQuality({ label, value, onChange, allowUnknown = true }: { label: string; value: DatedValue; onChange(value: DatedValue): void; allowUnknown?: boolean }) {
+  return (
+    <SegmentedControl
+      aria-label={`How well the ${label.toLowerCase()} is known`}
+      fullWidth
+      value={value.quality}
+      onChange={(quality) => onChange({ date: value.date, quality: quality as Quality })}
+      data={[
+        { value: 'actual', label: 'Exact date' },
+        { value: 'estimated', label: 'Estimate' },
+        ...(allowUnknown ? [{ value: 'unknown', label: 'Unknown' }] : [])
+      ]}
+    />
   )
 }
 

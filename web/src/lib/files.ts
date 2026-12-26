@@ -35,6 +35,8 @@ function folder(path: string): string {
  * lead to it. So an address that this returns must never be used as a web address.
  */
 export function ownAddress(href: string, here: string): string | null {
+  // The panel beside a chart is a page of its own in the same folder (D126).
+  here = here.replace(/\/panel\.html(?=[?#]|$)/, '/')
   if (href.startsWith('#/')) return href
   try {
     const [to, own] = [new URL(href), new URL(here)]

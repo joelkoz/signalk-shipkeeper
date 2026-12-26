@@ -1,5 +1,4 @@
-import { Button, Checkbox, Collapse, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
-import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
+import { Checkbox, Collapse, Input, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { serverNow } from '../../api/client'
@@ -8,8 +7,9 @@ import { operationIntent } from '../../api/saving'
 import { refreshAll, useOperation, useOperations, useRecord, useRecords } from '../../api/queries'
 import type { Result, TaskItem } from '../../api/types'
 import { type Vessel, useVessel } from '../../app/vessel-day'
-import { DateWithQuality } from '../../components/DateField'
+import { DateQuality, DateWithQuality } from '../../components/DateField'
 import { FormDialog } from '../../components/FormDialog'
+import { MoreButton } from '../../components/MoreButton'
 import { MoneyField, lastCurrency, rememberCurrency } from '../../components/MoneyField'
 import { PartyPicker } from '../../components/pickers'
 import { ReadingField, ReadingQuality, ReadingText } from '../../components/ReadingField'
@@ -37,16 +37,16 @@ import { CounterChoice } from '../history/CounterChoice'
 import type { Period } from '../history/service-values'
 import { useTaskSubject } from './useTaskSubject'
 
-/** Records that outstanding work was done (D64 to D66). */
-export function CompleteDialog({ opened, onClose, item }: { opened: boolean; onClose(): void; item: TaskItem }) {
+/** Records that outstanding work was done (D64 to D66). `short` is for beside a chart: no documents, and less at first sight (D126). */
+export function CompleteDialog({ opened, onClose, item, short = false }: { opened: boolean; onClose(): void; item: TaskItem; short?: boolean }) {
   return (
     <FormDialog opened={opened} onClose={onClose} title="Complete task" size="lg">
-      <Loaded item={item} onClose={onClose} />
+      <Loaded item={item} onClose={onClose} short={short} />
     </FormDialog>
   )
 }
 
-function Loaded({ item, onClose }: { item: TaskItem; onClose(): void }) {
+function Loaded({ item, onClose, short }: { item: TaskItem; onClose(): void; short: boolean }) {
   const { task } = item
   const vessel = useVessel()
   const meters = useFormMeters()
@@ -81,7 +81,7 @@ function Loaded({ item, onClose }: { item: TaskItem; onClose(): void }) {
         item={item} vessel={vessel} currents={currents} info={(meterId && meters.get(meterId)) || null} offsets={offsetsOf(meterId)!} onClose={onClose} bound={bound !== null}
         asks={task.readingMeterId !== null && second === null} second={secondInfo} secondOffsets={offsetsOf(second)!}
         choices={bound === null && usable.length > 1 ? usable.filter((id) => offsetsOf(id)).map((id) => meters.get(id)!).filter(Boolean) : []}
-        onChoose={setChosen}
+        onChoose={setChosen} short={short}
       />
     )
   } else if (!form.current || needed.some((q) => q.isError && q.data === undefined)) return <PendingState queries={needed} what="the form" />
@@ -113,7 +113,7 @@ const meterDifferences = (before: Measured, now: Measured): string[] => {
   return found.length ? found : ['Its counter was adjusted or changed.']
 }
 
-function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bound, choices, onChoose, asks, second: secondInfo, secondOffsets, currents }: Measured & {
+function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bound, choices, onChoose, asks, second: secondInfo, secondOffsets, currents, short }: Measured & {
   item: TaskItem
   /** What Signal K showed when the dialog opened, by meter. */
   currents: Map<string, CurrentReading>
@@ -129,6 +129,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
   second: MeterInfo | null
   secondOffsets: Measured['offsets']
   onChoose(meterId: string): void
+  short: boolean
 }) {
   const { task, targetName } = item
   const save = useSave()
@@ -241,6 +242,13 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
     if (problems) setDetails(true)
   }, [problems])
 
+  function setService(service: CompletionValues['service']) {
+    const next = changeService(values, service, vessel.today, prefill)
+    // Today's value on the second meter says nothing about an earlier day either.
+    const untouched = secondPrefill !== null && (values.second === '' || values.second === secondPrefill.text)
+    set(untouched ? { ...next, second: isToday(service, vessel.today) ? secondPrefill.text : '' } : next)
+  }
+
   async function submit(entered: CompletionValues) {
     const v = askedValues(entered, asked)
     const completion = toCompletion(v, info, prefill, vessel.today, counters(v), asked, vessel.timeZone, serverNow())
@@ -278,13 +286,9 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
       <DateWithQuality
         label="Service date"
         value={values.service}
-        onChange={(service) => {
-          const next = changeService(values, service, vessel.today, prefill)
-          // Today's value on the second meter says nothing about an earlier day either.
-          const untouched = secondPrefill !== null && (values.second === '' || values.second === secondPrefill.text)
-          set(untouched ? { ...next, second: isToday(service, vessel.today) ? secondPrefill.text : '' } : next)
-        }}
+        onChange={setService}
         error={form.errors.service}
+        dateOnly={short}
       />
       {choices.length > 1 && info && (
         <NativeSelect
@@ -300,17 +304,14 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
         <TextInput type="time" label="Read at" required description={vessel.differs ? `Time aboard (${vessel.timeZone}), on the service date.` : 'On the service date.'} {...form.getInputProps('readAt')} />
       )}
       <div>
-        <Button
-          variant="subtle"
-          px="xs"
-          onClick={() => setDetails(!details)}
-          aria-expanded={details}
-          leftSection={details ? <IconChevronDown size={18} aria-hidden /> : <IconChevronRight size={18} aria-hidden />}
-        >
-          More details
-        </Button>
+        <MoreButton open={details} onClick={() => setDetails(!details)} />
         <Collapse expanded={details || problems} keepMounted keepMountedMode="display-none">
           <Stack pt="xs">
+            {short && (
+              <Input.Wrapper label="How well the date is known" labelElement="div">
+                <DateQuality label="Service date" value={values.service} onChange={setService} />
+              </Input.Wrapper>
+            )}
             <PartyPicker label="Done by" value={values.performerId} onChange={(performerId) => form.setFieldValue('performerId', performerId)} error={form.errors.performerId} />
             <MoneyField
               amount={values.amount}
@@ -321,7 +322,7 @@ function Form({ item, vessel, info: latest, offsets: latestOffsets, onClose, bou
               currencyError={form.errors.currency}
             />
             <Textarea label="Notes" autosize minRows={2} {...form.getInputProps('notes')} />
-            <EvidenceField performerId={values.performerId} followers={followers} already={task.documentIds} value={values.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />
+            {!short && <EvidenceField performerId={values.performerId} followers={followers} already={task.documentIds} value={values.documentIds} onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds} />}
           </Stack>
         </Collapse>
       </div>

@@ -10,9 +10,12 @@ import { DEFAULT_SCHEME, printInLight, theme, variables } from './app/theme'
 import { Shell } from './app/Shell'
 import { ConfirmProvider } from './components/confirm'
 import { Toasts } from './components/Toasts'
+import { toast } from './components/toast'
+import { tellOfBlockedLinks } from './lib/embedded'
 
 startApp()
 printInLight()
+tellOfBlockedLinks((message) => toast.attention('Not possible here', message))
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MantineProvider theme={theme} cssVariablesResolver={variables} defaultColorScheme={DEFAULT_SCHEME}>

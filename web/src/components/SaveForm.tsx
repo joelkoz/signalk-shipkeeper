@@ -3,6 +3,7 @@
 import { Alert, Button, Group, Stack, Text } from '@mantine/core'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/errors'
+import { inPanel } from '../lib/embedded'
 import { useOffline } from '../session/live'
 import { useSession } from '../session/session'
 import { useFormDialog, useSaveInDialog, useUnsavedInDialog } from './FormDialog'
@@ -91,7 +92,7 @@ export function SaveForm<V extends Record<string, unknown>>(props: SaveFormProps
         {outdated && <Outdated draft={draft} />}
         {/* The notice above already explains a refusal for being out of date. */}
         {!(outdated && save.error instanceof ApiError && save.error.code === 'staleRevision') && <SaveNotice save={save} fieldsShown={fieldsShown} />}
-        <div className={sticky ? classes.sticky : undefined}>
+        <div className={sticky || inPanel.yes ? classes.sticky : undefined} data-form-actions>
           <Group justify="flex-end">
             <Button variant="default" onClick={dialog ? dialog.close : onCancel} disabled={save.status === 'saving'}>
               {cancelLabel}

@@ -1,0 +1,30 @@
+/* The panel has no bottom navigation, and forms fill it like pages of their own. */
+:root {
+  --bottom-space: 0px !important;
+}
+html {
+  scroll-padding: 11rem 0 5rem;
+}
+/* Back is on the left, away from the button right above that closes the whole panel. */
+.mantine-Modal-header {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  min-height: 52px;
+  border-bottom: 1px solid var(--line);
+}
+.mantine-Modal-header .mantine-Modal-close {
+  margin: 0;
+}
+.mantine-Modal-body {
+  padding-top: var(--mantine-spacing-md);
+}
+/* The main button is as wide as a thumb needs. */
+[data-form-actions] button[type='submit'] {
+  flex: 1;
+}
+/* Clear of the buttons at the bottom of a page or form. */
+.mantine-Notifications-root[data-position='bottom-center'] {
+  bottom: 4.75rem;
+}

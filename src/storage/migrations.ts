@@ -542,7 +542,10 @@ DROP TABLE run_details;
 ALTER TABLE run_details_new RENAME TO run_details;
 `
 
+/** When an incident was last opened, watched or closed, so that the latest activity can come first (D126). Null for a change from before. */
+const INCIDENT_ACTIVITY = `ALTER TABLE incidents ADD COLUMN status_changed_at TEXT;`
+
 /** Index n holds the migration to schema version n + 1. */
 export const MIGRATIONS: readonly string[] = [
-  INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS, INCIDENTS, RAISED_PRIORITY
+  INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS, INCIDENTS, RAISED_PRIORITY, INCIDENT_ACTIVITY
 ]

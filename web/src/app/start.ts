@@ -3,7 +3,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { observeRequests } from '../api/client'
 import { ApiError } from '../api/errors'
 import { applyChanges, refreshAll } from '../api/queries'
-import { Live, setLive } from '../session/live'
+import { type Changes, Live, setLive } from '../session/live'
 import { checkSession, session, watchSession } from '../session/session'
 import { startRouter } from './router'
 import { watchVesselDay } from './vessel-day'
@@ -27,9 +27,18 @@ const REACH_MS = 5000
 
 export function startApp() {
   startRouter()
+  startData()
+}
+
+/** Everything but the router, for a page that keeps its own place (D126). `rest` ends the stream while nobody can see the page. */
+export function startData(changed: (changes: Changes) => void = () => {}): { rest(resting: boolean): void } {
+  let resting = false
   const recheck = () => void checkSession().catch(() => {})
   const live = new Live(() => `${window.location.origin.replace(/^http/, 'ws')}/signalk/v1/stream?subscribe=none`, {
-    onChanges: (changes) => void applyChanges(client, changes),
+    onChanges(changes) {
+      changed(changes)
+      void applyChanges(client, changes)
+    },
     onReconnect() {
       recheck()
       void refreshAll(client)
@@ -46,7 +55,7 @@ export function startApp() {
   observeRequests({ answered: live.heard, unanswered: live.probe, denied: recheck })
 
   session.subscribe((now, before) => {
-    if (!now.canRead) live.stop()
+    if (!now.canRead || resting) live.stop()
     else if (before.canRead && before.identity !== null) live.restart()
     else live.start()
     if (before.identity !== null && before.identity !== now.identity) {
@@ -59,4 +68,17 @@ export function startApp() {
   watchSession()
   watchVesselDay(client)
   recheck()
+  return {
+    rest(next) {
+      if (next === resting) return
+      resting = next
+      if (resting) {
+        live.stop()
+        // Nothing is read either until it is back, such as when the day changes.
+        live.begun.set(false)
+      }
+      // Reads everything again once it is open, so nothing that was missed stays on the screen.
+      else if (session.get().canRead) live.start()
+    }
+  }
 }

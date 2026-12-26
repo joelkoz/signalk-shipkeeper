@@ -11,12 +11,12 @@ import classes from './labels.module.css'
 const STATUS_ICON = {
   overdue: IconAlertOctagon, due: IconClock, uncertain: IconHelpCircle, upcoming: IconCalendar, undated: IconCircleDashed
 }
-export function StatusLabel({ status }: { status: WorkStatus }) {
+export function StatusLabel({ status, children }: { status: WorkStatus; children?: ReactNode }) {
   const Icon = STATUS_ICON[status]
   return (
     <span className={classes.label} style={{ color: `var(--status-${status})` }}>
       <Icon size={18} stroke={1.9} aria-hidden />
-      {STATUS[status]}
+      {children ?? STATUS[status]}
     </span>
   )
 }

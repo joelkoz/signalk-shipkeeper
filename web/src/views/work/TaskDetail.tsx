@@ -23,9 +23,9 @@ import { useDraft } from '../../components/useDraft'
 import { type MeterInfo, useFormMeters, useMeters } from '../../components/useMeters'
 import { useSave } from '../../components/useSave'
 import { ViewOnly } from '../../components/ViewOnly'
-import { dateIn, daysText, formatDate, formatInstant } from '../../lib/dates'
+import { formatInstant } from '../../lib/dates'
 import { formatMoney } from '../../lib/money'
-import { CATEGORY, PRIORITY, STATE, UNASSIGNED, openSteps, progressText } from '../../lib/words'
+import { CATEGORY, STATE, UNASSIGNED, openSteps, progressText } from '../../lib/words'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { TaskDocuments } from '../documents/TaskDocuments'
@@ -34,6 +34,7 @@ import { DueAlone } from '../schedules/due-words'
 import { CancelDialog } from './CancelDialog'
 import { CompleteDialog } from './CompleteDialog'
 import type { WorkSearch } from './criteria'
+import { Raised } from './Raised'
 import classes from './Task.module.css'
 import { TASK_FIELDS, type TaskValues, checkTask, showsTask, toRecord, toValues } from './task-values'
 import { TaskFields } from './TaskForm'
@@ -201,17 +202,6 @@ function Details({ item: { task, evaluation }, schedule, search }: { item: TaskI
         ['Notes', task.notes]
       ]}
     />
-  )
-}
-
-/** Says that this priority was nobody's choice, as long as nobody has changed it since (D125). */
-function Raised({ raised }: { raised: TaskItem['task']['priorityRaised'] }) {
-  const vessel = useVessel()
-  if (!raised || !vessel) return null
-  return (
-    <Text c="dimmed" size="sm">
-      ShipKeeper raised it from {PRIORITY.normal} on {formatDate(dateIn(raised.at, vessel.timeZone))}, because it was overdue for more than {daysText(raised.afterDays)}.
-    </Text>
   )
 }
 

@@ -2,7 +2,7 @@
 // that asked.
 import { Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { currentPath, useLocation } from '../app/router'
+import { askLeaveWith, currentPath, useLocation } from '../app/router'
 
 /** It may be asked from inside another dialog. */
 const ABOVE_DIALOGS = 300
@@ -52,6 +52,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       }),
     []
   )
+  useEffect(() => askLeaveWith((title) => confirm({ title, body: 'They have not been saved.', action: 'Leave', cancel: 'Stay here', danger: true })), [])
   useEffect(() => {
     // The one before was answered or taken back.
     setOpened(false)

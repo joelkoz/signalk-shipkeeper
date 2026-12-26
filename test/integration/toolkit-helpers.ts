@@ -215,7 +215,7 @@ export class Api {
     add('Tasks', (r) => `${r.title} on ${names.get(r.target.id)}${r.completion ? ` done ${r.completion.serviceDate}` : ''}`)
     add('Incidents', (r) => r.title)
     add('IncidentNotes', (r) => `${r.title} for ${names.get(r.incidentId)}`)
-    const local = /^(revision|recordedAt|recorderId|decidedAt|dueNowAt|currentObservationId|observationId|detectedAt|freshness|occurrenceId|openOccurrenceId)$/
+    const local = /^(revision|recordedAt|recorderId|decidedAt|dueNowAt|currentObservationId|observationId|detectedAt|freshness|occurrenceId|openOccurrenceId|lastActivity)$/
     const plain = (v: any): any => {
       if (typeof v === 'string') return names.get(v) ?? v
       if (Array.isArray(v)) return v.map(plain).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
@@ -267,6 +267,7 @@ const DERIVED: Record<string, RegExp> = {
   Definitions: /^schedule\.(?!initial|conflict)/,
   // Every link is in documentIds.
   Tasks: /^(evidenceIds|childCount|completedChildCount|canceledChildCount)$/,
+  Incidents: /^lastActivity$/,
   // Every note that comes before it moves it.
   IncidentNotes: /^place$/
 }

@@ -101,6 +101,16 @@ describe('migrations', () => {
     expect(() => new Database(file, MIGRATIONS.slice(0, 5))).toThrow(/schema version \d+.*supports up to 5/)
   })
 
+  it('D126: keeps incidents as they were, with no time for a status that was set before', () => {
+    const old = new Database(file, MIGRATIONS.slice(0, 9))
+    old.transaction(() => old.run("INSERT INTO incidents (id, title, status, started_on, cause_certainty, revision) VALUES ('i', 'Bilge alarm', 'watching', '2020-01-01', 'unknown', 4)"))
+    const before = old.all('SELECT * FROM incidents')
+    old.close()
+    const db = new Database(file)
+    expect(db.all('SELECT * FROM incidents')).toEqual(before.map((i) => ({ ...i, status_changed_at: null })))
+    db.close()
+  })
+
   it('D125: keeps the settings, tasks and past runs of an earlier version, with no task raised yet', () => {
     const old = new Database(file, MIGRATIONS.slice(0, 8))
     old.transaction(() => {

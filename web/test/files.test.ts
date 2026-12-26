@@ -68,6 +68,10 @@ it.each([
   'http://boat.local/signalk-shipkeeper/#/tasks', 'https://boat.local:3000/signalk-shipkeeper/#/tasks', 'http://evil.example/signalk-shipkeeper/#/tasks',
   'javascript:alert(1)#/tasks', 'data:text/html,x#/tasks'
 ])('does not take "%s" for one', (href) => expect(ownAddress(href, APP)).toBeNull())
+it('takes the same addresses in the panel beside a chart, which has a page of its own (D126)', () => {
+  const panel = APP.replace(/(index\.html)?([#?].*)?$/, 'panel.html')
+  expect(ownAddress('http://boat.local:3000/signalk-shipkeeper/#/tasks/1', panel)).toBe(ownAddress('http://boat.local:3000/signalk-shipkeeper/#/tasks/1', APP))
+})
 
 const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
 const file = { id: ID, title: 'Shaft leak', mediaType: 'image/jpeg', originalFilename: 'leak.jpg' }

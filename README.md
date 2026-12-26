@@ -15,6 +15,7 @@ Everything works aboard without internet access. Your records stay on your serve
 - **Incidents.** Log what goes wrong when it happens, and keep what you found, measured and ruled out in notes that stay up to date. Each incident names the equipment involved, the cause and how sure you are of it, and leads to the tasks and repairs. An AI agent that helps you look for the fault can keep the notes.
 - **Documents.** Keep manuals, invoices, photos and drawings with the equipment and work they belong to. A manual you attach to an equipment type shows for every unit of that type. Say who a document is from, and a yard's page shows both its work and its invoices. You can also write your own notes, and every earlier version is kept.
 - **History.** Enter past service from your invoices, even if you don't know the exact date or hours, and attach the invoices to it. Export the log as CSV, PDF or a ZIP with the supporting files.
+- **Beside the chart.** In Freeboard-SK, a panel shows your open tasks and incidents while you are under way. See [Beside the chart](#beside-the-chart).
 - **AI assistants.** An assistant that supports MCP can help you enter a survey, manuals and a drawer full of invoices. Later it can look into a problem, using your boat's history and papers.
 
 ## Requirements
@@ -117,6 +118,14 @@ If security is on, the agent needs a Signal K access token. Without one, the ser
 Treat the token like a password, and don't paste it into a chat. You can take it back at any time under **Security → Devices**.
 
 Then describe the problem, such as "The port engine runs hot above 2,000 rpm". Check what the agent tells you against the papers it names before you act on it.
+
+## Beside the chart
+
+If you use Freeboard-SK as your chart plotter, there is a wrench on its toolbar as soon as ShipKeeper is installed. It opens a panel beside the chart with your open tasks and incidents. The number on the wrench says how many critical tasks are open.
+
+From the panel you can add a task or log an incident, complete a task, close an incident, or write down what you just found. **Open ShipKeeper** shows the full app in a window over the chart. Downloads and PDFs don't open in that window. Use ShipKeeper in a browser tab for those.
+
+The panel works in any chart plotter that supports the Plotter Extensions API. It was tested with Freeboard-SK 3.6. Without one, nothing changes.
 
 ## Who can use it
 

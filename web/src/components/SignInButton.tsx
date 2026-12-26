@@ -1,6 +1,7 @@
-import { Button } from '@mantine/core'
+import { Button, Text } from '@mantine/core'
 import { useEffect, useRef, useState } from 'react'
 import { currentHash, hasDraft } from '../app/router'
+import { inPanel } from '../lib/embedded'
 import { checkSession, loginUrl, signOut, useSession } from '../session/session'
 import { toast } from './toast'
 
@@ -19,6 +20,8 @@ export function SignInButton({ variant }: { variant?: 'default' }) {
     if (user === null && switched.current && document.activeElement === document.body) link.current?.focus()
     switched.current = false
   }, [user])
+  // The login belongs to the chart plotter around the panel, and its page would take the place of what was typed here.
+  if (inPanel.yes) return <Text>Sign in to the chart plotter with an account that may make changes. The panel follows.</Text>
   if (user !== null) {
     const start = async () => {
       if (busy) return
@@ -36,15 +39,17 @@ export function SignInButton({ variant }: { variant?: 'default' }) {
       ref={link}
       variant={variant}
       href={loginUrl(currentHash())}
-      onClick={(event) => {
-        // Set now, since typing in a form does not render this again.
-        event.currentTarget.target = hasDraft() ? '_blank' : ''
-      }}
+      // Set at the last moment, since typing in a form does not render this again. A chart plotter's window has to know before the click (D126).
+      onPointerDown={aim}
+      onKeyDown={aim}
+      onClick={aim}
     >
       Sign in
     </Button>
   )
 }
+
+const aim = (event: { currentTarget: HTMLAnchorElement }) => void (event.currentTarget.target = hasDraft() ? '_blank' : '')
 
 /** Signs out first. The login page shows its form only to someone who is not signed in. */
 async function switchUser() {

@@ -151,6 +151,25 @@ Use Signal K’s existing `GET` and `POST` operations at `/signalk/v1/applicatio
 
 This is a Signal K webapp facility. No additional ShipKeeper resource, plugin route or identity mapping is needed. Only view preferences belong here. Keep tasks, assignments and service attribution in the provider.
 
+## Chart plotters (D126)
+
+ShipKeeper is an extension in terms of the [Plotter Extensions API](https://github.com/SignalK/freeboard-sk/blob/master/docs/api/plotter-extensions-api.md), of which Freeboard-SK is the reference host. `src/api/plotter.ts` registers a read-only provider for the resource type `plotterExtensions`, whose only record says what a plotter can show. Without a plotter nobody reads it. The provider answers with nothing while the plugin is stopped. The keyword `signalk-category-plotter-extensions` lists the package among such extensions in the App Store.
+
+| Contribution | Page in `web/` | Purpose |
+|---|---|---|
+| Button `open`, Material icon `build` | | Opens and closes the panel |
+| Panel `panel`, kept alive | `panel.html` | [The panel](webapp.md#beside-the-chart-d126) |
+| Panel `app` | `panel-window.html` | Only for windows. Shows the full app in a frame, at the address in the window's parameters |
+| Background runtime `count` | `panel-count.html` | Puts the number of critical tasks on the button |
+
+- **Required of a plotter** are only panels and buttons. All else is used if it is there: decorations of the button and a background runtime for the number, the state of the panel, the theme and the night mode, windows, and messages between the pages.
+- **The pages are served with the webapp,** where anyone can load them. They hold no data. What they show comes from ShipKeeper's own routes with the session of the browser, as in the webapp, and never through the plotter.
+- **The window is hidden and not closed** by its own button (`userClose`), so that entries in it are not lost. The page unloads the app in it meanwhile, unless there are any.
+- **The number is asked for once a minute** while the plotter's tab is visible, and at once when the panel hears that a task changed. It has no stream of its own, because the server takes 30 from one address. The panel gives up its own while it is hidden.
+- **Three topics on the plotter's bus** connect the pages, each only within ShipKeeper: `signalk-shipkeeper.changed` for the number, `signalk-shipkeeper.show` with an address for a window that is open already, and `signalk-shipkeeper.ready` from a window that has loaded, which is then told the address once more. Any other extension could send them. An address is therefore only followed within the app, and does nothing but show a page.
+
+The client side is `signalk-plotterext-bus`, bundled at build time.
+
 ## Generation notification (D72)
 
 Publish a self-vessel delta through `app.handleMessage` with source `signalk-shipkeeper` and the stable path `notifications.shipkeeper.taskGeneration`. Use state `warn`, method `["visual"]` and a short message directing the owner to ShipKeeper run history. Keep detailed errors in ShipKeeper. Repeated failures update the same condition. Preserve unresolved status across restarts and restore the warning if still active.

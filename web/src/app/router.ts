@@ -1,6 +1,7 @@
 // A small hash router. Each address has a name, typed path parameters and typed
 // filters, so a link to the wrong place is a compile error.
 import { type MouseEvent, useSyncExternalStore } from 'react'
+import { allowed } from '../lib/embedded'
 import { uuid } from '../lib/uuid'
 
 // Filters in the address
@@ -427,6 +428,7 @@ function scroller(): Element {
 }
 
 function moved(previous: string, returning: boolean) {
+  agreed = false
   cancelRestore()
   const known = positions[at.key]
   returned = returning
@@ -470,7 +472,7 @@ export function startRouter() {
     const returning = entry() !== null
     let next = enter(at.index + 1)
     if (next.key === at.key) return
-    if (pageOf(window.location.hash) !== pageOf(hash) && !mayLeave()) return history.go(at.index - next.index)
+    if (pageOf(window.location.hash) !== pageOf(hash) && !mayLeave(() => history.go(next.index - at.index))) return history.go(at.index - next.index)
     // Going forward again, another page may have taken the place of the one that led there.
     if (next.index === at.index + 1) next = { ...next, from: hash }
     const place = next.trail?.findIndex((c) => c.index === at.index) ?? -1
@@ -510,7 +512,7 @@ export function navigate(to: string, { replace = false, listed = false, by = 'li
     return
   }
   const previous = hash
-  if (pageOf(to) !== pageOf(hash) && !mayLeave()) return
+  if (pageOf(to) !== pageOf(hash) && !mayLeave(() => navigate(to, { replace, listed, by, afresh, reading }))) return
   if (clears) clear()
   if (replace) history.replaceState({ ...live(at), done: undefined, reading: undefined, ...(listed ? { listed } : {}) }, '', to)
   else history.pushState(null, '', to)
@@ -595,7 +597,23 @@ function pageOf(h: string) {
 const drafts = new Set<() => boolean>()
 /** Whether leaving the page would lose something a person entered. */
 export const hasDraft = () => [...drafts].some((unsaved) => unsaved())
-const mayLeave = () => !hasDraft() || window.confirm('Leave without saving your entries?')
+const LEAVE = 'Leave without saving your entries?'
+/** Asks in the page, where the browser may not: in a chart plotter's window it answers no by itself (D126). */
+let askInPage: (question: string) => Promise<boolean> = () => Promise.resolve(false)
+export const askLeaveWith = (ask: typeof askInPage) => void (askInPage = ask)
+/** Said yes to, until the page has changed. */
+let agreed = false
+/** `again` repeats the move once someone agrees who had to be asked in the page. */
+function mayLeave(again: () => void): boolean {
+  if (agreed || !hasDraft()) return true
+  if (allowed('allow-modals')) return window.confirm(LEAVE)
+  void askInPage(LEAVE).then((yes) => {
+    if (!yes) return
+    agreed = true
+    again()
+  })
+  return false
+}
 /** Asks before leaving the page while `unsaved` says there is something to lose. Returns the undo. */
 export function guardDraft(unsaved: () => boolean): () => void {
   const closing = (event: BeforeUnloadEvent) => {

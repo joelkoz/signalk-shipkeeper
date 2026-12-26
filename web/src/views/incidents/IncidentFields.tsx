@@ -5,6 +5,7 @@ import { useVessel } from '../../app/vessel-day'
 import { targetValue, useTargets } from '../../components/names'
 import { TargetPicker } from '../../components/pickers'
 import { formatDate } from '../../lib/dates'
+import { inPanel } from '../../lib/embedded'
 import { CERTAINTY, INCIDENT_STATUS, options } from '../../lib/words'
 import classes from '../documents/Documents.module.css'
 import { type IncidentValues, sameTarget } from './form'
@@ -21,12 +22,12 @@ export function IncidentFields({ form, quick = false }: { form: UseFormReturnTyp
           <SegmentedControl fullWidth mt={4} aria-label="Status" value={status} onChange={(v) => form.setFieldValue('status', v as Incident['status'])} data={options(INCIDENT_STATUS)} />
         </Input.Wrapper>
       )}
-      <Group grow align="flex-start" preventGrowOverflow={false}>
+      <Group grow align="flex-start" preventGrowOverflow={false} wrap={inPanel.yes ? 'nowrap' : 'wrap'}>
         <TextInput
           type="date" label="Date" max={vessel?.today} {...form.getInputProps('day')}
           description={vessel?.differs ? `Today aboard is ${formatDate(vessel.today)} (${vessel.timeZone}).` : undefined}
         />
-        <TextInput type="time" label="Time" description="Leave it empty if you only know the day." {...form.getInputProps('time')} />
+        <TextInput type="time" label="Time" description={inPanel.yes ? undefined : 'Leave it empty if you only know the day.'} {...form.getInputProps('time')} />
       </Group>
       <Textarea label="What happened" autosize minRows={quick ? 3 : 4} maxLength={4000} description={quick ? undefined : 'In short, as it is understood now. The notes have the rest.'} {...form.getInputProps('summary')} />
       {!quick && (

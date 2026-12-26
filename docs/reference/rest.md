@@ -635,6 +635,7 @@ Body, `application/json`
 | `taskIds` | list of string (uuid) |  | What is to be done about it, and the repairs, which are completed tasks. A write replaces the list. |
 | `documentIds` | list of string (uuid) |  | Photos and other documents. A write replaces the list. |
 | `notes` | list of { id: string (uuid); title: string; notedOn: string (date) or null; memoId: string (uuid); revision: integer; savedAt: string (date-time) or null; byteLength: integer } |  | Derived. Its notes by date, those without one last. Use addIncidentNote for a new one. |
+| `lastActivity` | { kind: `started`, `status`, `note`, `task`; on: string (date); at: string (date-time) or null } or null |  | Derived. What was last done about it. A new note, a completed task and the start count on the day they are about, and not on the day they were entered. Null if nothing has a date. |
 
 ### listTasks
 
@@ -2601,6 +2602,7 @@ Something that went wrong, and how it was worked out. A task is something to do,
 | `taskIds` | list of string (uuid) | Yes | What is to be done about it, and the repairs, which are completed tasks. A write replaces the list. |
 | `documentIds` | list of string (uuid) | Yes | Photos and other documents. A write replaces the list. |
 | `notes` | list of { id: string (uuid); title: string; notedOn: string (date) or null; memoId: string (uuid); revision: integer; savedAt: string (date-time) or null; byteLength: integer } | Yes | Derived. Its notes by date, those without one last. Use addIncidentNote for a new one. |
+| `lastActivity` | { kind: `started`, `status`, `note`, `task`; on: string (date); at: string (date-time) or null } or null | Yes | Derived. What was last done about it. A new note, a completed task and the start count on the day they are about, and not on the day they were entered. Null if nothing has a date. |
 
 ### IncidentNotes
 

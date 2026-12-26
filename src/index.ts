@@ -2,6 +2,7 @@ import type { Plugin, ServerAPI } from '@signalk/server-api'
 import type { IRouter } from 'express'
 import { type HttpHost, type SecurityStrategy, registerRoutes } from './api/http.js'
 import { PLUGIN_ID, buildOpenApi } from './api/openapi.js'
+import { offerPanel } from './api/plotter.js'
 import { publishChanges, publishGenerationChange, registerResources } from './api/resources.js'
 import { Telemetry, unitsOf } from './api/telemetry.js'
 import { FileStore } from './files/store.js'
@@ -73,6 +74,7 @@ export = (app: ServerAPI): Plugin => {
         const telemetry: Telemetry = new Telemetry(app, services)
         running = { db, services, telemetry }
         registerResources(app, () => services, PLUGIN_ID)
+        offerPanel(app, PLUGIN_ID, version, () => running !== null)
         telemetry.start()
         services.generation.start()
         void mcp.loadSkills()

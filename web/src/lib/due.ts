@@ -71,6 +71,18 @@ export function duePoints(due: AnyDue, today: string, view: MeterView | null): {
   return points
 }
 
+/** What matters about it now, in a few words for a narrow row (D126): "14 h overdue", "Due now", "In 2 days". Null without a deadline. */
+export function dueBriefly(due: AnyDue, evaluation: DueEvaluation, today: string, meter: MeterView | null): string | null {
+  if (evaluation.status === 'uncertain') return 'Uncertain'
+  if (due?.dueNowAt) return 'Due now'
+  const words = dueLines(due, evaluation, today, meter).map((line) => line.remaining)
+  // A date that is still to come does not matter once the hours have run out.
+  const late = words.filter((w) => w.endsWith('overdue'))
+  const now = words.filter((w) => /^due (now|today)$/i.test(w))
+  const said = (late.length ? late : now.length ? now : words).join(' · ')
+  return said ? said[0]!.toUpperCase() + said.slice(1) : null
+}
+
 /** Every line for a set of due points. Empty means there is no deadline. */
 export function dueLines(due: AnyDue, evaluation: DueEvaluation | null, today: string, meter: MeterView | null): DueLine[] {
   if (!due) return []

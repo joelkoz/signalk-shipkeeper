@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-mantine-color-scheme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ShipKeeper beside the chart</title>
+    <!-- Dark until the chart plotter says otherwise. -->
+    <style>
+      :root[data-mantine-color-scheme='dark'] {
+        --page: #0f181e;
+        color-scheme: dark;
+      }
+      :root[data-mantine-color-scheme='light'] {
+        --page: #f5f4f1;
+        color-scheme: light;
+      }
+      html {
+        background: var(--page);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/panel/main.tsx"></script>
+  </body>
+</html>

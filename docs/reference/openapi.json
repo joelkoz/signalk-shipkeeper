@@ -2398,6 +2398,40 @@
                       "additionalProperties": false
                     },
                     "description": "Derived. Its notes by date, those without one last. Use addIncidentNote for a new one."
+                  },
+                  "lastActivity": {
+                    "type": "object",
+                    "description": "Derived. What was last done about it. A new note, a completed task and the start count on the day they are about, and not on the day they were entered. Null if nothing has a date.",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "description": "started: it began. status: it was opened again, watched or closed. note: one was added or its text changed. task: linked work was completed.",
+                        "enum": [
+                          "started",
+                          "status",
+                          "note",
+                          "task"
+                        ]
+                      },
+                      "on": {
+                        "type": "string",
+                        "description": "The day.",
+                        "format": "date"
+                      },
+                      "at": {
+                        "type": "string",
+                        "description": "The moment. Null if only the day is known.",
+                        "format": "date-time",
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "on",
+                      "at"
+                    ],
+                    "additionalProperties": false,
+                    "nullable": true
                   }
                 },
                 "additionalProperties": false
@@ -13472,6 +13506,40 @@
               "additionalProperties": false
             },
             "description": "Derived. Its notes by date, those without one last. Use addIncidentNote for a new one."
+          },
+          "lastActivity": {
+            "type": "object",
+            "description": "Derived. What was last done about it. A new note, a completed task and the start count on the day they are about, and not on the day they were entered. Null if nothing has a date.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "started: it began. status: it was opened again, watched or closed. note: one was added or its text changed. task: linked work was completed.",
+                "enum": [
+                  "started",
+                  "status",
+                  "note",
+                  "task"
+                ]
+              },
+              "on": {
+                "type": "string",
+                "description": "The day.",
+                "format": "date"
+              },
+              "at": {
+                "type": "string",
+                "description": "The moment. Null if only the day is known.",
+                "format": "date-time",
+                "nullable": true
+              }
+            },
+            "required": [
+              "kind",
+              "on",
+              "at"
+            ],
+            "additionalProperties": false,
+            "nullable": true
           }
         },
         "required": [
@@ -13487,7 +13555,8 @@
           "targets",
           "taskIds",
           "documentIds",
-          "notes"
+          "notes",
+          "lastActivity"
         ],
         "additionalProperties": false
       },

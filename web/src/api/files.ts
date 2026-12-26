@@ -5,6 +5,7 @@ import { readRecord, refusal, request } from './client'
 import { ApiError, ConnectionError, UnverifiedError } from './errors'
 import { type Intent, keyOf } from './saving'
 import type { Document, ExportRequest } from './types'
+import { BLOCKED, allowed } from '../lib/embedded'
 
 const PLUGIN = '/plugins/signalk-shipkeeper'
 /** A download that brings nothing for this long has failed. */
@@ -259,6 +260,7 @@ const nameIn = (disposition: string | null) => {
 
 /** Fetches an export completely, then hands it to the browser to save. Returns its file name. */
 export async function downloadExport(request: ExportRequest, transfer: { signal: AbortSignal; onProgress(received: number): void }): Promise<string> {
+  if (!allowed('allow-downloads')) throw new ApiError(0, { code: 'blocked', message: BLOCKED['allow-downloads'] })
   const response = await fetched(`${PLUGIN}/history/export`, transfer.signal, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

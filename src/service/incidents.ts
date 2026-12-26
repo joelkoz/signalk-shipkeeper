@@ -8,6 +8,7 @@ import {
   type Certainty,
   INCIDENT_STATUSES,
   type Incident,
+  type IncidentActivity,
   type IncidentNote,
   type IncidentStatus,
   type TaskTarget
@@ -80,9 +81,9 @@ export class Incidents {
       },
       managed: {},
       // Their texts change without an edit of the incident. `put` refuses any other change to them.
-      derived: () => ['notes'],
+      derived: () => ['notes', 'lastActivity'],
       check: (next, before) => this.#check(next, before),
-      saved: (next) => this.#saved(next)
+      saved: (next, before) => this.#saved(next, before)
     })
     core.registerReader('shipkeeperIncidents', (id) => this.#records.find(id))
   }
@@ -198,7 +199,7 @@ export class Incidents {
   #toRecord(row: Row): Incident {
     const { db } = this.core
     const id = String(row.id)
-    return {
+    const incident = {
       id,
       revision: Number(row.revision),
       title: String(row.title),
@@ -235,6 +236,32 @@ export class Incidents {
           })
         )
     }
+    return { ...incident, lastActivity: this.#lastActivity(incident, text(row.status_changed_at)) }
+  }
+
+  /**
+   * What was last done about it (D126). As in the history, work and notes count on the day they
+   * are about, so a log that is entered all at once keeps its order. A changed text and a changed
+   * status count when they were saved.
+   */
+  #lastActivity({ id, startedOn, startedAt, notes }: Pick<Incident, 'id' | 'startedOn' | 'startedAt' | 'notes'>, statusAt: string | null): IncidentActivity | null {
+    // Asked for once, because finding it out takes longer than all the rest.
+    const timeZone = this.core.clock.timeZone()
+    const day = (instant: string) => dateAt(instant, timeZone)
+    /** The moment is known only if it was entered on the day it is about, which can have been corrected since. */
+    const dated = (kind: IncidentActivity['kind'], on: string | null, savedAt: string | null): IncidentActivity[] =>
+      on === null ? [] : [{ kind, on, at: savedAt !== null && day(savedAt) === on ? savedAt : null }]
+    const now = (kind: IncidentActivity['kind'], at: string | null): IncidentActivity[] => (at === null ? [] : [{ kind, on: day(at), at }])
+    const all: IncidentActivity[] = [
+      ...(startedOn === null ? [] : [{ kind: 'started' as const, on: startedOn, at: startedAt }]),
+      ...now('status', statusAt),
+      ...notes.flatMap((n) => (n.revision > 1 ? now('note', n.savedAt) : dated('note', n.notedOn, n.savedAt))),
+      ...this.core.db
+        .all('SELECT c.service_date, c.recorded_at FROM incident_tasks i JOIN completions c ON c.task_id = i.task_id WHERE i.incident_id = ?', id)
+        .flatMap((c) => dated('task', text(c.service_date), text(c.recorded_at)))
+    ]
+    const key = ({ on, at }: IncidentActivity) => `${on} ${at ?? ''}`
+    return all.reduce<IncidentActivity | null>((latest, a) => (latest === null || key(a) >= key(latest) ? a : latest), null)
   }
   #ids = (sql: string, id: string) => this.core.db.all<{ id: string }>(sql, id).map((r) => r.id)
 
@@ -259,8 +286,9 @@ export class Incidents {
     for (const id of next.documentIds) requireReference(this.core, 'shipkeeperDocuments', id, 'documentIds')
   }
 
-  #saved({ id, targets, taskIds, documentIds }: Incident) {
+  #saved({ id, status, targets, taskIds, documentIds }: Incident, before: Incident | null) {
     const { db } = this.core
+    if (before && before.status !== status) db.run('UPDATE incidents SET status_changed_at = ? WHERE id = ?', this.core.instant(), id)
     for (const table of ['incident_targets', 'incident_tasks', 'document_links']) db.run(`DELETE FROM ${table} WHERE incident_id = ?`, id)
     for (const target of targets) db.run(`INSERT INTO incident_targets (incident_id, ${TARGETS[target.kind][0]}) VALUES (?, ?)`, id, target.id)
     for (const taskId of taskIds) db.run('INSERT INTO incident_tasks (incident_id, task_id) VALUES (?, ?)', id, taskId)
