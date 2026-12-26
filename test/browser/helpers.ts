@@ -33,6 +33,11 @@ export async function addDocument(page: Page, how: 'Upload a document' | 'Write 
   await page.getByRole('button', { name: 'Add document' }).click()
   await page.getByRole('menuitem', { name: how }).click()
 }
+/** Chooses a way to add something to a section, from the menu of the button in its heading (D118). */
+export async function addTo(page: Page, title: string, how: 'Add a task' | 'Add a document' | 'Link an existing one') {
+  await block(page, title).getByRole('button', { name: /^Add (task|document)$/ }).click()
+  await page.getByRole('menuitem', { name: how }).click()
+}
 const typeField = (scope: Page | Locator) => scope.getByRole('combobox', { name: 'Type', exact: true }).or(scope.getByRole('textbox', { name: 'Type', exact: true })).first()
 /** Chooses the type of a document, or names a new one. */
 export async function chooseType(scope: Page | Locator, type: string) {

@@ -1,6 +1,6 @@
 // The notes of an incident and what was done about it, by date (D115).
 import { Button, CloseButton, Group, Stack, Text, TextInput } from '@mantine/core'
-import { IconPencil, IconPlus, IconSettings, IconVersions } from '@tabler/icons-react'
+import { IconPencil, IconSettings, IconVersions } from '@tabler/icons-react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
@@ -12,6 +12,7 @@ import { Panel } from '../../components/Panel'
 import { RecordPicker } from '../../components/pickers'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionAction, useBackToButton } from '../../components/SectionAction'
 import { LoadingState, PendingState, QueryProblem } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
@@ -39,6 +40,7 @@ export function Timeline({ incident: i, services, tasks, onWriting }: { incident
   const [open, setOpen] = useState<Opened | null>(null)
   useEffect(() => onWriting(open !== null), [open !== null])
   const close = () => setOpen(null)
+  const { button, back } = useBackToButton()
   const entries: Entry[] = [
     ...i.notes.map((note) => ({ day: note.notedOn, key: note.id, note })),
     ...(services ?? []).map((service) => ({ day: service.completion!.serviceDate, key: service.id, service }))
@@ -48,7 +50,7 @@ export function Timeline({ incident: i, services, tasks, onWriting }: { incident
   return (
     <Panel
       title="Notes and repairs" count={services && entries.length} flush fold="incident/timeline" problem={<QueryProblem query={tasks} what="the repairs" />} notice={<SaveNotice save={save} />}
-      actions={canWrite && <Button variant="subtle" onClick={() => setOpen({ what: 'add' })} leftSection={<IconPlus size={18} aria-hidden />}>Add note</Button>}
+      actions={canWrite && <SectionAction ref={button} label="Add note" onClick={() => setOpen({ what: 'add' })} />}
     >
       {!services && <PendingState queries={[tasks]} what="the repairs" rows={1} />}
       {entries.length === 0 ? services && (
@@ -69,7 +71,7 @@ export function Timeline({ incident: i, services, tasks, onWriting }: { incident
           ))}
         </ol>
       )}
-      {open?.what === 'add' && <AddNote incidentId={i.id} onClose={close} />}
+      {open?.what === 'add' && <AddNote incidentId={i.id} onClose={() => (back(), close())} />}
       {open?.what === 'edit' && <EditMemo memoId={open.note.memoId} title={open.note.title} onClose={close} />}
       {open?.what === 'versions' && <Versions memoId={open.note.memoId} document={{ id: open.note.id, title: open.note.title }} readOnly={false} onClose={close} />}
       {open?.what === 'details' && <NoteDetails note={i.notes.find((n) => n.id === open.note.id) ?? open.note} incidentId={i.id} onClose={close} />}

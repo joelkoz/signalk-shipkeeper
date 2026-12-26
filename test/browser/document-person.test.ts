@@ -1,7 +1,7 @@
 // Who a document is from, or with (D98).
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { chooseType, addDocument, DETAIL, LIST, block, pick, settles, shot } from './helpers.js'
+import { DETAIL, LIST, addDocument, addTo, block, chooseType, pick, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, question, upload } from './records.js'
 
@@ -241,7 +241,7 @@ it.each(ALL)('D98: a person shows only the documents that name them, and all of 
 it('D98: fills in who did a recorded service, says so, and leaves an existing document alone', async () => {
   const page = await app.open(`#/history/${ids.service}`)
   const documents = block(page, 'Documents')
-  await documents.getByRole('button', { name: 'Add a document' }).click()
+  await addTo(page, 'Documents', 'Add a document')
   const { dialog, save } = await reference(page, 'Dive bill')
   await settles(() => from(page).inputValue()).toBe('Robin Vale')
   await dialog.getByText('This is who did the work.').waitFor()
@@ -249,7 +249,7 @@ it('D98: fills in who did a recorded service, says so, and leaves an existing do
   await save()
   await documents.getByText('Dive bill').waitFor()
   expect(await partyOf('Dive bill')).toBe(ids.diver)
-  await documents.getByRole('button', { name: 'Link an existing one' }).click()
+  await addTo(page, 'Documents', 'Link an existing one')
   await pick(page, 'Document', 'Pump manual')
   await documents.getByText('Pump manual').first().waitFor()
   await settles(async () => (await app.api.read('shipkeeperTasks', ids.service!)).documentIds.includes(ids.manual)).toBe(true)
@@ -262,7 +262,7 @@ it('D98: fills in who did a recorded service, says so, and leaves an existing do
 it('D98: leaves it blank for work that is still open, whoever it is assigned to', async () => {
   const id = await app.api.create('shipkeeperTasks', { title: 'Fix the hatch', target: { kind: 'vessel' }, assigneeId: ids.crew })
   const page = await app.open(`#/tasks/${id}`)
-  await block(page, 'Documents').getByRole('button', { name: 'Add a document' }).click()
+  await addTo(page, 'Documents', 'Add a document')
   const { dialog, save } = await reference(page, 'Hatch quote')
   expect(await from(page).inputValue()).toBe('')
   expect(await dialog.getByText('This is who did the work.').count()).toBe(0)

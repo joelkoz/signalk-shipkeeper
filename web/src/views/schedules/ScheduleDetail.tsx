@@ -23,6 +23,7 @@ import { PartyPicker } from '../../components/pickers'
 import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionAction } from '../../components/SectionAction'
 import { QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
@@ -158,7 +159,7 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
           flush
           fold="schedule/services"
           problem={<QueryProblem query={services} what="past services" />}
-          actions={canWrite && <Button variant="subtle" component="a" href={link('newService', { schedule: id })}>Record past service</Button>}
+          actions={canWrite && <SectionAction label="Record past service" href={link('newService', { schedule: id })}>Record</SectionAction>}
         >
           <QueryState query={services} what="past services">
             {() =>

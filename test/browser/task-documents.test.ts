@@ -1,7 +1,7 @@
 // Documents of a task: a photo of the problem stays with the work and the equipment (D89).
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
-import { LIST, block, pick, settles, shot } from './helpers.js'
+import { LIST, addTo, block, pick, settles, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { ALL, question, upload } from './records.js'
 
@@ -46,7 +46,7 @@ it.each(ALL)('D89: a photo added to an open task stays with it, its history and 
   const id = await newTask(`Stop the leak ${size}`)
   const page = await app.open(`#/tasks/${id}`, { size })
   await documents(page).getByText('None yet. Add a photo of the problem').waitFor()
-  await documents(page).getByRole('button', { name: 'Add a document' }).click()
+  await addTo(page, 'Documents', 'Add a document')
   await addPhoto(page, `Leak ${size}`)
   await documents(page).getByRole('button', { name: `View Document: Leak ${size}` }).click()
   await page.getByRole('dialog', { name: `Leak ${size}` }).getByRole('img', { name: `Leak ${size}` }).waitFor()
@@ -105,7 +105,7 @@ it('D89: adds a photo and a document already there while adding a task', async (
 it('D89: links a document already there, removes a link, and changes nothing for a reader', async () => {
   const id = await newTask('Check the mounts')
   const page = await app.open(`#/tasks/${id}`)
-  await documents(page).getByRole('button', { name: 'Link an existing one' }).click()
+  await addTo(page, 'Documents', 'Link an existing one')
   await pick(page, 'Document', 'Yard quote')
   await row(page, 'Yard quote').waitFor()
   await settles(() => documents(page).getByRole('combobox', { name: 'Document' }).count()).toBe(0)
@@ -126,7 +126,7 @@ it('D89: keeps an uploaded file and offers to link it when the link could not be
   const id = await newTask('Tighten the belt')
   const page = await app.open(`#/tasks/${id}`)
   await page.route('**/links/task/**', (route) => route.fulfill({ status: 409, json: { code: 'busy', message: 'Try again shortly.' } }), { times: 1 })
-  await documents(page).getByRole('button', { name: 'Add a document' }).click()
+  await addTo(page, 'Documents', 'Add a document')
   await addPhoto(page, 'Loose belt')
   await documents(page).getByText('Try again shortly.').waitFor()
   expect((await task(id)).documentIds).toEqual([])
@@ -159,11 +159,11 @@ it('D89: lists the documents of parts only when they are included, and shows lon
 it('D89: a choice begun on one task is not carried to the next one in the list', async () => {
   const [first, second] = [await newTask('Grease the shaft'), await newTask('Check the zincs')]
   const page = await app.open(`#/tasks/${first}`)
-  await documents(page).getByRole('button', { name: 'Link an existing one' }).click()
+  await addTo(page, 'Documents', 'Link an existing one')
   await documents(page).getByRole('combobox', { name: 'Document' }).waitFor()
   await page.locator(`${LIST} a[href*="${second}"]`).click()
   await page.getByRole('heading', { name: 'Check the zincs', level: 1 }).waitFor()
-  await documents(page).getByRole('button', { name: 'Link an existing one' }).waitFor()
+  await documents(page).getByRole('button', { name: 'Add document' }).waitFor()
   expect(await documents(page).getByRole('combobox', { name: 'Document' }).count()).toBe(0)
   await page.context().close()
 })
@@ -173,7 +173,7 @@ it('D89: goes on offering each file that is not linked yet, whatever is added af
   const page = await app.open(`#/tasks/${id}`)
   await page.route('**/links/task/**', (route) => route.fulfill({ status: 409, json: { code: 'busy', message: 'Try again shortly.' } }), { times: 1 })
   for (const title of ['Hatch outside', 'Hatch inside']) {
-    await documents(page).getByRole('button', { name: 'Add a document' }).click()
+    await addTo(page, 'Documents', 'Add a document')
     await addPhoto(page, title)
     if (title === 'Hatch outside') await documents(page).getByText('Try again shortly.').waitFor()
   }
@@ -198,7 +198,7 @@ it('D89: still says what went wrong when the task is canceled meanwhile', async 
     await app.api.ok('cancelTask', { taskId: id, expectedRevision: 1 })
     await route.fulfill({ status: 409, json: { code: 'busy', message: 'Try again shortly.' } })
   }, { times: 1 })
-  await documents(page).getByRole('button', { name: 'Add a document' }).click()
+  await addTo(page, 'Documents', 'Add a document')
   await addPhoto(page, 'Rusty bracket')
   await page.getByRole('heading', { name: 'Canceled' }).waitFor()
   await documents(page).getByText('Try again shortly.').waitFor()

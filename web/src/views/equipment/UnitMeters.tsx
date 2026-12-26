@@ -1,7 +1,7 @@
 // The meters of a piece of equipment, added, read, changed and deleted where
 // the equipment is shown (D17). A meter's own page has its readings history and
 // counter changes.
-import { ActionIcon, Button, Menu } from '@mantine/core'
+import { ActionIcon, Menu } from '@mantine/core'
 import { IconDots } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useRecords } from '../../api/queries'
@@ -12,6 +12,7 @@ import { FormDialog } from '../../components/FormDialog'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionAction } from '../../components/SectionAction'
 import { QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useMeters } from '../../components/useMeters'
@@ -62,13 +63,7 @@ export function UnitMeters({ unit, units }: { unit: Component; units: Component[
         fold="unit/meters"
         notice={<SaveNotice save={removal} />}
         problem={<QueryProblem query={meters} what="its meters" />}
-        actions={
-          canWrite && unit.status === 'installed' && (
-            <Button variant="subtle" px="xs" onClick={() => setOpen({ kind: 'add' })}>
-              Add meter
-            </Button>
-          )
-        }
+        actions={canWrite && unit.status === 'installed' && <SectionAction label="Add meter" onClick={() => setOpen({ kind: 'add' })} />}
       >
         <QueryState query={meters} what="its meters">
           {() =>

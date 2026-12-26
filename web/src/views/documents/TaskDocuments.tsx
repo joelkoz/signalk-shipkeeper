@@ -1,4 +1,4 @@
-import { Button, CloseButton, Group, Stack, Text } from '@mantine/core'
+import { Button, CloseButton, Group, Menu, Stack, Text } from '@mantine/core'
 import { IconLink, IconPlus } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { useRecords } from '../../api/queries'
@@ -7,11 +7,13 @@ import { useConfirm } from '../../components/confirm'
 import { Panel } from '../../components/Panel'
 import { RecordPicker } from '../../components/pickers'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionMenu, useSectionEntry } from '../../components/SectionAction'
 import { QueryProblem } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
 import { capitalized } from '../../lib/files'
 import { useOffline } from '../../session/live'
+import equipment from '../equipment/Equipment.module.css'
 import { AddDocument } from './AddDocument'
 import { DocumentList } from './DocumentList'
 import { kept } from './types'
@@ -39,7 +41,8 @@ export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId, 
   const offline = useOffline()
   const confirm = useConfirm()
   const save = useSave()
-  const [open, setOpen] = useState<'add' | 'link' | null>(null)
+  const [adding, setAdding] = useState(false)
+  const linking = useSectionEntry(fold)
   /** Chosen or uploaded, but not linked yet. Each stays until its link is there, or someone leaves it out. */
   const [waiting, setWaiting] = useState<string[]>([])
   const drop = (documentId: string) => setWaiting((now) => now.filter((x) => x !== documentId))
@@ -52,7 +55,7 @@ export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId, 
     setWaiting((now) => (now.includes(documentId) ? now : [...now, documentId]))
     if (!(await save.operation('linkDocument', { ownerKind, ownerId: task.id, documentId }))) return
     drop(documentId)
-    setOpen(null)
+    linking.hide()
   }
   async function detach(documentId: string) {
     const agreed = await confirm({
@@ -68,6 +71,14 @@ export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId, 
   return (
     <Panel
       title="Documents" count={ids.length} flush fold={fold}
+      actions={
+        canEdit && (
+          <SectionMenu ref={linking.button} label="Add document" disabled={blocked}>
+            <Menu.Item mih={44} onClick={() => setAdding(true)} disabled={blocked} leftSection={<IconPlus size={18} aria-hidden />}>Add a document</Menu.Item>
+            <Menu.Item mih={44} onClick={linking.show} disabled={blocked} leftSection={<IconLink size={18} aria-hidden />}>Link an existing one</Menu.Item>
+          </SectionMenu>
+        )
+      }
       problem={ids.length > 0 && <QueryProblem query={list} what="the documents" />}
       // What went wrong stays in view, even if the reason is that this can no longer be edited.
       notice={
@@ -93,36 +104,26 @@ export function LinkedDocuments({ ownerKind, task, canEdit, empty, performerId, 
           action={canEdit ? (d) => <CloseButton size={44} disabled={blocked} aria-label={`Remove link to ${d.title}`} onClick={() => void detach(d.id)} /> : undefined}
         />
       )}
-      {(canEdit || ids.length === 0) && (
-        <Stack gap="sm" p="md" pt={ids.length ? 'md' : 0}>
-          {ids.length === 0 && (
-            <Text c="dimmed">{canEdit ? empty : 'None linked.'}</Text>
-          )}
-          {canEdit && (
-            <>
-              {open === 'link' && (
-                <RecordPicker label="Document" placeholder={documents?.length === 0 ? 'No documents yet' : 'Search'} options={options} value={null} onChange={(id) => id && void attach(id)} disabled={blocked} />
-              )}
-              <Group gap="sm">
-                <Button variant="default" onClick={() => setOpen('add')} disabled={blocked} leftSection={<IconPlus size={18} aria-hidden />}>Add a document</Button>
-                {open === 'link' ? (
-                  <Button variant="default" onClick={() => setOpen(null)}>Cancel</Button>
-                ) : (
-                  <Button variant="default" onClick={() => setOpen('link')} disabled={blocked} leftSection={<IconLink size={18} aria-hidden />}>Link an existing one</Button>
-                )}
-              </Group>
-            </>
-          )}
+      {ids.length === 0 && <p className={equipment.none}>{canEdit ? empty : 'None linked.'}</p>}
+      {canEdit && linking.open && (
+        <Stack ref={linking.box} gap="sm" p="md" align="flex-start">
+          <RecordPicker w="100%" label="Document" placeholder={documents?.length === 0 ? 'No documents yet' : 'Search'} options={options} value={null} onChange={(id) => id && void attach(id)} disabled={blocked} />
+          <Button variant="default" onClick={linking.hide}>Cancel</Button>
         </Stack>
       )}
-      {open === 'add' && (
+      {adding && (
         <AddDocument
           note={`It is saved in Documents and linked to ${task.title}.`}
           // Who is to do open work has sent nothing yet, and a quote can come from anyone (D98).
           performerId={performerId}
-          onClose={() => setOpen(null)}
+          onClose={() => {
+            linking.back()
+            setAdding(false)
+          }}
           onAdded={(id) => {
-            setOpen(null)
+            // Also if the link then fails.
+            linking.back()
+            setAdding(false)
             void attach(id)
           }}
         />

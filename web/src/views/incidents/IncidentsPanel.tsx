@@ -1,10 +1,10 @@
-import { Button } from '@mantine/core'
 import { useState } from 'react'
 import { useRecords } from '../../api/queries'
 import type { Incident, QueryFor } from '../../api/types'
 import { link, navigate } from '../../app/router'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
+import { SectionAction, useBackToButton } from '../../components/SectionAction'
 import { QueryProblem, QueryState } from '../../components/states'
 import { useSession } from '../../session/session'
 import equipment from '../equipment/Equipment.module.css'
@@ -27,6 +27,7 @@ export function IncidentsPanel({ query, none, all, target, hideEmpty = false, fo
   const incidents = useRecords('shipkeeperIncidents', query)
   const { canWrite } = useSession()
   const [logging, setLogging] = useState(false)
+  const { button, back } = useBackToButton()
   const list = incidents.data && [...incidents.data].sort(byUrgency)
   if (hideEmpty && !incidents.error && !list?.length) return null
   return (
@@ -34,7 +35,7 @@ export function IncidentsPanel({ query, none, all, target, hideEmpty = false, fo
       <Panel
         title="Incidents" count={list?.length} href={list?.length ? all : undefined} flush
         fold={fold} problem={<QueryProblem query={incidents} what="the incidents" />}
-        actions={canWrite && target && <Button variant="subtle" px="xs" onClick={() => setLogging(true)} aria-label="Log incident">Log</Button>}
+        actions={canWrite && target && <SectionAction ref={button} label="Log incident" onClick={() => setLogging(true)}>Log</SectionAction>}
       >
         <QueryState query={incidents} what="the incidents">
           {() =>
@@ -51,7 +52,7 @@ export function IncidentsPanel({ query, none, all, target, hideEmpty = false, fo
           }
         </QueryState>
       </Panel>
-      {logging && target && <LogIncident targets={[target]} onClose={() => setLogging(false)} onLogged={(id) => (setLogging(false), navigate(link('incident', { id })))} />}
+      {logging && target && <LogIncident targets={[target]} onClose={() => (back(), setLogging(false))} onLogged={(id) => (setLogging(false), navigate(link('incident', { id })))} />}
     </>
   )
 }

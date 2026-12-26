@@ -1,6 +1,6 @@
 // Reminders to read a meter by hand. Each is an ordinary schedule, which any
 // newer reading of the meter completes as well (D87).
-import { Alert, Button, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Select, Text, TextInput } from '@mantine/core'
 import type { FormErrors, UseFormReturnType } from '@mantine/form'
 import { useState } from 'react'
 import { useOperation, useRecords } from '../../api/queries'
@@ -10,6 +10,7 @@ import { DueText } from '../../components/DueText'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
+import { SectionAction } from '../../components/SectionAction'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { type Save, useSave } from '../../components/useSave'
@@ -99,7 +100,11 @@ export function ReminderForm({ meter, started, onSaved, onCancel }: {
 export function ReminderPanel({ reminders, onAdd }: { reminders: Schedule[]; onAdd?(): void }) {
   if (!reminders.length && !onAdd) return null
   return (
-    <Panel title="Reminder to read it" count={reminders.length || undefined} flush={reminders.length > 0} fold={reminders.length > 0 ? 'meter/reminders' : undefined}>
+    <Panel
+      title="Reminder to read it" count={reminders.length || undefined} flush={reminders.length > 0} fold={reminders.length > 0 ? 'meter/reminders' : undefined}
+      // One is enough. It is changed on its own page.
+      actions={!reminders.length && <SectionAction label="Add reminder" onClick={onAdd} />}
+    >
       {reminders.length ? (
         <ul className={rows.list}>
           {reminders.map((s) => (
@@ -113,10 +118,7 @@ export function ReminderPanel({ reminders, onAdd }: { reminders: Schedule[]; onA
           ))}
         </ul>
       ) : (
-        <Stack align="flex-start" gap="xs">
-          <Text>Nothing reminds you to read this meter.</Text>
-          <Button variant="default" onClick={onAdd}>Remind me to read it</Button>
-        </Stack>
+        <Text c="dimmed">Nothing reminds you to read this meter.</Text>
       )}
     </Panel>
   )

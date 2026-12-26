@@ -12,6 +12,7 @@ import { type NamedTarget, modelText, parseTarget, targetHref, targetValue, useT
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
+import { SectionAction } from '../../components/SectionAction'
 import { ErrorState, QueryProblem, QueryState } from '../../components/states'
 import type { MeterInfo } from '../../components/useMeters'
 import { termsText } from '../../lib/procedure'
@@ -62,7 +63,7 @@ function OfModel({ model, search }: { model: Model; search: ListSearch }) {
           flush
           fold="schedules-model/recommendations"
           problem={<><QueryProblem query={recommendations} what="recommendations" /><QueryProblem query={query} what="schedules" /></>}
-          actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newRecommendation', { model: model.id })} aria-label="Add recommendation">Add</Button>}
+          actions={canWrite && <SectionAction label="Add recommendation" href={link('newRecommendation', { model: model.id })} />}
         >
           <QueryState query={recommendations} what="recommendations">
             {(list) => (
@@ -220,7 +221,7 @@ function OfTarget({ target, meters, search }: { target: NamedTarget; meters: Map
         <Panel
           title="Schedules" count={inUse && current.length} flush
           fold="schedules-target/in-use" problem={<QueryProblem query={query} what="its schedules" />}
-          actions={canWrite && !target.retired && <Button variant="subtle" px="xs" component="a" href={link('newSchedule', { ...search, target: target.value })} aria-label="Add schedule">Add</Button>}
+          actions={canWrite && !target.retired && <SectionAction label="Add schedule" href={link('newSchedule', { ...search, target: target.value })} />}
         >
           <QueryState query={query} what="its schedules">
             {() => (current.length ? list('Its schedules', current) : <p className={classes.none}>No schedules in use.</p>)}

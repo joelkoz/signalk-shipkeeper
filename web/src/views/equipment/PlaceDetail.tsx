@@ -10,6 +10,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionAction } from '../../components/SectionAction'
 import { ErrorState, QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
@@ -108,7 +109,7 @@ function Detail({ kind, place, places, back, edit }: { kind: View; place: Editab
           title="Outstanding tasks" count={work.data?.total} flush
           href={work.data?.total ? link('work', { target }) : undefined}
           fold="place/tasks" problem={<QueryProblem query={work} what="tasks" />}
-          actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newTask', { for: target })} aria-label="Add task">Add</Button>}
+          actions={canWrite && <SectionAction label="Add task" href={link('newTask', { for: target })} />}
         >
           <QueryState query={work} what="tasks">
             {(page) =>
@@ -153,7 +154,7 @@ function Units({ kind, id }: { kind: View; id: string }) {
         <QueryProblem query={found} what="its equipment" />
         {summaries.error && <ErrorState error={summaries.error} what="what needs attention" retry={summaries.retry} />}
       </>}
-      actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newComponent', { view: kind, [kind]: id })} aria-label="Add a component here">Add</Button>}
+      actions={canWrite && <SectionAction label="Add a component here" href={link('newComponent', { view: kind, [kind]: id })} />}
     >
       <QueryState query={found} what="its equipment">
         {(page) =>

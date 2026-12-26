@@ -1590,6 +1590,14 @@ Extended by the owner on December 25, 2026, from the page of a unit to the detai
 - **The main list of a page can be closed too,** such as the notes of an incident, or the schedules of a unit. The rule is then the same everywhere, and it starts open.
 - **Upcoming, the dashboard and Settings stay as they are.** They have no details beside a list. The groups of Upcoming are the list itself, which its own choice of what to show narrows down, and links lead right to one group.
 
+Extended by the owner on December 25, 2026: what adds to a section is in its heading. **Add task** of an incident was in the content of **Still to do**, and once that was closed it looked as if an incident could have no tasks. The [button in the heading](webapp.md#sections-that-can-be-closed-d118) stays in sight, as it already did on the page of a unit. Chosen while building it:
+
+- **One button, with a menu where there are two ways.** A task or a document can be added or one that is there linked. Two buttons do not fit beside a heading on a phone.
+- **Linking opens the section, and what leads elsewhere does not.** Whoever closed a section wants it closed. It opens only for a field that is in it.
+- **The buttons look the same everywhere,** without an icon and with the shortest word: **Add**, and **Link**, **Log** or **Record** where that says better what happens. Only **Add component** stays longer where there is room, as chosen above. The full name is there for screen readers.
+- **A section that lists what comes from other records has no button,** such as the documents of a unit or the work of a person.
+- **Reminder to read it follows, although it can't be closed while it is empty.** Its button is in its heading like all others.
+
 ## D119 · Wiring records are optional (accepted)
 
 Settled with the owner on December 25, 2026, after an agent tried the tools for an electrical fault. The troubleshooting skill called signalk-wiring “where a boat's circuits are recorded”. But an owner may keep the wiring in another way, or not at all.

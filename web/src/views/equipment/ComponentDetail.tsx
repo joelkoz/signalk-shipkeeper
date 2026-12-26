@@ -12,6 +12,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { Panel, Shortened } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionAction } from '../../components/SectionAction'
 import { QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
@@ -113,9 +114,9 @@ function Subcomponents({ unit, search, list }: { unit: Component; search: Detail
       }
       actions={
         canWrite && unit.status === 'installed' && (
-          <Button variant="subtle" px="xs" component="a" href={link('newComponent', { parent: unit.id })} aria-label="Add component">
+          <SectionAction label="Add component" href={link('newComponent', { parent: unit.id })}>
             <Shortened short="Add">Add component</Shortened>
-          </Button>
+          </SectionAction>
         )
       }
     >
@@ -286,13 +287,7 @@ function Listing({ title, fold, query, what, total, none, all, also, action, chi
       flush
       fold={fold}
       problem={<QueryProblem query={query} what={what} />}
-      actions={
-        action && (
-          <Button variant="subtle" px="xs" component="a" href={action.href} aria-label={action.label}>
-            {action.short}
-          </Button>
-        )
-      }
+      actions={action && <SectionAction label={action.label} href={action.href}>{action.short}</SectionAction>}
     >
       <QueryState query={query} what={what}>
         {() =>

@@ -1,7 +1,7 @@
 // Logging what goes wrong, and working it out (D115).
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type App, type Size, expectNoSideScroll, startApp } from './app.js'
-import { DETAIL, LIST, block, contrast, pick, shot } from './helpers.js'
+import { DETAIL, LIST, addTo, block, contrast, pick, shot } from './helpers.js'
 import type { Page } from './playwright.js'
 import { png, upload } from './records.js'
 
@@ -74,7 +74,7 @@ it.each(SIZES)('D115: goes from the first alarm to the repair, on a %s', async (
   await page.getByText('Bearing at 82 °C after ten minutes, and noisy').waitFor()
 
   // The task starts with the unit, and comes back to the incident.
-  await block(page, 'Still to do').getByRole('link', { name: 'Add task' }).click()
+  await addTo(page, 'Still to do', 'Add a task')
   await heading(page, 'Add task')
   await page.getByLabel('Title').fill(`Replace the bearing ${size}`)
   await page.getByRole('button', { name: 'Add task' }).click()
@@ -184,7 +184,7 @@ it('D47, D115: shows everything to someone who may only read, and nothing that c
   await page.getByRole('button', { name: /^Seen/ }).click()
   await page.getByText('Text', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Versions of Seen' }).waitFor()
-  for (const name of ['Log incident', 'Edit', 'Add note', 'More', 'Edit Seen', 'Link an existing one']) expect(await page.getByRole('button', { name, exact: true }).count(), name).toBe(0)
+  for (const name of ['Log incident', 'Edit', 'Add note', 'More', 'Edit Seen', 'Add task', 'Add document']) expect(await page.getByRole('button', { name, exact: true }).count(), name).toBe(0)
 })
 
 it('D115: keeps what is being written when someone else moves the note or deletes the incident', async () => {
@@ -259,7 +259,7 @@ it('D115: takes off a service that was linked by mistake, and says when the text
 it('D115: says that a task was added when only its link fails, and links it again', async () => {
   const id = await add({ title: 'Link fails', targets: [{ kind: 'component', id: ids.pump }] })
   const page = await app.open(`#/incidents/${id}`)
-  await block(page, 'Still to do').getByRole('link', { name: 'Add task' }).click()
+  await addTo(page, 'Still to do', 'Add a task')
   await page.getByLabel('Title').fill('Tighten it')
   await page.route('**/incidents/*/tasks/*', (route) => route.fulfill({ status: 400, json: { code: 'invalidInput', message: 'No' } }))
   await page.getByRole('button', { name: 'Add task' }).click()

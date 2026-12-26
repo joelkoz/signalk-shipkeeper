@@ -210,8 +210,8 @@ it.each(['phone', 'desktop'] as Size[])('D87: offers a reminder with a new meter
 it('D87: adds a reminder to a meter that is there, and any newer reading completes it', async () => {
   const u = await unit('Fire pump', 5)
   const page = await app.open(`#/equipment/meters/${u.meterId}`)
-  await page.getByRole('button', { name: 'Remind me to read it' }).click()
   await page.getByRole('button', { name: 'Add reminder' }).click()
+  await page.getByRole('dialog', { name: 'Remind me to read it' }).getByRole('button', { name: 'Add reminder' }).click()
   await page.getByText('Reminder added.').waitFor()
   const [made] = Object.values<any>(await app.api.list('shipkeeperDefinitions')).filter((d) => d.readingMeterId === u.meterId)
   const { task: open } = await app.api.ok('createNextOccurrence', { definitionId: made.id })

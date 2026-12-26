@@ -16,6 +16,7 @@ import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionAction } from '../../components/SectionAction'
 import { PendingState, QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
@@ -243,9 +244,7 @@ function Steps({ item: { task }, search }: { item: TaskItem; search: WorkSearch 
         <Group gap="sm">
           <Text c="dimmed">{progressText(task)}</Text>
           {canWrite && task.state === 'pending' && (
-            <Button variant="subtle" component="a" href={link('newTask', { parent: task.id })} leftSection={<IconPlus size={18} aria-hidden />}>
-              Add step
-            </Button>
+            <SectionAction label="Add step" href={link('newTask', { parent: task.id })} />
           )}
         </Group>
       }

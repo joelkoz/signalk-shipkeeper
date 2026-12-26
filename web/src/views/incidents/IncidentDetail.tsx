@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, CloseButton, Group, Menu, Stack, Text } from '@mantine/core'
+import { Alert, Anchor, Button, CloseButton, Menu, Stack, Text } from '@mantine/core'
 import { IconDots, IconEdit, IconLink, IconPlus } from '@tabler/icons-react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
@@ -15,6 +15,7 @@ import { RecordPicker } from '../../components/pickers'
 import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionMenu, useSectionEntry } from '../../components/SectionAction'
 import { LoadingState, PendingState, QueryProblem, QueryState, isShown } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
@@ -25,6 +26,7 @@ import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { LinkedDocuments } from '../documents/TaskDocuments'
 import documents from '../documents/Documents.module.css'
+import equipment from '../equipment/Equipment.module.css'
 import { useDiscard } from '../records/useDiscard'
 import { type IncidentValues, checkIncident, mergeTargets, recordOf, valuesOf } from './form'
 import { IncidentFields } from './IncidentFields'
@@ -165,14 +167,24 @@ function Tasks({ incident: i, linked, tasks }: { incident: Incident; linked: Tas
   const offline = useOffline()
   const targets = useTargets()
   const { save, change } = useLinkTask(i.id)
-  const [linking, setLinking] = useState(false)
+  const linking = useSectionEntry('incident/tasks')
   const shown = linked?.filter((t) => t.completion === null).sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || a.title.localeCompare(b.title))
   const nameOf = (t: Task) => targets?.find((x) => x.value === targetValue(t.target))?.name ?? ''
   // A unit that is gone takes no more work.
   const usable = i.targets.length === 1 && targets?.find((t) => t.value === targetValue(i.targets[0]!) && !t.retired)
   const only = usable ? usable.value : undefined
   return (
-    <Panel title="Still to do" count={shown?.filter(isOpen).length} flush fold="incident/tasks" problem={<QueryProblem query={tasks} what="the tasks" />} notice={<SaveNotice save={save} />}>
+    <Panel
+      title="Still to do" count={shown?.filter(isOpen).length} flush fold="incident/tasks" problem={<QueryProblem query={tasks} what="the tasks" />} notice={<SaveNotice save={save} />}
+      actions={
+        canWrite && (
+          <SectionMenu ref={linking.button} label="Add task">
+            <Menu.Item mih={44} component="a" href={link('newTask', { incident: i.id, for: only })} leftSection={<IconPlus size={18} aria-hidden />}>Add a task</Menu.Item>
+            <Menu.Item mih={44} onClick={linking.show} disabled={offline || save.busy} leftSection={<IconLink size={18} aria-hidden />}>Link an existing one</Menu.Item>
+          </SectionMenu>
+        )
+      }
+    >
       {!shown && <PendingState queries={[tasks]} what="the tasks" rows={1} />}
       {shown && shown.length > 0 && (
         <ul className={rows.list} aria-label="Still to do">
@@ -187,27 +199,20 @@ function Tasks({ incident: i, linked, tasks }: { incident: Incident; linked: Tas
           ))}
         </ul>
       )}
-      <Stack gap="sm" p="md" pt={shown?.length ? 'md' : 0}>
-        {shown?.length === 0 && <Text c="dimmed">Nothing on the task list for this.</Text>}
-        {canWrite && (
-          <>
-            {linking && (
-              <RecordPicker
-                label="Task or service" placeholder="Search" value={null} disabled={offline || save.busy}
-                options={all?.filter((t) => !i.taskIds.includes(t.id)).sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || a.title.localeCompare(b.title)).map((t) => ({ value: t.id, label: t.title, detail: [nameOf(t), STATE[t.state], t.completion?.serviceDate].filter(Boolean).join(' · ') }))}
-                onChange={(id) => {
-                  const task = all?.find((t) => t.id === id)
-                  if (task) void change(task, true).then((done) => done && setLinking(false))
-                }}
-              />
-            )}
-            <Group gap="sm">
-              <Button variant="default" component="a" href={link('newTask', { incident: i.id, for: only })} leftSection={<IconPlus size={18} aria-hidden />}>Add task</Button>
-              <Button variant="default" onClick={() => setLinking(!linking)} disabled={offline} leftSection={linking ? undefined : <IconLink size={18} aria-hidden />}>{linking ? 'Cancel' : 'Link an existing one'}</Button>
-            </Group>
-          </>
-        )}
-      </Stack>
+      {shown?.length === 0 && <p className={equipment.none}>Nothing on the task list for this.</p>}
+      {canWrite && linking.open && (
+        <Stack ref={linking.box} gap="sm" p="md" align="flex-start">
+          <RecordPicker
+            w="100%" label="Task or service" placeholder="Search" value={null} disabled={offline || save.busy}
+            options={all?.filter((t) => !i.taskIds.includes(t.id)).sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || a.title.localeCompare(b.title)).map((t) => ({ value: t.id, label: t.title, detail: [nameOf(t), STATE[t.state], t.completion?.serviceDate].filter(Boolean).join(' · ') }))}
+            onChange={(id) => {
+              const task = all?.find((t) => t.id === id)
+              if (task) void change(task, true).then((done) => done && linking.hide())
+            }}
+          />
+          <Button variant="default" onClick={linking.hide}>Cancel</Button>
+        </Stack>
+      )}
     </Panel>
   )
 }

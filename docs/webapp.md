@@ -125,10 +125,27 @@ On the page of a record, every section that can list any number of records can b
 
 - All start open. The browser remembers which are closed, for each kind of page: closing **Documents** on a task closes it on every task, and not on a unit. A system and a location count as one kind.
 - A closed section keeps its heading, its count, the link in its heading and the action beside it. It still says what could not be loaded, and how a change made in it ended.
+- What adds to a section is a button in its heading, never in its content, so it is there while the section is closed too. See the next table.
 - Closing a section loses nothing. An entry that was begun, a note that was opened and a choice of what to list are there when it is opened again, and an upload goes on.
 - Coming back to a document that was open over the page opens the section it is listed in.
 - The heading does not move when its section opens or closes, unless the page becomes too short for that.
 - An empty section can be closed too. **Steps** and **Reminder to read it** have an arrow only if there are any.
+
+The button is short and says in full, to a screen reader, what it adds:
+
+| Button | Sections |
+|---|---|
+| **Add** | Meters, Outstanding tasks, Upcoming maintenance, Equipment, Recommended maintenance, Schedules, Steps, Notes and repairs, and Reminder to read it while there is none |
+| **Add component**, or **Add** where that does not fit | Subcomponents |
+| **Add**, with a menu | Documents of a task, a service or an incident: **Add a document** or **Link an existing one**. Still to do: **Add a task** or **Link an existing one** |
+| **Link** | Manuals, Where this comes from. They only take a document that is there already |
+| **Log** | Incidents of a unit, a system or a location |
+| **Record** | Service history, Past services |
+
+- What is filled in within the section opens it first and takes the keyboard to its first field. If it had been begun, it is as it was. What opens another page or a dialog leaves the section as it is.
+- When the field or the dialog is gone, the keyboard goes on from the button.
+- An empty section says that it is, without a word about the button. The other sections in the first table have no button. What they list comes from other records or, as readings do, from a button of the page itself.
+- Where the button has no room beside the heading, it goes beneath it.
 
 Facts, descriptions, previews, forms and the ways to change or remove a record always stay open. So does a lower reading that waits for a decision.
 
@@ -192,7 +209,7 @@ Show the component name, manufacturer, model, serial number, installation status
 
 Show the notes of the unit whole beneath these, and its links by their name with the kind and the target (D110). Leave both headings out when there is nothing. A link is text and is not opened. In the form each link has a row of its own, where a problem with it is shown, and a row that was never filled in is not saved. The form for a replacement starts with the links of the old unit and says that its notes stay with it.
 
-A **Meters** panel lists the meters that measure the unit (D17), with their current readings, and the meters it uses from a unit it is part of. There is no separate Meters destination: every meter is reached through its equipment. **Add meter** opens the meter form in a dialog. The form shows the unit it measures without letting it change. To put a meter on another unit, delete it and add it there. Each of the unit's own meters has **Enter reading**, unless Signal K alone supplies it, **Edit meter** and **Delete**, also in dialogs over the unit. A second meter of a kind the unit already has is refused. Deleting is refused while a service, a due point or a starting point holds one of its readings. Choosing a meter opens its own page beside the tree, with the unit selected, for its readings, counter changes and readings waiting for review. Back returns to the unit. Keep the selected unit visible while navigating its work and history.
+A **Meters** panel lists the meters that measure the unit (D17), with their current readings, and the meters it uses from a unit it is part of. There is no separate Meters destination: every meter is reached through its equipment. **Add** opens the meter form in a dialog. The form shows the unit it measures without letting it change. To put a meter on another unit, delete it and add it there. Each of the unit's own meters has **Enter reading**, unless Signal K alone supplies it, **Edit meter** and **Delete**, also in dialogs over the unit. A second meter of a kind the unit already has is refused. Deleting is refused while a service, a due point or a starting point holds one of its readings. Choosing a meter opens its own page beside the tree, with the unit selected, for its readings, counter changes and readings waiting for review. Back returns to the unit. Keep the selected unit visible while navigating its work and history.
 
 Place one **Include subcomponents** toggle above the related views. Default it on when the detail URL has no explicit scope. Preserve the selection across tabs, pagination, back navigation and resizing. Send the same `includeSubcomponents` boolean to every scoped query. The provider computes counts and costs over the complete filtered result before pagination.
 
@@ -360,7 +377,7 @@ Select read-only Signal K on one engine and Manual on another. Confirm that only
 
 Adding or editing a meter that is entered by hand, and has no reminder yet, offers **Remind me to read this meter**, every month unless changed. It adds a schedule named after the meter, for the equipment it measures. If the meter is saved but its reminder is not, say so and keep the reminder's form open.
 
-The meter's page has **Reminder to read it**, with the schedule and when it is due, or the offer to add one. **Enter reading** says that a newer reading also completes the reminder. A reminder is changed, suspended or deleted on its schedule's page like any other. Its meter, and that it repeats a set time after each reading, stay as they are.
+The meter's page has **Reminder to read it**, with the schedule and when it is due. While there is none, its heading has **Add**. **Enter reading** says that a newer reading also completes the reminder. A reminder is changed, suspended or deleted on its schedule's page like any other. Its meter, and that it repeats a set time after each reading, stay as they are.
 
 ## Completion dialog (D64)
 
@@ -486,7 +503,7 @@ Include a readable index with the service IDs, document titles and relative file
 
 ## Documents of tasks and equipment (D89)
 
-The page of a task has a **Documents** panel, and so does that of a completed service. **Add a document** uploads a file, or takes a photo on a phone or tablet, and links it at once. **Link an existing one** picks from the index. Each document can be viewed or opened there. Removing a link asks first and keeps the document. If a file was stored but its link was not, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
+The page of a task has a **Documents** panel, and so does that of a completed service. **Add** in its heading has two ways. **Add a document** uploads a file, or takes a photo on a phone or tablet, and links it at once. **Link an existing one** picks from the index. Each document can be viewed or opened there. Removing a link asks first and keeps the document. If a file was stored but its link was not, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
 
 **Add task** has the same choices under **Documents**, saved together with the task. The completion dialog names what the task has already and does not offer it again.
 
@@ -666,7 +683,7 @@ The page of an incident has, from the top:
 
 1. **What happened**: status, when it started, what is involved, and the short text
 2. **Cause**, with how certain it is
-3. **Still to do**: its tasks that are not done, with **Add task** and **Link an existing one**. A task that is added here starts with the unit, if only one is involved, and leads back to the incident
+3. **Still to do**: its tasks that are not done. **Add** in its heading has **Add a task** and **Link an existing one**. A task that is added here starts with the unit, if only one is involved, and leads back to the incident
 4. **Notes and repairs**: its notes and completed tasks in one list, by date. Undated ones come last. Choosing a note opens its text in place, with **Edit**, **Versions** and **Title and date**. The last one can also move the note to another incident, or delete it
 5. **Documents**, as on a task (D89)
 

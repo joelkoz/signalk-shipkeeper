@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import rows from '../../components/Row.module.css'
 import { SaveNotice } from '../../components/SaveNotice'
+import { SectionAction } from '../../components/SectionAction'
 import { QueryProblem, QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useSave } from '../../components/useSave'
@@ -83,7 +84,7 @@ function Detail({ model, search }: { model: Model; search?: string }) {
           flush
           fold="model/recommendations"
           problem={<QueryProblem query={recommendations} what="recommendations" />}
-          actions={canWrite && <Button variant="subtle" px="xs" component="a" href={link('newRecommendation', { model: model.id, search })} aria-label="Add recommendation">Add</Button>}
+          actions={canWrite && <SectionAction label="Add recommendation" href={link('newRecommendation', { model: model.id, search })} />}
         >
           <QueryState query={recommendations} what="recommendations">
             {(list) =>

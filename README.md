@@ -75,7 +75,7 @@ Set up in this order, since each step uses what the one before it made:
 1. **Models**, on the **Equipment -> Equipment types** tab. Attach each manual, and add the maintenance recommendations it gives.
 2. **Systems and locations**, on the **Equipment -> Equipment list** tab under **Add**.
 3. **Components**, with **Equipment -> Equipment list -> Add -> New component**. Give each its model, location and systems. Add its subcomponents from the component's own page, with **Add component**.
-4. **Meters**, on each component's page under **Meters -> Add meter**. Schedules that count use find them by themselves.
+4. **Meters**, on each component's page under **Meters -> Add**. Schedules that count use find them by themselves.
 5. **Your own schedules**, for anything no manual covers under **Schedules -> Add**
 6. **Past service**, using **History -> Record past service**. It tells each schedule when the job was last done, so the next due point is right. If you have no record, a schedule asks you for a starting point.
 
