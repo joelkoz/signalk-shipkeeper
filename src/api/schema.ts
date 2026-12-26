@@ -816,7 +816,7 @@ export const SCHEMAS: Record<string, Schema> = {
       revision,
       title: str('Name of the work. Scheduled work copies it from the schedule.'),
       description: nStr('Instructions. Scheduled work copies them from the schedule.'),
-      target: refTo('TaskTarget', 'What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows.'),
+      target: refTo('TaskTarget', 'What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. Once the work is done, only correctService changes it.'),
       definitionId: nUuid('Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work.'),
       occurrenceId: nUuid('Managed. The cycle of the schedule. Null for one-off work and some past work.'),
       parentTaskId: nUuid('The job this is a step of. A job cannot be closed while a step is still open.'),

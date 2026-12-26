@@ -956,3 +956,63 @@ describe('in a copy of the vessel', () => {
     expect(Object.values(await aboard().list('Tasks')).map((t) => [t.title, t.state])).toEqual([[wrong.title, 'pending']])
   })
 })
+
+describe('what finished work was for (D122)', () => {
+  const component = (key: string) => ({ kind: 'component', key })
+  const unit = (key: string) => ({ kind: 'component', id: id(key) })
+  const targetOf = async (api: Api, key: string) => (await api.get('Tasks', id(key))).target
+  const onBoat = async (key: string, change: object) => aboard().call('correctService', { taskId: id(key), expectedRevision: (await aboard().get('Tasks', id(key))).revision, ...change })
+
+  it('is corrected in place, in setup.json or in the webapp, also to a unit that is retired', async () => {
+    const service = add('services', { key: 'belt', target: component('port-engine'), title: 'Belt', ...on('2025-05-05', { cost: '10', currency: 'EUR' }), reading: read('port', 100) })
+    await fine()
+    const { completion } = await s.api.get('Tasks', id('belt'))
+    // Together with something else, and to a unit that the same run adds.
+    add('components', { key: 'pump', name: 'Pump', location: 'bow', systems: ['deck'], retired: { on: '2025-06-01' } })
+    Object.assign(service, { target: component('pump'), notes: 'Worn' })
+    await fine()
+    expect(await targetOf(s.api, 'belt')).toEqual(unit('pump'))
+    expect((await s.api.get('Tasks', id('belt'))).completion).toEqual({ ...completion, notes: 'Worn' })
+    expect((await fine()).requests).toBe(0)
+    await transfer()
+
+    // The boat has it by now. A correction in the webapp of the sandbox reaches it, and is not entered twice.
+    await act('correctService', 'taskId', 'Tasks', id('belt'), { target: unit('starboard-engine') })
+    await told('belt', 'Changed in the webapp. The sandbox value was kept.')
+    service.target = component('starboard-engine')
+    await fine()
+    await transfer()
+    expect(await targetOf(aboard(), 'belt')).toEqual(unit('starboard-engine'))
+    expect(Object.keys(await aboard().list('Tasks'))).toHaveLength(1)
+  })
+
+  it('is asked about when the boat and the sandbox have changed it differently', async () => {
+    add('services', { key: 'belt', target: component('port-engine'), title: 'Belt', ...on('2025-05-05') })
+    await fine()
+    await transfer()
+    await onBoat('belt', { target: unit('starboard-engine') })
+    await act('correctService', 'taskId', 'Tasks', id('belt'), { target: vessel })
+    const client = new h.toolkit.Client(h.boats.vessel.origin)
+    const plan = await h.toolkit.plan(s.workspace, client)
+    expect(plan.conflicts).toEqual([expect.objectContaining({ recordId: id('belt'), group: 'target', vessel: unit('starboard-engine'), sandbox: vessel, choices: ['vessel', 'sandbox'] })])
+    expect(plan.steps).toEqual([])
+    const file = join(s.home, 'decisions.json')
+    const answers = JSON.parse(readFileSync(file, 'utf8'))
+    answers.decisions[Object.keys(answers.decisions).find((key) => key.endsWith('/target'))!].choose = 'sandbox'
+    writeFileSync(file, JSON.stringify(answers))
+    const { id: planId, destination } = await h.toolkit.plan(s.workspace, client)
+    await h.toolkit.apply(s.workspace, client, { planId, confirm: destination.id, report() {} })
+    expect(await targetOf(aboard(), 'belt')).toEqual(vessel)
+    expect((await h.toolkit.plan(s.workspace, client)).steps).toEqual([])
+  })
+
+  it('stays as it is for canceled work, and work that is still open is edited as before', async () => {
+    const [paint, wax] = ['paint', 'wax'].map((key) => add('tasks', { key, target: component('port-engine'), title: key }))
+    await fine()
+    await act('cancelTask', 'taskId', 'Tasks', id('paint'), { reason: 'Not needed' })
+    wax.target = component('starboard-engine')
+    paint.target = component('starboard-engine')
+    await told('paint', "This job is closed in the sandbox, so this can't change.")
+    expect([await targetOf(s.api, 'paint'), await targetOf(s.api, 'wax')]).toEqual([unit('port-engine'), unit('starboard-engine')])
+  })
+})

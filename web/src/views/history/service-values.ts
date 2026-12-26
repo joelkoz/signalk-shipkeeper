@@ -1,11 +1,12 @@
 // The details of a past service as a form holds them, and what is sent. The
 // server applies every rule again.
-import type { Completion, CompletionInput, Quality } from '../../api/types'
+import type { Completion, CompletionInput, Quality, TaskTarget } from '../../api/types'
 import type { DatedValue } from '../../components/DateField'
 import type { MeterInfo } from '../../components/useMeters'
 import { dateIn } from '../../lib/dates'
 import { parseMoney } from '../../lib/money'
 import { numberProblem, unclear } from '../../lib/numbers'
+import { targetValue } from '../../lib/targets'
 import { parseAmount } from '../../lib/units'
 
 export interface ServiceValues extends Record<string, unknown> {
@@ -25,6 +26,12 @@ export interface ServiceValues extends Record<string, unknown> {
   currency: string | null
   notes: string
   documentIds: string[]
+}
+
+/** What a correction can change. */
+export interface CorrectionValues extends ServiceValues {
+  /** What the work was for. It stays as it is for work from a schedule (D122). */
+  target: TaskTarget | null
 }
 
 /** Past work starts with nothing assumed (D43). */
@@ -134,11 +141,12 @@ export const toCompletion = (v: ServiceValues, info: MeterInfo | null, periods: 
 })
 
 /** Only what changed, so fields corrected elsewhere at the same time keep their values. */
-export function toCorrection(v: ServiceValues, base: ServiceValues, stored: Completion, info: MeterInfo | null, periods: Period[], fixed = false): Partial<CompletionInput> & { fixedDate?: string | null } {
+export function toCorrection(v: CorrectionValues, base: CorrectionValues, stored: Completion, info: MeterInfo | null, periods: Period[], fixed = false): Partial<CompletionInput> & { fixedDate?: string | null; target?: TaskTarget } {
   const same = (...names: (keyof ServiceValues)[]) => names.every((n) => JSON.stringify(v[n]) === JSON.stringify(base[n]))
   // Converting a unit there and back can add noise, so an untouched reading is sent as it was stored.
   const exact = same('reading') ? stored.reading?.physicalReading : undefined
   return {
+    ...(v.target && base.target && targetValue(v.target) !== targetValue(base.target) ? { target: v.target } : {}),
     ...(same('service') ? {} : dated(v)),
     // Sent with any new date, or the server would work out another one than is shown.
     ...(fixed && !same('service', 'fixedDate') ? { fixedDate: v.fixedDate || null } : {}),
@@ -153,5 +161,5 @@ export function toCorrection(v: ServiceValues, base: ServiceValues, stored: Comp
 /** API field names to the form's. */
 export const SERVICE_FIELDS = {
   serviceDate: 'service', dateQuality: 'service', 'reading.physicalReading': 'reading', 'reading.meterId': 'meterId', 'reading.offsetId': 'offsetId',
-  'reading.observedAt': 'reading', cost: 'amount'
+  'reading.observedAt': 'reading', cost: 'amount', 'target.id': 'target'
 }

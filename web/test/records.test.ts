@@ -75,7 +75,8 @@ describe('a correction', () => {
     serviceDate: '2026-03-01', dateQuality: 'actual', performerId: null, notes: null, cost: '10', currency: 'USD',
     reading: { meterId: 'm', quality: 'estimated', unit: 's', physicalReading: 920.04 * HOUR, offset: 0, cumulativeReading: 920.04 * HOUR, observationId: null }
   } as unknown as Completion
-  const base = storedService(done, ['d'], new Map([['m', info]]), null)
+  const unit = (id: string) => ({ kind: 'component' as const, id })
+  const base = { ...storedService(done, ['d'], new Map([['m', info]]), null), target: unit('11111111-1111-4111-8111-111111111111') }
   const correct = (change: object) => toCorrection({ ...base, ...change }, base, done, info, [])
 
   it('sends only what changed', () => {
@@ -84,6 +85,17 @@ describe('a correction', () => {
     expect(correct({ amount: '' })).toEqual({ cost: null, currency: null })
     expect(correct({ documentIds: [] })).toEqual({ documentIds: [] })
     expect(correct({ service: { date: '2026-03-01', quality: 'unknown' } })).toEqual({ serviceDate: null, dateQuality: 'unknown' })
+  })
+  it('sends what the work was for only when that is something else (D122)', () => {
+    const other = unit('22222222-2222-4222-8222-222222222222')
+    expect(correct({ target: other })).toEqual({ target: other })
+    expect(correct({ target: { kind: 'vessel' } })).toEqual({ target: { kind: 'vessel' } })
+    // As a picker gives it, with its parts in another order.
+    expect(correct({ target: { id: base.target.id, kind: 'component' } })).toEqual({})
+    // Cleared, there is nothing to send. The form asks for one first.
+    expect(correct({ target: null })).toEqual({})
+    // The meter goes only when someone takes it away.
+    expect(toCorrection({ ...base, target: other, meterId: null, readingQuality: 'unknown', reading: '' }, base, done, null, [])).toEqual({ target: other, reading: null })
   })
   it('sends the scheduled date shown with any new date, where there is one', () => {
     const moved = { ...base, service: { date: '2026-04-01', quality: 'actual' as const } }

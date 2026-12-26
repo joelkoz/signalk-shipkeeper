@@ -707,6 +707,18 @@ List completed instances by service date, newest first, followed by the Undated 
 
 Offer separate actions for correcting details, undoing a mistaken completion and creating a follow-up. Show the revised due points before resolving a D25 conflict. Correcting a service never creates a second service. A historical entry starts with unknown date and reading, independent of today's completion defaults.
 
+### Correcting what work was for (D122)
+
+**Correct details** starts with **For**, the same choice of units, systems, locations and the vessel as when a task is added. Retired units are among them and marked.
+
+- The unit that replaced another often has its name. When the chosen unit is retired, or shares its name, its model, serial number and place are below the field. The page of a service says whether its unit is retired.
+- For work from a schedule, a sentence takes the place of the field. It names the schedule and what the work stays with. The text beside the button names only what can be corrected.
+- The reading stays when the equipment changes. If its meter is not one that the new equipment uses, the form says whose meter it is, and nothing is changed for the owner. A retired unit counts as using what its replacement uses, because the meters moved there. Without a schedule any meter can be chosen, with those of the equipment first, or none.
+- The message after saving says what the service is for now. The list beside it can be filtered by the old unit, and then no longer has the service, which stays open.
+- If someone else corrects the service meanwhile, **Keep my edits** keeps the equipment that they chose, unless both changed it. What was typed also stays while the counters of another meter load. Only a reading that was typed for one meter is cleared when the service has another one now, and the form says so.
+
+The edit form of a finished task has its title, priority, severity, category, assignee, description and notes. It leads to the service for the rest. Work from a schedule has no title there. If a task is finished while its form is open, every field stays with what was typed, and saving says what can no longer change.
+
 ## Jobs with steps in History (D97)
 
 Offer **Hierarchy** and **Flat** on every layout, as in [Tasks](#multi-step-jobs-in-tasks-d62). Start in Hierarchy. The address keeps the view. Changing it keeps the filters, the order, the selection and the totals.

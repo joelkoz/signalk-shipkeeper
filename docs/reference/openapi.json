@@ -2612,7 +2612,7 @@
                         "$ref": "#/components/schemas/TaskTarget"
                       }
                     ],
-                    "description": "What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows."
+                    "description": "What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. Once the work is done, only correctService changes it."
                   },
                   "definitionId": {
                     "type": "string",
@@ -8679,7 +8679,7 @@
         "tags": [
           "History"
         ],
-        "summary": "Correct details of a completed service in place. Fields left out stay as they are.",
+        "summary": "Correct details of a completed service in place, or move one-off work to the equipment it was done on. Fields left out stay as they are.",
         "x-mcp": {
           "name": "correct_service",
           "access": "write",
@@ -8713,6 +8713,14 @@
                     "description": "The revision you read.",
                     "minimum": 1
                   },
+                  "target": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TaskTarget"
+                      }
+                    ],
+                    "description": "What the work was for, also a retired unit. Its cost, documents and reading go with it. Steps, follow-ups and incidents keep what they name. Refused for work from a schedule, which stays with what the schedule is for."
+                  },
                   "serviceDate": {
                     "type": "string",
                     "description": "When the work was done. Null only with an unknown date.",
@@ -8730,7 +8738,7 @@
                   },
                   "observationId": {
                     "type": "string",
-                    "description": "An accepted reading, or the one that getCurrentReading suggested, instead of reading.",
+                    "description": "An accepted reading, or the one that getCurrentReading suggested, instead of reading. Null is like leaving it out.",
                     "format": "uuid",
                     "nullable": true
                   },
@@ -8741,7 +8749,7 @@
                         "$ref": "#/components/schemas/ReadingInput"
                       }
                     ],
-                    "description": "A reading entered by hand. It never updates the meter. Null makes the reading unknown.",
+                    "description": "A reading entered by hand. It never updates the meter. Null makes the reading unknown, and without a schedule also takes away the meter. A reading stays when the target changes, so check that its meter still fits.",
                     "nullable": true
                   },
                   "performerId": {
@@ -15216,7 +15224,7 @@
                 "$ref": "#/components/schemas/TaskTarget"
               }
             ],
-            "description": "What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows."
+            "description": "What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. Once the work is done, only correctService changes it."
           },
           "definitionId": {
             "type": "string",

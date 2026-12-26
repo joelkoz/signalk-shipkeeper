@@ -29,6 +29,19 @@ export function metersUsed<M extends Measuring>(componentId: string, units: read
   )
 }
 
+/**
+ * Whether a unit uses this meter, or may have before it was replaced. Its meters
+ * moved to the replacement then (D17), so the unit itself no longer has them.
+ */
+export function mayHaveUsed(componentId: string, units: readonly (Unit & { replacesId: string | null })[], meters: readonly Measuring[], meterId: string): boolean {
+  const seen = new Set<string>()
+  for (let at: string | undefined = componentId; at && !seen.has(at); at = units.find((u) => u.replacesId === at)?.id) {
+    seen.add(at)
+    if (metersUsed(at, units, meters).some((m) => m.id === meterId)) return true
+  }
+  return false
+}
+
 /** The meter of this kind that a schedule of the unit takes when none is chosen (D84). */
 export function ruleMeter<M extends Measuring>(componentId: string, units: readonly Unit[], meters: readonly M[], quantity: { kind: string; unit?: string; name?: string | null }): M | undefined {
   const want = `${quantity.kind}|${quantity.kind === 'custom' ? (quantity.unit ?? '') : ''}|${quantity.name ?? ''}`

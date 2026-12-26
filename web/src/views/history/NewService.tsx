@@ -213,7 +213,7 @@ function Form({ schedule, target, carried, onSaved }: { schedule?: string; targe
   return (
     <SaveForm
       draft={draft} save={save} onSubmit={submit} onCancel={() => back(link('history'))} action="Record service" sticky
-      fieldNames={{ ...SERVICE_FIELDS, 'target.id': 'target', fixedDate: 'forDate' }} blocked={context.loading || Boolean(chosen?.schedule.conflict)}
+      fieldNames={{ ...SERVICE_FIELDS, fixedDate: 'forDate' }} blocked={context.loading || Boolean(chosen?.schedule.conflict)}
     >
       <Panel title="What was done">
         <Stack>

@@ -932,14 +932,14 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     }
   }
 
-  /** What closed work was for, and when it was due, is history. */
+  /** When closed work was due, and what it was a step of, is history. Only one-off work that is done can move to other equipment (D122). */
   function checkClosedWork() {
     for (const change of [...changes.values()]) {
       if (change.type !== 'shipkeeperTasks' || change.add || change.values.lifecycle || change.record.info.shouldBeOpen) continue
       const current = at(dest, change.type, change.id)
       if (isOpen(current)) continue
       for (const group of ['target', 'parent', 'deadline']) {
-        if (!change.values[group]) continue
+        if (!change.values[group] || (group === 'target' && isDone(current.values.lifecycle) && !current.info.definitionId)) continue
         ask(change.record, group, { kind: 'closed', vessel: current.values[group] ?? null, sandbox: change.values[group].to, soft: true, reason: 'This job is closed aboard, so this can no longer change.', choices: ['vessel'] })
         drop(change, group)
       }

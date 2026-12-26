@@ -115,6 +115,14 @@ const WEBAPP: Record<string, (r: Random, api: Api) => Promise<string[] | null>> 
     await api.call('undoCompletion', { taskId: id, expectedRevision: revision })
     return [`Tasks/${id}`]
   },
+  async retarget(r, api) {
+    const all = Object.values(await api.list('Tasks')).filter((t) => t.state === 'completed' && !t.definitionId)
+    if (!all.length) return null
+    const { id, revision } = r.pick(all)
+    const units = Object.keys(await api.list('Components'))
+    await api.call('correctService', { taskId: id, expectedRevision: revision, target: units.length ? { kind: 'component', id: r.pick(units) } : { kind: 'vessel' } })
+    return [`Tasks/${id}/target`]
+  },
   async remove(r, api) {
     const type = r.pick(['Documents', 'Parties', 'Meters'])
     const all = Object.values(await api.list(type))
@@ -472,7 +480,7 @@ async function play(steps: Edit[], log: string[] = []) {
 
 function sequence(seed: number): Edit[] {
   const r = new Random(seed)
-  const kinds = [...Array(8).fill('add'), ...Array(3).fill('change'), 'clear', 'leaveOut', 'leaveOut', 'correct', 'correct', 'terms', 'terms', 'model', 'retire', 'finish', 'reopen', 'investigate', 'investigate', 'investigate', 'investigate', 'private', 'private', 'unlist', 'unlist', 'undate', 'remove', ...Object.keys(WEBAPP).map((w) => `webapp-${w}`)]
+  const kinds = [...Array(8).fill('add'), ...Array(3).fill('change'), 'clear', 'leaveOut', 'leaveOut', 'correct', 'correct', 'terms', 'terms', 'model', 'retire', 'finish', 'reopen', 'retarget', 'retarget', 'investigate', 'investigate', 'investigate', 'investigate', 'private', 'private', 'unlist', 'unlist', 'undate', 'remove', ...Object.keys(WEBAPP).map((w) => `webapp-${w}`)]
   // Something to work with first.
   return Array.from({ length: 10 + STEPS }, (_, n) => ({ name: n < 10 ? 'add' : r.pick(kinds), seed: r.int(2 ** 31) }))
 }

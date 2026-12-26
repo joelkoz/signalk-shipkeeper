@@ -9,7 +9,7 @@ vi.hoisted(() => {
 })
 const { link, match } = await import('../src/app/router')
 const criteria = await import('../src/views/work/criteria')
-const { showsTask, toRecord, toValues } = await import('../src/views/work/task-values')
+const { checkTask, showsTask, toRecord, toValues } = await import('../src/views/work/task-values')
 const { savePreference, parsePreferences, DEFAULTS } = await import('../src/views/work/preferences')
 const { closedIn, foldsOf, groupsOf, hiddenIn, setOpen, toNodes, visible } = await import('../src/lib/hierarchy')
 const completion = await import('../src/views/work/completion')
@@ -453,4 +453,18 @@ it('D89: does not take a task stored with a photo for one sent without it', () =
   const stored = { ...sent, target: { kind: 'vessel' }, due: null, documentIds: [] } as never as TaskItem['task']
   expect(showsTask(sent, none)(stored)).toBe(true)
   expect(showsTask(sent, none)({ ...stored, documentIds: ['5b0c7c1e-53a1-4a53-8f0f-0f6f0c0a7a11'] })).toBe(false)
+})
+
+it('D122: sends only what can change once a task is closed', () => {
+  const none = new Map()
+  const stored = { title: 'Seal the hatch', target: { kind: 'vessel' }, definitionId: null, parentTaskId: 'job', readingMeterId: 'm', due: { date: '2027-01-01', usage: 50, meterId: 'gone' }, priority: 'normal' } as never as TaskItem['task']
+  const values = { ...toValues(stored, none), title: 'Seal the deck hatch', notes: 'Port side' }
+  expect(Object.keys(toRecord(values, none, stored, true)).sort()).toEqual(['assigneeId', 'category', 'description', 'notes', 'priority', 'severity', 'title'])
+  expect(toRecord(values, none, stored, true)).toMatchObject({ title: 'Seal the deck hatch', notes: 'Port side' })
+  // The title of scheduled work comes from its schedule.
+  expect(toRecord(values, none, { ...stored, definitionId: 's' }, true)).not.toHaveProperty('title')
+  // A field that is not shown can't keep the rest from being saved.
+  const hidden = { ...values, target: null, dueReading: 'unclear' }
+  expect(checkTask(hidden, none, true)).toEqual({})
+  expect(checkTask({ ...hidden, title: ' ' }, none, true)).toEqual({ title: 'Enter a title' })
 })

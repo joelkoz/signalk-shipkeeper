@@ -410,7 +410,9 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       const oldUnit = before.values.target?.kind === 'component' ? before.values.target.id : null
       // Retiring a unit cancels or hands over its open work in the same step.
       const byRetirement = oldUnit && retiring(oldUnit) && (change.record.info.canceledBy === 'retirement' || unit !== oldUnit)
-      planEdit(change, ['parent', 'lifecycle', ...SERVICE_GROUPS, ...(byRetirement ? ['target'] : [])])
+      // What finished work was for is corrected together with its details.
+      const isFinished = !lifecycle && before.values.lifecycle.state === 'completed'
+      planEdit(change, ['parent', 'lifecycle', ...SERVICE_GROUPS, ...(byRetirement || isFinished ? ['target'] : [])])
       if (lifecycle && !byRetirement) {
         const { state, action, reason } = lifecycle.to
         if (state === 'completed' && before.values.readMeter) {
@@ -429,7 +431,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
         } else if (state === 'pending' && lifecycle.from.state === 'completed') add('undo', change, { from: pick(before.values, ['lifecycle', ...SERVICE_GROUPS, ...(change.sets.evidence?.remove.length ? [] : ['evidence'])]) }, { phase: 110 })
         else omit(change, `${change.name} changed from ${lifecycle.from.state} to ${state}. Make that change aboard.`, 'lifecycle')
       }
-      const details = SERVICE_GROUPS.filter((g) => change.values[g])
+      const details = [...(isFinished ? ['target'] : []), ...SERVICE_GROUPS].filter((g) => change.values[g])
       if (details.length && !lifecycle) {
         add('correct', change, { values: pick(to(change), details), from: from(change, details), resolution: change.choices.outstanding ?? null }, { phase: 110 })
       }

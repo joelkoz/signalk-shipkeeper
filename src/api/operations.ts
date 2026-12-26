@@ -738,13 +738,14 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'correctService', method: 'post', path: '/tasks/{taskId}/correct', access: 'write', tag: 'History', once: true, destructive: true,
-    summary: 'Correct details of a completed service in place. Fields left out stay as they are.',
+    summary: 'Correct details of a completed service in place, or move one-off work to the equipment it was done on. Fields left out stay as they are.',
     body: {
       expectedRevision,
+      target: opt(refTo('TaskTarget', 'What the work was for, also a retired unit. Its cost, documents and reading go with it. Steps, follow-ups and incidents keep what they name. Refused for work from a schedule, which stays with what the schedule is for.')),
       serviceDate: opt(nullable(date('When the work was done. Null only with an unknown date.'))),
       dateQuality: opt(oneOf(['actual', 'estimated', 'unknown'], 'Never guess. unknown clears the date.')),
-      observationId: opt(nullable(uuid('An accepted reading, or the one that getCurrentReading suggested, instead of reading.'))),
-      reading: opt(nullable(refTo('ReadingInput', 'A reading entered by hand. It never updates the meter. Null makes the reading unknown.'))),
+      observationId: opt(nullable(uuid('An accepted reading, or the one that getCurrentReading suggested, instead of reading. Null is like leaving it out.'))),
+      reading: opt(nullable(refTo('ReadingInput', 'A reading entered by hand. It never updates the meter. Null makes the reading unknown, and without a schedule also takes away the meter. A reading stays when the target changes, so check that its meter still fits.'))),
       performerId: opt(nullable(uuid('Who did the work. Null if unknown.'))),
       notes: opt(nullable(str('Notes on the service.'))),
       cost: opt(nullable(str('Decimal text such as 250.00. Zero means free. Null clears the cost and its currency.'))),

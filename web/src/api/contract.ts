@@ -1209,7 +1209,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Correct details of a completed service in place. Fields left out stay as they are. */
+        /** Correct details of a completed service in place, or move one-off work to the equipment it was done on. Fields left out stay as they are. */
         post: operations["correctService"];
         delete?: never;
         options?: never;
@@ -3108,7 +3108,7 @@ export interface components {
             title: string;
             /** @description Instructions. Scheduled work copies them from the schedule. */
             description: string | null;
-            /** @description What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. */
+            /** @description What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. Once the work is done, only correctService changes it. */
             target: components["schemas"]["TaskTarget"];
             /**
              * Format: uuid
@@ -6585,7 +6585,7 @@ export interface operations {
                     title?: string;
                     /** @description Instructions. Scheduled work copies them from the schedule. */
                     description?: string | null;
-                    /** @description What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. */
+                    /** @description What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. Once the work is done, only correctService changes it. */
                     target?: components["schemas"]["TaskTarget"];
                     /**
                      * Format: uuid
@@ -10426,6 +10426,8 @@ export interface operations {
                     requestId: string;
                     /** @description The revision you read. */
                     expectedRevision: number;
+                    /** @description What the work was for, also a retired unit. Its cost, documents and reading go with it. Steps, follow-ups and incidents keep what they name. Refused for work from a schedule, which stays with what the schedule is for. */
+                    target?: components["schemas"]["TaskTarget"];
                     /**
                      * Format: date
                      * @description When the work was done. Null only with an unknown date.
@@ -10438,10 +10440,10 @@ export interface operations {
                     dateQuality?: "actual" | "estimated" | "unknown";
                     /**
                      * Format: uuid
-                     * @description An accepted reading, or the one that getCurrentReading suggested, instead of reading.
+                     * @description An accepted reading, or the one that getCurrentReading suggested, instead of reading. Null is like leaving it out.
                      */
                     observationId?: string | null;
-                    /** @description A reading entered by hand. It never updates the meter. Null makes the reading unknown. */
+                    /** @description A reading entered by hand. It never updates the meter. Null makes the reading unknown, and without a schedule also takes away the meter. A reading stays when the target changes, so check that its meter still fits. */
                     reading?: components["schemas"]["ReadingInput"] | null;
                     /**
                      * Format: uuid

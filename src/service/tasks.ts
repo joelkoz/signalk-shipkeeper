@@ -251,7 +251,10 @@ export class Tasks {
       if (!same) throw invalid(field, reason)
     }
     if (!open(current.state)) {
-      for (const field of ['target', 'due', 'parentTaskId', 'readingMeterId'] as const) fixed(field, 'This cannot change once a task is closed')
+      // One way to correct it, which also says what becomes of the reading (D122).
+      const correctable = current.state === 'completed' && current.definitionId === null
+      fixed('target', correctable ? 'The work is done. Correct the service to change what it was for.' : 'This cannot change once a task is closed')
+      for (const field of ['due', 'parentTaskId', 'readingMeterId'] as const) fixed(field, 'This cannot change once a task is closed')
     } else if (current.definitionId !== null) {
       for (const field of ['target', 'title', 'due'] as const) fixed(field, 'This comes from the schedule')
       // Without its meter, a reminder to read one would be a task to do nothing.
@@ -740,15 +743,20 @@ export class Tasks {
 
   // Corrections (D26), undo (D27) and deletion (D81)
 
-  /** Overwrites service details in place. Omitted fields keep their values. */
+  /**
+   * Overwrites service details in place. Omitted fields keep their values. One-off
+   * work can also move to other equipment, with its cost, documents and reading
+   * (D122). Its steps, its follow-ups and its incidents keep what they are for.
+   */
   correct(
     caller: Caller,
     id: string,
     expectedRevision: number,
-    input: Partial<CompletionInput> & { fixedDate?: LocalDate | null }
+    input: Partial<CompletionInput> & { fixedDate?: LocalDate | null; target?: TaskTarget }
   ): ResourceVersion {
     return this.core.write(() => {
       const row = this.#completed(id, expectedRevision)
+      if (input.target && !sameTarget(input.target, targetOf(row))) this.#retarget(row, input.target)
       if (input.updateCurrentMeter) throw invalid('updateCurrentMeter', 'A correction never updates the current meter')
       const current = this.core.db.get('SELECT * FROM completions WHERE task_id = ?', id)!
       const old = completionOf(current)
@@ -764,8 +772,10 @@ export class Tasks {
         reading: input.reading,
         observationId: input.observationId
       }
-      const replaces = input.reading !== undefined || input.observationId !== undefined
-      const meterId = old.reading?.meterId ?? this.#meterFor(row)
+      // Null takes a reading away only as `reading`. Of an ID it says no more than leaving it out.
+      const replaces = input.reading !== undefined || (input.observationId ?? null) !== null
+      // Only a schedule needs readings of one quantity. Work without one can have any meter's, or none.
+      const meterId = definitionId === null ? null : (old.reading?.meterId ?? this.#meterFor(row))
       const { details } = this.#resolve(caller, meterId, merged, true)
       if (!replaces) details.reading = this.#readingOn(details.serviceDate, old)
       const rule = definitionId === null ? null : this.#ruleFor(row)
@@ -794,6 +804,23 @@ export class Tasks {
       if (definitionId !== null) this.#historyChanged(definitionId, before!, 'correction', id)
       return this.core.bump('shipkeeperTasks', id)
     })
+  }
+
+  /** The equipment may have been retired since, or before anyone entered the work. */
+  #retarget(row: Row, target: TaskTarget) {
+    if (row.definition_id !== null) {
+      throw invalid(
+        'target',
+        'This service belongs to a schedule, so it stays with what the schedule is for. If the work was done on something else, undo or delete this one and record it there.',
+        'scheduled'
+      )
+    }
+    this.schedules.checkTarget(target, { allowRetired: true })
+    this.core.db.run(
+      'UPDATE tasks SET target_kind = ?, target_component_id = ?, target_system_id = ?, target_location_id = ? WHERE id = ?',
+      ...targetColumns(target),
+      row.id!
+    )
   }
 
   /** The stored reading, seen through the counter in use on a corrected date (D66). */

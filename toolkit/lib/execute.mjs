@@ -945,6 +945,7 @@ export class Executor {
       const counter = values.serviceDate && !('reading' in values) && reading && !now.info.observation ? this.#counterOf(reading, date.date) : {}
       return {
         expectedRevision: now.revision,
+        ...('target' in values ? pick(this.fields(step.type, values), ['target']) : {}),
         ...(values.serviceDate ? pick(full, ['serviceDate', 'dateQuality']) : {}),
         ...('reading' in values ? { reading: full.reading ?? null } : {}),
         ...('offsetId' in counter ? { reading: { meterId: reading.meterId, quality: reading.quality, physicalReading: reading.physical, ...counter } } : {}),

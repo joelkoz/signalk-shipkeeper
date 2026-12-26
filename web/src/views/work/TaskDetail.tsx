@@ -285,10 +285,13 @@ function Edit({ item: { task, targetName }, search }: { item: TaskItem; search: 
   )
 }
 function EditForm({ task, meters, done, reminder }: { task: TaskItem['task']; meters: Map<string, MeterInfo>; done: string; reminder: boolean }) {
-  const draft = useDraft<TaskValues>({ values: toValues(task, meters), revision: task.revision, validate: (v) => checkTask(v, meters) })
+  // As it was when the form was opened. If someone closes the task meanwhile, what was
+  // typed stays in sight, and the server says what can no longer change.
+  const [closed] = useState(task.state === 'completed' || task.state === 'canceled' ? task.state : null)
+  const draft = useDraft<TaskValues>({ values: toValues(task, meters), revision: task.revision, validate: (v) => checkTask(v, meters, closed !== null) })
   const save = useSave()
   async function submit(values: TaskValues) {
-    const record = toRecord(values, meters, task)
+    const record = toRecord(values, meters, task, closed !== null)
     if (!(await save.record('shipkeeperTasks', task.id, { ...record, revision: draft.revision }, showsTask(record, meters)))) return
     draft.done()
     toast.success('Task saved.')
@@ -296,7 +299,7 @@ function EditForm({ task, meters, done, reminder }: { task: TaskItem['task']; me
   }
   return (
     <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={() => back(done)} action="Save" fieldNames={TASK_FIELDS} sticky>
-      <TaskFields draft={draft} meters={meters} taskId={task.id} scheduled={task.definitionId !== null} reminder={reminder} />
+      <TaskFields draft={draft} meters={meters} taskId={task.id} scheduled={task.definitionId !== null} reminder={reminder} closed={closed} />
     </SaveForm>
   )
 }

@@ -1,5 +1,6 @@
-import { Select, SimpleGrid, Text, TextInput, Textarea } from '@mantine/core'
+import { Anchor, Select, SimpleGrid, Text, TextInput, Textarea } from '@mantine/core'
 import { useRecord, useRecords } from '../../api/queries'
+import { link } from '../../app/router'
 import { ExplainedSelect } from '../../components/Explained'
 import { MeterPicker, PartyPicker, RecordPicker, TargetPicker } from '../../components/pickers'
 import { ReadingField } from '../../components/ReadingField'
@@ -10,7 +11,7 @@ import { EvidenceField } from '../documents/EvidenceField'
 import type { TaskValues } from './task-values'
 
 /** The fields of a task. Only a title and what it is for are needed. */
-export function TaskFields({ draft, meters, taskId, isNew = false, scheduled = false, reminder = false }: {
+export function TaskFields({ draft, meters, taskId, isNew = false, scheduled = false, reminder = false, closed = null }: {
   draft: Draft<TaskValues>
   meters: Map<string, MeterInfo>
   taskId: string
@@ -20,25 +21,26 @@ export function TaskFields({ draft, meters, taskId, isNew = false, scheduled = f
   scheduled?: boolean
   /** All it asks for is a reading, so its meter stays (D87). */
   reminder?: boolean
+  /** The work is over, so only what describes it can change here (D122). */
+  closed?: 'completed' | 'canceled' | null
 }) {
   const { form } = draft
   const info = form.values.dueMeterId ? meters.get(form.values.dueMeterId) : undefined
   return (
     <>
-      {scheduled ? (
-        <Text c="dimmed">The title, equipment and due date come from the schedule.</Text>
+      {closed ? (
+        <Closed how={closed} taskId={taskId} scheduled={scheduled} />
       ) : (
-        <>
-          <TextInput label="Title" required {...form.getInputProps('title')} />
-          <TargetPicker label="For" required {...form.getInputProps('target')} />
-        </>
+        scheduled && <Text c="dimmed">The title, equipment and due date come from the schedule.</Text>
       )}
+      {!scheduled && <TextInput label="Title" required {...form.getInputProps('title')} />}
+      {!scheduled && !closed && <TargetPicker label="For" required {...form.getInputProps('target')} />}
       <SimpleGrid cols={{ base: 1, xs: 3 }}>
         <ExplainedSelect topic="Priority" data={options(PRIORITY)} allowDeselect={false} {...form.getInputProps('priority')} />
         <ExplainedSelect topic="Severity" placeholder={UNASSESSED} data={options(SEVERITY)} clearable {...form.getInputProps('severity')} />
         <Select label="Category" placeholder={UNCLASSIFIED} data={options(CATEGORY)} clearable {...form.getInputProps('category')} />
       </SimpleGrid>
-      {!scheduled && (
+      {!scheduled && !closed && (
         <>
           <SimpleGrid cols={{ base: 1, xs: 2 }}>
             <TextInput type="date" label="Due date" {...form.getInputProps('dueDate')} />
@@ -55,11 +57,13 @@ export function TaskFields({ draft, meters, taskId, isNew = false, scheduled = f
           )}
         </>
       )}
-      <MeterPicker
-        label="Meter to read" placeholder="None" first={form.values.target} disabled={reminder} clearable={!reminder}
-        description={reminder ? 'This comes from the schedule.' : 'Completing the task then asks for its reading.'}
-        {...form.getInputProps('readingMeterId')}
-      />
+      {!closed && (
+        <MeterPicker
+          label="Meter to read" placeholder="None" first={form.values.target} disabled={reminder} clearable={!reminder}
+          description={reminder ? 'This comes from the schedule.' : 'Completing the task then asks for its reading.'}
+          {...form.getInputProps('readingMeterId')}
+        />
+      )}
       <PartyPicker label="Assigned to" placeholder={UNASSIGNED} {...form.getInputProps('assigneeId')} />
       <Textarea label="Description" autosize minRows={2} {...form.getInputProps('description')} />
       <Textarea label="Notes" autosize minRows={2} {...form.getInputProps('notes')} />
@@ -69,8 +73,19 @@ export function TaskFields({ draft, meters, taskId, isNew = false, scheduled = f
           onChange={(update) => form.setValues((now) => ({ ...now, documentIds: update(now.documentIds!) }))} error={form.errors.documentIds}
         />
       )}
-      <JobPicker label="Part of" taskId={taskId} {...form.getInputProps('parentTaskId')} />
+      {!closed && <JobPicker label="Part of" taskId={taskId} {...form.getInputProps('parentTaskId')} />}
     </>
+  )
+}
+
+/** Where the rest of a finished task is corrected, or that it stays as it is. */
+function Closed({ how, taskId, scheduled }: { how: 'completed' | 'canceled'; taskId: string; scheduled: boolean }) {
+  const own = scheduled ? 'The title and equipment come from the schedule. ' : ''
+  if (how === 'canceled') return <Text c="dimmed">{own}This task was canceled, so the rest stays as it was.</Text>
+  return (
+    <Text c="dimmed">
+      {own}To change {scheduled ? '' : 'what it was for, '}the date, the reading or the cost, open <Anchor href={link('service', { id: taskId })} inherit>the service</Anchor> and choose Correct details.
+    </Text>
   )
 }
 

@@ -8,6 +8,7 @@ import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { DateText } from '../../components/DateField'
 import { Facts } from '../../components/Facts'
+import { Tag } from '../../components/labels'
 import { targetHref, targetValue, usePartyName, useTargets } from '../../components/names'
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
@@ -78,10 +79,11 @@ function Found({ task, gone, back, search, correcting, onCorrecting, onLeave }: 
   const targets = useTargets()
   const schedule = useRecord('shipkeeperDefinitions', task.definitionId)
   const href = targetHref(task.target)
-  const name = targets?.find((t) => t.value === targetValue(task.target))?.name ?? '…'
+  const target = targets?.find((t) => t.value === targetValue(task.target))
+  const name = target?.name ?? '…'
   return (
     <>
-      <PageHeader title={task.title} subtitle={href ? <Anchor href={href} inherit>{name}</Anchor> : name} back={back} />
+      <PageHeader title={task.title} subtitle={<>{target?.retired && <><Tag>Retired</Tag> </>}{href ? <Anchor href={href} inherit>{name}</Anchor> : name}</>} back={back} />
       <Stack>
         <LoadProblem types={RELATED} what="related records" />
         {gone && <Alert color="yellow" title={GONE[gone][0]} role="alert">{GONE[gone][1]}</Alert>}
@@ -94,7 +96,7 @@ function Found({ task, gone, back, search, correcting, onCorrecting, onLeave }: 
           </Alert>
         )}
         <Panel title={correcting ? 'Correct details' : 'Service'}>
-          {correcting ? <CorrectForm task={task} gone={gone !== null} onDone={() => onCorrecting(false)} /> : <Done task={task} />}
+          {correcting ? <CorrectForm task={task} targetName={name} gone={gone !== null} onDone={() => onCorrecting(false)} /> : <Done task={task} />}
         </Panel>
         {!correcting && (
           <>
@@ -167,7 +169,7 @@ function About({ task, schedule }: { task: Service; schedule?: Schedule }) {
       />
       <Long label="Description" text={task.description} />
       <Long label="Notes" text={task.notes} />
-      {canWrite && <Anchor href={link('editTask', { id: task.id })} py={10}>Edit the title, category or assignee</Anchor>}
+      {canWrite && <Anchor href={link('editTask', { id: task.id })} py={10}>Edit the {task.definitionId ? 'category, assignee or notes' : 'title, category or assignee'}</Anchor>}
     </Stack>
   )
 }
@@ -218,7 +220,7 @@ function Actions({ task, targetName, schedule, search, onCorrect, onLeave }: {
   }
   return (
     <Panel title="Change this record" flush>
-      <Action title="Correct details" text="Fix the date, reading, performer, cost, notes or documents. It stays one service.">
+      <Action title="Correct details" text={`Fix ${task.definitionId ? '' : 'what it was for, '}the date, reading, performer, cost, notes or documents. It stays one service.`}>
         <Button variant="default" onClick={onCorrect} leftSection={<IconEdit size={18} aria-hidden />}>Correct details</Button>
       </Action>
       <Action title="Create a follow-up" text="The task was done, but the problem remains or came back. This adds a new task and keeps this record.">

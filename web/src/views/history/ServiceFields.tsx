@@ -1,7 +1,7 @@
 import { Alert, Anchor, Checkbox, Stack, Text, Textarea } from '@mantine/core'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useOperation } from '../../api/queries'
-import type { Completion, Meter } from '../../api/types'
+import type { Completion, Meter, TaskTarget } from '../../api/types'
 import { link } from '../../app/router'
 import { useVessel } from '../../app/vessel-day'
 import { DateWithQuality } from '../../components/DateField'
@@ -45,12 +45,16 @@ const METERS = ['shipkeeperMeters'] as const
 const sameQuantity = (a: Meter, b?: Meter) => b !== undefined && a.quantity.kind === b.quantity.kind && a.quantity.unit === b.quantity.unit && (a.quantity.name ?? null) === (b.quantity.name ?? null)
 
 /** When, reading, who, cost, notes and documents: the same for new entries and corrections. */
-export function ServiceFields({ draft, boundMeter, measures = boundMeter, kept, uncounted, untouched = false, followers, context: { info, periods, loading, failed } }: {
+export function ServiceFields({ draft, boundMeter, measures = boundMeter, equipment, meterNote, kept, uncounted, untouched = false, followers, context: { info, periods, loading, failed } }: {
   draft: Draft<ServiceValues & Record<string, unknown>>
   /** The schedule's own meter, used unless another is chosen. */
   boundMeter: string | null
   /** Only meters that measure the same as this one can be chosen. */
   measures?: string | null
+  /** Lists the meters that this uses before all others. */
+  equipment?: TaskTarget | null
+  /** Something to know about the meter that is chosen. */
+  meterNote?: ReactNode
   /** A stored reading that the server leaves as it is, with the offset it was stored with. */
   kept?: { offset: number | null }
   /** The stored reading, if it counts toward no total because of what became of it on the meter. */
@@ -99,7 +103,7 @@ export function ServiceFields({ draft, boundMeter, measures = boundMeter, kept, 
     <>
       <DateWithQuality label="Service date" value={v.service} onChange={setService} error={form.errors.service} />
       {measures === null ? (
-        <MeterPicker label="Meter" placeholder="None" description="Only if the record gives a reading." value={v.meterId} onChange={chooseMeter} error={form.errors.meterId} />
+        <MeterPicker label="Meter" placeholder="None" first={equipment} description="Only if the record gives a reading." value={v.meterId} onChange={chooseMeter} error={form.errors.meterId} />
       ) : (
         alike.length > 1 && (
           <RecordPicker
@@ -109,9 +113,10 @@ export function ServiceFields({ draft, boundMeter, measures = boundMeter, kept, 
           />
         )
       )}
+      {meterNote}
       {moved && (
         <Alert color="yellow" title="The meter changed" role="alert">
-          {moved} The schedule uses {info?.meter.displayName ?? 'another meter'} now, so the reading was cleared. Enter it again, or choose the meter it came from.
+          {moved} {boundMeter !== null && meterId === boundMeter ? 'The schedule uses' : 'The meter of this service is'} {info?.meter.displayName ?? (meterId === null ? 'none' : 'another one')} now, so the reading was cleared. Enter it again, or choose the meter it came from.
         </Alert>
       )}
       {failed ? <ErrorState {...failed} what="the meter" /> : loading && <LoadingState label="Loading the meter" rows={1} />}

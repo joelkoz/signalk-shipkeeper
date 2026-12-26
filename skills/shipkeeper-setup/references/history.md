@@ -15,6 +15,8 @@ Quotes, orders and recommendations are not service. "Checked, needs replacing" i
 
 If the result is `reviewRequired`, nothing has been saved yet: the job contradicts outstanding work. Show the owner the `conflict` on the schedule, then call `resolve_schedule_conflict`.
 
+If a job without a schedule is on the wrong unit, system or place, move it with `correct_service` and `target`, also to a retired unit. Its reading stays with the meter it came from, so check that as well, and correct its steps one by one. A job that counts for a schedule can't move. Undo or delete it, and record it for the right schedule.
+
 To fix an entry made twice, use `delete_service_entry`. Remove the steps of a visit before the visit. A follow-up can't be deleted: use `undo_completion`, then `cancel_task`. The entry it follows can't be deleted afterwards either, so check for doubles before you link two repairs.
 
 ## One visit, several jobs

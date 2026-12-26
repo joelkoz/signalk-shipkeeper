@@ -50,9 +50,11 @@ export function toValues(task: Partial<Task>, meters: Meters): TaskValues {
   }
 }
 
-export function checkTask(v: TaskValues, meters: Meters): Record<string, string> {
+export function checkTask(v: TaskValues, meters: Meters, closed = false): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!v.title.trim()) errors.title = 'Enter a title'
+  // The other fields are not shown, so nobody could put them right.
+  if (closed) return errors
   if (!v.target) errors.target = 'Choose what this is for'
   const info = v.dueMeterId ? meters.get(v.dueMeterId) : undefined
   if (info) {
@@ -63,19 +65,22 @@ export function checkTask(v: TaskValues, meters: Meters): Record<string, string>
   return errors
 }
 
-/** The editable fields. A scheduled task gets its title, target and deadline from its schedule. */
-export function toRecord(v: TaskValues, meters: Meters, stored: Task | null): Omit<RecordInput<'shipkeeperTasks'>, 'revision'> {
+/**
+ * The editable fields. A scheduled task gets its title, target and deadline from
+ * its schedule. Once a task is closed, those and what it was part of stay (D122).
+ */
+export function toRecord(v: TaskValues, meters: Meters, stored: Task | null, closed = false): Omit<RecordInput<'shipkeeperTasks'>, 'revision'> {
   const ordinary = {
     description: v.description.trim() || null,
     category: v.category as Task['category'],
     severity: v.severity as Task['severity'],
     priority: v.priority as Task['priority'],
     assigneeId: v.assigneeId,
-    parentTaskId: v.parentTaskId,
-    readingMeterId: v.readingMeterId,
+    ...(closed ? {} : { parentTaskId: v.parentTaskId, readingMeterId: v.readingMeterId }),
     notes: v.notes.trim() || null
   }
   if (stored?.definitionId) return ordinary
+  if (closed) return { ...ordinary, title: v.title.trim() }
   // Documents go with a new task, even when there are none, so that a retry shows if an earlier try stored some.
   return { ...ordinary, title: v.title.trim(), target: v.target!, due: deadline(v, meters, stored), ...(stored ? {} : { documentIds: v.documentIds }) }
 }

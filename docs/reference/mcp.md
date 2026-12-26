@@ -756,7 +756,7 @@ Returns { outcome: `recorded`, `reviewRequired`; task: [ResourceVersion](#resour
 
 ### correct_service
 
-Correct details of a completed service in place. Fields left out stay as they are.
+Correct details of a completed service in place, or move one-off work to the equipment it was done on. Fields left out stay as they are.
 
 Access: write. On demand, with `run_destructive_tool`. REST operation: correctService.
 
@@ -765,10 +765,11 @@ Access: write. On demand, with `run_destructive_tool`. REST operation: correctSe
 | `taskId` | string (uuid) | Yes |  |
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `expectedRevision` | integer | Yes | The revision you read. |
+| `target` | [TaskTarget](#tasktarget) |  | What the work was for, also a retired unit. Its cost, documents and reading go with it. Steps, follow-ups and incidents keep what they name. Refused for work from a schedule, which stays with what the schedule is for. |
 | `serviceDate` | string (date) or null |  | When the work was done. Null only with an unknown date. |
 | `dateQuality` | `actual`, `estimated`, `unknown` |  | Never guess. unknown clears the date. |
-| `observationId` | string (uuid) or null |  | An accepted reading, or the one that getCurrentReading suggested, instead of reading. |
-| `reading` | [ReadingInput](#readinginput) or null |  | A reading entered by hand. It never updates the meter. Null makes the reading unknown. |
+| `observationId` | string (uuid) or null |  | An accepted reading, or the one that getCurrentReading suggested, instead of reading. Null is like leaving it out. |
+| `reading` | [ReadingInput](#readinginput) or null |  | A reading entered by hand. It never updates the meter. Null makes the reading unknown, and without a schedule also takes away the meter. A reading stays when the target changes, so check that its meter still fits. |
 | `performerId` | string (uuid) or null |  | Who did the work. Null if unknown. |
 | `notes` | string or null |  | Notes on the service. |
 | `cost` | string or null |  | Decimal text such as 250.00. Zero means free. Null clears the cost and its currency. |
@@ -2282,7 +2283,7 @@ A piece of work. It keeps one ID from pending to done. Past work can be entered 
 | `revision` | integer | Yes | Increases on each edit. Send the value you read when editing. |
 | `title` | string | Yes | Name of the work. Scheduled work copies it from the schedule. |
 | `description` | string or null | Yes | Instructions. Scheduled work copies them from the schedule. |
-| `target` | [TaskTarget](#tasktarget) | Yes | What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. |
+| `target` | [TaskTarget](#tasktarget) | Yes | What it is for. Scheduled work copies it. A follow-up starts with the target of the attempt it follows. Once the work is done, only correctService changes it. |
 | `definitionId` | string (uuid) or null | Yes | Managed. The schedule this task belongs to, which gets the service credit. Null for one-off work. |
 | `occurrenceId` | string (uuid) or null | Yes | Managed. The cycle of the schedule. Null for one-off work and some past work. |
 | `parentTaskId` | string (uuid) or null | Yes | The job this is a step of. A job cannot be closed while a step is still open. |

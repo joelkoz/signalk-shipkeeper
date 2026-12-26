@@ -256,6 +256,15 @@ export const EDITS: Record<string, (r: Random, i: Input) => string | null> = {
     e.notes = notes(r, i, notes(r, i, e).length > 1 ? e : { ...e, notes: notes(r, i, e) })
     return `investigate ${e.key}: ${JSON.stringify(e.notes)}`
   },
+  /** It was done on something else, which can be retired by now (D122). */
+  retarget(r, i) {
+    const some = ((i.services ?? []) as Entry[]).filter((s) => s.target)
+    if (!some.length) return null
+    const e = r.pick(some)
+    const units = (i.components ?? []) as Entry[]
+    e.target = units.length && r.chance(0.5) ? { kind: 'component', key: r.pick(units).key } : target(r, i, e)
+    return `retarget ${e.key} to ${JSON.stringify(e.target)}`
+  },
   /** A job that was not done after all. */
   reopen(r, i) {
     const some = ((i.services ?? []) as Entry[]).filter((s) => s.target)
