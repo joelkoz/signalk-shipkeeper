@@ -128,6 +128,50 @@ it('D115: filters and searches the list, also by what a note says', async () => 
   await expect.poll(() => list.getByRole('link').count()).toBeGreaterThan(1)
 })
 
+it.each<Size>(['phone', 'desktop'])('D115: lists the notes and repairs with the newest first, and keeps what is open, on a %s', async (size) => {
+  const day = app.api.day
+  const service = async (title: string, serviceDate: string) => (await app.api.ok('recordService', { title, target: { kind: 'component', id: ids.pump }, completion: { serviceDate, dateQuality: 'actual' } })).task.id
+  const id = await add({ title: `Pump overheats ${size}`, startedOn: day(-9), taskIds: [await service('Impeller replaced', day(-5)), await service('Hose cleared', day(-5)), await service('Strainer cleaned', day(-2))] })
+  for (const [title, notedOn] of [['First look', day(-9)], ['Measured before', day(-5)], ['Measured after', day(-5)], ['Heard from the last owner', null]] as const)
+    await app.api.ok('addIncidentNote', { incidentId: id, title, notedOn, content: `Text of ${title}` })
+  const page = await app.open(`#/incidents/${id}`, { size })
+  const listed = () => page.getByRole('list', { name: 'Notes and repairs' }).evaluate((list) => [...list.children].map((e) => /Impeller replaced|Hose cleared|Strainer cleaned|First look|Measured before|Measured after|Heard from the last owner|Ran an hour/.exec(e.textContent!)?.[0]))
+  const before = ['Strainer cleaned', 'Hose cleared', 'Impeller replaced', 'Measured after', 'Measured before', 'First look', 'Heard from the last owner']
+  await expect.poll(listed).toEqual(before)
+
+  await page.getByRole('button', { name: /^Measured after/ }).click()
+  const text = page.getByText('Text of Measured after')
+  await text.waitFor()
+  await page.getByRole('button', { name: 'Add note' }).press('Enter')
+  const note = dialog(page, 'Add a note')
+  await note.getByLabel('Title').fill('Ran an hour')
+  await note.getByRole('textbox', { name: 'Text' }).click()
+  await page.keyboard.type('It stays at 60 °C.')
+  await note.getByRole('button', { name: 'Add note' }).press('Enter')
+  await expect.poll(listed).toEqual(['Ran an hour', ...before])
+  await note.waitFor({ state: 'detached' })
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toMatch(/^Add/)
+  expect(await page.getByRole('button', { name: /^Ran an hour/ }).evaluate((e) => (({ top, bottom }) => top >= 0 && bottom <= innerHeight)(e.getBoundingClientRect()))).toBe(true)
+  expect(await text.isVisible()).toBe(true)
+  await expectNoSideScroll(page)
+  await shot(page, `incident-newest-first-${size}`, true)
+
+  // Another date moves a note, which stays open.
+  await page.getByRole('button', { name: 'Title and date of Measured after' }).click()
+  await dialog(page, /Measured after/).getByLabel('Date').fill(day(-1))
+  await dialog(page, /Measured after/).getByRole('button', { name: 'Save' }).click()
+  await expect.poll(listed).toEqual(['Ran an hour', 'Measured after', ...before.filter((t) => t !== 'Measured after')])
+  expect(await text.isVisible()).toBe(true)
+  await page.getByRole('button', { name: /^Ran an hour/ }).click()
+  await page.getByRole('button', { name: 'Title and date of Ran an hour' }).click()
+  await page.getByRole('button', { name: 'Delete this note…' }).click()
+  await page.getByRole('button', { name: 'Delete note' }).click()
+  await expect.poll(async () => (await listed())[0]).toBe('Measured after')
+  expect(await text.isVisible()).toBe(true)
+  // An agent reads the course of it from the start.
+  expect((await app.api.read('shipkeeperIncidents', id)).notes.map((n: any) => n.title)).toEqual(['First look', 'Measured before', 'Measured after', 'Heard from the last owner'])
+})
+
 it('D115: moves a note, deletes one, and deletes an incident with its notes', async () => {
   const [a, b] = [await add({ title: 'First of two' }), await add({ title: 'Second of two' })]
   for (const title of ['To move', 'To delete']) await app.api.ok('addIncidentNote', { incidentId: a, title, content: title })

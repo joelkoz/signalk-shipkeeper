@@ -1555,6 +1555,8 @@ A task has one target and is closed when the work is done. An incident can invol
 - **The setup toolkit carries incidents,** so that a log kept elsewhere can be loaded again and again and sent to the boat. `setup.json` lists each with its notes, whose texts are given there or in files of their own. A log can have dozens of long sections with tables, which nobody can read inside a JSON file. The toolkit compares each note by itself, and its text as that of a document (D113).
 - **Whoever adds a note can choose its ID,** as for a task or a service. A note that was sent twice after a lost answer is then refused, and one note has the same ID in the sandbox and aboard. With an ID from each server, the toolkit would have to guess after every new round which note is which.
 
+**Added on December 26, 2026: the newest first.** The page listed the notes and repairs from the oldest on. The owner wants the most recent activity at the top, because that is what someone who opens an incident is after. It is the old order turned around, so on one day the work is above the notes it followed from. Undated entries stay last, because nobody knows whether they are recent. The panel beside the chart (D126) uses the same function. Agents still get the notes from the oldest on, because they read the course of a fault from its start.
+
 ## D116 · Agents and incidents (accepted)
 
 Settled with the owner on December 24, 2026. Agents record nothing without a yes. While a fault is being worked out, that would be a question after every measurement.

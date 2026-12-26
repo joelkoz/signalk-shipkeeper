@@ -699,7 +699,7 @@ The page of an incident has, from the top:
 1. **What happened**: status, when it started, what is involved, and the short text
 2. **Cause**, with how certain it is
 3. **Still to do**: its tasks that are not done. **Add** in its heading has **Add a task** and **Link an existing one**. A task that is added here starts with the unit, if only one is involved, and leads back to the incident
-4. **Notes and repairs**: its notes and completed tasks in one list, by date. Undated ones come last. Choosing a note opens its text in place, with **Edit**, **Versions** and **Title and date**. The last one can also move the note to another incident, or delete it
+4. **Notes and repairs**: its notes and completed tasks in one list, the newest first. They go by the day they are about. On one day the work is above its notes, and what was entered last is on top. Undated ones come last. Choosing a note opens its text in place, with **Edit**, **Versions** and **Title and date**. The last one can also move the note to another incident, or delete it
 5. **Documents**, as on a task (D89)
 
 - A note opens in the [editor](#editing-a-document-d114) of documents, and has the same versions. Links and pictures in it work as in a document (D93).
@@ -723,6 +723,7 @@ A chart plotter such as Freeboard-SK can show ShipKeeper in a panel. The wrench 
 - At the top of each tab, **Add new task** or **Add new incident** and **Open ShipKeeper** have half of the width each. An account that can't write has only the second, and a plotter without windows only the first.
 - **Search** takes the place of the order. It finds steps too, and shows their job. In Incidents it finds closed ones as well.
 - A row opens the details over the list, with **Back** at the top and what can be done at the bottom. The list keeps its place. The details link to the same record in the full app.
+- The page of an incident lists **Notes and repairs** in the same order as [the full app](#incidents-d115). Only the newest note starts open.
 - The panel opens on the tab that was used last.
 
 Forms fill the panel and ask before entries are lost:

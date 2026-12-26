@@ -1,6 +1,6 @@
 // The words of the panel beside a chart (D126).
 import { describe, expect, it } from 'vitest'
-import { activityText, byActivity } from '../src/lib/activity'
+import { activityText, byActivity, newestFirst } from '../src/lib/activity'
 import { dueBriefly } from '../src/lib/due'
 import { typedText } from '../src/lib/typed-text'
 import { displayUnit } from '../src/lib/units'
@@ -46,4 +46,25 @@ describe('the latest activity of an incident', () => {
     const all = [['none', null], ['old', { on: '2027-01-01', at: null }], ['day', { on: today, at: null }], ['noon', { on: today, at: '2027-03-05T12:00:00Z' }], ['one', { on: today, at: '2027-03-05T13:00:00Z' }]].map(([title, lastActivity]) => ({ title, lastActivity }))
     expect([...all].sort(byActivity as never).map((i) => i.title)).toEqual(['one', 'noon', 'day', 'old', 'none'])
   })
+})
+
+describe('the notes and repairs of an incident', () => {
+  const note = (id: string, notedOn: string | null) => ({ id, notedOn })
+  const service = (id: string, serviceDate: string | null, recordedAt: string) => ({ id, completion: { serviceDate, recordedAt } })
+  const order = (notes: object[], tasks: object[]) => newestFirst(notes as never, tasks as never).map((e) => e.key)
+
+  it('are listed with the newest first, the work of a day above its notes, and undated ones last', () => {
+    // As the server gives them: the notes from the oldest on, and the tasks in no useful order.
+    const notes = [note('alarm', '2027-02-01'), note('morning', '2027-02-03'), note('evening', '2027-02-03'), note('latest', '2027-02-09'), note('undated', null), note('undated later', null)]
+    const tasks = [
+      service('second repair', '2027-02-03', '2027-02-05T09:00:00Z'), service('undated repair', null, '2027-02-20T09:00:00Z'), { id: 'still to do', completion: null },
+      service('first repair', '2027-02-03', '2027-02-04T09:00:00Z'), service('between', '2027-02-05', '2027-02-21T09:00:00Z')
+    ]
+    const before = structuredClone([notes, tasks])
+    const expected = ['latest', 'between', 'second repair', 'first repair', 'evening', 'morning', 'alarm', 'undated repair', 'undated later', 'undated']
+    expect(order(notes, tasks)).toEqual(expected)
+    expect(order(notes, [...tasks].reverse())).toEqual(expected)
+    expect([notes, tasks]).toEqual(before)
+  })
+  it('can be none', () => expect(order([], [])).toEqual([]))
 })

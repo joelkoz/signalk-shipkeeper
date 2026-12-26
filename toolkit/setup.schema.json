@@ -1667,7 +1667,7 @@
         },
         "notes": {
           "type": "array",
-          "description": "How it was worked out. Notes are shown by date. Those of one day keep the order of this list, as long as they are entered in it.",
+          "description": "How it was worked out. Notes go by date. Those of one day keep the order of this list, as long as they are entered in it.",
           "items": {
             "$ref": "#/definitions/incidentNote"
           }

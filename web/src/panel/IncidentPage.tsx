@@ -2,12 +2,13 @@ import { Button, Text } from '@mantine/core'
 import { IconNote } from '@tabler/icons-react'
 import { type ReactNode, useId, useState } from 'react'
 import { useOperations, useRecord } from '../api/queries'
-import type { Incident, IncidentNote, TaskItem } from '../api/types'
+import type { Incident, IncidentNote } from '../api/types'
 import { link } from '../app/router'
 import { LoadingState, QueryState } from '../components/states'
 import { toast } from '../components/toast'
 import { useSave } from '../components/useSave'
 import { SaveNotice } from '../components/SaveNotice'
+import { newestFirst } from '../lib/activity'
 import { formatDate } from '../lib/dates'
 import { useOffline } from '../session/live'
 import { useSession } from '../session/session'
@@ -72,20 +73,14 @@ function About({ incident: i, notice }: { incident: Incident; notice: ReactNode 
   )
 }
 
-type Entry = { day: string | null } & ({ note: IncidentNote } | { service: TaskItem })
-/** What is still to do, and then the notes and repairs with the latest first. */
+/** What is still to do, and then the notes and repairs with the newest first. */
 function History({ incident: i, onTask, onComplete }: { incident: Incident; onTask(id: string): void; onComplete(id: string): void }) {
   const queries = useOperations('getTaskItem', i.taskIds.map((taskId) => ({ taskId })))
   const items = queries.flatMap((q) => q.data ?? [])
   const waiting = queries.some((q) => q.data === undefined && !q.isError)
   const missing = queries.filter((q) => q.isError && !q.data).length
   const open = items.filter(({ task }) => task.state === 'pending' || task.state === 'returned')
-  const entries: Entry[] = [
-    ...items.filter(({ task }) => task.completion).map((service) => ({ day: service.task.completion!.serviceDate, service })),
-    ...[...i.notes].reverse().map((note) => ({ day: note.notedOn, note }))
-  ]
-  // Undated ones last, as they were in the full app before the order was turned around.
-  entries.sort((a, b) => (a.day === b.day ? 0 : a.day === null ? 1 : b.day === null ? -1 : a.day < b.day ? 1 : -1))
+  const entries = newestFirst(i.notes, items.map(({ task }) => task))
   const newest = entries.find((e) => 'note' in e) as { note: IncidentNote } | undefined
   return (
     <>
@@ -110,9 +105,9 @@ function History({ incident: i, onTask, onComplete }: { incident: Incident; onTa
               'note' in e ? (
                 <li key={e.note.id} className={classes.section}><Note note={e.note} startOpen={e === newest} /></li>
               ) : (
-                <li key={e.service.task.id} className={classes.section}>
-                  <button type="button" className={classes.fold} onClick={() => onTask(e.service.task.id)}>
-                    <span className={classes.title}>{e.service.task.title}</span>
+                <li key={e.service.id} className={classes.section}>
+                  <button type="button" className={classes.fold} onClick={() => onTask(e.service.id)}>
+                    <span className={classes.title}>{e.service.title}</span>
                     <span className={classes.quiet}>Work done · {e.day ? formatDate(e.day) : 'Undated'}</span>
                   </button>
                 </li>

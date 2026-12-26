@@ -31,7 +31,7 @@ A service is a finished task: the same record, with the date, the reading, who d
 - **What was tried and measured** goes into notes with `add_incident_note`, under the date it is about. Copy words and numbers as they are, with their source.
 - **A log of faults** becomes one incident for each fault. Keep the log itself as a document, read only. If it is private, keep it off the boat, as in `papers.md`.
 
-With the toolkit, list them under `incidents` in `setup.json`. `involved`, `tasks` and `documents` take keys, and `tasks` those of finished services too. Give each dated section of a log a note with a key, a title and `notedOn`. Keep those of one day in the order of the log, because one that is put between them later is shown after them. A long one, or one with tables, can be a `file` of its own.
+With the toolkit, list them under `incidents` in `setup.json`. `involved`, `tasks` and `documents` take keys, and `tasks` those of finished services too. Give each dated section of a log a note with a key, a title and `notedOn`. Keep those of one day in the order of the log, because one that is put between them later counts as entered after them. A long one, or one with tables, can be a `file` of its own.
 
 ## Before you finish
 

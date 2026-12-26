@@ -1,4 +1,4 @@
-// The notes of an incident and what was done about it, by date (D115).
+// The notes of an incident and what was done about it, the newest first (D115).
 import { Button, CloseButton, Group, Stack, Text, TextInput } from '@mantine/core'
 import { IconPencil, IconSettings, IconVersions } from '@tabler/icons-react'
 import type { UseQueryResult } from '@tanstack/react-query'
@@ -17,6 +17,7 @@ import { LoadingState, PendingState, QueryProblem } from '../../components/state
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { useSave } from '../../components/useSave'
+import { newestFirst } from '../../lib/activity'
 import { formatDate, formatMoment } from '../../lib/dates'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
@@ -29,7 +30,6 @@ import classes from './Incidents.module.css'
 import { NoteText } from './NoteText'
 import { useLinkTask } from './useLinkTask'
 
-type Entry = { day: string | null; key: string } & ({ note: IncidentNote } | { service: Task })
 type Opened = { what: 'add' } | { what: 'edit' | 'versions' | 'details'; note: IncidentNote }
 
 export function Timeline({ incident: i, services, tasks, onWriting }: { incident: Incident; /** Undefined until `tasks` are there. */ services: Task[] | undefined; tasks: UseQueryResult<Task[], Error>; onWriting(writing: boolean): void }) {
@@ -41,12 +41,7 @@ export function Timeline({ incident: i, services, tasks, onWriting }: { incident
   useEffect(() => onWriting(open !== null), [open !== null])
   const close = () => setOpen(null)
   const { button, back } = useBackToButton()
-  const entries: Entry[] = [
-    ...i.notes.map((note) => ({ day: note.notedOn, key: note.id, note })),
-    ...(services ?? []).map((service) => ({ day: service.completion!.serviceDate, key: service.id, service }))
-  ]
-  // The notes come in order. On one day they come before the work that followed from them.
-  entries.sort((a, b) => (a.day === b.day ? 0 : a.day === null ? 1 : b.day === null ? -1 : a.day < b.day ? -1 : 1))
+  const entries = newestFirst(i.notes, services ?? [])
   return (
     <Panel
       title="Notes and repairs" count={services && entries.length} flush fold="incident/timeline" problem={<QueryProblem query={tasks} what="the repairs" />} notice={<SaveNotice save={save} />}

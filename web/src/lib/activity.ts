@@ -1,5 +1,5 @@
-// What was last done about an incident, in words (D126).
-import type { Incident } from '../api/types'
+// What was done about an incident: the latest in words (D126), and all of it in order (D115).
+import type { Incident, IncidentNote, Task } from '../api/types'
 import { daysBetween, formatDate, formatInstant } from './dates'
 
 type Vessel = { today: string; timeZone: string }
@@ -24,6 +24,23 @@ const latest = ({ lastActivity: a }: Pick<Incident, 'lastActivity'>) => (a ? `${
 /** The latest activity first, and those without a date last. */
 export const byActivity = (a: Pick<Incident, 'lastActivity' | 'title'>, b: Pick<Incident, 'lastActivity' | 'title'>): number =>
   latest(a) === latest(b) ? a.title.localeCompare(b.title) : latest(a) < latest(b) ? 1 : -1
+
+export type Entry = { day: string | null; key: string } & ({ note: IncidentNote } | { service: Task })
+/**
+ * The notes of an incident and the work done about it, the latest day first and undated ones last.
+ * On one day the work is above the notes it followed from, and what was entered last comes first.
+ * The notes are taken in the order the server gives them, the oldest first.
+ */
+export function newestFirst(notes: IncidentNote[], tasks: Task[]): Entry[] {
+  const done = tasks.flatMap((service) => (service.completion ? [{ service, entered: service.completion.recordedAt, day: service.completion.serviceDate, key: service.id }] : []))
+  done.sort((a, b) => (a.entered === b.entered ? (a.key < b.key ? 1 : -1) : a.entered < b.entered ? 1 : -1))
+  const entries: Entry[] = [
+    ...done.map(({ service, day, key }) => ({ day, key, service })),
+    ...[...notes].reverse().map((note) => ({ day: note.notedOn, key: note.id, note }))
+  ]
+  // Whether something without a date is recent is unknown.
+  return entries.sort((a, b) => (a.day === b.day ? 0 : a.day === null ? 1 : b.day === null ? -1 : a.day < b.day ? 1 : -1))
+}
 
 /** What a note is called if nobody says: when it was written. */
 export const noteTitle = (now: Date, { timeZone }: Vessel) => `Note, ${formatInstant(now.toISOString(), timeZone)}`

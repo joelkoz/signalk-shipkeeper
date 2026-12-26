@@ -482,7 +482,7 @@ describe('incidents', () => {
     await populated()
     input.incidents[0].notes.splice(1, 0, { key: 'smell', title: 'Smell', notedOn: '2026-05-01', text: 'Diesel.' })
     const result = await populated()
-    expect(result.limits).toEqual([expect.stringMatching(/^Pump room flooded: its notes of 2026-05-01 are shown in the order they were entered: What we found, Volts, After, Smell\./)])
+    expect(result.limits).toEqual([expect.stringMatching(/^Pump room flooded: its notes of 2026-05-01 are kept in the order they were entered: What we found, Volts, After, Smell\./)])
     expect(await populated()).toMatchObject({ requests: 0, limits: result.limits })
     // One that gets another day stands where the server puts it, which can differ on the boat.
     await send()

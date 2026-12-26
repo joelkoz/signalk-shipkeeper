@@ -193,6 +193,21 @@ it('D126, D115: goes from the alarm to the closed incident, with the latest acti
   await settles(() => titles(panel, 'Incidents')).toEqual(['Fridge stopped', 'Bilge pump keeps running', 'Pump cycled'])
 })
 
+it('D126, D115: lists the notes and repairs of an incident as the full app does, with the newest note open', async () => {
+  const { create, ok, day } = app.api
+  const done = async (title: string, serviceDate: string) => (await ok('recordService', { title, target: vessel, completion: { serviceDate, dateQuality: 'actual' } })).task.id
+  const id = await create('shipkeeperIncidents', { title: 'Heater smokes', startedOn: day(-9), taskIds: [await done('Burner cleaned', day(-5)), await done('Glow pin replaced', day(-5))] })
+  for (const [title, notedOn] of [['Seen first', day(-9)], ['Before the work', day(-5)], ['After the work', day(-5)], ['No date', null]] as const) await ok('addIncidentNote', { incidentId: id, title, notedOn, content: `Text of ${title}` })
+  const plotter = await openPlotter(app)
+  const { panel } = plotter
+  await incidents(plotter)
+  await panel.getByRole('button', { name: /^Heater smokes/ }).click()
+  await panel.getByText('Text of After the work').waitFor()
+  expect(await panel.getByRole('list', { name: 'Notes and repairs' }).locator('li > button > span:first-child').allTextContents()).toEqual(['Glow pin replaced', 'Burner cleaned', 'After the work', 'Before the work', 'Seen first', 'No date'])
+  expect(await panel.getByText(/^Text of/).count()).toBe(1)
+  await shot(plotter.page, 'panel-newest-first')
+})
+
 it('D126: files a note under the day it was begun, also if it is saved after midnight', async () => {
   const id = await app.api.create('shipkeeperIncidents', { title: 'Lights flicker', startedOn: app.api.day() })
   const plotter = await openPlotter(app)

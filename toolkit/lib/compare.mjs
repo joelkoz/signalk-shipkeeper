@@ -1098,7 +1098,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
   }
 
   /**
-   * ShipKeeper shows the notes of one day in the order they were entered. So each
+   * ShipKeeper keeps the notes of one day in the order they were entered. So each
    * new one waits for those before it, and an order that can't be had is said.
    */
   function checkNoteOrder() {
@@ -1121,7 +1121,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
       const entered = [...known.filter(aboard).sort((a, b) => aboard(a).info.position - aboard(b).info.position), ...known.filter((n) => !aboard(n))]
       if (entered.every((n, i) => n === known[i])) continue
       const { incident, notedOn } = notes[0].values
-      limits.push(`${name('shipkeeperIncidents', incident)}: its notes ${notedOn ? `of ${notedOn}` : 'without a date'} are shown in the order they were entered: ${entered.map((n) => n.values.title).join(', ')}.${isPopulating ? " To change that, delete those that are too early in the sandbox's webapp and give their entries new keys." : ''}`)
+      limits.push(`${name('shipkeeperIncidents', incident)}: its notes ${notedOn ? `of ${notedOn}` : 'without a date'} are kept in the order they were entered: ${entered.map((n) => n.values.title).join(', ')}.${isPopulating ? " To change that, delete those that are too early in the sandbox's webapp and give their entries new keys." : ''}`)
     }
   }
 
