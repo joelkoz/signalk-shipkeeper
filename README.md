@@ -60,7 +60,7 @@ These terms build on each other, so read them in order.
 **Task.** One piece of work to do: a list item you finish, with the date, the meter reading and who did it. When a schedule comes due, it creates a task. You can also add one-off tasks yourself, such as a repair. A finished task becomes part of the history.
 *Example:* "Change engine oil and filter on the port engine, due at 5,000 hours." When it is done, you record 4,995 hours and the oil you used.
 
-**Incident.** Something that went wrong, and how you worked it out. A task is something to do, and an incident is something that happened. It names the components, systems and locations involved, and holds your notes: what you measured, what you ruled out, and the cause once you know it. The repairs are tasks linked to it, so one incident can lead to several tasks, or to none. It stays open until you close it, and you can keep watching it for a while to see whether the repair holds.
+**Incident.** Something that went wrong, and how you worked it out. A task is something to do, and an incident is something that happened. Use one when something has gone wrong and you don't know yet what needs to be fixed. It names the components, systems and locations involved, and holds your notes: what you measured, what you ruled out, and the cause once you know it. The repairs are tasks linked to it, so one incident can lead to several tasks, or to none. It stays open until you close it, and you can keep watching it for a while to see whether the repair holds.
 *Example:* "Port engine overheated under way." The notes say the thermostat tested good and the raw-water flow was weak. The cause was a worn impeller, and "Replace the raw-water impeller" is the task that fixed it.
 
 ## Setting up
