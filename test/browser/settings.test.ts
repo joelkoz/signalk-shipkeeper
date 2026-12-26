@@ -371,6 +371,8 @@ it('D46, D47: switches agent access, with its address and what it means', async 
   await settles(() => toggle.isChecked()).toBe(false)
   expect((await status()).settings.mcpEnabled).toBe(false)
   expect((await app.signalk.request(`${PLUGIN_BASE}/mcp`, { as: 'writer', method: 'POST', body: {} })).status).toBe(404)
+  // It cannot be used until its own request is answered, which can be after the page has heard of the change.
+  await settles(() => toggle.isEnabled()).toBe(true)
   await toggle.click({ force: true })
   await settles(async () => (await status()).settings.mcpEnabled).toBe(true)
   await page.context().close()
@@ -590,7 +592,7 @@ it.each(ALL)('D124: keeps past runs closed and unread until someone opens them, 
   expect(await page.locator('main h2').allInnerTexts()).toEqual(['Appearance', 'Automatic tasks', 'AI agents (MCP)', 'About'])
   // The last part of the group, and not a section of the page.
   const parts = region(page, 'Automatic tasks').getByRole('heading', { level: 3 })
-  expect(await parts.allInnerTexts()).toEqual(['Raise the priority of overdue tasks', expect.stringMatching(/^Past runs\s*\d+$/)])
+  await settles(() => parts.allInnerTexts()).toEqual(['Raise the priority of overdue tasks', expect.stringMatching(/^Past runs\s*\d+$/)])
   expect(await past(page).getAttribute('aria-expanded')).toBe('false')
   expect([await rows(page).count(), await page.getByLabel('Days', { exact: true }).isVisible(), [...new Set(asked)]]).toEqual([0, false, ['1']])
   await openRuns(page)
@@ -733,6 +735,8 @@ it('D92: prints in Light, and is as it was on the screen afterwards', async () =
     // Colors that fade would reach the paper halfway.
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.getByLabel('Notes').waitFor()
+    // With everything that its fields offer.
+    await page.waitForLoadState('networkidle')
   }
   const [light, dark] = [await print(pages[0]!), await print(pages[1]!)]
   expect(dark === light).toBe(true)

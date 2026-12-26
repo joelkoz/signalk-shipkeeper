@@ -57,6 +57,8 @@ it('changes no task by sorting (D59)', async () => {
   await settles(async () => (await taskIds(page))[0]).toBe(ids.urgent)
   await sort(page).selectOption('due')
   await settles(async () => (await taskIds(page))[0]).toBe(ids.Belts)
+  // The account keeps the order, which takes several requests more than the list does.
+  await settles(async () => (await app.signalk.request('/signalk/v1/applicationData/user/signalk-shipkeeper/1.0.0', { as: 'writer' })).body.sort).toBe('due')
   await page.reload()
   await settles(async () => (await taskIds(page))[0]).toBe(ids.Belts)
   const row = (title: string) => page.getByRole('region', { name: 'Task list' }).getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(`^${title}`) }) })

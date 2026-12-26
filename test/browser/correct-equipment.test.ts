@@ -57,7 +57,7 @@ describe('Correct details', () => {
     await region(page, 'Change this record').getByText('Fix what it was for, the date, reading, performer, cost, notes or documents. It stays one service.').waitFor()
     await page.getByRole('button', { name: 'Correct details' }).click()
     // The name alone fits two units.
-    expect(await target(page).inputValue()).toBe('Raw Water Pump')
+    await settles(() => target(page).inputValue()).toBe('Raw Water Pump')
     await form(page).getByText('S/N P-200 · Engine Room').waitFor()
     await target(page).fill('P-100')
     await page.getByRole('option', { name: /Raw Water Pump.*Retired · S\/N P-100/ }).click()
@@ -153,8 +153,8 @@ describe('Correct details', () => {
     await page.getByText('Service corrected. It is now for Vessel.').waitFor()
     expect((await task(id)).target).toEqual({ kind: 'vessel' })
     await page.locator('main header').getByRole('link', { name: 'History' }).click()
-    await settles(async () => (await listed(page)).length).toBeGreaterThan(0)
-    expect(await listed(page)).not.toContain(id)
+    // The list is shown as it was until it is read again.
+    await settles(async () => { const now = await listed(page); return now.length > 0 && !now.includes(id) }).toBe(true)
   })
 
   it('asks when two people correct it at once, and keeps what each of them changed', async () => {

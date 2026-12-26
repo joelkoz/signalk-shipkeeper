@@ -191,18 +191,27 @@ describe('a list that fits', () => {
     it('D123: leaves room for the titles on a narrow phone with large text', async () => {
       const page = await app.open('#/tasks?all=true', { size: 'phone' })
       await page.setViewportSize({ width: 320, height: 640 })
-      await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
+      // The font of Linux, as on a Raspberry Pi, is a fifth wider than that of a Mac.
+      await page.addStyleTag({ content: 'html { font-size: 200% !important } * { font-family: Verdana, "DejaVu Sans", sans-serif !important }' })
       await row(page, ids.primer!).waitFor()
       await expectNoSideScroll(page)
-      const { width } = (await row(page, ids.primer!).getByRole('link').boundingBox())!
-      expect(width).toBeGreaterThan(150)
       // Steps as deep as they are indented still fit, though a word may have to break.
       const deep = await app.api.create('shipkeeperTasks', { title: 'Compounding', target, parentTaskId: ids.primer })
       const deeper = await app.api.create('shipkeeperTasks', { title: 'Polishing', target, parentTaskId: deep })
-      await row(page, deeper).waitFor()
-      await expectNoSideScroll(page)
-      await complete(app.api, deeper)
-      await complete(app.api, deep)
+      try {
+        await row(page, deeper).waitFor()
+        await expectNoSideScroll(page)
+        const { width } = (await row(page, ids.primer!).getByRole('link').boundingBox())!
+        expect(width).toBeGreaterThan(150)
+        // What they say stays inside their rows, clear of the arrows.
+        const outside = (id: string) => row(page, id).getByRole('link').evaluate((link) =>
+          [...link.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > link.getBoundingClientRect().right).map((e) => e.textContent))
+        for (const id of [ids.primer!, deep, deeper]) expect(await outside(id)).toEqual([])
+      } finally {
+        // The next test counts the tasks.
+        await complete(app.api, deeper)
+        await complete(app.api, deep)
+      }
       await settles(() => row(page, deep).count()).toBe(0)
       await root(page, 'One-off').evaluate((e) => e.scrollIntoView())
       await shot(page, 'task-roots-large-text')

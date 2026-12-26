@@ -53,6 +53,8 @@ function apiFor(server: TestServer, today: string): Api {
         body: get ? undefined : operation.once ? { requestId: randomUUID(), ...rest } : rest
       })
       if (status !== 200) throw new Error(`${id}: ${status} ${JSON.stringify(body)}`)
+      // Services of one day are listed in the order they were entered. Without this, two could be entered within the same millisecond.
+      if (id === 'recordService' || id === 'completeTask') await new Promise((done) => setTimeout(done, 2))
       return body
     },
     async create(type, record, id = randomUUID()) {

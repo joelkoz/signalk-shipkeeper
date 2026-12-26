@@ -57,13 +57,16 @@ it.each<Size>(['phone', 'tablet', 'desktop'])('D90: explains severity and priori
       await text(page).getByText(meaning).waitFor()
       expect(await text(page).count(), place).toBe(1)
       await expectNoSideScroll(page)
-      // Beside its label, with the text right above or below it.
-      const mark = (await button.locator('svg').boundingBox())!
-      const label = (await button.locator('xpath=..').boundingBox())!
-      expect(Math.abs(mark.y + mark.height / 2 - label.y - label.height / 2), `${place}: icon`).toBeLessThan(3)
+      // Beside its label, with the text right above or below it. All of them move while what is above them still arrives.
+      const [mark, label] = [button.locator('svg'), button.locator('xpath=..')]
+      const apart = async () => {
+        const [a, b] = [(await mark.boundingBox())!, (await label.boundingBox())!]
+        return Math.abs(a.y + a.height / 2 - b.y - b.height / 2)
+      }
+      await expect.poll(apart, { message: `${place}: icon` }).toBeLessThan(3)
       const gap = async () => {
-        const { y, height } = (await text(page).boundingBox())!
-        return Math.max(y - mark.y - mark.height, mark.y - y - height)
+        const [{ y, height }, a] = [(await text(page).boundingBox())!, (await mark.boundingBox())!]
+        return Math.max(y - a.y - a.height, a.y - y - height)
       }
       await settles(async () => (await gap()) >= 0 && (await gap()) < 30).toBe(true)
       const box = (await text(page).boundingBox())!
@@ -138,6 +141,8 @@ it('D90: opens under the mouse and from the keyboard, and Escape leaves the dial
 
 it('D90: keeps out of the way of a mouse that is going somewhere else', async () => {
   const page = await app.open('#/tasks')
+  // It opens by itself once the list is there, and takes the focus from what is open by then.
+  await page.getByRole('heading', { name: 'Repack the leaking shaft', level: 1 }).waitFor()
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   const mark = (await icon(page, 'severity', true).locator('svg').boundingBox())!
   const [x, y] = [mark.x + mark.width / 2, mark.y + mark.height / 2]

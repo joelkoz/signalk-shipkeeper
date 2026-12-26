@@ -43,6 +43,9 @@
   font-style: italic;
 }
 .marks {
+  /* One that does not fit beside the others goes to the next line in one piece. It breaks only
+     where it is wider than a whole line, as for a deep step in large text on a phone. */
+  --mark-space: normal;
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--mantine-spacing-md);

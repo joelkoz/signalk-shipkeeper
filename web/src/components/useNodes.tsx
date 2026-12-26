@@ -41,7 +41,8 @@ export function useNodes<T extends { task: { id: string; parentTaskId: string | 
     if (!children) return null
     const open = !closed.has(task.id)
     return (
-      <ActionIcon color="gray" onClick={() => setOpen(folds, key, task.id, !open)} aria-expanded={open} aria-label={`Steps of ${task.title}`}>
+      // Its arrow does not grow with the text, so it leaves that room to the row.
+      <ActionIcon color="gray" style={{ width: 44, minWidth: 44 }} onClick={() => setOpen(folds, key, task.id, !open)} aria-expanded={open} aria-label={`Steps of ${task.title}`}>
         {open ? <IconChevronDown size={20} /> : <IconChevronRight size={20} />}
       </ActionIcon>
     )

@@ -681,8 +681,8 @@ describe('D17: meters on their equipment', () => {
     const page = await openAt(app, `#/equipment/${pump}`, 'desktop')
     await page.getByRole('button', { name: 'Add meter' }).click()
     const dialog = page.getByRole('dialog')
-    // The equipment is chosen already.
-    expect(await dialog.getByLabel('Equipment it measures').first().inputValue()).toBe('Bilge pump')
+    // The equipment is chosen already. Its name comes once the equipment is loaded.
+    await settles(() => dialog.getByLabel('Equipment it measures').first().inputValue()).toBe('Bilge pump')
     await dialog.getByLabel('Name').fill('Bilge pump cycles')
     await select(page, 'Counts', 'Cycles')
     await dialog.getByRole('button', { name: 'Add meter' }).click()

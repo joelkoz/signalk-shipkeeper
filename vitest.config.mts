@@ -20,6 +20,8 @@ export default defineConfig({
           include: ['test/browser/**/*.test.ts'],
           testTimeout: 60_000,
           hookTimeout: 90_000,
+          // As long as Playwright waits here for what it looks for. The usual second is not enough for a page that loads on a slow machine.
+          expect: { poll: { timeout: 10_000 } },
           // Each file has its own server and browser.
           maxWorkers: 4
         }

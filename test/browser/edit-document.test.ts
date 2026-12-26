@@ -822,7 +822,14 @@ describe('the pop-ups of the editor', () => {
       await scrollTo(20)
       await expect.poll(async () => { const g = await gap(); return g >= 0 && g < 20 }).toBe(true)
       await expectUsable(linkForm(page))
-      const close = await gap()
+      // The pop-up follows a moment after the text, so not before it has come to rest.
+      let close = await gap()
+      await expect.poll(async () => {
+        const before = close
+        await page.waitForTimeout(100)
+        close = await gap()
+        return close === before
+      }).toBe(true)
       await scrollTo(60)
       await expect.poll(async () => Math.abs((await gap()) - close)).toBeLessThanOrEqual(1)
       // Out of sight, and back.
