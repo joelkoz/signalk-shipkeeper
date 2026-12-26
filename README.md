@@ -90,7 +90,7 @@ An AI agent can do most of the work for you: read your manuals and invoices, con
    - Manuals, invoices, surveys and spreadsheets.
    - Text messages and emails with the people who work on your boat, such as your mechanic or yard. They often show when a job was really done, and what was agreed but never finished. Leave out personal conversations. The agent can help you find and save them.
    - Photos of nameplates, equipment and past work.
-2. Paste this prompt into Claude Code or ChatGPT Codex:
+2. Set your agent's working directory to the folder you created in step 1, then paste this prompt into Claude Code or ChatGPT Codex:
 
    ```markdown
    Read https://raw.githubusercontent.com/joelkoz/signalk-shipkeeper/main/docs/ai-setup.md
