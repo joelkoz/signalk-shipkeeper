@@ -129,7 +129,8 @@ function Existing({ model, template, from }: { model: Model; template: Recommend
           {canWrite && (
             <Panel title="Remove this recommendation">
               <Text mb="sm">You will see which schedules and tasks this ends before anything is removed.</Text>
-              <Button variant="default" onClick={() => setStep('remove')}>
+              {/* In large text on a small phone it takes two lines, or it would be wider than the screen. */}
+              <Button variant="default" onClick={() => setStep('remove')} styles={{ root: { maxWidth: '100%', height: 'auto', minHeight: 44 }, label: { whiteSpace: 'normal' } }}>
                 Review removal
               </Button>
             </Panel>

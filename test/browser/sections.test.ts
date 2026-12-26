@@ -318,6 +318,9 @@ it.each([...PAGES, ['unit', () => `#/equipment/${e.port}`, ['Meters', 'Subcompon
     await settles(async () => (await buttons(page)).flatMap((s) => s.heading.filter((b) => b.beside !== b.room).map((b) => b.name))).toEqual([])
     expect((await buttons(page)).map((s) => s.heading.map((b) => b.name))).toEqual(wanted.map((s) => s.heading.map((b) => b[0])))
     await settles(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    // It has to stay that way. A first look can come before everything has grown with the text.
+    await page.waitForTimeout(200)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), css).toBeLessThanOrEqual(0)
   }
   await picture(page, `large-text-${name}`)
 })
