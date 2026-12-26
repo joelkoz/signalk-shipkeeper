@@ -1123,10 +1123,11 @@ Access: write. On demand, with `run_write_tool`. REST operation: updateGeneratio
 | `expectedRevision` | integer | Yes | The revision you read. |
 | `enabled` | boolean |  | Automatic task generation. |
 | `retentionDays` | integer |  | Days to keep run summaries. |
+| `raisePriorityAfterDays` | integer or null |  | Days overdue after which a run raises serious scheduled tasks from normal to high priority. Null for never. |
 | `mcpEnabled` | boolean |  | The MCP endpoint. |
 | `full` | boolean |  | Whole records in place of short rows. |
 
-Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; settings: [GenerationSettings](#generationsettings); run: { id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean } or null }
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; settings: [GenerationSettings](#generationsettings); run: { id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; raisedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean } or null }
 
 ### preview_generation
 
@@ -1140,11 +1141,11 @@ Access: read. On demand, with `run_read_tool`. REST operation: previewGeneration
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; evaluatedAt: string (date-time); createdCount: integer; reactivatedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief) }
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; evaluatedAt: string (date-time); createdCount: integer; reactivatedCount: integer; raisedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief) }
 
 ### run_generation
 
-Read the meters connected to Signal K, then evaluate every schedule and create the tasks that are due, also while generation is off. Safe to repeat. While generation is off, run it only when the owner asks. First call read_meters and preview_generation, and tell them how many tasks it creates. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
+Read the meters connected to Signal K, then evaluate every schedule, create the tasks that are due and raise the priority of serious ones that are long overdue, also while generation is off. Safe to repeat. While generation is off, run it only when the owner asks. First call read_meters and preview_generation, and tell them how many tasks it creates and raises. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
 
 Access: write. On demand, with `run_write_tool`. REST operation: runGeneration.
 
@@ -1152,7 +1153,7 @@ Access: write. On demand, with `run_write_tool`. REST operation: runGeneration.
 |---|---|---|---|
 | `full` | boolean |  | Whole records in place of short rows. |
 
-Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean }
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; raisedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean }
 
 ### list_generation_runs
 
@@ -1180,7 +1181,7 @@ Access: read. On demand, with `run_read_tool`. REST operation: getGenerationRun.
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  | Rows on a page. Defaults to 50. |
 
-Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean }
+Returns { shown: string; listed: { total: integer; page: integer; pageSize: integer }; id: string (uuid); trigger: `enable`, `startup`, `nightly`, `meter`, `manual`, `retry`, `change`; startedAt: string (date-time); finishedAt: string (date-time) or null; outcome: `running`, `succeeded`, `partial`, `failed`; originRunId: string (uuid) or null; attempt: integer; error: string or null; createdCount: integer; reactivatedCount: integer; raisedCount: integer; reusedCount: integer; forecastCount: integer; skippedCount: integer; failedCount: integer; details: list of [RunDetailBrief](#rundetailbrief); metersPending: boolean }
 
 ### validate_record
 
@@ -2223,8 +2224,8 @@ A schedule: a recurring task for one target. Schedules from a model keep its pro
 | `calendarLeadDays` | integer | Yes | Create the task this many days early. Defaults to 0, and must be 0 without a calendar interval. |
 | `usageLead` | number | Yes | Create the task this much usage early, in the meter unit. Defaults to 0, and must be 0 without a usage interval. Whole numbers for cycles. |
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. New tasks get it. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. New tasks get it. |
-| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How soon the owner wants it done, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It affects how tasks are listed and which overdue ones a run raises. ShipKeeper never judges whether the boat may leave. New tasks get it. |
+| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How soon the owner wants it done, from low to urgent. New tasks get it. Defaults to normal. |
 | `status` | `active`, `suspended`, `retired` | Yes | Managed. Only active schedules create tasks. A suspended one can resume. |
 | `schedule` | [ScheduleState](#schedulestate) | Yes | Managed. Where the schedule stands. |
 
@@ -2290,8 +2291,9 @@ A piece of work. It keeps one ID from pending to done. Past work can be entered 
 | `followUpOfTaskId` | string (uuid) or null | Yes | Managed. The earlier attempt. It is not a step of it. |
 | `state` | `pending`, `returned`, `completed`, `canceled` | Yes | Managed. Use the task operations. pending is open work. returned has gone back to the forecast. |
 | `category` | `maintenance`, `repair`, `inspection`, `upgrade`, `administrative` or null | Yes | Kind of work. Null is unclassified. Defaults to the schedule's. |
-| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's. |
-| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How soon the owner wants it done, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal. |
+| `severity` | `cosmetic`, `minor`, `major`, `critical` or null | Yes | What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It affects how tasks are listed and which overdue ones a run raises. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's. |
+| `priority` | `low`, `normal`, `high`, `urgent` | Yes | How soon the owner wants it done, from low to urgent. Defaults to the schedule's, else normal. ShipKeeper changes it only as priorityRaised says. |
+| `priorityRaised` | { at: string (date-time); afterDays: integer } or null | Yes | Managed. Set after a run raised the priority from normal to high, because this scheduled task of critical or major severity was overdue for too long. Null again once someone changes the priority. No task is raised twice. |
 | `assigneeId` | string (uuid) or null | Yes | Who is responsible. Kept on completion. |
 | `notes` | string or null | Yes | General notes. Kept through undo. |
 | `readingMeterId` | string (uuid) or null | Yes | A meter to read when the work is done, on any equipment. Completing the task then needs a reading of it. Defaults to the schedule's for scheduled work, and cannot be changed on a reminder to read a meter. Null when no reading is asked for. |
@@ -2594,7 +2596,7 @@ What one evaluation did for one schedule, in a short row.
 | `definitionId` | string (uuid) | Yes | The schedule. |
 | `title` | string |  | Name of the work. Left out if the schedule was removed since. |
 | `targetName` | string |  | Name of what it is for. |
-| `outcome` | `created`, `reactivated`, `reused`, `forecast`, `skipped`, `failed` | Yes | What happened to it, or would in a preview. |
+| `outcome` | `created`, `reactivated`, `raised`, `reused`, `forecast`, `skipped`, `failed` | Yes | What happened to it, or would in a preview. raised is an open task that went from normal to high priority. |
 | `taskId` | string (uuid) |  | The task created or kept. |
 | `dueDate` | string (date) |  | The due date at the time. |
 | `dueUsage` | number |  | The usage threshold at the time, in the meter unit. |
@@ -2948,6 +2950,7 @@ Settings for the whole vessel.
 | `installationId` | string (uuid) | Yes | Stable identity of this installation. A sandbox has its own. |
 | `enabled` | boolean | Yes | Automatic task generation. Off until the owner turns it on. Turning it on reads the connected meters and evaluates every schedule. |
 | `retentionDays` | integer | Yes | Days to keep run summaries. Starts at 30. |
+| `raisePriorityAfterDays` | integer or null | Yes | A run raises open tasks from normal to high priority once they have been overdue for more than this many days, if they come from a schedule and their severity is critical or major. The days count from when the task was created, if it was overdue before that. Each task is raised once. Starts at 30. Null for never. |
 | `serverTimeZone` | string | Yes | The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server. |
 | `vesselDate` | string (date) | Yes | Today in that time zone. |
 | `nightlyTime` | string | Yes | When the nightly run starts, in that time zone. It first reads the meters connected to Signal K, even if generation is off. |
@@ -2960,7 +2963,7 @@ What one evaluation did for one schedule.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `definitionId` | string (uuid) | Yes | The schedule. |
-| `outcome` | `created`, `reactivated`, `reused`, `forecast`, `skipped`, `failed` | Yes | What happened to it, or would in a preview. |
+| `outcome` | `created`, `reactivated`, `raised`, `reused`, `forecast`, `skipped`, `failed` | Yes | What happened to it, or would in a preview. raised is an open task that went from normal to high priority. |
 | `taskId` | string (uuid) or null | Yes | The task created or kept. Null in a preview of a new task. |
 | `due` | [DuePoints](#duepoints) or null | Yes | When it was due at the time. |
 | `reasons` | list of string | Yes | Why it was skipped or failed, and what could not be evaluated. |
@@ -2981,6 +2984,7 @@ One evaluation of the schedules. Summaries are kept for the configured number of
 | `error` | string or null | Yes | What went wrong, for a partial or failed run. Shown to every reader, so it never holds credentials or private content. |
 | `createdCount` | integer | Yes | Tasks created. |
 | `reactivatedCount` | integer | Yes | Tasks returned to pending from the forecast. |
+| `raisedCount` | integer | Yes | Overdue tasks raised from normal to high priority. |
 | `reusedCount` | integer | Yes | Existing tasks kept as they were. |
 | `forecastCount` | integer | Yes | Schedules not due yet, so no task was needed. |
 | `skippedCount` | integer | Yes | Schedules that could not be evaluated. The details give the reasons. |
@@ -2997,6 +3001,7 @@ What a run would do now. Nothing is saved.
 | `evaluatedAt` | string (date-time) | Yes | The instant it was evaluated at. |
 | `createdCount` | integer | Yes | Tasks created. |
 | `reactivatedCount` | integer | Yes | Tasks returned to pending from the forecast. |
+| `raisedCount` | integer | Yes | Overdue tasks raised from normal to high priority. |
 | `reusedCount` | integer | Yes | Existing tasks kept as they were. |
 | `forecastCount` | integer | Yes | Schedules not due yet, so no task was needed. |
 | `skippedCount` | integer | Yes | Schedules that could not be evaluated. The details give the reasons. |

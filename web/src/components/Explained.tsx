@@ -26,7 +26,7 @@ const TOPICS = {
   },
   Priority: {
     question: 'How soon do you want to do it?',
-    answer: <Text size="sm">Your choice, whatever the severity. A major problem can wait while the boat is laid up.</Text>
+    answer: <Text size="sm">Your choice, whatever the severity. A major problem can wait while the boat is laid up. ShipKeeper only raises it from Normal to High, once, for a scheduled task that is critical or major and long overdue.</Text>
   }
 }
 type Topic = keyof typeof TOPICS

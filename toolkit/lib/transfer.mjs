@@ -7,7 +7,7 @@ import { recordKey, sayReading } from './compare.mjs'
 import { allRecords, contentOf, countRecords, emptyDataset, isEmpty, nameOf, readDataset, readInstallation, readNote, translate, upToDate, uploadsIn } from './dataset.mjs'
 import { agreement, approvals, unseen, work } from './engine.mjs'
 import { Executor, Outdated, checkFile, newTally } from './execute.mjs'
-import { GROUPS, LABELS, SERVICE_GROUPS, TYPES, inheritedId, setDifference, tidied } from './model.mjs'
+import { GROUPS, LABELS, SERVICE_GROUPS, TYPES, has, inheritedId, setDifference, tidied } from './model.mjs'
 import { journalFor, leftOut } from './populate.mjs'
 import { privateDocuments } from './private.mjs'
 import { describeValue, inWords, namesIn, readingNotes, renderPlan } from './report.mjs'
@@ -461,7 +461,7 @@ function changedSince({ changes }, current, dest, journal) {
     for (const [group, planned] of Object.entries(change.values)) {
       const to = today(change.type, group, planned.to)
       const now = record.values[group]
-      if (left?.values[group] || left?.sets[group] || (group === 'start' && journal.moot[`${key}/start`]) || now === undefined || to === undefined || same(to, now)) continue
+      if (left?.values[group] || left?.sets[group] || (group === 'start' && journal.moot[`${key}/start`]) || now === undefined || to === undefined || has(record, group, to)) continue
       // Evidence that completed an open task took over that task, with its own description.
       if (id !== change.id && change.type === 'shipkeeperTasks' && !SERVICE_GROUPS.includes(group)) continue
       if (GROUPS[change.type][group].set ? !setDifference(to ?? [], now).length : supersedes(change.type, group, to, record)) continue

@@ -23,7 +23,7 @@ describe('migrations', () => {
   it('creates one installation with generation off', () => {
     const db = openDatabase(dir)
     const row = db.get('SELECT * FROM settings')!
-    expect(row).toMatchObject({ enabled: 0, retention_days: 30, mcp_enabled: 1, revision: 1 })
+    expect(row).toMatchObject({ enabled: 0, retention_days: 30, raise_after_days: 30, mcp_enabled: 1, revision: 1 })
     expect(row.installation_id).toMatch(/^[0-9a-f-]{36}$/)
     db.close()
     const again = openDatabase(dir)
@@ -86,7 +86,10 @@ describe('migrations', () => {
     const all = (db: Database) => ['components', 'memberships', 'tasks', 'locations', 'systems'].map((table) => db.all(`SELECT * FROM ${table} ORDER BY 1`))
     const [units, ...others] = all(old)
     old.close()
-    const migrated = [units!.map((unit) => ({ ...unit, notes: null, links: '[]' })), ...others]
+    const [memberships, tasks, ...places] = others
+    const migrated = [
+      units!.map((unit) => ({ ...unit, notes: null, links: '[]' })), memberships, tasks!.map((task) => ({ ...task, raised_at: null, raised_after: null })), ...places
+    ]
     // The second start finds nothing left to do.
     for (let start = 0; start < 2; start++) {
       const db = new Database(file)
@@ -96,6 +99,40 @@ describe('migrations', () => {
     }
     // Going back takes a copy from before.
     expect(() => new Database(file, MIGRATIONS.slice(0, 5))).toThrow(/schema version \d+.*supports up to 5/)
+  })
+
+  it('D125: keeps the settings, tasks and past runs of an earlier version, with no task raised yet', () => {
+    const old = new Database(file, MIGRATIONS.slice(0, 8))
+    old.transaction(() => {
+      old.run('UPDATE settings SET enabled = 1, retention_days = 45, mcp_enabled = 0, revision = 7')
+      old.run("INSERT INTO definitions (id, target_kind, own_procedure, initial, skip, severity) VALUES ('d', 'vessel', '{}', '{}', '{}', 'major')")
+      old.run("INSERT INTO occurrences (id, definition_id, due, procedure, state) VALUES ('o', 'd', '{\"date\":\"2020-01-01\"}', '{}', 'open')")
+      old.run(
+        `INSERT INTO tasks (id, title, target_kind, definition_id, occurrence_id, state, severity, priority, due, created_at, revision) VALUES
+         ('t', 'Service', 'vessel', 'd', 'o', 'pending', 'major', 'normal', '{"date":"2020-01-01"}', '2020-01-01T00:05:00.000Z', 3),
+         ('u', 'One-off', 'vessel', NULL, NULL, 'pending', NULL, 'urgent', NULL, '2020-01-02T00:05:00.000Z', 1)`
+      )
+      old.run("INSERT INTO runs (id, trigger_kind, started_at, finished_at, outcome) VALUES ('r', 'nightly', '2020-01-01T00:05:00.000Z', '2020-01-01T00:05:01.000Z', 'partial')")
+      old.run(
+        `INSERT INTO run_details (run_id, definition_id, outcome, task_id, due, reasons) VALUES
+         ('r', 'd', 'created', 't', '{"date":"2020-01-01"}', '[]'), ('r', 'gone', 'failed', NULL, NULL, '["Broken"]')`
+      )
+    })
+    const all = (db: Database) => ['settings', 'tasks', 'runs', 'run_details', 'definitions', 'occurrences'].map((table) => db.all(`SELECT * FROM ${table} ORDER BY 1, 2`))
+    const [settings, tasks, ...others] = all(old)
+    old.close()
+    const migrated = [settings!.map((row) => ({ ...row, raise_after_days: 30 })), tasks!.map((task) => ({ ...task, raised_at: null, raised_after: null })), ...others]
+    for (let start = 0; start < 2; start++) {
+      const db = new Database(file)
+      expect(all(db)).toEqual(migrated)
+      expect(db.all('PRAGMA foreign_key_check')).toEqual([])
+      db.close()
+    }
+    // The details still go with their run.
+    const db = new Database(file)
+    db.transaction(() => db.run("DELETE FROM runs WHERE id = 'r'"))
+    expect(db.all('SELECT * FROM run_details')).toEqual([])
+    db.close()
   })
 
   it('D98: keeps every document of an earlier version, with nobody named', () => {

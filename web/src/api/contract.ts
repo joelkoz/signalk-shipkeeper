@@ -1626,8 +1626,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Read the meters connected to Signal K, then evaluate every schedule and create the tasks that are due, also while generation is off. Safe to repeat.
-         * @description While generation is off, run it only when the owner asks. First call readMeters and previewGeneration, and tell them how many tasks it creates. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
+         * Read the meters connected to Signal K, then evaluate every schedule, create the tasks that are due and raise the priority of serious ones that are long overdue, also while generation is off. Safe to repeat.
+         * @description While generation is off, run it only when the owner asks. First call readMeters and previewGeneration, and tell them how many tasks it creates and raises. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.
          */
         post: operations["runGeneration"];
         delete?: never;
@@ -2820,12 +2820,12 @@ export interface components {
                  */
                 category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                 /**
-                 * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave.
+                 * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It affects how tasks are listed and which overdue ones a run raises. ShipKeeper never judges whether the boat may leave.
                  * @enum {string|null}
                  */
                 severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                 /**
-                 * @description How soon the owner wants it done, from low to urgent. Never inferred from severity.
+                 * @description How soon the owner wants it done, from low to urgent.
                  * @enum {string}
                  */
                 priority?: "low" | "normal" | "high" | "urgent";
@@ -2985,12 +2985,12 @@ export interface components {
              */
             category: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
             /**
-             * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. New tasks get it.
+             * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It affects how tasks are listed and which overdue ones a run raises. ShipKeeper never judges whether the boat may leave. New tasks get it.
              * @enum {string|null}
              */
             severity: "cosmetic" | "minor" | "major" | "critical" | null;
             /**
-             * @description How soon the owner wants it done, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.
+             * @description How soon the owner wants it done, from low to urgent. New tasks get it. Defaults to normal.
              * @enum {string}
              */
             priority: "low" | "normal" | "high" | "urgent";
@@ -3141,15 +3141,25 @@ export interface components {
              */
             category: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
             /**
-             * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's.
+             * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It affects how tasks are listed and which overdue ones a run raises. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's.
              * @enum {string|null}
              */
             severity: "cosmetic" | "minor" | "major" | "critical" | null;
             /**
-             * @description How soon the owner wants it done, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.
+             * @description How soon the owner wants it done, from low to urgent. Defaults to the schedule's, else normal. ShipKeeper changes it only as priorityRaised says.
              * @enum {string}
              */
             priority: "low" | "normal" | "high" | "urgent";
+            /** @description Managed. Set after a run raised the priority from normal to high, because this scheduled task of critical or major severity was overdue for too long. Null again once someone changes the priority. No task is raised twice. */
+            priorityRaised: {
+                /**
+                 * Format: date-time
+                 * @description When.
+                 */
+                at: string;
+                /** @description It had been overdue for more than this many days, as raisePriorityAfterDays was then. */
+                afterDays: number;
+            } | null;
             /**
              * Format: uuid
              * @description Who is responsible. Kept on completion.
@@ -3788,10 +3798,10 @@ export interface components {
             /** @description Name of what it is for. */
             targetName?: string;
             /**
-             * @description What happened to it, or would in a preview.
+             * @description What happened to it, or would in a preview. raised is an open task that went from normal to high priority.
              * @enum {string}
              */
-            outcome: "created" | "reactivated" | "reused" | "forecast" | "skipped" | "failed";
+            outcome: "created" | "reactivated" | "raised" | "reused" | "forecast" | "skipped" | "failed";
             /**
              * Format: uuid
              * @description The task created or kept.
@@ -4763,6 +4773,8 @@ export interface components {
             enabled: boolean;
             /** @description Days to keep run summaries. Starts at 30. */
             retentionDays: number;
+            /** @description A run raises open tasks from normal to high priority once they have been overdue for more than this many days, if they come from a schedule and their severity is critical or major. The days count from when the task was created, if it was overdue before that. Each task is raised once. Starts at 30. Null for never. */
+            raisePriorityAfterDays: number | null;
             /** @description The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server. */
             serverTimeZone: string;
             /**
@@ -4783,10 +4795,10 @@ export interface components {
              */
             definitionId: string;
             /**
-             * @description What happened to it, or would in a preview.
+             * @description What happened to it, or would in a preview. raised is an open task that went from normal to high priority.
              * @enum {string}
              */
-            outcome: "created" | "reactivated" | "reused" | "forecast" | "skipped" | "failed";
+            outcome: "created" | "reactivated" | "raised" | "reused" | "forecast" | "skipped" | "failed";
             /**
              * Format: uuid
              * @description The task created or kept. Null in a preview of a new task.
@@ -4837,6 +4849,8 @@ export interface components {
             createdCount: number;
             /** @description Tasks returned to pending from the forecast. */
             reactivatedCount: number;
+            /** @description Overdue tasks raised from normal to high priority. */
+            raisedCount: number;
             /** @description Existing tasks kept as they were. */
             reusedCount: number;
             /** @description Schedules not due yet, so no task was needed. */
@@ -4861,6 +4875,8 @@ export interface components {
             createdCount: number;
             /** @description Tasks returned to pending from the forecast. */
             reactivatedCount: number;
+            /** @description Overdue tasks raised from normal to high priority. */
+            raisedCount: number;
             /** @description Existing tasks kept as they were. */
             reusedCount: number;
             /** @description Schedules not due yet, so no task was needed. */
@@ -6236,12 +6252,12 @@ export interface operations {
                      */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                     /**
-                     * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. New tasks get it.
+                     * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It affects how tasks are listed and which overdue ones a run raises. ShipKeeper never judges whether the boat may leave. New tasks get it.
                      * @enum {string|null}
                      */
                     severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                     /**
-                     * @description How soon the owner wants it done, from low to urgent. Never inferred from severity. New tasks get it. Defaults to normal.
+                     * @description How soon the owner wants it done, from low to urgent. New tasks get it. Defaults to normal.
                      * @enum {string}
                      */
                     priority?: "low" | "normal" | "high" | "urgent";
@@ -6625,15 +6641,25 @@ export interface operations {
                      */
                     category?: "maintenance" | "repair" | "inspection" | "upgrade" | "administrative" | null;
                     /**
-                     * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's.
+                     * @description What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It affects how tasks are listed and which overdue ones a run raises. ShipKeeper never judges whether the boat may leave. Defaults to the schedule's.
                      * @enum {string|null}
                      */
                     severity?: "cosmetic" | "minor" | "major" | "critical" | null;
                     /**
-                     * @description How soon the owner wants it done, from low to urgent. Never inferred from severity. Defaults to the schedule's, else normal.
+                     * @description How soon the owner wants it done, from low to urgent. Defaults to the schedule's, else normal. ShipKeeper changes it only as priorityRaised says.
                      * @enum {string}
                      */
                     priority?: "low" | "normal" | "high" | "urgent";
+                    /** @description Managed. Set after a run raised the priority from normal to high, because this scheduled task of critical or major severity was overdue for too long. Null again once someone changes the priority. No task is raised twice. */
+                    priorityRaised?: {
+                        /**
+                         * Format: date-time
+                         * @description When.
+                         */
+                        at: string;
+                        /** @description It had been overdue for more than this many days, as raisePriorityAfterDays was then. */
+                        afterDays: number;
+                    } | null;
                     /**
                      * Format: uuid
                      * @description Who is responsible. Kept on completion.
@@ -12266,6 +12292,8 @@ export interface operations {
                     enabled?: boolean;
                     /** @description Days to keep run summaries. */
                     retentionDays?: number;
+                    /** @description Days overdue after which a run raises serious scheduled tasks from normal to high priority. Null for never. */
+                    raisePriorityAfterDays?: number | null;
                     /** @description The MCP endpoint. */
                     mcpEnabled?: boolean;
                 };

@@ -92,8 +92,8 @@ const id = uuid('Stable ID. It never changes.')
 const revision = int('Increases on each edit. Send the value you read when editing.', { minimum: 1 })
 const quality = (description: string) => oneOf(QUALITIES, description)
 const category = (more = '') => nullable(oneOf(CATEGORIES, `Kind of work. Null is unclassified.${more}`))
-const severity = (more = '') => nullable(oneOf(SEVERITIES, `What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It only affects how tasks are listed, sorted and filtered. ShipKeeper never judges whether the boat may leave.${more}`))
-const priority = (more = '') => oneOf(PRIORITIES, `How soon the owner wants it done, from low to urgent. Never inferred from severity.${more}`)
+const severity = (more = '') => nullable(oneOf(SEVERITIES, `What could happen if it is left undone. critical: don't leave the dock until it is fixed. major: fine for a day trip near home, but fix it before a long cruise. minor: a nuisance that wouldn't change plans. cosmetic: only affects how it looks. Null is unassessed. It affects how tasks are listed and which overdue ones a run raises. ShipKeeper never judges whether the boat may leave.${more}`))
+const priority = (more = '') => oneOf(PRIORITIES, `How soon the owner wants it done, from low to urgent.${more}`)
 const nUuid = (description?: string) => nullable(uuid(description))
 const nStr = (description?: string, more: Schema = {}) => nullable(str(description, more))
 const nDate = (description?: string) => nullable(date(description))
@@ -157,6 +157,7 @@ const summaryCounts = {
 const outcomeCounts = {
   createdCount: int('Tasks created.'),
   reactivatedCount: int('Tasks returned to pending from the forecast.'),
+  raisedCount: int('Overdue tasks raised from normal to high priority.'),
   reusedCount: int('Existing tasks kept as they were.'),
   forecastCount: int('Schedules not due yet, so no task was needed.'),
   skippedCount: int('Schedules that could not be evaluated. The details give the reasons.'),
@@ -827,7 +828,16 @@ export const SCHEMAS: Record<string, Schema> = {
       ),
       category: category(" Defaults to the schedule's."),
       severity: severity(" Defaults to the schedule's."),
-      priority: priority(" Defaults to the schedule's, else normal."),
+      priority: priority(" Defaults to the schedule's, else normal. ShipKeeper changes it only as priorityRaised says."),
+      priorityRaised: nullable(
+        obj(
+          {
+            at: instant('When.'),
+            afterDays: int('It had been overdue for more than this many days, as raisePriorityAfterDays was then.', { minimum: 1 })
+          },
+          'Managed. Set after a run raised the priority from normal to high, because this scheduled task of critical or major severity was overdue for too long. Null again once someone changes the priority. No task is raised twice.'
+        )
+      ),
       assigneeId: nUuid('Who is responsible. Kept on completion.'),
       notes: nStr('General notes. Kept through undo.'),
       readingMeterId: nUuid("A meter to read when the work is done, on any equipment. Completing the task then needs a reading of it. Defaults to the schedule's for scheduled work, and cannot be changed on a reminder to read a meter. Null when no reading is asked for."),
@@ -1033,7 +1043,7 @@ export const SCHEMAS: Record<string, Schema> = {
       definitionId: uuid('The schedule.'),
       title: opt(str('Name of the work. Left out if the schedule was removed since.')),
       targetName: opt(str('Name of what it is for.')),
-      outcome: oneOf(['created', 'reactivated', 'reused', 'forecast', 'skipped', 'failed'], 'What happened to it, or would in a preview.'),
+      outcome: oneOf(['created', 'reactivated', 'raised', 'reused', 'forecast', 'skipped', 'failed'], 'What happened to it, or would in a preview. raised is an open task that went from normal to high priority.'),
       taskId: opt(uuid('The task created or kept.')),
       dueDate: opt(date('The due date at the time.')),
       dueUsage: opt(num('The usage threshold at the time, in the meter unit.')),
@@ -1449,6 +1459,7 @@ export const SCHEMAS: Record<string, Schema> = {
       installationId: uuid('Stable identity of this installation. A sandbox has its own.'),
       enabled: bool('Automatic task generation. Off until the owner turns it on. Turning it on reads the connected meters and evaluates every schedule.'),
       retentionDays: int('Days to keep run summaries. Starts at 30.', { minimum: 1 }),
+      raisePriorityAfterDays: nullable(int('A run raises open tasks from normal to high priority once they have been overdue for more than this many days, if they come from a schedule and their severity is critical or major. The days count from when the task was created, if it was overdue before that. Each task is raised once. Starts at 30. Null for never.', { minimum: 1 })),
       serverTimeZone: str("The vessel's time zone, in which dates are counted. It is the time zone of the Signal K server."),
       vesselDate: date('Today in that time zone.'),
       nightlyTime: str('When the nightly run starts, in that time zone. It first reads the meters connected to Signal K, even if generation is off.'),
@@ -1459,7 +1470,7 @@ export const SCHEMAS: Record<string, Schema> = {
   RunDetail: obj(
     {
       definitionId: uuid('The schedule.'),
-      outcome: oneOf(['created', 'reactivated', 'reused', 'forecast', 'skipped', 'failed'], 'What happened to it, or would in a preview.'),
+      outcome: oneOf(['created', 'reactivated', 'raised', 'reused', 'forecast', 'skipped', 'failed'], 'What happened to it, or would in a preview. raised is an open task that went from normal to high priority.'),
       taskId: nUuid('The task created or kept. Null in a preview of a new task.'),
       due: nullable(refTo('DuePoints', 'When it was due at the time.')),
       reasons: list(str(), 'Why it was skipped or failed, and what could not be evaluated.')

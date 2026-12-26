@@ -153,6 +153,22 @@ export class Meters {
     }
   }
 
+  /**
+   * What the meter has shown, newest first, with each total as it counts now. A
+   * counter that was reset or replaced showed its final total at that moment.
+   */
+  totals(id: string): Array<{ at: Instant; total: number }> {
+    const { reset, cumulative } = this.#state(this.core.row('shipkeeperMeters', id))
+    const offsets = this.#offsets(id)
+    const readings = this.core.db
+      .all("SELECT * FROM observations WHERE meter_id = ? AND status = 'accepted'", id)
+      .map((o) => ({ at: o.observed_at as Instant, total: tidy((o.physical_reading as number) + this.#offsetOf(o, offsets)) }))
+    const changes = offsets
+      .filter((o) => o.kind !== 'adjustment')
+      .map((o) => ({ at: o.effective_at, total: o.id === reset?.id ? cumulative! : o.final_cumulative! }))
+    return [...readings, ...changes].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.total - a.total))
+  }
+
   /** What a number on the counter in use now means in cumulative usage. */
   cumulativeOf(id: string, physical: number): number {
     return tidy(physical + this.view(id).offset)
@@ -924,8 +940,7 @@ export class Meters {
    * The offset of an earlier reading. An adjustment recalibrates the reading that
    * was current then, so it still applies once a newer one has arrived.
    */
-  #offsetOf(observation: Row): number {
-    const offsets = this.#offsets(observation.meter_id as string)
+  #offsetOf(observation: Row, offsets = this.#offsets(observation.meter_id as string)): number {
     const adjusted = offsets.findLast((o) => o.observation_id === observation.id)
     return (adjusted ?? offsets.find((o) => o.id === observation.offset_id))?.offset_value ?? 0
   }

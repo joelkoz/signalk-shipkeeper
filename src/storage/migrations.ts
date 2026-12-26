@@ -516,5 +516,33 @@ CREATE UNIQUE INDEX links_incident ON document_links(incident_id, document_id) W
 CREATE INDEX links_document ON document_links(document_id);
 `
 
+/**
+ * Raising the priority of overdue work (D125): after how many days, which tasks
+ * were raised, and what a run says about them. `raised_at` stays for good, so
+ * that no task is raised twice. `raised_after` goes once anyone changes the priority.
+ */
+const RAISED_PRIORITY = `
+ALTER TABLE settings ADD COLUMN raise_after_days INTEGER DEFAULT 30 CHECK (raise_after_days > 0);
+ALTER TABLE tasks ADD COLUMN raised_at TEXT;
+ALTER TABLE tasks ADD COLUMN raised_after INTEGER
+  CHECK (raised_after IS NULL OR (raised_after > 0 AND raised_at IS NOT NULL));
+
+CREATE TABLE run_details_new (
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  definition_id TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('created','reactivated','raised','reused','forecast','skipped','failed')),
+  task_id TEXT,
+  due TEXT CHECK (json_valid(due)),
+  reasons TEXT NOT NULL CHECK (json_valid(reasons)),
+  PRIMARY KEY (run_id, definition_id)
+) STRICT, WITHOUT ROWID;
+INSERT INTO run_details_new (run_id, definition_id, outcome, task_id, due, reasons)
+  SELECT run_id, definition_id, outcome, task_id, due, reasons FROM run_details;
+DROP TABLE run_details;
+ALTER TABLE run_details_new RENAME TO run_details;
+`
+
 /** Index n holds the migration to schema version n + 1. */
-export const MIGRATIONS: readonly string[] = [INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS, INCIDENTS]
+export const MIGRATIONS: readonly string[] = [
+  INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS, INCIDENTS, RAISED_PRIORITY
+]

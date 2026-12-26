@@ -166,6 +166,8 @@ export const GROUPS = {
     text: value('text')
   }
 }
+/** Whether a record has a value. The priority of a task that ShipKeeper raised is read as normal, and is high as well (D125). */
+export const has = (record, group, value) => same(value, record.values[group]) || (group === 'priority' && value === 'high' && record.info.raised === true)
 /** Facts that exist only once a task is completed. */
 export const SERVICE_GROUPS = ['serviceDate', 'reading', 'performer', 'serviceNotes', 'cost', 'fixedDate']
 export const TERM_GROUPS = ['title', 'description', 'recurrence']
@@ -342,7 +344,8 @@ const PARSERS = {
         parent: f('parentTaskId'),
         category: f('category'),
         severity: f('severity'),
-        priority: f('priority'),
+        // What ShipKeeper raised by itself (D125) is nobody's edit, on whichever side it is.
+        priority: f('priorityRaised') ? 'normal' : f('priority'),
         assignee: f('assigneeId'),
         notes: f('notes'),
         // What to read matters only until the work is closed, and can't change after that.
@@ -368,6 +371,7 @@ const PARSERS = {
         followUpOf: f('followUpOfTaskId'),
         scheduled,
         backfilled: f('backfilled'),
+        raised: f('priorityRaised') !== null,
         /** When open work is due, as the owner sees it in a question about it. */
         due: dueOf(due),
         /** Set if the reading came from the meter's own records, which keep their counter. */

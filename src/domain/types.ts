@@ -10,7 +10,7 @@ export const QUALITIES = ['actual', 'estimated', 'unknown'] as const
 export const CATEGORIES = ['maintenance', 'repair', 'inspection', 'upgrade', 'administrative'] as const
 /** Consequence of leaving it unresolved, in ascending order. Null is unassessed (D39, D40). */
 export const SEVERITIES = ['cosmetic', 'minor', 'major', 'critical'] as const
-/** How urgently to act, in ascending order. Never inferred from severity (D39, D40). */
+/** How urgently to act, in ascending order. The owner's choice, except that a run can raise overdue work once (D39, D40, D125). */
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const
 
 export type Quality = (typeof QUALITIES)[number]
@@ -370,6 +370,11 @@ export interface CompletionDetails {
   /** The meter to read, when the schedule's own meter gives `reading` (D86). Read from the meter, so a review shows here. */
   secondReading: MeterObservation | null
 }
+/** That ShipKeeper raised a task from normal to high priority, as long as nobody changed that since (D125). */
+export interface PriorityRaised {
+  at: Instant
+  afterDays: number
+}
 /** Why a task was canceled. Never counts as service (D07, D11, D13, D25). */
 export interface CancellationDetails {
   reason: string | null
@@ -378,7 +383,7 @@ export interface CancellationDetails {
   before: DuePoints | null
   after: DuePoints | null
 }
-/** One piece of work, with one ID from pending to done (D07, D09–D11, D23–D27, D38–D41, D43, D62, D63). */
+/** One piece of work, with one ID from pending to done (D07, D09–D11, D23–D27, D38–D41, D43, D62, D63, D125). */
 export interface TaskInstance {
   id: string
   revision: number
@@ -393,6 +398,7 @@ export interface TaskInstance {
   category: Category | null
   severity: Severity | null
   priority: Priority
+  priorityRaised: PriorityRaised | null
   assigneeId: string | null
   notes: string | null
   due: DuePoints | null

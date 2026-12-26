@@ -22,6 +22,7 @@ export interface GenerationSettings {
   installationId: string
   enabled: boolean
   retentionDays: number
+  raisePriorityAfterDays: number | null
   serverTimeZone: string
   vesselDate: LocalDate
   nightlyTime: string
@@ -31,6 +32,7 @@ export interface SettingsInput {
   expectedRevision: number
   enabled?: boolean
   retentionDays?: number
+  raisePriorityAfterDays?: number | null
   mcpEnabled?: boolean
 }
 
@@ -39,6 +41,7 @@ export type RunTrigger = VesselTrigger | 'meter' | 'change'
 export interface OutcomeCounts {
   createdCount: number
   reactivatedCount: number
+  raisedCount: number
   reusedCount: number
   forecastCount: number
   skippedCount: number
@@ -177,6 +180,7 @@ function countOutcomes(details: Array<Pick<EvaluationResult, 'outcome'>>): Outco
   return {
     createdCount: count('created'),
     reactivatedCount: count('reactivated'),
+    raisedCount: count('raised'),
     reusedCount: count('reused'),
     forecastCount: count('forecast'),
     skippedCount: count('skipped'),
@@ -248,6 +252,7 @@ export class Generation {
       installationId: row.installation_id as string,
       enabled: row.enabled === 1,
       retentionDays: row.retention_days as number,
+      raisePriorityAfterDays: row.raise_after_days as number | null,
       serverTimeZone: this.#core.clock.timeZone(),
       vesselDate: this.#core.vesselDate(),
       nightlyTime: NIGHTLY_TIME,
@@ -269,16 +274,19 @@ export class Generation {
         input.retentionDays === undefined
           ? current.retentionDays
           : requireAmount(input.retentionDays, 'retentionDays', { whole: true, positive: true })
-      return { current, retentionDays, enabled: input.enabled ?? current.enabled }
+      const raiseAfter = input.raisePriorityAfterDays === undefined ? current.raisePriorityAfterDays : input.raisePriorityAfterDays
+      if (raiseAfter !== null) requireAmount(raiseAfter, 'raisePriorityAfterDays', { whole: true, positive: true })
+      return { current, retentionDays, raiseAfter, enabled: input.enabled ?? current.enabled }
     }
     const { current, enabled } = check()
     const read = enabled && !current.enabled && this.#readMeters ? await this.readMetersNow() : { metersPending: false }
     const turnedOn = this.#core.write(() => {
-      const { current, retentionDays, enabled } = check()
+      const { current, retentionDays, raiseAfter, enabled } = check()
       this.#core.db.run(
-        'UPDATE settings SET enabled = ?, retention_days = ?, mcp_enabled = ?, revision = revision + 1',
+        'UPDATE settings SET enabled = ?, retention_days = ?, raise_after_days = ?, mcp_enabled = ?, revision = revision + 1',
         Number(enabled),
         retentionDays,
+        raiseAfter,
         Number(input.mcpEnabled ?? current.mcpEnabled)
       )
       if (!enabled) this.#setRetry(null)
@@ -569,9 +577,10 @@ export class Generation {
   /** Evaluates every definition as if generation were on, and keeps nothing (D70). */
   preview(): GenerationPreview {
     const now = this.#now()
+    const { raisePriorityAfterDays } = this.settings()
     const details = this.#definitionIds().map((id): RunDetail => {
       try {
-        const result = this.#core.preview(() => this.#schedules.evaluate(id, now))
+        const result = this.#core.preview(() => this.#schedules.evaluate(id, now, raisePriorityAfterDays))
         return result.outcome === 'created' ? { ...result, taskId: null } : result
       } catch (error) {
         return failedDetail(id, error)
@@ -639,7 +648,7 @@ export class Generation {
     if (!run) return null
     let result: Evaluated
     try {
-      result = this.#evaluate(this.#definitionIds(), now, trigger === 'manual')
+      result = this.#evaluate(this.#definitionIds(), now, trigger === 'manual', this.settings().raisePriorityAfterDays)
     } catch (error) {
       result = { details: [], stopped: false, error: messageOf(error) }
     }
@@ -676,14 +685,15 @@ export class Generation {
   /**
    * Evaluates each definition in its own transaction, so one failure leaves the rest.
    * Turning generation off stops it, unless someone asked for this run (D124).
+   * Only a run over the whole vessel gives `raiseAfter`, and raises priorities (D125).
    */
-  #evaluate(ids: string[], now: { instant: Instant; date: LocalDate }, asked = false): Evaluated {
+  #evaluate(ids: string[], now: { instant: Instant; date: LocalDate }, asked: boolean, raiseAfter: number | null = null): Evaluated {
     const details: RunDetail[] = []
     for (const id of ids) {
       try {
         const result = this.#core.write(() => {
           if (!asked && !this.#enabled()) return 'stopped'
-          return this.#isCurrent(id) ? this.#schedules.evaluate(id, now) : null
+          return this.#isCurrent(id) ? this.#schedules.evaluate(id, now, raiseAfter) : null
         })
         if (result === 'stopped') return { details, stopped: true }
         if (result) details.push(result)

@@ -11,8 +11,10 @@ import {
   computeSchedule,
   evaluateDue,
   isDue,
+  passedAt,
   sameDue,
-  shouldCreate
+  shouldCreate,
+  shouldRaise
 } from '../domain/schedule.js'
 import type {
   CalendarRule,
@@ -70,7 +72,7 @@ export interface BaselineInput {
   usageQuality?: Quality
 }
 
-export type Outcome = 'created' | 'reactivated' | 'reused' | 'forecast' | 'skipped' | 'failed'
+export type Outcome = 'created' | 'reactivated' | 'raised' | 'reused' | 'forecast' | 'skipped' | 'failed'
 export interface EvaluationResult {
   definitionId: string
   outcome: Outcome
@@ -775,10 +777,11 @@ export class Schedules {
   // Creating work
 
   /**
-   * Evaluates one definition as if generation were on, creating, reactivating or
-   * reusing at most one task. The caller decides whether automatic work is allowed.
+   * Evaluates one definition as if generation were on, creating, reactivating,
+   * raising or reusing at most one task. The caller decides whether automatic
+   * work is allowed, and gives `raiseAfter` in a run over the whole vessel (D125).
    */
-  evaluate(id: string, now = this.now()): EvaluationResult {
+  evaluate(id: string, now = this.now(), raiseAfter: number | null = null): EvaluationResult {
     return this.core.write(() => {
       const row = this.row(id)
       const forecast = this.forecast(id, now)
@@ -791,7 +794,7 @@ export class Schedules {
       })
       if (row.status !== 'active' || row.conflict !== null) return result('skipped', forecast.taskId)
       const task = this.outstanding(id)
-      if (task?.state === 'pending') return result('reused', task.id)
+      if (task?.state === 'pending') return result(this.#raise(task.id, forecast, now, raiseAfter) ? 'raised' : 'reused', task.id)
       if (task) {
         if (!isDue(forecast)) return result('forecast', task.id)
         this.restore(task.id)
@@ -803,6 +806,26 @@ export class Schedules {
       if (!shouldCreate(due, forecast, lead, now.date)) return result('forecast')
       return result('created', this.createTask(id, due))
     })
+  }
+
+  /** Raises the priority of serious work that has been overdue for more than `afterDays` (D125). Returns whether it did. */
+  #raise(taskId: string, forecast: Forecast, now: { instant: string; date: LocalDate }, afterDays: number | null): boolean {
+    if (afterDays === null || forecast.status !== 'overdue') return false
+    const row = this.core.row('shipkeeperTasks', taskId)
+    const dayOf = (instant: string) => dateAt(instant, this.core.clock.timeZone())
+    const { due, dateStatus, usageStatus } = forecast
+    const passed = usageStatus === 'overdue' ? passedAt(this.meters.totals(due.meterId!), due.usage!) : null
+    const task = {
+      priority: row.priority as Priority,
+      severity: row.severity as Severity | null,
+      wasRaised: row.raised_at !== null,
+      createdOn: dayOf(row.created_at as string),
+      overdueSince: { date: dateStatus === 'overdue' ? due.date : null, usage: passed && dayOf(passed) }
+    }
+    if (!shouldRaise(task, afterDays, now.date)) return false
+    this.core.db.run("UPDATE tasks SET priority = 'high', raised_at = ?, raised_after = ? WHERE id = ?", now.instant, afterDays, taskId)
+    this.core.bump('shipkeeperTasks', taskId)
+    return true
   }
 
   restore(taskId: string): ResourceVersion {

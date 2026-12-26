@@ -1029,6 +1029,7 @@ export const OPERATIONS: Operation[] = [
       expectedRevision,
       enabled: opt(bool('Automatic task generation.')),
       retentionDays: opt(int('Days to keep run summaries.', { minimum: 1 })),
+      raisePriorityAfterDays: opt(nullable(int('Days overdue after which a run raises serious scheduled tasks from normal to high priority. Null for never.', { minimum: 1 }))),
       mcpEnabled: opt(bool('The MCP endpoint.'))
     },
     response: obj({
@@ -1048,8 +1049,8 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'runGeneration', method: 'post', path: '/generation/run', access: 'write', tag: 'Generation',
-    summary: 'Read the meters connected to Signal K, then evaluate every schedule and create the tasks that are due, also while generation is off. Safe to repeat.',
-    description: 'While generation is off, run it only when the owner asks. First call readMeters and previewGeneration, and tell them how many tasks it creates. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.',
+    summary: 'Read the meters connected to Signal K, then evaluate every schedule, create the tasks that are due and raise the priority of serious ones that are long overdue, also while generation is off. Safe to repeat.',
+    description: 'While generation is off, run it only when the owner asks. First call readMeters and previewGeneration, and tell them how many tasks it creates and raises. It leaves generation off, so nothing starts by itself later. Waits up to 20 seconds for the meters, so allow 30 for the answer. Slower ones are read afterwards, and the schedules that use them are evaluated then. A request made while another is under way gets the same run.',
     response: ref('GenerationRun'),
     agent: { page: 'details', brief: { details: 'runDetail' }, rest: 'getGenerationRun' },
     run: ({ services }) => services.generation.runNow()
@@ -1194,7 +1195,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
     schema: 'TaskInstance', one: 'Task', many: 'Tasks', tag: 'Tasks', everyday: ['get', 'put'],
     writes: 'Creates one-off tasks and edits ordinary fields. It cannot complete or cancel.',
     managed: [
-      'definitionId', 'occurrenceId', 'followUpOfTaskId', 'state', 'backfilled', 'completion', 'cancellation', 'evidenceIds', 'childCount',
+      'definitionId', 'occurrenceId', 'followUpOfTaskId', 'state', 'priorityRaised', 'backfilled', 'completion', 'cancellation', 'evidenceIds', 'childCount',
       'completedChildCount', 'canceledChildCount'
     ],
     lists: 'In any state, in the order they were entered. For open work listOutstandingTasks fits better, and for past service listServiceHistory.',

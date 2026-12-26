@@ -2,7 +2,7 @@
 // Populating, seeding and transferring all come down to this.
 import { compare, recordKey } from './compare.mjs'
 import { allRecords, nameOf, translate } from './dataset.mjs'
-import { GROUPS, tidied } from './model.mjs'
+import { GROUPS, has, tidied } from './model.mjs'
 import { buildSteps } from './steps.mjs'
 import { fingerprint, same } from './util.mjs'
 
@@ -125,7 +125,7 @@ export function agreement(source, dest) {
     for (const group of Object.keys(GROUPS[record.type])) {
       const mine = record.values[group]
       if (mine === undefined || other.values[group] === undefined) continue
-      if (same(mine, other.values[group])) values[group] = mine
+      if (has(other, group, mine)) values[group] = mine
     }
     agreed[recordKey(record.type, record.id)] = values
   }

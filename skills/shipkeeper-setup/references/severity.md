@@ -13,6 +13,8 @@ Priority says how soon the owner wants the work done: `low`, `normal`, `high` or
 
 **One is not the other.** A major problem can wait while the boat is laid up, and a cosmetic one can be urgent before a sale. Settle the severity first, then offer to set the priority. Don't ask about both in one question, and never set one from the other without the owner's yes.
 
+ShipKeeper itself does that in one case. An open task from a schedule that is critical or major goes from `normal` to `high` once it has been overdue for more than 30 days, or as many as `raisePriorityAfterDays` says in `get_generation_status`. Each task is raised once, `priorityRaised` says so, and the owner can set it back for good.
+
 ## Suggest a severity, and let the owner review it
 
 1. **Schedules first,** because every new task takes its severity from its schedule. `list_schedules` with `severity` set to `none` and `status` to `active`.
@@ -39,12 +41,12 @@ Offer this as soon as the severities are in. Open tasks and schedules are two qu
 **Then the schedules.** The priority of a schedule is what each new task from it starts with. It changes no task that exists already.
 
 1. **Say that first,** in those words, before you ask.
-2. **Suggest `high` for the critical ones only.** A task from a schedule already says when it is due. A large part of the schedules can be critical or major, and if all of their tasks are `high`, routine work such as a monthly fluid check looks as pressing as a real repair. Say how many schedules each choice changes.
+2. **Suggest `high` for the critical ones only.** A task from a schedule already says when it is due. A large part of the schedules can be critical or major, and if all of their tasks are `high`, routine work such as a monthly fluid check looks as pressing as a real repair. Say how many schedules each choice changes. Major work isn't forgotten this way: a task that stays overdue rises to `high` by itself.
 3. **Name the exceptions here too.** The priority of a schedule is only in `get_schedule`, not in a short row.
 
-**Write each answer after the owner's yes,** with `put_task` or `put_schedule`, or as `priority` in `setup.json`. Then say what is `high` now. With the toolkit, a priority that you leave out stays as it is stored, so write `normal` to take one back.
+**Write each answer after the owner's yes,** with `put_task` or `put_schedule`, or as `priority` in `setup.json`. Then say what is `high` now. With the toolkit, a priority that you leave out stays as it is stored, so write `normal` to take one back. One that ShipKeeper raised counts as `normal` there. Take that back with `put_task` or in the webapp.
 
-The answers are for the work that they were about. ShipKeeper doesn't apply them to what is added later, so ask again when you add critical or major work. If the owner says no, leave the priorities as they are and don't offer it again.
+The answers are for the work that they were about. ShipKeeper doesn't apply them to what is added later, apart from raising overdue work, so ask again when you add critical or major work. If the owner says no, leave the priorities as they are and don't offer it again.
 
 ## Go through what is set already
 

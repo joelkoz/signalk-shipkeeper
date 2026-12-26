@@ -1,6 +1,6 @@
 import { Alert, Anchor, Button, Group, Menu, Stack, Text } from '@mantine/core'
 import { IconCheck, IconDots, IconEdit, IconPlus } from '@tabler/icons-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useOperation, useRecord, useRecords } from '../../api/queries'
 import type { Schedule, TaskItem } from '../../api/types'
 import { back, link } from '../../app/router'
@@ -23,9 +23,9 @@ import { useDraft } from '../../components/useDraft'
 import { type MeterInfo, useFormMeters, useMeters } from '../../components/useMeters'
 import { useSave } from '../../components/useSave'
 import { ViewOnly } from '../../components/ViewOnly'
-import { formatInstant } from '../../lib/dates'
+import { dateIn, daysText, formatDate, formatInstant } from '../../lib/dates'
 import { formatMoney } from '../../lib/money'
-import { CATEGORY, STATE, UNASSIGNED, openSteps, progressText } from '../../lib/words'
+import { CATEGORY, PRIORITY, STATE, UNASSIGNED, openSteps, progressText } from '../../lib/words'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { TaskDocuments } from '../documents/TaskDocuments'
@@ -190,7 +190,7 @@ function Details({ item: { task, evaluation }, schedule, search }: { item: TaskI
         ['When', pending ? <DueText due={task.due} evaluation={evaluation} /> : task.due && <DueAlone due={task.due} />],
         ['Status', pending && task.state === 'pending' ? <StatusLabel status={evaluation.status} /> : STATE[task.state]],
         ['Severity', <SeverityLabel key="s" severity={task.severity} always />, <Explain key="e" topic="Severity" />],
-        ['Priority', <PriorityLabel key="p" priority={task.priority} always />, <Explain key="e" topic="Priority" />],
+        ['Priority', <Fragment key="p"><PriorityLabel priority={task.priority} always /><Raised raised={task.priorityRaised} /></Fragment>, <Explain key="e" topic="Priority" />],
         ['Category', task.category ? CATEGORY[task.category] : 'Unclassified'],
         ['Assigned to', task.assigneeId ? (assignee ?? '…') : UNASSIGNED],
         ['Meter to read', task.readingMeterId && <Anchor href={link('meter', { id: task.readingMeterId })} inherit>{toRead ?? 'Meter'}</Anchor>],
@@ -201,6 +201,17 @@ function Details({ item: { task, evaluation }, schedule, search }: { item: TaskI
         ['Notes', task.notes]
       ]}
     />
+  )
+}
+
+/** Says that this priority was nobody's choice, as long as nobody has changed it since (D125). */
+function Raised({ raised }: { raised: TaskItem['task']['priorityRaised'] }) {
+  const vessel = useVessel()
+  if (!raised || !vessel) return null
+  return (
+    <Text c="dimmed" size="sm">
+      ShipKeeper raised it from {PRIORITY.normal} on {formatDate(dateIn(raised.at, vessel.timeZone))}, because it was overdue for more than {daysText(raised.afterDays)}.
+    </Text>
   )
 }
 

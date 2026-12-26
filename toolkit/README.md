@@ -198,7 +198,8 @@ However a command ends, it says how much was written by then.
 
 ## What is not copied
 
-- Credentials, server settings and the automatic generation switch
+- Credentials, server settings, and the settings of automatic tasks, such as the switch
+- A priority that ShipKeeper raised by itself, because the work was overdue for a long time. The toolkit reads it as `normal`, which is what the owner chose, and leaves the task aboard as it is. To take it back, set the priority in the webapp. Any other priority that you set is sent.
 - Live sensor readings, and readings you only entered in the sandbox's webapp. `plan` lists those, and you can confirm one in `decisions.json`.
 - The reading of a service while it waits for review, or after it was discarded. It has no total yet. Settle the review in the sandbox and plan again, or enter the reading aboard.
 - Scheduled tasks that were canceled, and skipped occurrences. They are not service history.

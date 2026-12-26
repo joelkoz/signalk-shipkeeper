@@ -39,6 +39,9 @@ export function addDays(date: LocalDate, days: number): LocalDate {
   return format(moved.getUTCFullYear(), moved.getUTCMonth() + 1, moved.getUTCDate())
 }
 
+/** Days from one date to another. Negative if the second is earlier. */
+export const daysBetween = (from: LocalDate, to: LocalDate): number => (Date.parse(to) - Date.parse(from)) / DAY_MS
+
 /** Moves by whole months, using the month's last day when `day` is too large. */
 function addMonths(date: LocalDate, months: number, day = parts(date)[2]): LocalDate {
   const [y, m] = parts(date)

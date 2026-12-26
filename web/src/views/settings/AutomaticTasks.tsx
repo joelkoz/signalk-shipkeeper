@@ -12,6 +12,7 @@ import { useBackToButton } from '../../components/SectionAction'
 import { formatInstant, formatMoment } from '../../lib/dates'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
+import { RaisePriority } from './RaisePriority'
 import { RunResult } from './RunResult'
 import classes from './Settings.module.css'
 import { useCheck } from './useCheck'
@@ -89,6 +90,7 @@ export function AutomaticTasks({ status }: { status: GenerationStatus }) {
         </div>
         <SaveNotice save={save} />
         {failed && <Alert color="red" title={failed.title} role="alert">{explain(failed.error)}</Alert>}
+        <RaisePriority settings={settings} />
       </Stack>
       <Checked
         shown={shown} automatic={enabled}

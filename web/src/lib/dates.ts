@@ -8,6 +8,9 @@ export function formatDate(date: string): string {
   return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(utc(date))
 }
 
+/** "1 day" or "30 days". */
+export const daysText = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
+
 export function formatInstant(instant: string, timeZone: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(instant))
 }

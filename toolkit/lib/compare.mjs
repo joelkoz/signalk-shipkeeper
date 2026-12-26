@@ -5,7 +5,7 @@
 // `source` holds the proposed values and `dest` the records that would change.
 // `sourceBase` and `destBase` are the same two sides when they last agreed. All
 // four use the destination's identifiers.
-import { GROUPS, LABELS, SERVICE_GROUPS, SETTINGS, TERM_GROUPS, inheritedParts, references, setDifference, setUnion, targetType, usableFixedDate, withoutLeftovers } from './model.mjs'
+import { GROUPS, LABELS, SERVICE_GROUPS, SETTINGS, TERM_GROUPS, has, inheritedParts, references, setDifference, setUnion, targetType, usableFixedDate, withoutLeftovers } from './model.mjs'
 import { shapeProblem, takesValue } from './shapes.mjs'
 import { allRecords, nameOf } from './dataset.mjs'
 import { say } from './units.mjs'
@@ -356,6 +356,8 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
       if (proposed === undefined || actual === undefined || skip.has(group)) continue
       // Work that completed an occurrence keeps the date of that occurrence.
       if (group === 'fixedDate' && !current.info.backfilled) continue
+      // Wanted as high, and raised to that already.
+      if (group === 'priority' && has(current, group, proposed)) proposed = actual
       let s = was(sourceBase, type, id, group) ?? spec.fallback
       let d = was(destBase, type, id, group) ?? spec.fallback
       if (type === 'shipkeeperDefinitions' && SETTINGS.includes(group)) {

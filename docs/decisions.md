@@ -25,7 +25,7 @@ Two answers changed later in the interview. D45 brought MCP into the first relea
 | D74–D79 | Exports and privacy |
 | D80–D99 | Settled during implementation |
 | D100–D111 | Searching, notes and links on equipment, and MCP for agents |
-| D112–D124 | Texts with versions, incidents, sections that close, optional wiring records, names beside IDs, counts that say what they leave out, corrections of finished work, the roots of the task list, and automatic tasks in Settings |
+| D112–D125 | Texts with versions, incidents, sections that close, optional wiring records, names beside IDs, counts that say what they leave out, corrections of finished work, the roots of the task list, automatic tasks in Settings, and raising the priority of overdue work |
 
 ## D01 · Server-connected clients (accepted)
 
@@ -472,6 +472,8 @@ Amended by the owner on December 20, 2026: a change to the wording alone, with t
 **From the interview.** Keep all three independent. Category describes the kind of work, severity describes the consequences of the problem and priority describes how urgently the owner wants it addressed.
 
 **Decision.** Keep category, severity and priority as independent task fields.
+
+One exception was added on December 26, 2026: a run raises the priority of serious scheduled work that has been overdue for too long. See [D125](#d125--raising-the-priority-of-overdue-work-accepted).
 
 ## D40 · Fixed classification values (accepted)
 
@@ -1063,6 +1065,8 @@ A leaking prop shaft is major: fine for a day trip near home, where a tow is clo
 
 One scale can't cover every kind of trip. Marking which trips a task blocks stays outside v1 (D39).
 
+Since December 26, 2026 the explanation of priority has a sentence about the one case in which ShipKeeper changes it (D125).
+
 ## D91 · Headings that stay in view (accepted)
 
 Settled with the owner on December 22, 2026. In a long list the heading, the **Add** button, the search box and the filters scrolled away with the entries. Now [only the entries scroll](webapp.md#list-and-details-d82), beside a record and on a tablet that shows the list by itself, and the rest stays where it is. Dashboard, Upcoming and Settings have no list beside a record, so there the page scrolls under its heading.
@@ -1364,7 +1368,7 @@ A would turn a guess into something that reads like the owner's judgment, and a 
 - **After that, the agent offers to set the priority.** All but one of the tasks had `normal`, which nobody had chosen, so a list that starts with the highest priority (D59) did not put the serious work first. The offer is `high` for the open tasks that are critical or major. The owner can choose another rule or none, and hears which priorities somebody had already set.
 - **The priority of schedules is a question of its own.** It is only what new tasks start with. The owner first took that question for one about the open tasks, and more than half of the schedules became `high`. The agent now explains the difference and suggests `high` for the critical schedules only, because a scheduled task already says when it is due.
 
-Severity and priority stay independent (D39). ShipKeeper never sets one from the other, and work that is added later gets neither from this.
+Severity and priority stay independent (D39). Work that is added later gets neither from this. ShipKeeper sets one from the other in a single case, which the owner decided later the same day: overdue scheduled work that is critical or major goes from `normal` to `high` by itself (D125). That is one more reason to suggest `high` for the critical schedules only.
 
 ## D108 · The search over everything looks inside text files (accepted)
 
@@ -1773,6 +1777,33 @@ The rest was chosen while building it:
 - **How long runs are kept is in Past runs,** above the list. The section shows the newest 10, and more only with a button, because other settings come after it. Nothing but the number of runs is read while it is closed.
 - **A link to the past runs opens the section and goes there,** such as **See past runs** in the warning. The address of the old page leads to Settings.
 
+## D125 · Raising the priority of overdue work (accepted)
+
+Asked for by the owner on December 26, 2026: "one feature I think MAY be beneficial is to automatically escalate a Task that is over due from "Normal" to "High" if its Severity is "Major" or "Critical", and it is overdue by more than X days." It belongs to the nightly run and to **Run now**, with a setting that starts at 30 days.
+
+**Question.** Does ShipKeeper ever change the priority of a task by itself?
+
+- A. Never. Priority is the owner's choice alone (D39, D90). (until now)
+- **B. In one case: serious scheduled work that stays overdue goes from normal to high.** (chosen)
+
+The task list starts with the highest priority (D59), and nearly every scheduled task is `normal`, because nobody chose anything else (D107). Work that could stop the boat then stays among the nuisances, however long it has been overdue.
+
+**Decision.** A run raises a task from `normal` to `high` if all of this is true: it is open, it comes from a schedule, its own severity is `major` or `critical`, and it has been overdue for more than the days in the setting. Every other task is left alone: one-off tasks, those with a low, high or urgent priority, and those with a lower severity or none. The priority of the schedule never changes, so the next task starts at `normal` again.
+
+The rest was settled during implementation:
+
+- **The days count from when the task became overdue or from when it was created, whichever is later.** The nightly run creates a task on the day it is due, so both are usually the same day. They differ when automatic tasks are first turned on for a boat with a backlog. Counted from the due date alone, dozens of tasks would be `high` in their first minute, and the label would say nothing.
+- **The day it became overdue is its due date, or the day of the first reading over its due point.** That is not the day of the latest reading, and an old reading that already shows it counts. Readings count with the total they have now, so one that was recalibrated since doesn't mislead. If a task has both a date and a meter, the earlier of the two counts. What is only due is not raised. That includes work that the owner called due now, which has no date to be late for.
+- **It happens in every run over the whole boat:** at night, in a retry, at the startup that makes up for a missed night, when automatic tasks are turned on, and with **Run now**, also while they are off. It does not when a single reading or change evaluates a few schedules.
+- **Each task is raised once.** If the owner sets it back to `normal`, no later run raises it again. The task has a mark for that, which stays for good.
+- **A task that waits for a review is not raised.** Past service was entered that may already cover it, and nothing automatic happens to its schedule until someone decides (D25). The next run after that does it.
+- **A task that a run brings back from the forecast is raised by the next one.** Each schedule has one outcome in a run.
+- **The setting is for the whole boat,** 30 days at first and 1 or more. An empty field is never. A typed 0 is refused and not turned into 1, because it could be meant as never. Tasks that were raised before stay as they are when it changes.
+- **ShipKeeper says that it did it.** Preview and the results of a run have a group for it, past runs count it, and the page of the task says when and why, until someone chooses another priority. A run that only raises priorities did something, so it does not say **no new tasks**.
+- **The webapp still asks before a run only if that creates tasks** (D124). The question before turning automatic tasks on counts what will be raised as well.
+- **For the setup toolkit a raised task still has the owner's `normal`.** Nobody edited it, so a later round neither sets it back nor asks about it. A copy of the boat in the sandbox shows `normal`, and any other priority that the owner sets there goes aboard. Like the other settings, the number of days is not transferred. A copy of the data folder keeps both, the number and the marks.
+- **Schema version 9** adds the setting, the mark and the new outcome. Everything else in the records stays as it was.
+
 ## Review status
 
-The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity and then set the priority, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as a place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, D116 says what an agent may write about them without asking, D117 previews texts and images on the page of their document, D118 lets the sections that list records be closed and leaves the retired subcomponents of a unit out until asked, D119 makes sure that nothing assumes the owner has wiring records, D120 names what the IDs in a record stand for and gives all notes of an incident at once, D121 has counts and totals say what they leave out, D122 lets the owner correct what finished work was for, D123 puts scheduled and one-off tasks under roots of their own, and D124 brings automatic tasks back to the Settings page and lets Run Now work while they are off. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.
+The product interview closed at D79. D80 and D81 settle two gaps found when implementation started. D82 and D83 change the webapp's layout after the owner tried it. D84 and D85, with the amendment to D17, link meters to equipment and list schedules by rule. D86 and D87 make tasks ask for meter readings, and D88 fills in what Signal K shows. D89 brings the documents of tasks to the equipment, and D90 says what severity and priority mean. D91 keeps the headings in view, D92 moves the theme to Settings and makes Dark the default, D93 lets a document link to records and show uploaded images, D94 replaces the pages of every list, D95 shows PDFs in the app, D96 filters the documents by type, D97 shows steps under their job in History, D98 says who a document is from, D99 shows check boxes in History only while services are picked for an export, D100 makes every search work by word, D101 shortens the MCP tool list, D102 sends lists over MCP in pages of short rows, D103 adds one search over everything and an overview of one unit, D104 reads the text of stored documents, D105 keeps only the everyday tools in the MCP tool list, D106 lists work by system and location, D107 has agents help the owner assess severity and then set the priority, D108 searches inside text files, D109 shows pictures to an agent, D110 adds notes and links to equipment, D111 finds units by their links and names signalk-wiring as a place to trace a circuit, D112 keeps every version of a text that can be edited, D113 lets a Markdown document be edited unless it is read only, D114 chooses the editor, D115 adds incidents, D116 says what an agent may write about them without asking, D117 previews texts and images on the page of their document, D118 lets the sections that list records be closed and leaves the retired subcomponents of a unit out until asked, D119 makes sure that nothing assumes the owner has wiring records, D120 names what the IDs in a record stand for and gives all notes of an incident at once, D121 has counts and totals say what they leave out, D122 lets the owner correct what finished work was for, D123 puts scheduled and one-off tasks under roots of their own, D124 brings automatic tasks back to the Settings page and lets Run Now work while they are off, and D125 raises the priority of serious scheduled work that stays overdue. Each [acceptance scenario](../REQUIREMENTS.md#acceptance-scenarios) identifies the decisions it exercises. The [boundary cases](../REQUIREMENTS.md#boundary-cases) cover what falls between them.

@@ -112,6 +112,7 @@ const MANAGED = [
   'occurrenceId',
   'followUpOfTaskId',
   'state',
+  'priorityRaised',
   'backfilled',
   'completion',
   'cancellation'
@@ -160,6 +161,7 @@ export class Tasks {
       category: row.category as Category | null,
       severity: row.severity as Severity | null,
       priority: row.priority as Priority,
+      priorityRaised: row.raised_after === null ? null : { at: row.raised_at as string, afterDays: row.raised_after as number },
       assigneeId: row.assignee_id as string | null,
       notes: row.notes as string | null,
       due: parse<DuePoints>(row.due),
@@ -275,7 +277,7 @@ export class Tasks {
     this.core.db.run(
       `UPDATE tasks SET title = ?, description = ?, target_kind = ?, target_component_id = ?, target_system_id = ?,
        target_location_id = ?, parent_id = ?, category = ?, severity = ?, priority = ?, assignee_id = ?, notes = ?, due = ?,
-       reading_meter_id = ? WHERE id = ?`,
+       reading_meter_id = ?, raised_after = CASE WHEN priority = ? THEN raised_after END WHERE id = ?`,
       requireText(keep('title'), 'title'),
       text(keep('description')),
       ...targetColumns(target),
@@ -287,6 +289,8 @@ export class Tasks {
       text(keep('notes')),
       due && JSON.stringify(due),
       keep('readingMeterId'),
+      // Someone's own choice is not shown as raised, and a run leaves it alone (D125).
+      keep('priority'),
       id
     )
     if (parent) this.core.touch('shipkeeperTasks', parent)

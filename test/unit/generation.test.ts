@@ -144,6 +144,7 @@ describe('settings', () => {
       installationId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       enabled: false,
       retentionDays: 30,
+      raisePriorityAfterDays: 30,
       serverTimeZone: 'America/New_York',
       vesselDate: '2027-01-01',
       nightlyTime: '00:05',
@@ -461,6 +462,40 @@ describe('retries', () => {
     expect(generation.runs().items.some((r) => r.outcome === 'running')).toBe(false)
     timers.advanceTo('2027-01-02T12:00:00Z')
     expect(retries().length - before).toBe(remaining)
+  })
+})
+
+describe('raising priorities (D125)', () => {
+  /** With how many days the schedules were evaluated since the last look, for each kind of run. */
+  const given = () => stub.evaluate.mock.calls.splice(0).map(([, , days]: unknown[]) => days ?? null)
+
+  it('happens in every run over the whole vessel, and in no other', async () => {
+    core.write(() =>
+      db.run("INSERT INTO meters (id, display_name, component_id, quantity_kind, unit, source_mode) VALUES ('m', 'Hours', ?, 'runtime', 's', 'manual')", unitFor(db))
+    )
+    define('a', 'm')
+    await generation.runNow()
+    expect(given()).toEqual([30])
+    generation.preview()
+    expect(given()).toEqual([30])
+    await enable()
+    expect(given()).toEqual([30])
+    generation.meterChanged('m')
+    generation.evaluateDefinitions(['a'], 'change')
+    expect(given()).toEqual([null, null])
+    restart()
+    expect(given()).toEqual([30])
+    fail('a')
+    timers.advanceTo('2027-01-02T00:05:00Z')
+    expect(given()).toEqual([30])
+    recover()
+    timers.advanceTo('2027-01-02T00:20:00Z')
+    expect(given()).toEqual([30])
+    expect(history().slice(-2)).toEqual(['00:05 nightly failed', '00:20 retry succeeded'])
+    await generation.updateSettings({ expectedRevision: generation.settings().revision, raisePriorityAfterDays: null })
+    expect(given()).toEqual([])
+    timers.advanceTo('2027-01-03T00:05:00Z')
+    expect(given()).toEqual([null])
   })
 })
 

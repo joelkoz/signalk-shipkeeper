@@ -292,7 +292,9 @@ Put a small (i) beside the label wherever either one is shown with a label or ed
 | Minor | A nuisance, but it wouldn't change your plans. |
 | Cosmetic | Only affects how it looks. |
 
-Priority asks "How soon do you want to do it?" It is the owner's choice, whatever the severity. A major problem can wait while the boat is laid up.
+Priority asks "How soon do you want to do it?" It is the owner's choice, whatever the severity. A major problem can wait while the boat is laid up. The explanation ends with the one exception (D125): a scheduled task that is critical or major and long overdue goes from Normal to High, once.
+
+On the page of a task that was raised, a line below the priority says that ShipKeeper did it, on which day, and after how many days. It goes as soon as someone chooses another priority, and does not come back if they choose High later. A task can be raised while its form is open. What was typed stays, and the form asks first, as for any change from elsewhere.
 
 ## Saved task filters (D60)
 
@@ -457,11 +459,13 @@ If the server date changes during editing, preserve the selected service date an
 
 ## Automatic tasks in Settings (D124)
 
-Settings has, in this order, **Appearance**, **Automatic tasks**, **Past runs**, **AI agents (MCP)** and **About**. Automatic tasks has the warning about a failure (D72), the switch with what it does, the last successful check, **Preview** and **Run now**. There is no other page for it. Its old address, `#/settings/generation`, leads to Settings.
+Settings has, in this order, **Appearance**, **Automatic tasks**, **Past runs**, **AI agents (MCP)** and **About**. Automatic tasks has the warning about a failure (D72), the switch with what it does, the last successful check, **Preview**, **Run now** and **Raise the priority of overdue tasks** (D125). There is no other page for it. Its old address, `#/settings/generation`, leads to Settings.
 
 What a preview found, and what a run did, opens in a dialog that is titled **Preview** or **Result**. So does the run that turning the switch on starts. On a phone the dialog fills the screen. It scrolls inside, closes with Escape and its button, and gives the focus back to what opened it. Its links lead to schedules and tasks, and Back from there returns to Settings.
 
 **Past runs** starts closed, and the browser remembers when someone opened it (D118). While it is closed only the number of runs is read. **See past runs** on the dashboard, and the way up from a run that was opened from a bookmark, lead to `#/settings?show=runs`, which opens the section and scrolls to it. Whoever looked at a run and goes back finds Settings as they left it.
+
+**Raise the priority of overdue tasks** takes a number of days, and is saved like how long runs are kept. An empty field shows **Never**. Refuse 0 with a message beside the field, and never turn it into 1. Say in one sentence which tasks it is about. An account that may only read sees the number.
 
 ## Nightly reconciliation (D69)
 
@@ -477,7 +481,7 @@ Say that Run Now reads the meters connected to Signal K first. While it does, wh
 
 Turning automatic tasks on reads the meters twice, in the same way and with the same message. It first reads them before counting, so that the confirmation shows what the run will do, and says there if some are missing. After **Turn on** it reads them again, since the question may have been open for a while, and shows the result of the run. If the request to read the meters fails, say that automatic tasks are still off. Someone who leaves before the question appears is told that automatic tasks are still off, and is not asked elsewhere. Someone who leaves after it gets a brief message with the outcome.
 
-Show the evaluation time and distinguish proposed actions from committed results. Group tasks by create, reactivate or reuse. Show future forecasts and skipped definitions with reasons. Link to affected definitions and existing tasks. A preview must leave the last actual run summary intact.
+Show the evaluation time and distinguish proposed actions from committed results. Group tasks by create, reactivate, raise to High (D125) or reuse. Show future forecasts and skipped definitions with reasons. Link to affected definitions and existing tasks. A preview must leave the last actual run summary intact.
 
 ### Manual reconciliation acceptance
 
@@ -485,7 +489,7 @@ With generation enabled, preview a due service before the nightly run. Record th
 
 ## Reconciliation history (D71)
 
-In **Past runs** in Settings (D124), show the vessel-wide retention period in days. Below it, list actual runs newest first with their trigger, time, outcome and task counts. Show the newest 10 at first, and more with **Show more**. Open a run to inspect the tasks affected, skipped definitions and reasons, and any errors. Distinguish a successful run with no work due from a failed run.
+In **Past runs** in Settings (D124), show the vessel-wide retention period in days. Below it, list actual runs newest first with their trigger, time, outcome and task counts. Show the newest 10 at first, and more with **Show more**. Open a run to inspect the tasks affected, skipped definitions and reasons, and any errors. Distinguish a successful run with no work due from a failed run. One that only raised priorities is **Succeeded**, without **no new tasks**.
 
 When shortening retention, explain that older summaries will expire and that service history is unaffected. Keep the last successful evaluation time visible even if the associated summary has expired.
 

@@ -56,6 +56,24 @@ describe('comparing one value', () => {
     if (conflicts) expect(result.conflicts[0]).toMatchObject({ original: 'A', vessel, sandbox })
   })
 
+  it("D125: takes a priority that ShipKeeper raised for nobody's edit, and for high if that is wanted", () => {
+    // Read as normal, and marked. See the parser of tasks in the model.
+    const job = (priority: string, raised = false) => {
+      const [type, id, values, info] = service('t', null, { priority, lifecycle: { state: 'pending' } })
+      return data(...ship, [type, id, values, { ...info, raised }])
+    }
+    const [normal, raised] = [job('normal'), job('normal', true)]
+    expect(three(normal, raised, normal)).toMatchObject({ changes: [], conflicts: [], kept: [] })
+    expect(three(normal, normal, raised)).toMatchObject({ changes: [], conflicts: [], kept: [] })
+    expect(three(normal, raised, job('high'))).toMatchObject({ changes: [], conflicts: [], kept: [] })
+    // Any other choice of the owner goes through, and nobody has to be asked.
+    expect(changed(three(normal, raised, job('urgent')))).toEqual({ t: { priority: 'urgent' } })
+    expect(changed(three(normal, raised, job('low')))).toEqual({ t: { priority: 'low' } })
+    // What someone aboard chose is still theirs.
+    expect(three(normal, job('high'), normal).kept).toMatchObject([{ group: 'priority', vessel: 'high' }])
+    expect(three(normal, job('low'), job('high')).conflicts).toHaveLength(1)
+  })
+
   it('merges edits to different values of one record', () => {
     const result = three(base, side('B'), data(...ship, unit('u', { serialNumber: 'A', installedOn: '2020-01-01' })))
     expect(changed(result)).toEqual({ u: { installedOn: '2020-01-01' } })

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { ATTEMPTS, ApiError, Uncertain } from './client.mjs'
 import { readRecord, readSchedulesOf, scheduleNames } from './dataset.mjs'
-import { GROUPS, LABELS, SERVICE_GROUPS, TERM_GROUPS, inheritedId, serviceUnderReview, setDifference, setUnion, targetType } from './model.mjs'
+import { GROUPS, LABELS, SERVICE_GROUPS, TERM_GROUPS, has, inheritedId, serviceUnderReview, setDifference, setUnion, targetType } from './model.mjs'
 import { enteredByHand, recordKey } from './compare.mjs'
 import { stopgaps } from './engine.mjs'
 import { ToolkitError, digestFile, pick, same } from './util.mjs'
@@ -376,7 +376,7 @@ export class Executor {
     if (!unchanged) throw changedSince(step, this.client)
   }
   #holds(type, record, values) {
-    return Object.entries(values).every(([g, v]) => v === undefined || same(record.values[g], this.#local(type, g, v)))
+    return Object.entries(values).every(([g, v]) => v === undefined || has(record, g, this.#local(type, g, v)))
   }
   /** A planned value with the IDs this copy of the records uses. */
   #local(type, group, v) {
@@ -388,7 +388,7 @@ export class Executor {
   /** Checks what was stored, as long as nobody has changed the record since. */
   #confirm(step, type, record, values) {
     if (!this.#isOurs(record)) return
-    const wrong = Object.entries(values).filter(([g, v]) => v !== undefined && !same(record?.values[g], this.#local(type, g, v)))
+    const wrong = Object.entries(values).filter(([g, v]) => v !== undefined && !(record && has(record, g, this.#local(type, g, v))))
     if (wrong.length) {
       throw new ToolkitError(`${step.label}: the server stored ${wrong.map(([g]) => GROUPS[type][g].label).join(', ')} differently from what was sent`)
     }

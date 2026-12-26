@@ -1,6 +1,7 @@
 import type { GenerationRun, GenerationStatus } from '../../api/types'
+import { PRIORITY } from '../../lib/words'
 
-type Counts = Pick<GenerationRun, 'createdCount' | 'reactivatedCount' | 'reusedCount' | 'forecastCount' | 'skippedCount' | 'failedCount'>
+type Counts = Pick<GenerationRun, 'createdCount' | 'reactivatedCount' | 'raisedCount' | 'reusedCount' | 'forecastCount' | 'skippedCount' | 'failedCount'>
 
 /** While Run now, or turning automatic tasks on, is under way. Either waits up to 20 seconds for the meters (D70). */
 export const READING = 'Reading the meters connected to Signal K, then checking every schedule. This can take up to 20 seconds.'
@@ -8,11 +9,14 @@ export const READING = 'Reading the meters connected to Signal K, then checking 
 export const pendingText = (automatic: boolean) =>
   `Some meters have not been read yet, so their last known readings were used, if any. ${automatic ? 'Their schedules are checked again if a new reading arrives.' : 'If one is still being read, its schedules are checked when it answers. For any other, choose Run now again once it has a reading.'}`
 
-/** What a run would add to the task list, as the start of a sentence. */
-export function dueText({ createdCount: made, reactivatedCount: back }: Pick<Counts, 'createdCount' | 'reactivatedCount'>): string {
+/** What a run would change in the task list, as the start of a sentence. */
+export function dueText({ createdCount: made, reactivatedCount: back, raisedCount: raised }: Pick<Counts, 'createdCount' | 'reactivatedCount' | 'raisedCount'>): string {
   const tasks = (n: number, one: string, more: string) => `${n} ${n === 1 ? `task ${one}` : `tasks ${more}`}`
-  const parts = [made > 0 && `${tasks(made, 'is', 'are')} created now`, back > 0 && `${tasks(back, 'comes', 'come')} back to the task list`]
-  return parts.filter(Boolean).join(' and ') || 'No tasks are due now'
+  const parts = [
+    made > 0 && `${tasks(made, 'is', 'are')} created now`, back > 0 && `${tasks(back, 'comes', 'come')} back to the task list`,
+    raised > 0 && `${tasks(raised, 'is', 'are')} raised to ${PRIORITY.high}`
+  ].filter(Boolean)
+  return [parts.slice(0, -1).join(', '), ...parts.slice(-1)].filter(Boolean).join(' and ') || 'No tasks are due now'
 }
 
 /** What happens next after a failure, such as "Retry 2 of 3 at 12:35 AM." Null when that is only the next check (D73). */
@@ -35,12 +39,12 @@ export function outcomeText(run: Pick<GenerationRun, 'outcome'> & Counts): strin
   if (run.outcome === 'running') return 'Running'
   if (run.outcome === 'failed') return 'Failed'
   if (run.outcome === 'partial') return 'Partly failed'
-  return run.createdCount + run.reactivatedCount ? 'Succeeded' : 'Succeeded, no new tasks'
+  return run.createdCount + run.reactivatedCount + run.raisedCount ? 'Succeeded' : 'Succeeded, no new tasks'
 }
 /** "2 created · 1 already on the list · 3 skipped". Leaves out what did not happen. */
 export function countsText(c: Counts): string {
   const parts: [number, string][] = [
-    [c.createdCount, 'created'], [c.reactivatedCount, 'brought back'], [c.reusedCount, 'already a task'], [c.forecastCount, 'not due yet'],
+    [c.createdCount, 'created'], [c.reactivatedCount, 'brought back'], [c.raisedCount, `raised to ${PRIORITY.high}`], [c.reusedCount, 'already a task'], [c.forecastCount, 'not due yet'],
     [c.skippedCount, 'skipped'], [c.failedCount, 'failed']
   ]
   return parts.filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(' · ') || 'No active schedules'
