@@ -34,6 +34,8 @@ Papers show what broke or was paid for. They leave out whatever has worked quiet
 
 For each system, say what you have and what a boat like this usually has besides, and ask what else is aboard. Rough answers are fine, and the owner can skip a system. But an empty system is no answer. If the owner asks you to add a system, ask what is in it.
 
+**Enter a unit only when you know what it is.** “We have all of that” confirms your list, but not what is on it. Ask which of two it is, such as a stove or a grill, and how many there are. A unit called “Stove or Grill” helps nobody. What the owner can't say now goes into one task to look up aboard, and the unit is entered after that.
+
 ## Asking well
 
 - **Look it up first.** The answer may be in the papers or messages.

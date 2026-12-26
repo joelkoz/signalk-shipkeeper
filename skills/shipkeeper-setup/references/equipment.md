@@ -47,6 +47,8 @@ An hour reading in a survey was true on that date. It is not today's reading and
 
 ## Equipment that has been replaced
 
+Enter a unit that is gone if something is recorded about it besides its replacement: another service, an incident, a note or a serial number. If there is nothing else, the new unit is enough, and the service says what was replaced. Do it the same way for all units.
+
 To keep the history of a unit that is gone, register it, enter its service, then call `retire_component` with the `replacement`. First call `review_retirement` for the parts and open work you have to decide on. Give `removedOn` only if the date is known. Its notes stay with it. The review lists its links: ask which of them hold for the new unit, and send those as `replacement.links`. A link that says where the unit is, such as its device in the wiring records, often still holds when the new one takes the same place. If `linksNotTaken` in the result names one that does, add it to the new unit.
 
 If you registered something by mistake, use `remove_record` instead.

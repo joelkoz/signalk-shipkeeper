@@ -8,7 +8,8 @@ Decide this for everything that a paper, a message or the owner tells you, befor
 | It's known what has to be done | A task |
 | Something went wrong, and nobody knows the cause or the fix yet | An open incident, plus a task if there's a next step |
 | Something went wrong and was solved, but it took some working out, came back or was serious | A closed incident, linked to the repairs |
-| A simple fault fixed in one go | Just the service |
+| A fault was put right, but nobody knows why it happened, such as a seized part that was freed | An incident that is `watching`, linked to the repair |
+| A simple fault with a known cause, fixed in one go | Just the service |
 | Someone found or reported a problem, but did no work | Never a finished service: an incident or a task |
 | A paid visit that didn't solve it | A service for the visit, plus an open incident |
 
