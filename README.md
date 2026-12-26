@@ -109,7 +109,7 @@ http://<your server>:3000/plugins/signalk-shipkeeper/mcp
 
 If security is on, the agent needs a Signal K access token. Without one, the server only answers `Unauthorized`.
 
-1. Ask the agent to request access from your Signal K server. [docs/ai-setup.md](docs/ai-setup.md#2-get-an-access-token) tells it how.
+1. Ask the agent to request access from your Signal K server. [docs/ai-setup.md](https://github.com/joelkoz/signalk-shipkeeper/blob/main/docs/ai-setup.md#2-get-an-access-token) tells it how.
 2. In the Signal K admin page, open **Security → Access Requests** and approve it. **Read Only** is enough to look things up. With **Read/Write** it can also record work.
 3. The agent sends the token with every request, in the header `Authorization: Bearer <token>`. In Claude Code, for example:
 
@@ -139,10 +139,10 @@ ShipKeeper keeps its database and uploaded files in its own folder under `plugin
 
 ## For developers
 
-The REST API is described in [docs/reference/rest.md](docs/reference/rest.md) and the MCP tools in [docs/reference/mcp.md](docs/reference/mcp.md). See [AGENTS.md](AGENTS.md) to work on ShipKeeper itself.
+The REST API is described in [docs/reference/rest.md](https://github.com/joelkoz/signalk-shipkeeper/blob/main/docs/reference/rest.md) and the MCP tools in [docs/reference/mcp.md](https://github.com/joelkoz/signalk-shipkeeper/blob/main/docs/reference/mcp.md). See [AGENTS.md](https://github.com/joelkoz/signalk-shipkeeper/blob/main/AGENTS.md) to work on ShipKeeper itself.
 
 ## License
 
-Apache-2.0. The PDF export includes the DejaVu fonts, under [their own license](fonts/LICENSE.txt).
+Apache-2.0. The PDF export includes the DejaVu fonts, under [their own license](https://github.com/joelkoz/signalk-shipkeeper/blob/main/fonts/LICENSE.txt).
 
 The package also has parts of PDF.js (Apache-2.0) to read PDFs, and the picture decoders of Squoosh as packaged by jSquash (Apache-2.0), with libjpeg-turbo and MozJPEG (IJG, BSD and zlib licenses) and libwebp (BSD) inside them. Their licenses are beside them in `dist/files`. This software is based in part on the work of the Independent JPEG Group.
