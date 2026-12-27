@@ -26,6 +26,23 @@ An agent that looks something up in ShipKeeper reads the text of a PDF. On a pag
 
 If there is no tool for it, upload the paper as it is and tell the owner which ones can't be searched.
 
+## The owner's own notes
+
+Owners keep files such as “Boat facts” or “How-tos”, with one line about the windlass and the next about waxing. Uploaded whole, such a file is seldom found by someone who looks at the windlass. Split it by subject, and put each piece where it will be looked for:
+
+| What it is | Where it goes |
+|---|---|
+| About one unit: steps, tools, settings, sizes | The `notes` of that unit. Add to what is there, because a write replaces the whole text. |
+| How to do a job that comes back, such as waxing | The description of its schedule |
+| A reading or a check with a date | The history, as an inspection. Engine hours go on the meter. |
+| Something broken or still to do | A task or an incident, as in `incidents.md`, after asking whether it is still open |
+| One subject that is used as a whole: a checklist, a parts list, a table of trips | A document of its own, linked to the model or job it is for, if there is one |
+
+- **Don't split what is used together.** A checklist for leaving the dock stays one document, though it names ten units.
+- **Keep the date of the note** if it has one, and ask about what may have changed. A size taken for a unit that was replaced belongs to the old one.
+- **Say what fits nowhere,** and ask the owner where they would look for it.
+- **Show the owner where each piece went.** If the collected file is in ShipKeeper already, ask before you delete it there. Leave the owner's own copy alone.
+
 ## What a survey found
 
 A survey also lists faults to correct, and dates for the life raft, EPIRB battery, fire extinguishers and flares.

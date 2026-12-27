@@ -32,6 +32,7 @@ A unit has `notes` for what the next person should know about it. When you go th
 - **Settings:** charge voltages, a pressure switch, a thermostat, a jumper.
 - **Normal values:** the temperature under way, the pressure at idle, the current that a pump draws.
 - **Quirks:** a noise that means nothing, a valve that turns the other way, where the reset button is.
+- **How-to and sizes:** the steps to reach a hidden menu, the tools a repair takes, the size of a cutout, the bulb that fits.
 
 Write what the owner says, with its unit of measure, and who said it if that matters. What a manual says about every unit of a model belongs in the manual and not here. A fault doesn't belong here either, nor what was done about it: `incidents.md` says where those go. Leave codes and key locations out, as everywhere.
 
