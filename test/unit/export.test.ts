@@ -144,10 +144,11 @@ describe('reports (D74)', () => {
     expect(text).not.toContain('Secret')
     const table = (await run({ ...some })).toString()
     expect(parseCsv(table).map((r) => r['Part of a job with a cost'])).toEqual(['yes, not in this file', 'yes, not in this file'])
-    expect(table).not.toMatch(/Secret|900/)
+    // The random ID of a service can have these digits in it, but never as a part of their own.
+    expect(table).not.toMatch(/Secret|\b900\b/)
 
     expect(previewExport(s, { format: 'pdf', ...some, exclude: ['costs'] })).not.toHaveProperty('sharedJobs')
-    expect(await pdfText(await run({ format: 'pdf', ...some, exclude: ['costs'] }))).not.toMatch(/Not included|900/)
+    expect(await pdfText(await run({ format: 'pdf', ...some, exclude: ['costs'] }))).not.toMatch(/Not included|\b900\b/)
     expect((await run({ ...some, exclude: ['costs'] })).toString()).not.toContain('Part of a job')
 
     // With the job in it, nothing is left out. A free job leaves nothing out either.

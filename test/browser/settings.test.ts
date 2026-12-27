@@ -335,8 +335,11 @@ it('D72, D73: keeps an unresolved failure in view with its retry, until a run su
   const page = await app.open('#/settings')
   let retry: object | null = { originRunId: failure.runId, attemptsUsed: 1, nextRetryAt: new Date(Date.now() + 900_000).toISOString(), nextAttempt: 2 }
   await page.route(`**${PLUGIN_BASE}/generation`, async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: { ...(await response.json()), failure, retry } })
+    // A reload ends a request that is still being answered.
+    try {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), failure, retry } })
+    } catch {}
   })
   await page.reload()
   const alert = page.getByRole('alert').filter({ hasText: 'Task generation failed' })
