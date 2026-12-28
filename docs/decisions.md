@@ -626,7 +626,7 @@ The owner identified the original purchase survey as an initial equipment source
 
 **Decision.** The owner selected B. Merge independent field changes automatically using the original pull as a baseline. Review divergent edits to the same field or coupled values. Validate dependencies and guard against concurrent edits at commit. See [field-level comparison](setup-toolkit.md#field-level-comparison-d51).
 
-## D52 · Dashboard landing page (accepted)
+## D52 · Dashboard landing page (accepted, amended)
 
 **Question.** What should the owner see first on opening ShipKeeper?
 
@@ -638,6 +638,8 @@ The owner identified the original purchase survey as an initial equipment source
 **From the interview.** Selecting a dashboard count opens the corresponding filtered list.
 
 **Decision.** The owner selected A. Open the dashboard by default. Link its summaries to matching filtered lists and individual records. See [webapp design](webapp.md).
+
+Amended by the owner on December 28, 2026, after using it with a full set of records. Several of the lists that matter most were out of sight without scrolling. The sections now have [columns of their own](webapp.md#dashboard-d52): what there is to do, with critical issues first; then incidents and recent activity; then what comes next, with the meters. In two columns the third goes under the second, and on a phone all are in one. Until then the two columns of a tablet were filled evenly, so a section could change its place with the length of the others.
 
 ## D53 · Adaptive layouts (accepted)
 

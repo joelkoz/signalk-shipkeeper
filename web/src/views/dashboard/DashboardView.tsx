@@ -57,18 +57,10 @@ export default function DashboardView() {
 function Sections({ data }: { data: Dashboard }) {
   const { conflicts, dueWithoutTask, uncertain, upcoming, recent, meters } = data
   const waiting = link('upcoming', { show: 'ready' })
+  // What to do, what went wrong and was done, and what is still to come. In two columns the last is under the second.
   return (
     <div className={classes.columns}>
       <div className={classes.column}>
-        <Incidents section={data.incidents} />
-        <Work
-          title="Overdue" section={data.overdue} href={link('work', { status: 'overdue' })} none="Nothing is overdue." noTask="No task is overdue." hideStatus
-          beyond={[{ count: dueWithoutTask.overdue, href: waiting, text: (n) => (n === 1 ? '1 overdue schedule has no task yet' : `${n} overdue schedules have no task yet`) }]}
-        />
-        <Work
-          title="Due now" section={data.due} href={link('work', { status: 'due' })} none="Nothing is due now." noTask="No task is due now." hideStatus
-          beyond={[{ count: dueWithoutTask.due, href: waiting, text: (n) => (n === 1 ? '1 schedule due now has no task yet' : `${n} schedules due now have no task yet`) }]}
-        />
         <Work
           title="Critical issues" section={data.critical} href={link('work', { severity: 'critical' })} none="No critical issues." noTask="No task is marked critical."
           beyond={[
@@ -77,13 +69,14 @@ function Sections({ data }: { data: Dashboard }) {
             { count: dueWithoutTask.unassessed, href: waiting, text: (n) => (n === 1 ? '1 due schedule has no severity yet' : `${n} due schedules have no severity yet`) }
           ]}
         />
-      </div>
-      <div className={classes.column}>
-        {conflicts.length > 0 && (
-          <Section title="Needs your decision" total={conflicts.length}>
-            <ConflictRows ids={conflicts} />
-          </Section>
-        )}
+        <Work
+          title="Overdue" section={data.overdue} href={link('work', { status: 'overdue' })} none="Nothing is overdue." noTask="No task is overdue." hideStatus
+          beyond={[{ count: dueWithoutTask.overdue, href: waiting, text: (n) => (n === 1 ? '1 overdue schedule has no task yet' : `${n} overdue schedules have no task yet`) }]}
+        />
+        <Work
+          title="Due now" section={data.due} href={link('work', { status: 'due' })} none="Nothing is due now." noTask="No task is due now." hideStatus
+          beyond={[{ count: dueWithoutTask.due, href: waiting, text: (n) => (n === 1 ? '1 schedule due now has no task yet' : `${n} schedules due now have no task yet`) }]}
+        />
         {dueWithoutTask.total > 0 && (
           <Section
             title="Due, with no task yet" total={dueWithoutTask.total} href={waiting}
@@ -91,6 +84,19 @@ function Sections({ data }: { data: Dashboard }) {
             about={dueWithoutTask.overdue > 0 && [`${dueWithoutTask.overdue} overdue`, dueWithoutTask.due > 0 && `${dueWithoutTask.due} due now`].filter(Boolean).join(' · ')}
           >
             {dueWithoutTask.items.map((i) => <ForecastRow key={i.forecast.definitionId} item={i} />)}
+          </Section>
+        )}
+      </div>
+      <div className={classes.column}>
+        <Incidents section={data.incidents} />
+        <Section title="Recent activity" href={link('history', { view: 'flat' })} none="No service has been recorded." total={recent.total}>
+          {recent.items.map((i) => <RecentRow key={i.task.id} item={i} />)}
+        </Section>
+      </div>
+      <div className={classes.column}>
+        {conflicts.length > 0 && (
+          <Section title="Needs your decision" total={conflicts.length}>
+            <ConflictRows ids={conflicts} />
           </Section>
         )}
         <Section title="Upcoming maintenance" total={upcoming.total} href={link('upcoming', { show: 'future' })} none="Nothing is scheduled ahead.">
@@ -101,11 +107,6 @@ function Sections({ data }: { data: Dashboard }) {
             {uncertain.items.map((i) => <ForecastRow key={i.forecast.definitionId} item={i} />)}
           </Section>
         )}
-      </div>
-      <div className={classes.column}>
-        <Section title="Recent activity" href={link('history', { view: 'flat' })} none="No service has been recorded." total={recent.total}>
-          {recent.items.map((i) => <RecentRow key={i.task.id} item={i} />)}
-        </Section>
         <Section title="Meters" total={meters.length} none="No meters.">
           {meters.map((m) => <MeterRow key={m.id} meter={m} />)}
         </Section>

@@ -38,13 +38,26 @@ Open the dashboard at the webapp root. Preserve direct links to records and filt
 
 | Section | Include | Selecting the heading opens |
 |---|---|---|
-| Incidents | Open ones, then those being watched (D115) | Incidents |
+| Critical issues | Pending tasks with critical severity, including those without a due point | Task list filtered by critical severity |
 | Overdue | Pending tasks past at least one known due point | Task list filtered to overdue tasks |
 | Due now | Pending tasks at a known threshold, excluding those already overdue on another threshold | Task list filtered to due now |
-| Critical issues | Pending tasks with critical severity, including those without a due point | Task list filtered by critical severity |
-| Upcoming maintenance | Next future occurrences, including advance tasks and work returned to forecast | Upcoming view with the same selection |
+| Due, with no task yet | Schedules that are due while no task was created for them. Only while there are any | Upcoming view filtered to what is ready |
+| Incidents | Open ones, then those being watched (D115) | Incidents |
 | Recent activity | Completions by service date, newest first, in the order of Flat in History. Undated ones come last. Show the service date | History in Flat, by service date |
+| Needs your decision | Schedules that a past service changes, to be reviewed. Only while there are any | |
+| Upcoming maintenance | Next future occurrences, including advance tasks and work returned to forecast | Upcoming view with the same selection |
+| Schedules missing information | Schedules whose next due point is unknown. Only while there are any | Upcoming view filtered to these |
 | Meter status | Latest observation per meter with source, time, freshness and unresolved decreases | That meter's page, under its equipment |
+
+They are in this order, in columns that each answer one question:
+
+| Column | Question | Sections |
+|---|---|---|
+| First | What is there to do? | Critical issues; Overdue; Due now; Due, with no task yet |
+| Second | What went wrong, and what was done? | Incidents; Recent activity |
+| Third | What comes next, and is what we know current? | Needs your decision; Upcoming maintenance; Schedules missing information; Meters |
+
+Where there is room for two columns, the third goes under the second. On a phone all are in one, first to last. A section keeps its column whatever the others hold, so that people find it in the same place.
 
 **Overdue**, **Due now** and **Critical issues** count tasks, so that each count matches the list it opens. Beneath the tasks, a link says what belongs to the same question without being such a task (D121). It leads there, and is left out when there is none:
 

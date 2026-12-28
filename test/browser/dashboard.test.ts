@@ -68,6 +68,39 @@ describe('D52: with work outstanding', () => {
     await page.context().close()
   })
 
+  // Everything there is to do comes first. The third column goes under the second, and never under a long first one.
+  const FIRST = ['Critical issues', 'Overdue', 'Due now', 'Due, with no task yet']
+  const SECOND = ['Incidents', 'Recent activity']
+  const THIRD = ['Needs your decision', 'Upcoming maintenance', 'Schedules missing information', 'Meters']
+  it.each<[string, number, string[][]]>([
+    ['one column on a phone', 390, [[...FIRST, ...SECOND, ...THIRD]]],
+    ['two columns on a tablet', 820, [FIRST, [...SECOND, ...THIRD]]],
+    ['three columns on a desktop', 1440, [FIRST, SECOND, THIRD]]
+  ])('has its lists in %s', async (_, width, columns) => {
+    const { create, day } = app.api
+    ids.unknown ??= await create('shipkeeperDefinitions', { target: { kind: 'vessel' }, ownProcedure: { title: 'Service the windlass', calendar: { kind: 'elapsed', interval: 1, unit: 'year' } } })
+    ids.incident ??= await create('shipkeeperIncidents', { title: 'Bilge alarm at night', startedOn: day(-1) })
+    const page = await app.open('#/more')
+    // What needs a decision takes much to set up, so one is added to the answer.
+    await page.route(/\/dashboard(\?|$)/, async (route) => {
+      const answer = await (await route.fetch()).json()
+      await route.fulfill({ json: { ...answer, conflicts: [ids.schedule] } })
+    })
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/`)
+    for (const title of columns.flat()) await block(page, title).waitFor()
+    const placed = await page.locator('main section[aria-labelledby], main [role=region]').evaluateAll((sections) =>
+      sections.map((s) => ({ title: s.querySelector('h2')!.textContent!, x: Math.round(s.getBoundingClientRect().x), y: s.getBoundingClientRect().y, bottom: s.getBoundingClientRect().bottom })))
+    const lefts = [...new Set(placed.map((s) => s.x))].sort((a, b) => a - b)
+    const found = lefts.map((x) => placed.filter((s) => s.x === x).sort((a, b) => a.y - b.y))
+    expect(found.map((c) => c.map((s) => columns.flat().find((title) => s.title.startsWith(title)) ?? s.title))).toEqual(columns)
+    // The columns start at the same height, and no list leaves a gap above it.
+    expect(new Set(found.map((c) => Math.round(c[0]!.y))).size).toBe(1)
+    for (const column of found) for (const [i, s] of column.entries()) if (i) expect(Math.round(s.y - column[i - 1]!.bottom)).toBe(16)
+    await shot(page, `dashboard-columns-${width}`, true)
+    await page.context().close()
+  })
+
   it('D22: follows another client without a reload', async () => {
     const { ok, read } = app.api
     const page = await app.open()
