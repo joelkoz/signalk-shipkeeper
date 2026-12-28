@@ -1,6 +1,6 @@
 {
   "name": "signalk-shipkeeper",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Plan boat maintenance, track outstanding work and keep the service history of every component aboard",
   "main": "dist/index.js",
   "bin": {
