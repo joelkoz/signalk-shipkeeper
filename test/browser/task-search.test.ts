@@ -266,7 +266,8 @@ describe('D60: saved filters and the search text', () => {
     }
     await found(page, 'other')
     await page.getByRole('button', { name: 'Pumps (changed)' }).waitFor()
-    expect([await box(page).inputValue(), searchOf(page)]).toEqual(['teak oil', 'teak oil'])
+    // The address follows once the typing has paused.
+    await settles(async () => [await box(page).inputValue(), searchOf(page)]).toEqual(['teak oil', 'teak oil'])
     await page.context().close()
   })
 
