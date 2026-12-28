@@ -92,7 +92,7 @@ A disposable installation can be used to review and rebuild a complete model. A 
 
 The owner used private scripts to populate a vessel’s wiring records, then proposed a reusable skill in [signalk-wiring PR #46](https://github.com/BoatHacks/signalk-wiring/pull/46) and [issue #45](https://github.com/BoatHacks/signalk-wiring/issues/45). The proof of concept describes local sandbox setup, repeatable population, gap reporting, owner review and API transfer. The author tested individual tools against sandboxes. The complete proposed workflow had not been tested end to end at submission.
 
-ShipKeeper v1 includes the [setup and update toolkit](setup-toolkit.md). For a populated vessel, pull the current records first and use the documented comparison and conflict workflow. The standard onboarding workflow uses direct writes in a disposable sandbox, then transfers the reviewed installation through the API. Ordinary direct MCP operations remain available independently of the toolkit. The sandbox has its own server. No additional listener is opened on the vessel server.
+ShipKeeper v1 includes the [setup and update toolkit](setup-toolkit.md). For a populated vessel, pull the current records first and use the documented comparison and conflict workflow. After the transfer, later changes are usually made on the vessel server (D50). The standard onboarding workflow uses direct writes in a disposable sandbox, then transfers the reviewed installation through the API. Ordinary direct MCP operations remain available independently of the toolkit. The sandbox has its own server. No additional listener is opened on the vessel server.
 
 ## End-to-end acceptance
 

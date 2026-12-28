@@ -16,7 +16,7 @@ Store the vessel input, interview notes, scans, invoices, attachments and run re
 4. **Review gaps and iterate.** Report incomplete equipment identification, conflicting evidence, duplicate candidates, missing baselines, unresolved meter bindings and broken document links. Give one line with the number of active schedules and open tasks without a severity, as something to ask the owner and not as an error (D107). Distinguish missing live telemetry in a sandbox from a missing meter definition. Revise the input and repeat. Preserve direct webapp edits on the reviewed instance. Detect conflicting edits before reseeding. Never silently treat an omitted input record as a deletion.
 5. **Review the actual installation.** Give the owner the sandbox webapp URL, counts by record type, changes since the last run and remaining gaps. The owner can edit the installation in the UI. Read the final transfer dataset from the reviewed sandbox so it includes those changes. Do not replay an older input file as the transfer. The plan therefore names what the last `populate` refused, held back or left out, and says if the input changed since. A document marked private stays in the workspace until the input lists it without that mark.
 6. **Transfer through the API.** Show the source, destination, compatibility, intended changes, attachment totals and conflicts in a dry run. Obtain the owner's go-ahead for this destination and dataset. If the reviewed data changes, refresh the plan. Transfer records, relationships and uploaded documents. Preserve external locators. Exclude credentials, sandbox settings, simulated readings and test data. Leave task generation off during initial installation.
-7. **Verify and hand over.** Read back the result. Verify links, service dates, readings, costs, forecast inputs and attachment contents as well as counts. Report any unresolved bindings or differences. After successful handoff, use the vessel server as the authoritative installation. Enable automatic generation only on explicit instruction under D36.
+7. **Verify and hand over.** Read back the result. Verify links, service dates, readings, costs, forecast inputs and attachment contents as well as counts. Report any unresolved bindings or differences. After successful handoff, use the vessel server as the authoritative installation. That usually finishes the setup: advise the owner to make later changes there (D50). Enable automatic generation only on explicit instruction under D36.
 
 ## Starting with a purchase survey
 
@@ -46,6 +46,8 @@ An incident (D115) is a record like any other, and each of its notes is one of i
 Record enough progress to resume an interrupted transfer against the same destination and reviewed input. On uncertain outcomes reconcile by identity before retrying. Never use counts alone to infer success or assume a partially populated target belongs to the current transfer. For a populated destination, use the round-trip workflow below.
 
 ## Updating an existing installation (D50)
+
+This is for a vessel that has records from before the setup, or for a major mistake that is found soon after it. It is not the common way to change a vessel that was set up with the toolkit: advise its owner to make later changes in the webapp aboard or with an agent over MCP.
 
 A round trip is an explicit pull, review and apply operation. The boat remains authoritative and usable throughout. There is no background replication between servers.
 

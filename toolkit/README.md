@@ -1,6 +1,6 @@
 # ShipKeeper setup toolkit
 
-Build your vessel's maintenance records in a private copy of ShipKeeper, look them over in the real webapp, then send them to the boat. The same tool updates a boat that already has records.
+Build your vessel's maintenance records in a private copy of ShipKeeper on your own computer, the **sandbox**. Look them over there in the real webapp, change what you like, and run the setup again as often as you need. Then send the records to the boat. Usually that is done once, and the setup has done its job.
 
 It is made for an owner working with an AI agent. The agent reads your surveys, manuals and invoices and fills in one file. You answer its questions and review the result. The interview itself is described in the setup skill, in [skills/shipkeeper-setup](../skills/shipkeeper-setup/SKILL.md).
 
@@ -51,9 +51,13 @@ Open the address it prints to see the example in the webapp. `shipkeeper-setup s
 7. `plan --to <address>` compares the sandbox with the boat and writes a plan you can read. It changes neither. It sends what the sandbox has, not `setup.json` itself. So it also names what the last `populate` refused, held back or left out, and says if you changed the file since.
 8. `apply --to <address> --plan <id> --confirm <installation>` carries out that plan, then checks the result. `plan` prints the exact command. Leave the sandbox running, so it can check that nothing changed since you approved.
 
-From then on the boat has the authoritative records. Turn on automatic task generation there when you are ready. The toolkit never does.
+That usually finishes the setup. From then on the boat has the authoritative records, and **later changes are best made there**: in the webapp, or with an AI agent over MCP. If you have only just started using ShipKeeper and find a major mistake, you can run the setup against the boat again. The next section says how.
 
-## Update a boat that has records
+Turn on automatic task generation aboard when you are ready. The toolkit never does.
+
+## If the boat already has records
+
+This is for a boat whose owner entered records in ShipKeeper before the setup, or for a major mistake that you find soon after it. It isn't the usual way to make changes later on: those are easier to make on the boat.
 
 1. `pull --from <address>` copies the records and files, and checks that the copy is complete.
 2. `sandbox rebuild`, then `populate --baseline`, loads that copy into an empty sandbox.
@@ -197,7 +201,7 @@ That certificate, and no other, is then accepted for the boat. If the toolkit la
 
 - **The connection dropped or the computer slept.** Run the same command again. It continues without entering anything twice. Until you do, `plan` and `verify` say that something was left over.
 - **The boat changed after you approved.** If it matters, nothing more is written and you get a new plan to review. The same goes for tasks or parts added to a unit you are retiring.
-- **`verify` says something changed aboard since.** Someone edited or removed what the plan wrote. The boat's version stands. If that was a mistake, make the change again in a new round.
+- **`verify` says something changed aboard since.** Someone edited or removed what the plan wrote. The boat's version stands. If that was a mistake, put it right aboard.
 - **Records of an earlier transfer are gone.** The crew may have deleted them, or someone restored a backup. Only you know, so the toolkit lists them and asks once, in `decisions.json` under `vessel/missing`. Choose `deleted` or `restored` and run the same command again.
 - **The boat was restored from an older backup.** Pull the boat, rebuild the sandbox, run `populate --baseline` and then `populate`. `setup.json` is then applied again in full. Edits you made only in the old sandbox have to be made again.
 - **`journal.jsonl` is damaged.** It records what was sent to the boat, so it can't be repaired by guessing. Rename it and start a new round with a pull.

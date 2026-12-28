@@ -392,7 +392,7 @@ A setup client must be able to rediscover its previous records and resume interr
 
 ## Setup and update toolkit (D49–D51)
 
-Ship the [setup toolkit](docs/setup-toolkit.md) in v1. The owner can iterate on a disposable local installation, inspect real records in the normal webapp, review gaps and transfer the reviewed result to the vessel through the public API. Treat the vessel installation as authoritative after handoff. Keep these utilities separate from production server operations and the automatic generation switch.
+Ship the [setup toolkit](docs/setup-toolkit.md) in v1. The owner can iterate on a disposable local installation, inspect real records in the normal webapp, review gaps and transfer the reviewed result to the vessel through the public API. Treat the vessel installation as authoritative after handoff. The guides advise the owner to rerun the setup against the sandbox as often as needed, and to make later changes aboard (D50). Keep these utilities separate from production server operations and the automatic generation switch.
 
 When available, use the purchase survey to seed the initial equipment list. Reconcile observations with later evidence and the owner’s account of changes since purchase. Follow the [survey workflow](docs/setup-toolkit.md#starting-with-a-purchase-survey).
 

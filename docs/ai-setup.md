@@ -36,8 +36,8 @@ Then call `GET <address>/signalk/v2/api/resources` with the token, and write in 
 
 There are two ways. Recommend one, say why in a sentence, and let the owner decide.
 
-- **Ashore first, with the setup toolkit.** You build the records in a private copy of ShipKeeper on this computer. The owner looks them over in the webapp, and nothing reaches the boat until they approve a plan. Recommend this for a first setup, for many documents or years of invoices, or when the boat's server is often out of reach. It needs macOS or Linux. On Windows, use the other way.
-- **Directly on the boat, over MCP.** You enter records on the boat's server as you go, and the owner checks them in the webapp there. Recommend this for adding to a boat that already has records, or for a small boat with few documents.
+- **Ashore first, with the setup toolkit.** You build the records in a private copy of ShipKeeper on this computer. The owner looks them over in the webapp, and nothing reaches the boat until they approve a plan. Recommend this for a first setup, for many documents or years of invoices, or when the boat's server is often out of reach. It needs macOS or Linux. On Windows, use the other way. The toolkit is meant for the setup: once the records are on the boat, changes are usually made there.
+- **Directly on the boat, over MCP.** You enter records on the boat's server as you go, and the owner checks them in the webapp there. Recommend this for changes after a setup, for adding to a boat that already has records, or for a small boat with few documents.
 
 Write the choice in the notes file.
 
@@ -52,6 +52,7 @@ Write the choice in the notes file.
 7. After each round of changes run `shipkeeper-setup validate` and `shipkeeper-setup populate`, and fix what they report. Run `shipkeeper-setup gaps` and ask the owner about what is missing, one question at a time. Severity comes last, in one list that the owner reviews, and after it the priority, as in the skill's `references/severity.md`.
 8. Ask the owner to look through the sandbox in the webapp, and to correct anything there. `populate` keeps their corrections.
 9. When they are happy, run `populate` once more. It should change nothing. Then run `shipkeeper-setup plan --to <address> --token-file ~/.config/shipkeeper-token`. Show the owner what the plan will do, in plain words. Run the `apply` command it prints only after the owner says yes to that plan.
+10. That usually finishes the setup. Tell the owner that later changes are best made on the boat: in the webapp, or with an agent over MCP, as in 4b. If they have only just started using ShipKeeper and find a major mistake, the setup can be run against the boat again, as under “If the boat already has records” in the toolkit's guide.
 
 ## 4b. Directly, over MCP
 

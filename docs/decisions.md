@@ -596,7 +596,7 @@ Target the TypeScript SDK v2 Skills extension. Package the setup workflow as a p
 
 **Decision.** Ship the sandbox, repeatable population, gap analysis, owner review and API transfer workflow in v1. Local utilities operate separately from the production plugin. Direct writes under D48 apply within the selected installation. The owner reviews the sandbox before transfer. See [setup toolkit](setup-toolkit.md).
 
-## D50 · Existing installations (accepted)
+## D50 · Existing installations (accepted, amended)
 
 **Question.** What if the owner wants to use the setup tools after entering equipment and history in the live installation?
 
@@ -607,6 +607,8 @@ Target the TypeScript SDK v2 Skills extension. Package the setup workflow as a p
 **From the interview.** The round trip needs conflict detection and resumable transfers.
 
 **Decision.** The owner selected C. Pull existing vessel data into a sandbox, enhance it there and transfer reviewed changes back with conflict detection. Preserve intervening vessel edits. See [update workflow](setup-toolkit.md).
+
+Amended by the owner on December 28, 2026: the owner is expected to look at the sandbox and change it, and the setup is run again against that as often as needed. Once it has been run against the vessel, it has usually done its job, and the guides advise making later changes in the webapp aboard or with an agent over MCP. This is advice and no limit. An owner who has only just started and finds a major mistake can run it against the vessel again, and so can one whose vessel has records from before the setup. Neither is the common case.
 
 ### Setup input · Purchase survey
 
