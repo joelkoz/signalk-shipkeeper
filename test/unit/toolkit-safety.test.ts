@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -288,6 +288,25 @@ describe('small traps', () => {
     const { prepareConfig } = await load('server-config')
     const { env } = prepareConfig({ dir: directory('config'), port: 3999, timeZone: 'Etc/UTC' })
     expect(env).toMatchObject({ SIGNALK_DISABLE_SERVER_UPDATES: '1', TZ: 'Etc/UTC' })
+  })
+  it('runs a sandbox with the ShipKeeper that the toolkit came with, also after an update that put it elsewhere', async () => {
+    const { packageRoot, prepareConfig } = await load('server-config')
+    const link = (dir: string) => join(dir, 'node_modules', 'signalk-shipkeeper')
+    const older = directory('older')
+    writeFileSync(join(older, 'kept.txt'), 'x')
+    for (const target of [older, join(older, 'gone')]) {
+      const dir = directory('config')
+      mkdirSync(join(dir, 'node_modules'))
+      symlinkSync(target, link(dir), 'dir')
+      prepareConfig({ dir, port: 3999 })
+      expect(realpathSync(link(dir))).toBe(realpathSync(packageRoot))
+    }
+    expect(readdirSync(older)).toEqual(['kept.txt'])
+    // A copy that someone installed there is not a link of ours.
+    const own = directory('config')
+    mkdirSync(link(own), { recursive: true })
+    prepareConfig({ dir: own, port: 3999 })
+    expect(lstatSync(link(own)).isDirectory()).toBe(true)
   })
 })
 

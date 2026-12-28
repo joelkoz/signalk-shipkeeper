@@ -1,6 +1,6 @@
 // Prepares and finds an isolated Signal K server. Shared by the toolkit's
 // sandbox, `npm run sandbox` and the integration tests.
-import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
@@ -51,7 +51,11 @@ export function prepareConfig({ dir, port, secure = false, security, timeZone, s
   const configDir = dir ? resolve(dir) : mkdtempSync(join(tmpdir(), 'shipkeeper-'))
   mkdirSync(join(configDir, 'node_modules'), { recursive: true })
   const link = join(configDir, 'node_modules', 'signalk-shipkeeper')
-  if (!existsSync(link)) symlinkSync(packageRoot, link, 'dir')
+  // An update can put the toolkit elsewhere, such as under another version of
+  // Node.js. The old link would then still start the old ShipKeeper, or nothing.
+  const found = lstatSync(link, { throwIfNoEntry: false })
+  if (found?.isSymbolicLink()) unlinkSync(link)
+  if (!found || found.isSymbolicLink()) symlinkSync(packageRoot, link, 'dir')
   const write = (name, value) => {
     const file = join(configDir, name)
     if (!existsSync(file)) writeFileSync(file, JSON.stringify(value, null, 2), { mode: 0o600 })
