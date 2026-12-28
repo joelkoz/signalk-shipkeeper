@@ -133,11 +133,13 @@ export interface SharedJobs {
   /** The first of them, each with the matching services that are part of it. */
   items: Array<{ taskId: string; title: string; targetName: string; serviceDate: LocalDate | null; cost: string; currency: string; services: number }>
 }
-/** A document with every use that ties it to the equipment or place asked about (D89). */
+/** A document with every use that ties it to the equipment or place asked about (D89, D128). */
 export interface RelatedDocument {
   document: Document
   /** The models it is a manual for, of the units in scope. */
   manualFor: Array<{ modelId: string; componentIds: string[] }>
+  /** The units in scope that it is linked to themselves (D128). */
+  componentIds: string[]
   /** The work it is linked to, open work first and then the latest. */
   tasks: Array<{ taskId: string; title: string; state: TaskState; serviceDate: LocalDate | null; dateQuality: Quality | null; target: TaskTarget; targetName: string }>
 }
@@ -596,9 +598,11 @@ export class Queries {
   // Documents
 
   /**
-   * What there is to read about a unit or place: the manuals of its model, and
-   * the documents of the work on it, open or closed (D89). Its own manuals come
-   * first, then open work, then the latest service. Manuals of its parts are last.
+   * What there is to read about a unit or place: the manuals of its model, the
+   * documents about the unit itself (D128), and those of the work on it, open or
+   * closed (D89). They come in that order, so that a manual is never below the
+   * papers of twenty services. Open work is before the latest service. What
+   * belongs to the parts of a unit is last.
    */
   relatedDocuments(target: TaskTarget, includeSubcomponents = true): RelatedDocument[] {
     if (target.kind !== 'vessel' && target.id === undefined) throw invalid('targetId', 'Say which one')
@@ -608,7 +612,7 @@ export class Queries {
     // Kept in the order they are first met.
     const found = new Map<string, RelatedDocument>()
     const use = (documentId: string) => {
-      const entry = found.get(documentId) ?? { document: this.catalog.documents.get(documentId), manualFor: [], tasks: [] }
+      const entry = found.get(documentId) ?? { document: this.catalog.documents.get(documentId), manualFor: [], componentIds: [], tasks: [] }
       found.set(documentId, entry)
       return entry
     }
@@ -616,25 +620,32 @@ export class Queries {
     const manuals = this.core.db.all<{ document_id: string; model_id: string; component_id: string }>(
       `SELECT l.document_id, l.model_id, c.id AS component_id FROM document_links l JOIN components c ON c.model_id = l.model_id
        JOIN documents d ON d.id = l.document_id
-       WHERE c.id IN (SELECT value FROM json_each(?)) ORDER BY d.title, d.id, c.display_name, c.id`,
+       WHERE c.id IN (SELECT value FROM json_each(?)) ORDER BY d.title COLLATE NOCASE, d.id, c.display_name, c.id`,
       JSON.stringify(units)
     )
-    const listed = (rows: typeof manuals) => {
+    const direct = this.core.db.all<{ document_id: string; component_id: string }>(
+      `SELECT l.document_id, l.component_id FROM document_links l JOIN components c ON c.id = l.component_id
+       JOIN documents d ON d.id = l.document_id
+       WHERE l.component_id IN (SELECT value FROM json_each(?)) ORDER BY d.title COLLATE NOCASE, d.id, c.display_name, c.id`,
+      JSON.stringify(units)
+    )
+    const listed = (rows: typeof manuals, about: typeof direct) => {
       for (const { document_id, model_id, component_id } of rows) {
         const { manualFor } = use(document_id)
         const model = manualFor.find((m) => m.modelId === model_id)
         if (model) model.componentIds.push(component_id)
         else manualFor.push({ modelId: model_id, componentIds: [component_id] })
       }
+      for (const { document_id, component_id } of about) use(document_id).componentIds.push(component_id)
     }
     const own = (r: { component_id: string }) => target.kind === 'component' && r.component_id === target.id
-    listed(manuals.filter(own))
+    listed(manuals.filter(own), direct.filter(own))
     const work = this.core.db.all<Record<string, string | null> & { document_id: string; id: string; title: string; state: TaskState }>(
       `SELECT l.document_id, t.id, t.title, t.state, ${TARGET_COLUMNS}, c.service_date, c.date_quality
        FROM document_links l JOIN tasks t ON t.id = l.task_id JOIN documents d ON d.id = l.document_id
        LEFT JOIN completions c ON c.task_id = t.id ${TARGET_JOINS}
        ORDER BY CASE t.state WHEN 'pending' THEN 0 WHEN 'returned' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
-         c.service_date IS NULL, c.service_date DESC, t.created_at DESC, t.id, d.title, d.id`
+         c.service_date IS NULL, c.service_date DESC, t.created_at DESC, t.id, d.title COLLATE NOCASE, d.id`
     )
     for (const r of work) {
       const about = (r.kind === 'vessel' ? { kind: 'vessel' } : { kind: r.kind, id: r.target_id }) as TaskTarget
@@ -649,7 +660,7 @@ export class Queries {
         targetName: r.target_name!
       })
     }
-    listed(manuals.filter((r) => !own(r)))
+    listed(manuals.filter((r) => !own(r)), direct.filter((r) => !own(r)))
     return [...found.values()]
   }
 

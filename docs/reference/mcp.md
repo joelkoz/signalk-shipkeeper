@@ -205,7 +205,7 @@ Returns [RetirementResult](#retirementresult)
 
 ### retire_component
 
-Retire a unit, optionally registering its replacement in the same step. The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes and links. The new one gets only those that you send with it.
+Retire a unit, optionally registering its replacement in the same step. The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes, links and documents. The new one gets only the notes and links that you send with it. A document that holds for both can be linked to the new one afterwards.
 
 Access: write. On demand, with `run_destructive_tool`. REST operation: retireComponent.
 
@@ -810,13 +810,13 @@ Returns { removed: boolean }
 
 ### list_document_links
 
-List the documents linked to a model, recommendation, task or incident.
+List the documents linked to a model, component, recommendation, task or incident.
 
 Access: read. On demand, with `run_read_tool`. REST operation: listDocumentLinks.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `ownerKind` | `model`, `template`, `task`, `incident` | Yes |  |
+| `ownerKind` | `model`, `component`, `template`, `task`, `incident` | Yes |  |
 | `ownerId` | string (uuid) | Yes |  |
 | `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
 | `page` | integer |  | From 1. |
@@ -826,7 +826,7 @@ Returns { shown: string; total: integer; page: integer; pageSize: integer; items
 
 ### list_related_documents
 
-List the documents about a unit or place: the manuals of its model, and all that is linked to work on it. Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.
+List the documents about a unit or place: the manuals of its model, its own, and all that is linked to work on it. Open, completed and canceled work all count. The manuals of its model come first, then the documents about the unit itself, those of open work and of the latest service, and last the manuals and documents of its parts. A system, location or the vessel has only those of its own work.
 
 Access: read. On demand, with `run_read_tool`. REST operation: listRelatedDocuments.
 
@@ -843,13 +843,13 @@ Returns { shown: string; total: integer; page: integer; pageSize: integer; items
 
 ### link_document
 
-Link an indexed document. A task or incident takes one at any time, open or done. Link one invoice to every service it covers.
+Link an indexed document. A manual goes to the model, and what is about one unit to that component. A task or incident takes one at any time, open or done. Link one invoice to every service it covers.
 
 Access: write. In the tool list. REST operation: linkDocument.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `ownerKind` | `model`, `template`, `task`, `incident` | Yes |  |
+| `ownerKind` | `model`, `component`, `template`, `task`, `incident` | Yes |  |
 | `ownerId` | string (uuid) | Yes |  |
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `documentId` | string (uuid) | Yes | The indexed document. |
@@ -865,7 +865,7 @@ Access: write. On demand, with `run_write_tool`. REST operation: unlinkDocument.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `ownerKind` | `model`, `template`, `task`, `incident` | Yes |  |
+| `ownerKind` | `model`, `component`, `template`, `task`, `incident` | Yes |  |
 | `ownerId` | string (uuid) | Yes |  |
 | `requestId` | string (uuid) | Yes | New for each intent. Send the same one again to retry safely. |
 | `documentId` | string (uuid) | Yes | The linked document. |
@@ -1448,7 +1448,7 @@ Access: read. In the tool list. REST operation: listDocuments.
 | `search` | string |  | Words that must all occur, in any order and ignoring case, in the title, type, file name, edition or the place it is kept. |
 | `type` | string |  | Only those of this type, such as manual or invoice, ignoring case. |
 | `partyId` | string |  | Only those from or with this person or organization. Use none for records without one. |
-| `componentId` | string (uuid) |  | Only those about this unit or its parts: the manuals of their models, and what is linked to work on them. |
+| `componentId` | string (uuid) |  | Only those about this unit or its parts: the manuals of their models, and what is linked to them or to work on them. |
 | `full` | boolean |  | Whole records in place of short rows. At most 50 on a page. |
 | `page` | integer |  | From 1. |
 | `pageSize` | integer |  | Rows on a page. Defaults to 50. |
@@ -1845,6 +1845,7 @@ One physical unit of equipment. It keeps its ID when it moves. A replacement is 
 | `variant` | string or null | Yes | Derived from the model. |
 | `notes` | string or null | Yes | What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. |
 | `links` | list of [ComponentLink](#componentlink) | Yes | Where else this unit is found, such as its live values. A list replaces the one before. |
+| `documentIds` | list of string (uuid) | Yes | Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all. |
 
 ### FoundComponent
 
@@ -1869,6 +1870,7 @@ One physical unit of equipment, as a search finds it.
 | `variant` | string or null | Yes | Derived from the model. |
 | `notes` | string or null | Yes | What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced. |
 | `links` | list of [ComponentLink](#componentlink) | Yes | Where else this unit is found, such as its live values. A list replaces the one before. |
+| `documentIds` | list of string (uuid) | Yes | Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all. |
 | `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes or the links, for those that nothing else has. It is not part of the record, so leave it out when you send that back. |
 
 ### ComponentLink
@@ -2037,12 +2039,12 @@ An incident in a short row.
 
 ### DocumentLink
 
-A link from a document to a model, a recommendation, a task or an incident. A document can have many. Removing one leaves the others.
+A link from a document to a model, a unit, a recommendation, a task or an incident. A document can have many. Removing one leaves the others.
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `ownerKind` | `model`, `template`, `task`, `incident` | Yes | model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong. |
-| `ownerId` | string (uuid) | Yes | The model, recommendation, task or incident, as ownerKind says. |
+| `ownerKind` | `model`, `component`, `template`, `task`, `incident` | Yes | model for a manual, component for what is about one unit, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong. |
+| `ownerId` | string (uuid) | Yes | The model, component, recommendation, task or incident, as ownerKind says. |
 | `documentId` | string (uuid) | Yes | The linked document. |
 | `section` | string or null | Yes | Page or section, for a recommendation. Null otherwise. |
 
@@ -2054,6 +2056,7 @@ A document about a unit or place, with everything that ties it to that. It is li
 |---|---|---|---|
 | `document` | [Document](#document) | Yes | The document. |
 | `manualFor` | list of { modelId: string (uuid); componentIds: list of string (uuid) } | Yes | The models it is a manual for. Empty if it is none. |
+| `componentIds` | list of string (uuid) | Yes | The units it is linked to themselves, among those asked about. Empty if there are none. |
 | `tasks` | list of { taskId: string (uuid); title: string; state: `pending`, `returned`, `completed`, `canceled`; serviceDate: string (date) or null; dateQuality: `actual`, `estimated`, `unknown` or null; target: [TaskTarget](#tasktarget); targetName: string } | Yes | The work it is linked to: open work first, then the latest service. Empty if there is none. |
 
 ### Meter
@@ -2479,6 +2482,7 @@ A unit in a short row.
 | `removedOn` | string (date) |  | When a retired unit was removed. |
 | `hasNotes` | boolean |  | It has notes, which the whole record holds. |
 | `links` | integer |  | How many links it has. |
+| `documents` | integer |  | How many documents are linked to this unit itself. It can have more through its model and its work. |
 | `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search. Where its words were found in the notes or the links, for those that this row does not show. |
 
 ### DocumentBrief
@@ -2498,6 +2502,8 @@ A document in a short row.
 | `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
 | `fileMissing` | boolean |  | The stored file is missing. |
 | `editable` | boolean |  | Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text. |
+| `units` | list of { componentId: string (uuid); displayName: string } |  | Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count. |
+| `unitCount` | integer |  | How many such units there are, if more than three. |
 | `foundIn` | list of [Excerpt](#excerpt) |  | Only for a search over everything. Where its words were found, for those that this row does not show. |
 
 ### DocumentLinkBrief
@@ -2517,6 +2523,8 @@ A linked document in a short row.
 | `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
 | `fileMissing` | boolean |  | The stored file is missing. |
 | `editable` | boolean |  | Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text. |
+| `units` | list of { componentId: string (uuid); displayName: string } |  | Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count. |
+| `unitCount` | integer |  | How many such units there are, if more than three. |
 | `section` | string |  | Page or section, for a recommendation. |
 
 ### RelatedDocumentBrief
@@ -2536,6 +2544,8 @@ A document about a unit or place, in a short row.
 | `locator` | string |  | Where an external document is. ShipKeeper has no file for it. |
 | `fileMissing` | boolean |  | The stored file is missing. |
 | `editable` | boolean |  | Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text. |
+| `units` | list of { componentId: string (uuid); displayName: string } |  | Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count. |
+| `unitCount` | integer |  | How many such units there are, if more than three. |
 | `manualFor` | list of string |  | The models it is a manual for. |
 | `uses` | integer |  | How many tasks and services it is linked to. |
 | `tasks` | list of { taskId: string (uuid); title: string; state: `pending`, `returned`, `completed`, `canceled`; serviceDate: string (date); targetName: string } |  | Up to three of them, open work first and then the latest service. |
@@ -2642,7 +2652,7 @@ Everything about one unit, the first rows of each kind. Totals count all of them
 
 | Name | Type | Required | Notes |
 |---|---|---|---|
-| `unit` | { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); hasNotes: boolean; links: list of [ComponentLink](#componentlink); modelId: string (uuid); installedOn: string (date); locationId: string (uuid); systemIds: list of string (uuid); notes: string } | Yes | The unit. |
+| `unit` | { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); hasNotes: boolean; links: list of [ComponentLink](#componentlink); documents: integer; modelId: string (uuid); installedOn: string (date); locationId: string (uuid); systemIds: list of string (uuid); notes: string } | Yes | The unit. |
 | `partOf` | list of [ComponentBrief](#componentbrief) |  | The unit it is part of, then the one that is part of, up to the top. |
 | `replaced` | [ComponentBrief](#componentbrief) |  | The retired unit whose place it took. That unit keeps its own history. |
 | `replacedBy` | [ComponentBrief](#componentbrief) |  | The unit that took its place. |
@@ -2654,7 +2664,7 @@ Everything about one unit, the first rows of each kind. Totals count all of them
 | `services` | { total: integer; items: list of [TaskBrief](#taskbrief) } | Yes | Services, the latest first. listServiceHistory has the rest. |
 | `canceledTasks` | integer | Yes | How many tasks were canceled. listCanceledTasks has them. |
 | `meters` | list of [MeterBrief](#meterbrief) |  | The meters on it, on its parts and on the units it is part of. |
-| `documents` | { total: integer; items: list of [RelatedDocumentBrief](#relateddocumentbrief) } | Yes | Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest. |
+| `documents` | { total: integer; items: list of [RelatedDocumentBrief](#relateddocumentbrief) } | Yes | Manuals of its model, documents about the unit itself, documents of its work, and last those of its parts. listRelatedDocuments has the rest. |
 
 ### LinkedEquipment
 
@@ -2663,7 +2673,7 @@ The units that link to something else on the Signal K server.
 | Name | Type | Required | Notes |
 |---|---|---|---|
 | `about` | string |  | What it means that a target has no units. Only when one has none. |
-| `targets` | list of { target: string; units: list of { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); hasNotes: boolean; links: integer; linkLabel: string } } | Yes | One for each target, in the order you sent them. |
+| `targets` | list of { target: string; units: list of { id: string (uuid); displayName: string; status: `installed`, `retired`; manufacturer: string; modelNumber: string; variant: string; serialNumber: string; location: string; systems: list of string; partOf: string; removedOn: string (date); hasNotes: boolean; links: integer; documents: integer; linkLabel: string } } | Yes | One for each target, in the order you sent them. |
 
 ### SearchResult
 
@@ -2864,7 +2874,7 @@ What to decide before retiring or replacing a unit.
 | `descendants` | list of [ComponentInstance](#componentinstance) | Yes | Its installed parts, at every level. |
 | `tasks` | list of [OutstandingTask](#outstandingtask) | Yes | Outstanding tasks on the unit and its parts. |
 | `schedules` | list of { definitionId: string (uuid); componentId: string (uuid); title: string } | Yes | Schedules of the unit and its parts that would end. |
-| `links` | list of [ComponentLink](#componentlink) | Yes | The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit. |
+| `links` | list of [ComponentLink](#componentlink) | Yes | The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes and the documents stay with the unit. |
 
 ### RetirementResult
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Documents can be linked to one piece of equipment: a photo of its label, a certificate, a note about a quirk. Its page lists the manuals of its model first, then its own documents and those of its work, and says why each is there. Files, texts and existing documents can be added right there, also for equipment without a model. A replaced unit keeps its documents, and a unit can't be deleted while it has any
+- A text can also be written in the Documents section of a task, a service or an incident
+- Agents link a document to a unit with the owner kind `component`, and see in lists and searches which units a document is about. In the setup toolkit, a component in `setup.json` takes `documents`
+- The database moves to schema version 11 when ShipKeeper starts, and keeps every link. Version 0.9.0 can't open it afterwards, so keep a copy if you may want to go back
+
 ## 0.9.0
 
 First version.

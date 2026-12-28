@@ -876,6 +876,15 @@
             }
           }
         },
+        "documents": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "What is about this very unit: a photo of its label, a certificate, a note on one of its quirks. A manual that holds for every unit of its model goes under manuals of the model. Not one that is private.",
+          "items": {
+            "$ref": "#/definitions/key",
+            "description": "A document in this file."
+          }
+        },
         "retired": {
           "type": "object",
           "additionalProperties": false,

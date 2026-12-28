@@ -269,7 +269,7 @@ const ADDS: Record<string, Record<string, [name: string, text: string]>> = {
   incident: { 'Still to do': ['Add task', 'Add'], 'Notes and repairs': ['Add note', 'Add'], Documents: ['Add document', 'Add'] },
   unit: {
     Meters: ['Add meter', 'Add'], Subcomponents: ['Add component', 'Add component'], 'Outstanding tasks': ['Add task', 'Add'],
-    'Upcoming maintenance': ['Add schedule', 'Add'], 'Service history': ['Record past service', 'Record'], Incidents: ['Log incident', 'Log']
+    'Upcoming maintenance': ['Add schedule', 'Add'], 'Service history': ['Record past service', 'Record'], Incidents: ['Log incident', 'Log'], Documents: ['Add document', 'Add']
   }
 }
 /** The buttons and links in each section that can be closed: those in its heading, and any other that seems to add something. */
@@ -335,6 +335,7 @@ it.each([
   ['incident', () => `#/incidents/${ids.incident}`, 'Documents', 'Add document', 'Document'],
   ['task', () => `#/tasks/${ids.job}`, 'Documents', 'Add document', 'Document'],
   ['service', () => `#/history/${ids.service}`, 'Documents', 'Add document', 'Document'],
+  ['unit', () => `#/equipment/${e.port}`, 'Documents', 'Add document', 'Document'],
   ['equipment type', () => `#/equipment/models/${e.diesel}`, 'Manuals', 'Link a document', 'Document'],
   ['recommendation', () => `#/equipment/models/${e.diesel}/recommendations/${e.templates.oil}`, 'Where this comes from', 'Link a document', 'Document'],
   ['rule', () => `#/schedules/recommendations/${e.templates.oil}`, 'Where this comes from', 'Link a document', 'Document']
@@ -349,8 +350,8 @@ it.each([
     if (button === 'Link a document') return
     // The menu takes the focus a moment after it is seen.
     await page.locator('[role=menu]:focus-within').waitFor()
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('ArrowDown')
+    // It is the last of the ways, after adding a task, or adding or writing a document.
+    for (let n = 0; n < (button === 'Add task' ? 2 : 3); n++) await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
   }
   await link()

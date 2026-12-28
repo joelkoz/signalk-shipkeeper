@@ -699,6 +699,33 @@ describe('documents about equipment (D89)', () => {
     ])
   })
 
+  it('D128: puts what is about the unit itself after its manuals and before the papers of its work, each once', () => {
+    const engine = unit('Engine')
+    const pump = unit('Pump', engine)
+    const [manual, label, note] = [doc('Zeta manual'), doc('Label'), doc('alarm limits')]
+    s.catalog.components.put(engine, { revision: s.catalog.components.get(engine).revision, modelId: model('E1', manual) })
+    const invoice = doc('An invoice')
+    service('New', '2026-06-01', { target: on(engine), completion: { dateQuality: 'actual', documentIds: [invoice, label] } })
+    for (const d of [label, note, manual]) s.catalog.link('component', engine, d)
+    const partNote = doc('A note on the pump')
+    s.catalog.link('component', pump, partNote)
+    s.catalog.link('component', pump, label)
+    // By title, without regard to capitals.
+    expect(of(on(engine))).toEqual(['Zeta manual', 'alarm limits', 'Label', 'An invoice', 'A note on the pump'])
+    expect(of(on(engine), false)).toEqual(['Zeta manual', 'alarm limits', 'Label', 'An invoice'])
+    const found = (d: string, parts = true) => q.relatedDocuments(on(engine), parts).find((r) => r.document.id === d)!
+    // The manual is linked both ways, and the photo to both units and a service.
+    expect(found(manual)).toMatchObject({ componentIds: [engine], manualFor: [{ componentIds: [engine] }], tasks: [] })
+    expect(found(label)).toMatchObject({ componentIds: [engine, pump], manualFor: [], tasks: [{ title: 'New' }] })
+    expect(found(label, false).componentIds).toEqual([engine])
+    expect(found(partNote).componentIds).toEqual([pump])
+    expect(found(invoice).componentIds).toEqual([])
+    // A unit without a model has documents too.
+    expect(of(on(pump))).toEqual(['A note on the pump', 'Label'])
+    // As with manuals, a place lists only its own work.
+    expect(of({ kind: 'system', id: system })).toEqual([])
+  })
+
   it('keeps a photo of the problem with the equipment once the work is done, and after an undo', () => {
     const engine = unit('Engine')
     const id = task('Stop the leak', { target: on(engine), documentIds: [doc('Photo')] })

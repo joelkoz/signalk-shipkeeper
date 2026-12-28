@@ -34,7 +34,7 @@ export async function addDocument(page: Page, how: 'Upload a document' | 'Write 
   await page.getByRole('menuitem', { name: how }).click()
 }
 /** Chooses a way to add something to a section, from the menu of the button in its heading (D118). */
-export async function addTo(page: Page, title: string, how: 'Add a task' | 'Add a document' | 'Link an existing one') {
+export async function addTo(page: Page, title: string, how: 'Add a task' | 'Add a document' | 'Write a document' | 'Link an existing one') {
   await block(page, title).getByRole('button', { name: /^Add (task|document)$/ }).click()
   await page.getByRole('menuitem', { name: how }).click()
 }

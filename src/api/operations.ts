@@ -1,7 +1,7 @@
 // Every ShipKeeper operation, declared once. REST routes, request validation,
 // the OpenAPI document, client types and MCP tools are all generated from here.
 import { open } from 'node:fs/promises'
-import { CATEGORIES, INCIDENT_STATUSES, LINK_KINDS, PRIORITIES, SEVERITIES, type WorkStatus } from '../domain/types.js'
+import { CATEGORIES, INCIDENT_STATUSES, LINK_KINDS, LINK_OWNER_KINDS, PRIORITIES, SEVERITIES, type WorkStatus } from '../domain/types.js'
 import { type Caller, RESOURCE_TYPES, type ResourceType } from '../service/core.js'
 import { type Download, exportHistory, previewExport } from '../export/export.js'
 import { fileMissing } from '../files/store.js'
@@ -348,7 +348,7 @@ export const OPERATIONS: Operation[] = [
     id: 'retireComponent', method: 'post', path: '/components/{componentId}/retire', access: 'write', tag: 'Equipment', once: true, destructive: true,
     summary: 'Retire a unit, optionally registering its replacement in the same step.',
     description:
-      'The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes and links. The new one gets only those that you send with it.',
+      'The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes, links and documents. The new one gets only the notes and links that you send with it. A document that holds for both can be linked to the new one afterwards.',
     body: retirement,
     response: ref('RetirementResult'),
     run: ({ services }, a) => services.lifecycle.retire(a.componentId, a as never)
@@ -782,16 +782,16 @@ export const OPERATIONS: Operation[] = [
   // Documents
   {
     id: 'listDocumentLinks', method: 'get', path: '/links/{ownerKind}/{ownerId}', access: 'read', tag: 'Documents',
-    summary: 'List the documents linked to a model, recommendation, task or incident.',
+    summary: 'List the documents linked to a model, component, recommendation, task or incident.',
     response: list(ref('DocumentLink')),
     agent: { page: 'items', brief: { items: 'documentLink' } },
     run: ({ services }, a) => services.catalog.linksFor(a.ownerKind, a.ownerId)
   },
   {
     id: 'listRelatedDocuments', method: 'get', path: '/documents/related', access: 'read', tag: 'Documents',
-    summary: 'List the documents about a unit or place: the manuals of its model, and all that is linked to work on it.',
+    summary: 'List the documents about a unit or place: the manuals of its model, its own, and all that is linked to work on it.',
     description:
-      'Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.',
+      'Open, completed and canceled work all count. The manuals of its model come first, then the documents about the unit itself, those of open work and of the latest service, and last the manuals and documents of its parts. A system, location or the vessel has only those of its own work.',
     query: {
       targetKind: oneOf(['component', 'system', 'location', 'vessel'], 'What the documents are about.'),
       targetId: opt(uuid('Required with a target kind other than vessel.')),
@@ -803,7 +803,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     id: 'linkDocument', method: 'post', path: '/links/{ownerKind}/{ownerId}', access: 'write', tag: 'Documents', once: true, everyday: true,
-    summary: 'Link an indexed document. A task or incident takes one at any time, open or done. Link one invoice to every service it covers.',
+    summary: 'Link an indexed document. A manual goes to the model, and what is about one unit to that component. A task or incident takes one at any time, open or done. Link one invoice to every service it covers.',
     body: { documentId: uuid('The indexed document.'), section: opt(nullable(str('Page or section. Recommendations only.'))) },
     response: obj({ linked: bool('Whether the link exists now.') }),
     run: ({ services }, a) => {
@@ -1085,7 +1085,7 @@ OPERATIONS.push(VALIDATE)
 /** Path parameters are UUIDs except for these. */
 export const PATH_PARAMETERS: Record<string, Schema> = {
   type: oneOf(Object.keys(REMOVABLE)),
-  ownerKind: oneOf(['model', 'template', 'task', 'incident']),
+  ownerKind: oneOf(LINK_OWNER_KINDS),
   collection: oneOf(RESOURCE_TYPES)
 }
 export const pathParameters = (operation: Operation): Record<string, Schema> =>
@@ -1130,7 +1130,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
     schema: 'ComponentInstance', one: 'Component', many: 'Components', tag: 'Equipment', everyday: ['list', 'get', 'put'],
     writes: 'Registering needs a name, a location and at least one system.',
     lists: 'Installed and retired units alike.',
-    managed: ['status', 'replacesId', 'manufacturer', 'modelNumber', 'variant'],
+    managed: ['status', 'replacesId', 'manufacturer', 'modelNumber', 'variant', 'documentIds'],
     brief: 'component',
     query: {
       search: words('the name, manufacturer, model number, variant or serial number'),
@@ -1156,7 +1156,7 @@ export const COLLECTIONS: Record<ResourceType, Collection> = {
       search: words('the title, type, file name, edition or the place it is kept'),
       type: opt(str('Only those of this type, such as manual or invoice, ignoring case.')),
       partyId: idOrNone('Only those from or with this person or organization.'),
-      componentId: opt(uuid('Only those about this unit or its parts: the manuals of their models, and what is linked to work on them.'))
+      componentId: opt(uuid('Only those about this unit or its parts: the manuals of their models, and what is linked to them or to work on them.'))
     }
   },
   shipkeeperMeters: {

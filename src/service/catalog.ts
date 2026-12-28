@@ -108,10 +108,13 @@ const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: str
     ['predecessors', 'unit it replaced', 'units it replaced', 'components WHERE id = ?1 AND replaces_id IS NOT NULL'],
     ['successors', 'replacement', 'replacements', 'components WHERE replaces_id = ?1'],
     ['meters', 'meter', 'meters', 'meters WHERE component_id = ?1'],
-    ['incidents', 'incident', 'incidents', 'incident_targets WHERE component_id = ?1']
+    ['incidents', 'incident', 'incidents', 'incident_targets WHERE component_id = ?1'],
+    // The link says which unit a note or photo is about, and nothing else may (D128).
+    ['documents', 'document of its own', 'documents of its own', 'document_links WHERE component_id = ?1']
   ],
   shipkeeperDocuments: [
     ['models', 'model', 'models', 'document_links WHERE document_id = ?1 AND model_id IS NOT NULL'],
+    ['components', 'component', 'components', 'document_links WHERE document_id = ?1 AND component_id IS NOT NULL'],
     [
       'recommendations',
       'recommendation',
@@ -131,6 +134,7 @@ const REFERENCES: Record<CatalogType, Array<[key: string, one: string, many: str
 
 const LINK_OWNERS = {
   model: { type: 'shipkeeperModels', column: 'model_id' },
+  component: { type: 'shipkeeperComponents', column: 'component_id' },
   template: { type: 'shipkeeperTemplates', column: 'template_id' },
   task: { type: 'shipkeeperTasks', column: 'task_id' },
   incident: { type: 'shipkeeperIncidents', column: 'incident_id' }

@@ -161,7 +161,7 @@ describe('migrations', () => {
     old.close()
     const db = new Database(file)
     expect(db.all('SELECT * FROM documents ORDER BY id')).toEqual(before.map((d) => ({ ...d, party_id: null, memo_id: null, read_only: 1 })))
-    expect(db.all('SELECT * FROM document_links')).toEqual(links.map((l) => ({ ...l, incident_id: null })))
+    expect(db.all('SELECT * FROM document_links')).toEqual(links.map((l) => ({ ...l, incident_id: null, component_id: null })))
     const plan = db.all("EXPLAIN QUERY PLAN SELECT count(*) FROM documents WHERE party_id = 'p'")
     expect(JSON.stringify(plan)).toContain('documents_party')
     expect(() => db.transaction(() => db.run("UPDATE documents SET party_id = 'nobody'"))).toThrow(/FOREIGN KEY/)
@@ -230,7 +230,7 @@ describe('migrations', () => {
           expect(Buffer.from(String(memo!.content)).equals(Buffer.from(file.bytes))).toBe(true)
         }
         expect(db.get('SELECT count(*) AS n FROM memos')!.n).toBe(3)
-        expect(db.all('SELECT * FROM document_links ORDER BY document_id')).toEqual(links.map((l) => ({ ...l, incident_id: null })))
+        expect(db.all('SELECT * FROM document_links ORDER BY document_id')).toEqual(links.map((l) => ({ ...l, incident_id: null, component_id: null })))
         expect(db.all('PRAGMA foreign_key_check')).toEqual([])
         expect(JSON.stringify(db.all("EXPLAIN QUERY PLAN SELECT count(*) FROM documents WHERE party_id = 'p'"))).toContain('documents_party')
         expect(uploads()).toEqual([keys.latin, keys.large, keys.zero, keys.changed, keys.other].sort())
@@ -279,12 +279,59 @@ describe('migrations', () => {
     old.close()
     for (let start = 0; start < 2; start++) {
       const db = new Database(file)
-      expect(db.all('SELECT * FROM document_links ORDER BY rowid')).toEqual(links.map((l) => ({ ...l, incident_id: null })))
+      expect(db.all('SELECT * FROM document_links ORDER BY rowid')).toEqual(links.map((l) => ({ ...l, incident_id: null, component_id: null })))
       expect(db.all('PRAGMA foreign_key_check')).toEqual([])
       expect(() => db.transaction(() => db.run("INSERT INTO document_links (model_id, document_id) VALUES ('m', 'd')"))).toThrow(/UNIQUE/)
       expect(() => db.transaction(() => db.run("INSERT INTO document_links (document_id) VALUES ('d')"))).toThrow(/CHECK/)
       db.close()
     }
+  })
+
+  it('D128: keeps every link of a 0.9.0 database, and lets a document be about one unit', () => {
+    const old = new Database(file, MIGRATIONS.slice(0, 10))
+    old.transaction(() => {
+      old.run("INSERT INTO models (id, manufacturer, model_number) VALUES ('m', 'Acme', 'P1')")
+      old.run("INSERT INTO templates (id, model_id, procedure) VALUES ('r', 'm', '{}')")
+      old.run("INSERT INTO locations (id, name) VALUES ('here', 'Salon')")
+      old.run("INSERT INTO components (id, display_name, model_id, location_id, revision, notes) VALUES ('c', 'Pump', 'm', 'here', 4, 'Hums')")
+      old.run("INSERT INTO documents (id, title, type, source_kind, locator) VALUES ('d', 'Manual', 'manual', 'external', 'Shelf'), ('e', 'Photo', 'photo', 'external', 'Phone')")
+      old.run("INSERT INTO tasks (id, title, target_kind, state, created_at) VALUES ('open', 't', 'vessel', 'pending', 'now'), ('done', 't', 'vessel', 'completed', 'now')")
+      old.run("INSERT INTO incidents (id, title, status, cause_certainty) VALUES ('i', 'Leak', 'open', 'unknown')")
+      // In no order of any column, because the order they were made in is kept.
+      old.run("INSERT INTO document_links (incident_id, document_id) VALUES ('i', 'e')")
+      old.run("INSERT INTO document_links (task_id, document_id, evidence) VALUES ('done', 'e', 1), ('done', 'd', 0), ('open', 'e', 0)")
+      old.run("INSERT INTO document_links (template_id, document_id, section) VALUES ('r', 'd', '4-2'), ('r', 'd', NULL)")
+      old.run("INSERT INTO document_links (model_id, document_id) VALUES ('m', 'd')")
+    })
+    const tables = () => old.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('document_links') ORDER BY name").map((t) => t.name)
+    const names = tables()
+    const rest = (db: Database) => names.map((name) => db.all(`SELECT * FROM ${name}`))
+    const [links, others] = [old.all('SELECT * FROM document_links ORDER BY rowid'), rest(old)]
+    expect(links).toHaveLength(7)
+    old.close()
+    for (let start = 0; start < 2; start++) {
+      const db = new Database(file)
+      expect(db.get('PRAGMA user_version')).toEqual({ user_version: MIGRATIONS.length })
+      expect(db.all('SELECT * FROM document_links ORDER BY rowid')).toEqual(links.map((l) => ({ ...l, component_id: null })))
+      expect(rest(db)).toEqual(others)
+      expect(db.all('PRAGMA foreign_key_check')).toEqual([])
+      db.close()
+    }
+    const db = new Database(file)
+    const write = (sql: string) => () => db.transaction(() => db.run(sql))
+    write("INSERT INTO document_links (component_id, document_id) VALUES ('c', 'd')")()
+    expect(write("INSERT INTO document_links (component_id, document_id) VALUES ('c', 'd')")).toThrow(/UNIQUE/)
+    expect(write("INSERT INTO document_links (component_id, document_id) VALUES ('nobody', 'e')")).toThrow(/FOREIGN KEY/)
+    expect(write("INSERT INTO document_links (component_id, model_id, document_id) VALUES ('c', 'm', 'e')")).toThrow(/CHECK/)
+    expect(write("INSERT INTO document_links (component_id, document_id, section) VALUES ('c', 'e', '4-2')")).toThrow(/CHECK/)
+    // The rules for the links from before still hold.
+    expect(write("INSERT INTO document_links (task_id, document_id) VALUES ('open', 'e')")).toThrow(/UNIQUE/)
+    expect(write("DELETE FROM documents WHERE id = 'd'")).toThrow(/FOREIGN KEY/)
+    expect(write("DELETE FROM components WHERE id = 'c'")).toThrow(/FOREIGN KEY/)
+    write("DELETE FROM incidents WHERE id = 'i'")()
+    write("DELETE FROM tasks WHERE id = 'open'")()
+    expect(db.get('SELECT count(*) AS n FROM document_links')!.n).toBe(6)
+    db.close()
   })
 
   it('keeps service history when a later migration rebuilds the tasks table', () => {

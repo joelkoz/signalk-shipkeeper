@@ -158,7 +158,7 @@ describe('initial setup', () => {
     const plan = await w.ok('plan', '--to', proxy.origin)
     expect([await sandbox.everything(), await vessel.everything()]).toEqual(before)
     expect(proxy.writes).toEqual([])
-    expect(plan).toMatchObject({ conflicts: [], attachments: { count: 7 } })
+    expect(plan).toMatchObject({ conflicts: [], attachments: { count: 8 } })
     expect(plan.notes).toContainEqual(expect.objectContaining({ kind: 'trialReading', name: 'Starboard engine hours' }))
     planId = plan.id
     installation = plan.destination.id
@@ -235,6 +235,10 @@ describe('initial setup', () => {
     }
     expect(storedFiles()).toHaveLength(2)
     expect((await vessel.named('Documents', 'Life raft certificate')).locator).toBe('Blue binder, tab 4')
+    // The note about one unit went to that unit, and not to the one before it or to their model (D128).
+    const fitting = await vessel.named('Documents', 'Fitting the raw water pump')
+    expect(fitting).toMatchObject({ sourceKind: 'memo', readOnly: false })
+    expect(Object.values(await vessel.list('Components')).filter((c) => c.documentIds.length).map((c) => [c.serialNumber, c.documentIds])).toEqual([['TW-412', [fitting.id]]])
     expect((await vessel.settings()).enabled).toBe(false)
     expect((await vessel.call('listOutstandingTasks', {})).total).toBe(1)
   })
@@ -398,7 +402,7 @@ describe('updating a vessel in use', () => {
     proxy.once({ match: (_, path) => path.includes('/links/'), before: () => vessel.edit('Parties', id, { displayName: 'Example Boatyard' }) })
     const before = proxy.writes.length
     const pulled = await w.ok('pull', '--from', proxy.origin)
-    expect(pulled).toMatchObject({ changedWhileReading: true, files: 2 })
+    expect(pulled).toMatchObject({ changedWhileReading: true, files: 3 })
     expect(w.read(`.shipkeeper/baselines/${pulled.id}.json`).dataset.records.shipkeeperParties[id].values.name).toBe('Example Boatyard')
     expect(proxy.writes).toHaveLength(before)
   })

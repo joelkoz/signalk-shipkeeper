@@ -110,6 +110,8 @@ export const GROUPS = {
     installedOn: value('installation date', null),
     notes: value('notes', null),
     links: value('links', []),
+    /** Those about the unit itself (D128). The manuals are with its model. */
+    documents: set('documents', 'shipkeeperDocuments'),
     lifecycle: value('status', { status: 'installed', removedOn: null })
   },
   shipkeeperDefinitions: {
@@ -297,6 +299,7 @@ const PARSERS = {
       installedOn: f('installedOn'),
       notes: f('notes'),
       links: f('links').map(({ kind, target, label }) => ({ kind, target, label: label ?? null })),
+      documents: f('documentIds'),
       lifecycle: { status: f('status'), removedOn: f('removedOn') }
     },
     info: { replacesId: f('replacesId') }

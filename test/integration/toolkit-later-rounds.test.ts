@@ -398,11 +398,12 @@ describe('files that the vessel has lost', () => {
     const files: string[] = []
     const count = () => b.proxy.once({ match: (method, path) => method === 'GET' && path.endsWith('/content') && files.push(path) < 0 })
     count()
-    expect((await tools.verify()).out).toMatchObject({ ok: true, files: 2 })
-    expect(files).toHaveLength(2)
+    expect((await tools.verify()).out).toMatchObject({ ok: true, files: 3 })
+    expect(files).toHaveLength(3)
     const uploads = join(b.server.configDir, 'plugin-config-data/signalk-shipkeeper/uploads')
     for (const f of readdirSync(uploads)) rmSync(join(uploads, f), { recursive: true })
     const { code, out } = await tools.verify()
+    // The third is a text that can be edited, which the database has.
     expect([code, out.problems]).toEqual([2, Array(2).fill(expect.stringContaining('has lost the file'))])
   })
 })

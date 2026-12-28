@@ -125,6 +125,24 @@ describe('on a secured server', () => {
     expect((await agent.call('list_schedules')).items).toHaveLength(2)
   })
 
+  it('D128: links a note to one unit and finds that unit by it', async () => {
+    const note = await create(agent, 'document', { title: 'Belt squeals when cold', type: 'owner notes', sourceKind: 'external', locator: 'Logbook' })
+    const request = { requestId: randomUUID(), ownerKind: 'component', ownerId: ids.starboard, documentId: note }
+    expect(await agent.call('link_document', request)).toEqual(await agent.call('link_document', request))
+    const { documents } = await agent.call('search_everything', { search: 'squeals' })
+    expect(documents.items).toMatchObject([{ id: note, units: [{ componentId: ids.starboard, displayName: 'starboard' }] }])
+    const titles = async (side: string) => (await agent.call('list_related_documents', { targetKind: 'component', targetId: ids[side] })).items.map((d: any) => d.title)
+    expect([await titles('port'), await titles('starboard')]).toEqual([['D100 manual'], ['D100 manual', 'Belt squeals when cold']])
+    const unit = await agent.call('get_component', { id: ids.starboard })
+    expect(unit).toMatchObject({ documentIds: [note], names: { [note]: { document: 'Belt squeals when cold', type: 'owner notes' } } })
+    // Sent back as it was read, it changes nothing about its documents.
+    await agent.call('put_component', { id: ids.starboard, record: { ...unit, serialNumber: 'S-2' } })
+    expect(await agent.call('get_component', { id: ids.starboard })).toMatchObject({ serialNumber: 'S-2', documentIds: [note] })
+    await agent.call('unlink_document', { requestId: randomUUID(), ownerKind: 'component', ownerId: ids.starboard, documentId: note })
+    expect(await titles('starboard')).toEqual(['D100 manual'])
+    await agent.call('remove_record', { requestId: randomUUID(), type: 'documents', id: note, expectedRevision: 1 })
+  })
+
   it('records two services from one invoice, and a repeat after a lost response adds nothing', async () => {
     ids.invoice = await create(agent, 'document', { title: 'Yard invoice', type: 'invoice', sourceKind: 'external', locator: 'Binder 1' })
     for (const [side, h] of [['port', 920], ['starboard', 960]] as const) {

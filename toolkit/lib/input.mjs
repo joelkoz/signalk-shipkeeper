@@ -30,7 +30,7 @@ const LISTS = {
   models: { type: 'shipkeeperModels', refs: { manuals: 'documents' } },
   recommendations: { type: 'shipkeeperTemplates', refs: { model: 'models' } },
   meters: { type: 'shipkeeperMeters', refs: { component: 'components' } },
-  components: { type: 'shipkeeperComponents', refs: { model: 'models', parent: 'components', location: 'locations', systems: 'systems', replaces: 'components' } },
+  components: { type: 'shipkeeperComponents', refs: { model: 'models', parent: 'components', location: 'locations', systems: 'systems', replaces: 'components', documents: 'documents' } },
   schedules: { type: 'shipkeeperDefinitions', refs: { component: 'components', recommendation: 'recommendations', meter: 'meters', readMeter: 'meters' } },
   services: { type: 'shipkeeperTasks', refs: { schedule: 'schedules', performer: 'parties', assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
   tasks: { type: 'shipkeeperTasks', refs: { readMeter: 'meters', assignee: 'parties', documents: 'documents', partOf: ['services', 'tasks'], followUpOf: 'services' } },
@@ -588,7 +588,7 @@ export async function toDataset(data, keys, workspace) {
   const targetOf = (t) => t && (t.kind === 'vessel' ? { kind: 'vessel' } : { kind: t.kind, id: id(t.key) })
   const put = (type, record, values, info = {}) => {
     const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined))
-    for (const set of ['systems', 'manuals', 'evidence']) if (given[set]) given[set] = [...new Set(given[set])].sort()
+    for (const set of ['systems', 'manuals', 'evidence', 'documents']) if (given[set]) given[set] = [...new Set(given[set])].sort()
     dataset.records[type][id(record.key)] = { type, id: id(record.key), key: record.key, revision: 0, values: given, info }
   }
   const measure = (quantity, m) => m && convert(storedQuantity(quantity), m.value, m.unit)
@@ -630,6 +630,7 @@ export async function toDataset(data, keys, workspace) {
       name: text(r.name), model: id(r.model), parent: id(r.parent), location: id(r.location), systems: idList(r.systems),
       serialNumber: text(r.serialNumber), installedOn: r.installedOn, notes: text(r.notes),
       links: r.links?.map((l) => ({ kind: l.kind, target: text(l.target), label: text(l.label) || null })),
+      documents: idList(r.documents),
       lifecycle: r.retired && { status: 'retired', removedOn: r.retired.on }
     }, { replacesId: id(r.replaces) })
   }

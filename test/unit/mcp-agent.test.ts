@@ -315,6 +315,20 @@ describe('lists (D102)', () => {
     expect((await agent.call('list_outstanding_tasks')).items.map((i: any) => [i.title, i.context, i.steps, i.assignedTo])).toEqual([['Spring work', undefined, 1, undefined], ['Wax the hull', undefined, undefined, 'Harbor Yard']])
   })
 
+  it('D128: lists documents with the units they are linked to, wherever they are in the list', async () => {
+    const units = ['Pump A', 'Pump B', 'Pump C', 'Pump D'].map((name) => boat.component(name))
+    for (const title of ['Belt sizes', 'Paint codes']) {
+      const document = boat.create('shipkeeperDocuments', { title, type: 'owner notes', sourceKind: 'external', locator: 'Locker' })
+      for (const id of [...units].reverse()) boat.services.catalog.link('component', id, document)
+    }
+    const { items } = await agent.call('list_documents', { type: 'owner notes' })
+    const named = ['Pump A', 'Pump B', 'Pump C'].map((displayName, i) => ({ componentId: units[i], displayName }))
+    expect(items.map((d: any) => [d.title, d.units, d.unitCount])).toEqual([['Belt sizes', named, 4], ['Paint codes', named, 4]])
+    // The unit that was asked about is never among those left out.
+    const { items: related } = await agent.call('list_related_documents', { targetKind: 'component', targetId: units[3] })
+    expect(related.map((d: any) => d.units.map((u: any) => u.displayName))).toEqual([['Pump D', 'Pump A', 'Pump B'], ['Pump D', 'Pump A', 'Pump B']])
+  })
+
   it('D123: keeps one order for an agent, whether a task comes from a schedule or not', async () => {
     boat.create('shipkeeperDefinitions', { target: vessel, ownProcedure: { title: 'Yearly check', calendar: { kind: 'fixedAnnual', firstDate: '2027-01-10' } } })
     boat.create('shipkeeperTasks', { title: 'Stop the leak', target: vessel, priority: 'urgent' })

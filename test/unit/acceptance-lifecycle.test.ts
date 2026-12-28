@@ -298,6 +298,24 @@ describe('replacement (D06)', () => {
     expect(component(p.old.id)).toMatchObject({ status: 'retired', notes: 'Runs rich when cold', links: [hours, circuit] })
   })
 
+  it('D128: leaves its documents with a unit that is replaced or retired, where any of them can be linked to the new one', () => {
+    const p = port()
+    const [label, sketch] = ['Label', 'Mounting sketch'].map((title) => {
+      const id = s.id()
+      s.catalog.documents.put(id, { title, type: 'photo', locator: 'Phone' })
+      s.catalog.link('component', p.old.id, id)
+      return id
+    }) as [string, string]
+    const both = [label, sketch].sort()
+    expect(s.lifecycle.reviewRetirement(p.old.id).component.documentIds).toEqual(both)
+    const { replacementId } = s.lifecycle.retire(p.old.id, { ...replace(p), expectedRevision: component(p.old.id).revision })
+    expect(component(p.old.id)).toMatchObject({ status: 'retired', documentIds: both })
+    expect(component(replacementId!).documentIds).toEqual([])
+    s.catalog.link('component', replacementId!, sketch)
+    expect(component(replacementId!).documentIds).toEqual([sketch])
+    expect(component(p.old.id).documentIds).toEqual(both)
+  })
+
   it('D06: refuses a replacement while a part is undecided', () => {
     const p = port()
     const input = replace(p)

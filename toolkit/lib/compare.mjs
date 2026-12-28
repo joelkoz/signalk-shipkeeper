@@ -1073,9 +1073,10 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
           if (ask(change.record, 'party', { kind: 'removed', original: 'present', vessel: 'removed', sandbox: name(type, id), reason, choices: ['vessel'] })) drop(change, 'party')
           continue
         }
-        if (change.type === 'shipkeeperIncidents') {
-          // What went wrong is worth having without it.
-          if (ask(change.record, `needs-${id}`, { kind: 'removed', label: `${LABELS[type][0]} removed aboard`, original: 'present', vessel: 'removed', sandbox: name(type, id), reason: 'The vessel no longer has this. Choose vessel to send the incident without the link to it.', choices: ['vessel'] })) unlink(change, id)
+        const [what] = LABELS[change.type]
+        if (change.type === 'shipkeeperIncidents' || (change.type === 'shipkeeperComponents' && type === 'shipkeeperDocuments')) {
+          // What went wrong is worth having without it, and so is a unit, which its schedules and services rest on.
+          if (ask(change.record, `needs-${id}`, { kind: 'removed', label: `${LABELS[type][0]} removed aboard`, original: 'present', vessel: 'removed', sandbox: name(type, id), reason: `The vessel no longer has this. Choose vessel to send the ${what} without the link to it.`, choices: ['vessel'] })) unlink(change, id)
           continue
         }
         ask(change.record, `needs-${id}`, { kind: 'removed', label: `${LABELS[type][0]} removed aboard`, original: 'present', vessel: 'removed', sandbox: name(type, id), reason: 'This change refers to a record the vessel no longer has.', choices: ['vessel'] })
@@ -1084,7 +1085,7 @@ export function compare({ source, sourceBase, dest, destBase, decisions = {}, ag
     }
   }
 
-  /** Takes one record out of the lists that a change to an incident writes. */
+  /** Takes one record out of the lists that a change to an incident or a unit writes. */
   function unlink(change, id) {
     const others = (list) => list.filter((item) => (item.id ?? item) !== id)
     for (const group of ['involved', 'tasks', 'documents']) {

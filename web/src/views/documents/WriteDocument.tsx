@@ -1,4 +1,5 @@
 // A document that begins in ShipKeeper, as an empty page (D113).
+import { Text } from '@mantine/core'
 import { useRef, useState } from 'react'
 import { call, readRecord } from '../../api/client'
 import { ApiError, ConnectionError, OutsideRefusal, UnverifiedError } from '../../api/errors'
@@ -84,15 +85,22 @@ function writeIntent(id: string, file: File, content: string, about: About, trie
   return { key: upload.key, send: () => (earlier ? correct() : upload.send()), settle: correct }
 }
 
-export function WriteDocument({ onClose, onAdded }: { onClose(): void; onAdded(id: string, added: Described): void }) {
+interface Writing {
+  onAdded(id: string, added: Described): void
+  /** It was stored after the person closed this, so nothing else has become of it. */
+  onLate?(id: string): void
+  /** What else becomes of it, where it is written for some record. */
+  note?: string
+}
+export function WriteDocument({ onClose, ...writing }: Writing & { onClose(): void }) {
   return (
     <FormDialog opened onClose={onClose} title="Write a document" size="75rem" closeOnEscape={false}>
-      <Form onAdded={onAdded} />
+      <Form {...writing} />
     </FormDialog>
   )
 }
 
-function Form({ onAdded }: { onAdded(id: string, added: Described): void }) {
+function Form({ onAdded, onLate, note }: Writing) {
   const { data: documents } = useRecords('shipkeeperDocuments')
   const save = useSave()
   const [id] = useState(uuid)
@@ -107,15 +115,17 @@ function Form({ onAdded }: { onAdded(id: string, added: Described): void }) {
   async function submit(v: Values) {
     const about = { title: v.title.trim(), type: typeToStore(v.type, documents), documentRevision: v.documentRevision.trim(), partyId: v.partyId }
     const file = new File([v.content], fileName(about.title), { type: 'text/markdown', lastModified: 0 })
-    const late = () => toast.success(`${about.title} added to Documents.`)
+    const said = () => toast.success(`${about.title} added to Documents.`)
+    const late = () => (said(), onLate?.(id))
     const stored = await save.run(writeIntent(id, file, v.content, about, tries.current), { late })
     if (!stored) return
     draft.done()
-    late()
+    said()
     onAdded(stored.id, { ...about, originalFilename: stored.originalFilename, locator: null })
   }
   return (
     <SaveForm draft={draft} save={save} onSubmit={submit} onCancel={close} action="Save">
+      {note && <Text c="dimmed">{note}</Text>}
       <DescriptionFields form={form as never} external={false} />
       <MarkdownEditor label="Text" stored="" value={form.values.content} error={form.errors.content as string | undefined} disabled={save.busy} onChange={(text) => form.setFieldValue('content', text)} onTidied={() => {}} onTyping={(typing) => form.setFieldValue('typing', typing)} />
     </SaveForm>

@@ -545,7 +545,35 @@ ALTER TABLE run_details_new RENAME TO run_details;
 /** When an incident was last opened, watched or closed, so that the latest activity can come first (D126). Null for a change from before. */
 const INCIDENT_ACTIVITY = `ALTER TABLE incidents ADD COLUMN status_changed_at TEXT;`
 
+/** A document can be about one unit itself, and not only about its model or the work on it (D128). Every link from before stays as it is. */
+const COMPONENT_DOCUMENTS = `
+CREATE TABLE document_links_new (
+  model_id TEXT REFERENCES models(id),
+  template_id TEXT REFERENCES templates(id),
+  task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
+  incident_id TEXT REFERENCES incidents(id) ON DELETE CASCADE,
+  component_id TEXT REFERENCES components(id),
+  document_id TEXT NOT NULL REFERENCES documents(id),
+  section TEXT,
+  evidence INTEGER NOT NULL DEFAULT 0 CHECK (evidence IN (0, 1)),
+  CHECK (evidence = 0 OR task_id IS NOT NULL),
+  CHECK ((model_id IS NOT NULL) + (template_id IS NOT NULL) + (task_id IS NOT NULL) + (incident_id IS NOT NULL) + (component_id IS NOT NULL) = 1),
+  CHECK (section IS NULL OR template_id IS NOT NULL)
+) STRICT;
+INSERT INTO document_links_new (model_id, template_id, task_id, incident_id, document_id, section, evidence)
+  SELECT model_id, template_id, task_id, incident_id, document_id, section, evidence FROM document_links ORDER BY rowid;
+DROP TABLE document_links;
+ALTER TABLE document_links_new RENAME TO document_links;
+CREATE UNIQUE INDEX links_model ON document_links(model_id, document_id) WHERE model_id IS NOT NULL;
+CREATE UNIQUE INDEX links_template ON document_links(template_id, document_id, coalesce(section, '')) WHERE template_id IS NOT NULL;
+CREATE UNIQUE INDEX links_task ON document_links(task_id, document_id) WHERE task_id IS NOT NULL;
+CREATE UNIQUE INDEX links_incident ON document_links(incident_id, document_id) WHERE incident_id IS NOT NULL;
+CREATE UNIQUE INDEX links_component ON document_links(component_id, document_id) WHERE component_id IS NOT NULL;
+CREATE INDEX links_document ON document_links(document_id);
+`
+
 /** Index n holds the migration to schema version n + 1. */
 export const MIGRATIONS: readonly string[] = [
-  INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS, INCIDENTS, RAISED_PRIORITY, INCIDENT_ACTIVITY
+  INITIAL, METER_CHOSEN, DAILY_READINGS, METER_TO_READ, DOCUMENT_PARTY, COMPONENT_NOTES, MEMOS, INCIDENTS, RAISED_PRIORITY, INCIDENT_ACTIVITY,
+  COMPONENT_DOCUMENTS
 ]

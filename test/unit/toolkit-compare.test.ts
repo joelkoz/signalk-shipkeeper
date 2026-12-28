@@ -337,6 +337,56 @@ describe('notes and links of a unit (D110)', () => {
   })
 })
 
+describe('documents of a unit (D128)', () => {
+  const papers: Array<[string, string, Values, Values]> = ['a', 'b', 'c'].map((id) => ['Documents', id, { title: id, documentType: 'photo', edition: null, party: null, locator: 'Phone' }, { digest: null, sourceKind: 'external' }])
+  const side = (documents?: string[], more: Values = {}) => data(...ship, ...papers, unit('u', { ...(documents === undefined ? {} : { documents }), ...more }))
+  const steps = (result: any, source: any, dest: any) => buildSteps(result.changes, { source, dest }).steps.map((s: any) => [s.op, s.id, s.intent.ownerKind, s.intent.documentId])
+  it('are merged one by one, so that what the vessel linked stays', () => {
+    const [from, aboard, here] = [side(['a']), side(['a', 'b']), side(['c'])]
+    const result = three(from, aboard, here)
+    expect(result.conflicts).toEqual([])
+    expect(changed(result)).toEqual({ u: { documents: { add: ['c'], remove: ['a'] } } })
+    expect(steps(result, here, aboard)).toEqual([['unlink', 'u', 'component', 'a'], ['link', 'u', 'component', 'c']])
+  })
+  it('left out say nothing, and copies made before a unit had any still compare', () => {
+    expect(three(side(['a']), side(['a']), side())).toMatchObject({ changes: [], conflicts: [] })
+    expect(three(side(), side([]), side([]))).toMatchObject({ changes: [], conflicts: [] })
+    expect(changed(three(side(), side([]), side(['a'])))).toEqual({ u: { documents: { add: ['a'], remove: [] } } })
+    // Someone linked it aboard after that copy was made.
+    expect(changed(three(side(), side(['b']), side([])))).toEqual({})
+  })
+  it('are linked once the unit and the document are there, and before the unit retires', () => {
+    const dest = data(...ship)
+    const old = unit('old', { documents: ['a'], lifecycle: { status: 'retired', removedOn: null } })
+    const source = data(...ship, ...papers.slice(0, 2), old, unit('new', { documents: ['a', 'b'] }, { replacesId: 'old' }))
+    const result = three(data(...ship), dest, source)
+    expect(result.conflicts).toEqual([])
+    const all = buildSteps(result.changes, { source, dest }).steps
+    const at = (op: string, id: string, documentId?: string) => {
+      const index = all.findIndex((s: any) => s.op === op && s.id === id && s.intent.documentId === documentId)
+      expect(index, `${op} ${id}`).toBeGreaterThanOrEqual(0)
+      return index
+    }
+    expect(all.find((s: any) => s.op === 'create' && s.id === 'old').intent.values).not.toHaveProperty('documents')
+    expect(Math.max(at('create', 'a'), at('create', 'old'))).toBeLessThan(at('link', 'old', 'a'))
+    expect(at('link', 'old', 'a')).toBeLessThan(at('retire', 'old'))
+    // The retirement creates the new one, without the documents of either.
+    expect(all[at('retire', 'old')].intent.replacement.values).not.toHaveProperty('documents')
+    expect(at('retire', 'old')).toBeLessThan(Math.min(at('link', 'new', 'a'), at('link', 'new', 'b')))
+  })
+  it('go without one that the vessel removed, and keep everything else about the unit', () => {
+    const from = data(...ship, ...papers)
+    const aboard = data(...ship, ...papers.slice(1))
+    const here = data(...ship, ...papers, unit('u', { documents: ['a', 'b'] }), service('job', null, { target: { kind: 'component', id: 'u' } }))
+    const [question, ...others] = three(from, aboard, here).conflicts
+    expect(others).toEqual([])
+    expect(question).toMatchObject({ id: 'shipkeeperComponents/u/needs-a', kind: 'removed', choices: ['vessel'], reason: expect.stringContaining('send the component without the link to it') })
+    const result = three(from, aboard, here, { decisions: { [question.id]: { about: question.about, choose: 'vessel' } } })
+    expect(result.changes.map((c: any) => c.id).sort()).toEqual(['job', 'u'])
+    expect(steps(result, here, aboard).filter(([op]: any) => op === 'link')).toEqual([['link', 'u', 'component', 'b']])
+  })
+})
+
 describe('who a document is from (D98)', () => {
   const paper = (party?: string | null): [string, string, Values, Values] => ['Documents', 'd', { title: 'Bill', documentType: 'invoice', edition: null, locator: 'Desk', ...(party === undefined ? {} : { party }) }, { digest: null, sourceKind: 'external' }]
   const people = ['yard', 'diver'].map((id): [string, string, Values] => ['Parties', id, { kind: 'person', name: id }])

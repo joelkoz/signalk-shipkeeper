@@ -98,7 +98,7 @@ Every record has a `key` that you choose once and never change. Names can change
 | `documents` | A `file` in the workspace to upload, or a `locator` saying where it is kept. `party` is who it is from, or who emails are with. `"readOnly": false` lets the text of a Markdown file be edited in ShipKeeper |
 | `models`, `recommendations` | Equipment models and what their manuals recommend |
 | `meters` | Hour meters and other counters, the `component` each measures (required), their current reading and any counter `changes`. A component has one meter of each kind at most. A schedule of that component or of its parts that names no meter uses it. A meter of a unit that `replaces` others is created on the first of them and moves with each replacement. Once added, a meter's `component` can't change: to move it, delete it in the webapp and enter it again with a new key. |
-| `components` | Each physical unit, including those `retired` since. `notes` are for settings, normal values and quirks. `links` lead to Signal K paths and resources, such as its live values |
+| `components` | Each physical unit, including those `retired` since. `notes` are for settings, normal values and quirks. `links` lead to Signal K paths and resources, such as its live values. `documents` are about this very unit. See [below](#documents-of-one-unit) |
 | `schedules` | Settings for a unit's inherited schedule, or a schedule of your own. `readMeter` names a meter to read whenever it is done. With `reminder`, reading that meter is all there is to do. |
 | `services` | Work that was done, one entry per job. A service is a finished task. A fault that someone only found or reported goes under `incidents` or `tasks` |
 | `tasks` | Tasks still to do. One with a `readMeter` can only be completed in the webapp, which asks for the reading. |
@@ -114,6 +114,26 @@ Every record has a `key` that you choose once and never change. Names can change
 - **A `currentReading` counts as real**, also after you leave it out later. One that you enter only in the sandbox's webapp is a trial. `plan` lists it and sends it only if you confirm it in `decisions.json`.
 - **A job keeps its `key`** when you move it from `tasks` to `services`. To move one back, undo its completion in the webapp, or delete it there and use a new key. `populate` says which.
 - **A replaced unit** stays as a component with `retired`. The new unit points to it with `replaces`. Enter both in the same run of `populate`, because retiring the old unit is what records the link. A meter that served them all names the newest unit, and `populate` moves it along the chain.
+
+### Documents of one unit
+
+```json
+{
+  "documents": [
+    { "key": "doc-windlass-bolts", "title": "Windlass: which bolt goes where", "type": "owner notes", "file": "notes/windlass-bolts.md", "readOnly": false }
+  ],
+  "components": [
+    { "key": "windlass", "name": "Windlass", "location": "foredeck", "systems": ["ground-tackle"], "documents": ["doc-windlass-bolts"] }
+  ]
+}
+```
+
+- **`documents` of a component** holds the keys of what is about this very unit: a note on a quirk, a photo of its label, a certificate. The unit needs no model for it, and can be retired.
+- **A manual goes under `manuals` of the model**, where every unit of that model shows it. The page of a unit lists both.
+- **One document can be about several units.** List its key on each.
+- **Left out, the list changes nothing.** `[]` unlinks what the list had before. What someone linked in ShipKeeper stays, also when you give the list for the first time, and `populate` says so. While there is such a document, one that you take off the list can stay as well. Remove its link in the webapp then.
+- **A replacement gets only what its own entry lists.** The documents of the old unit stay with that one.
+- **`gaps` says "Not linked to anything"** only about documents that no model, recommendation, component, service, task or incident lists.
 
 ### Incidents
 

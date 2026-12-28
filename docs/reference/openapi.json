@@ -1000,6 +1000,14 @@
                     },
                     "description": "Where else this unit is found, such as its live values. A list replaces the one before.",
                     "maxItems": 50
+                  },
+                  "documentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all."
                   }
                 },
                 "additionalProperties": false
@@ -1273,7 +1281,7 @@
             "name": "componentId",
             "in": "query",
             "required": false,
-            "description": "Only those about this unit or its parts: the manuals of their models, and what is linked to work on them.",
+            "description": "Only those about this unit or its parts: the manuals of their models, and what is linked to them or to work on them.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4123,7 +4131,7 @@
           "Equipment"
         ],
         "summary": "Retire a unit, optionally registering its replacement in the same step.",
-        "description": "The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes and links. The new one gets only those that you send with it.",
+        "description": "The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes, links and documents. The new one gets only the notes and links that you send with it. A document that holds for both can be linked to the new one afterwards.",
         "x-mcp": {
           "name": "retire_component",
           "access": "write",
@@ -9173,7 +9181,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "List the documents linked to a model, recommendation, task or incident.",
+        "summary": "List the documents linked to a model, component, recommendation, task or incident.",
         "x-mcp": {
           "name": "list_document_links",
           "access": "read",
@@ -9192,6 +9200,7 @@
               "type": "string",
               "enum": [
                 "model",
+                "component",
                 "template",
                 "task",
                 "incident"
@@ -9272,7 +9281,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Link an indexed document. A task or incident takes one at any time, open or done. Link one invoice to every service it covers.",
+        "summary": "Link an indexed document. A manual goes to the model, and what is about one unit to that component. A task or incident takes one at any time, open or done. Link one invoice to every service it covers.",
         "x-mcp": {
           "name": "link_document",
           "access": "write",
@@ -9287,6 +9296,7 @@
               "type": "string",
               "enum": [
                 "model",
+                "component",
                 "template",
                 "task",
                 "incident"
@@ -9409,8 +9419,8 @@
         "tags": [
           "Documents"
         ],
-        "summary": "List the documents about a unit or place: the manuals of its model, and all that is linked to work on it.",
-        "description": "Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.",
+        "summary": "List the documents about a unit or place: the manuals of its model, its own, and all that is linked to work on it.",
+        "description": "Open, completed and canceled work all count. The manuals of its model come first, then the documents about the unit itself, those of open work and of the latest service, and last the manuals and documents of its parts. A system, location or the vessel has only those of its own work.",
         "x-mcp": {
           "name": "list_related_documents",
           "access": "read",
@@ -9538,6 +9548,7 @@
               "type": "string",
               "enum": [
                 "model",
+                "component",
                 "template",
                 "task",
                 "incident"
@@ -12839,6 +12850,14 @@
             },
             "description": "Where else this unit is found, such as its live values. A list replaces the one before.",
             "maxItems": 50
+          },
+          "documentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all."
           }
         },
         "required": [
@@ -12858,7 +12877,8 @@
           "modelNumber",
           "variant",
           "notes",
-          "links"
+          "links",
+          "documentIds"
         ],
         "additionalProperties": false
       },
@@ -12971,6 +12991,14 @@
             "description": "Where else this unit is found, such as its live values. A list replaces the one before.",
             "maxItems": 50
           },
+          "documentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all."
+          },
           "foundIn": {
             "type": "array",
             "items": {
@@ -12996,7 +13024,8 @@
           "modelNumber",
           "variant",
           "notes",
-          "links"
+          "links",
+          "documentIds"
         ],
         "additionalProperties": false
       },
@@ -13923,13 +13952,14 @@
       },
       "DocumentLink": {
         "type": "object",
-        "description": "A link from a document to a model, a recommendation, a task or an incident. A document can have many. Removing one leaves the others.",
+        "description": "A link from a document to a model, a unit, a recommendation, a task or an incident. A document can have many. Removing one leaves the others.",
         "properties": {
           "ownerKind": {
             "type": "string",
-            "description": "model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong.",
+            "description": "model for a manual, component for what is about one unit, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong.",
             "enum": [
               "model",
+              "component",
               "template",
               "task",
               "incident"
@@ -13937,7 +13967,7 @@
           },
           "ownerId": {
             "type": "string",
-            "description": "The model, recommendation, task or incident, as ownerKind says.",
+            "description": "The model, component, recommendation, task or incident, as ownerKind says.",
             "format": "uuid"
           },
           "documentId": {
@@ -13998,6 +14028,14 @@
               "additionalProperties": false
             },
             "description": "The models it is a manual for. Empty if it is none."
+          },
+          "componentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The units it is linked to themselves, among those asked about. Empty if there are none."
           },
           "tasks": {
             "type": "array",
@@ -14072,6 +14110,7 @@
         "required": [
           "document",
           "manualFor",
+          "componentIds",
           "tasks"
         ],
         "additionalProperties": false
@@ -16368,6 +16407,10 @@
             "type": "integer",
             "description": "How many links it has."
           },
+          "documents": {
+            "type": "integer",
+            "description": "How many documents are linked to this unit itself. It can have more through its model and its work."
+          },
           "foundIn": {
             "type": "array",
             "items": {
@@ -16438,6 +16481,34 @@
           "editable": {
             "type": "boolean",
             "description": "Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text."
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "componentId": {
+                  "type": "string",
+                  "description": "The unit.",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string",
+                  "description": "Its name.",
+                  "maxLength": 20000
+                }
+              },
+              "required": [
+                "componentId",
+                "displayName"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count."
+          },
+          "unitCount": {
+            "type": "integer",
+            "description": "How many such units there are, if more than three."
           },
           "foundIn": {
             "type": "array",
@@ -16510,6 +16581,34 @@
             "type": "boolean",
             "description": "Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text."
           },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "componentId": {
+                  "type": "string",
+                  "description": "The unit.",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string",
+                  "description": "Its name.",
+                  "maxLength": 20000
+                }
+              },
+              "required": [
+                "componentId",
+                "displayName"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count."
+          },
+          "unitCount": {
+            "type": "integer",
+            "description": "How many such units there are, if more than three."
+          },
           "section": {
             "type": "string",
             "description": "Page or section, for a recommendation.",
@@ -16578,6 +16677,34 @@
           "editable": {
             "type": "boolean",
             "description": "Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text."
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "componentId": {
+                  "type": "string",
+                  "description": "The unit.",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string",
+                  "description": "Its name.",
+                  "maxLength": 20000
+                }
+              },
+              "required": [
+                "componentId",
+                "displayName"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count."
+          },
+          "unitCount": {
+            "type": "integer",
+            "description": "How many such units there are, if more than three."
           },
           "manualFor": {
             "type": "array",
@@ -17202,6 +17329,10 @@
                 },
                 "description": "Where else it is found, such as its live values."
               },
+              "documents": {
+                "type": "integer",
+                "description": "How many documents are linked to this unit itself. It can have more through its model and its work."
+              },
               "modelId": {
                 "type": "string",
                 "description": "Its model.",
@@ -17454,7 +17585,7 @@
           },
           "documents": {
             "type": "object",
-            "description": "Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest.",
+            "description": "Manuals of its model, documents about the unit itself, documents of its work, and last those of its parts. listRelatedDocuments has the rest.",
             "properties": {
               "total": {
                 "type": "integer",
@@ -17581,6 +17712,10 @@
                       "links": {
                         "type": "integer",
                         "description": "How many links it has."
+                      },
+                      "documents": {
+                        "type": "integer",
+                        "description": "How many documents are linked to this unit itself. It can have more through its model and its work."
                       },
                       "linkLabel": {
                         "type": "string",
@@ -19003,7 +19138,7 @@
             "items": {
               "$ref": "#/components/schemas/ComponentLink"
             },
-            "description": "The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit.",
+            "description": "The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes and the documents stay with the unit.",
             "maxItems": 50
           }
         },

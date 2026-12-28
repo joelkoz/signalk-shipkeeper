@@ -114,7 +114,7 @@ export interface RetirementReview {
   descendants: ComponentInstance[]
   tasks: OutstandingTask[]
   schedules: Array<{ definitionId: string; componentId: string; title: string }>
-  /** Offered for a replacement. The notes are about the old unit and stay with it (D110). */
+  /** Offered for a replacement. The notes and documents are about the old unit and stay with it (D110, D128). */
   links: ComponentLink[]
 }
 export interface RetirementResult {

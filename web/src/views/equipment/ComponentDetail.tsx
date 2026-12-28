@@ -22,7 +22,7 @@ import { formatMoney } from '../../lib/money'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
 import { ForecastRow } from '../dashboard/rows'
-import { RelatedDocuments } from '../documents/RelatedDocuments'
+import { UnitDocuments } from '../documents/RelatedDocuments'
 import { UnitMeters } from './UnitMeters'
 import classes from './Equipment.module.css'
 import { UnitLinks, UnitNotes } from './UnitNotes'
@@ -220,7 +220,8 @@ function Related({ unit, exact }: { unit: Component; exact: boolean }) {
         none="Nothing went wrong with it, as far as is recorded." all={link('incidents', { component: unit.id, exact: onlyThis })}
         fold="unit/incidents"
       />
-      <RelatedDocuments target={{ kind: 'component', id: unit.id }} exact={exact} fold="unit/documents" />
+      {/* Also for a retired unit, whose papers can turn up later. */}
+      <UnitDocuments key={unit.id} unit={unit} exact={exact} canEdit={canWrite} fold="unit/documents" />
       <Panel title="Costs" fold="unit/costs" problem={<QueryProblem query={history} what="costs" />}>
         <QueryState query={history} what="costs" rows={1}>
           {({ costs, missingCosts, total, sharedJobs }) => (

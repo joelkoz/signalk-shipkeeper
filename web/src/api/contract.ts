@@ -646,7 +646,7 @@ export interface paths {
         put?: never;
         /**
          * Retire a unit, optionally registering its replacement in the same step.
-         * @description The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes and links. The new one gets only those that you send with it.
+         * @description The retired unit keeps its ID and history. A replacement gets a new ID and fresh schedules. Transferred tasks become one-off tasks on the replacement and earn no service credit on the old unit. The old unit keeps its notes, links and documents. The new one gets only the notes and links that you send with it. A document that holds for both can be linked to the new one afterwards.
          */
         post: operations["retireComponent"];
         delete?: never;
@@ -1258,10 +1258,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the documents linked to a model, recommendation, task or incident. */
+        /** List the documents linked to a model, component, recommendation, task or incident. */
         get: operations["listDocumentLinks"];
         put?: never;
-        /** Link an indexed document. A task or incident takes one at any time, open or done. Link one invoice to every service it covers. */
+        /** Link an indexed document. A manual goes to the model, and what is about one unit to that component. A task or incident takes one at any time, open or done. Link one invoice to every service it covers. */
         post: operations["linkDocument"];
         delete?: never;
         options?: never;
@@ -1277,8 +1277,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the documents about a unit or place: the manuals of its model, and all that is linked to work on it.
-         * @description Open, completed and canceled work all count. The manuals of the unit itself come first, then the documents of open work and of the latest service, and last the manuals of its parts. A system, location or the vessel has only those of its own work.
+         * List the documents about a unit or place: the manuals of its model, its own, and all that is linked to work on it.
+         * @description Open, completed and canceled work all count. The manuals of its model come first, then the documents about the unit itself, those of open work and of the latest service, and last the manuals and documents of its parts. A system, location or the vessel has only those of its own work.
          */
         get: operations["listRelatedDocuments"];
         put?: never;
@@ -2005,6 +2005,8 @@ export interface components {
             notes: string | null;
             /** @description Where else this unit is found, such as its live values. A list replaces the one before. */
             links: components["schemas"]["ComponentLink"][];
+            /** @description Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all. */
+            documentIds: string[];
         };
         /** @description One physical unit of equipment, as a search finds it. */
         FoundComponent: {
@@ -2066,6 +2068,8 @@ export interface components {
             notes: string | null;
             /** @description Where else this unit is found, such as its live values. A list replaces the one before. */
             links: components["schemas"]["ComponentLink"][];
+            /** @description Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all. */
+            documentIds: string[];
             /** @description Only for a search. Where its words were found in the notes or the links, for those that nothing else has. It is not part of the record, so leave it out when you send that back. */
             foundIn?: components["schemas"]["Excerpt"][];
         };
@@ -2484,16 +2488,16 @@ export interface components {
             /** @description Only for a search over everything. Where its words were found, for those that this row does not show. */
             foundIn?: components["schemas"]["Excerpt"][];
         };
-        /** @description A link from a document to a model, a recommendation, a task or an incident. A document can have many. Removing one leaves the others. */
+        /** @description A link from a document to a model, a unit, a recommendation, a task or an incident. A document can have many. Removing one leaves the others. */
         DocumentLink: {
             /**
-             * @description model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong.
+             * @description model for a manual, component for what is about one unit, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong.
              * @enum {string}
              */
-            ownerKind: "model" | "template" | "task" | "incident";
+            ownerKind: "model" | "component" | "template" | "task" | "incident";
             /**
              * Format: uuid
-             * @description The model, recommendation, task or incident, as ownerKind says.
+             * @description The model, component, recommendation, task or incident, as ownerKind says.
              */
             ownerId: string;
             /**
@@ -2518,6 +2522,8 @@ export interface components {
                 /** @description Its units, among those asked about. */
                 componentIds: string[];
             }[];
+            /** @description The units it is linked to themselves, among those asked about. Empty if there are none. */
+            componentIds: string[];
             /** @description The work it is linked to: open work first, then the latest service. Empty if there is none. */
             tasks: {
                 /**
@@ -3597,6 +3603,8 @@ export interface components {
             hasNotes?: boolean;
             /** @description How many links it has. */
             links?: number;
+            /** @description How many documents are linked to this unit itself. It can have more through its model and its work. */
+            documents?: number;
             /** @description Only for a search. Where its words were found in the notes or the links, for those that this row does not show. */
             foundIn?: components["schemas"]["Excerpt"][];
         };
@@ -3627,6 +3635,18 @@ export interface components {
             fileMissing?: boolean;
             /** @description Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text. */
             editable?: boolean;
+            /** @description Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count. */
+            units?: {
+                /**
+                 * Format: uuid
+                 * @description The unit.
+                 */
+                componentId: string;
+                /** @description Its name. */
+                displayName: string;
+            }[];
+            /** @description How many such units there are, if more than three. */
+            unitCount?: number;
             /** @description Only for a search over everything. Where its words were found, for those that this row does not show. */
             foundIn?: components["schemas"]["Excerpt"][];
         };
@@ -3657,6 +3677,18 @@ export interface components {
             fileMissing?: boolean;
             /** @description Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text. */
             editable?: boolean;
+            /** @description Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count. */
+            units?: {
+                /**
+                 * Format: uuid
+                 * @description The unit.
+                 */
+                componentId: string;
+                /** @description Its name. */
+                displayName: string;
+            }[];
+            /** @description How many such units there are, if more than three. */
+            unitCount?: number;
             /** @description Page or section, for a recommendation. */
             section?: string;
         };
@@ -3687,6 +3719,18 @@ export interface components {
             fileMissing?: boolean;
             /** @description Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text. */
             editable?: boolean;
+            /** @description Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count. */
+            units?: {
+                /**
+                 * Format: uuid
+                 * @description The unit.
+                 */
+                componentId: string;
+                /** @description Its name. */
+                displayName: string;
+            }[];
+            /** @description How many such units there are, if more than three. */
+            unitCount?: number;
             /** @description The models it is a manual for. */
             manualFor?: string[];
             /** @description How many tasks and services it is linked to. */
@@ -3966,6 +4010,8 @@ export interface components {
                 hasNotes?: boolean;
                 /** @description Where else it is found, such as its live values. */
                 links?: components["schemas"]["ComponentLink"][];
+                /** @description How many documents are linked to this unit itself. It can have more through its model and its work. */
+                documents?: number;
                 /**
                  * Format: uuid
                  * @description Its model.
@@ -4052,7 +4098,7 @@ export interface components {
             canceledTasks: number;
             /** @description The meters on it, on its parts and on the units it is part of. */
             meters?: components["schemas"]["MeterBrief"][];
-            /** @description Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest. */
+            /** @description Manuals of its model, documents about the unit itself, documents of its work, and last those of its parts. listRelatedDocuments has the rest. */
             documents: {
                 /** @description How many there are in all. */
                 total: number;
@@ -4105,6 +4151,8 @@ export interface components {
                     hasNotes?: boolean;
                     /** @description How many links it has. */
                     links?: number;
+                    /** @description How many documents are linked to this unit itself. It can have more through its model and its work. */
+                    documents?: number;
                     /** @description What the unit calls this link. */
                     linkLabel?: string;
                 }[];
@@ -4597,7 +4645,7 @@ export interface components {
                 /** @description Name of the work. */
                 title: string;
             }[];
-            /** @description The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit. */
+            /** @description The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes and the documents stay with the unit. */
             links: components["schemas"]["ComponentLink"][];
         };
         /** @description The outcome of a retirement, or of its preview. */
@@ -5639,6 +5687,8 @@ export interface operations {
                     notes?: string | null;
                     /** @description Where else this unit is found, such as its live values. A list replaces the one before. */
                     links?: components["schemas"]["ComponentLink"][];
+                    /** @description Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all. */
+                    documentIds?: string[];
                 };
             };
         };
@@ -5818,7 +5868,7 @@ export interface operations {
                 type?: string;
                 /** @description Only those from or with this person or organization. Use none for records without one. */
                 partyId?: string;
-                /** @description Only those about this unit or its parts: the manuals of their models, and what is linked to work on them. */
+                /** @description Only those about this unit or its parts: the manuals of their models, and what is linked to them or to work on them. */
                 componentId?: string;
             };
             header?: never;
@@ -10764,7 +10814,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                ownerKind: "model" | "template" | "task" | "incident";
+                ownerKind: "model" | "component" | "template" | "task" | "incident";
                 ownerId: string;
             };
             cookie?: never;
@@ -10830,7 +10880,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                ownerKind: "model" | "template" | "task" | "incident";
+                ownerKind: "model" | "component" | "template" | "task" | "incident";
                 ownerId: string;
             };
             cookie?: never;
@@ -10986,7 +11036,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                ownerKind: "model" | "template" | "task" | "incident";
+                ownerKind: "model" | "component" | "template" | "task" | "incident";
                 ownerId: string;
             };
             cookie?: never;

@@ -72,6 +72,14 @@ const reviewChanges = (before: Review, now: Review) => [
   ...listChanges(before.schedules, now.schedules, (s) => s.definitionId, (s) => `The schedule “${s.title}”`)
 ]
 
+/** What a replacement does not get by itself (D110, D128). The manuals come with its model. */
+function staying(notes: boolean, documents: number): string {
+  if (!documents) return 'The notes stay with the old unit.'
+  const count = `${documents} ${documents === 1 ? 'document' : 'documents'}`
+  const what = notes ? `The notes and ${count} stay` : documents === 1 ? 'Its document stays' : `Its ${count} stay`
+  return `${what} with the old unit. A document that holds for the new one too can be linked to it afterwards.`
+}
+
 function Guide({ review: latest, replacing, query }: { review: Review; replacing: boolean; query: UseQueryResult<Review, Error> }) {
   // Everything shown and sent comes from the review as it was accepted.
   const opened = useOpened(latest, reviewChanges)
@@ -179,7 +187,7 @@ function Guide({ review: latest, replacing, query }: { review: Review; replacing
                   description={review.links.length ? 'These are from the old unit. Change or remove those that don’t hold for the new one.' : 'Where else the new unit is found on your Signal K server, such as its live values.'}
                   {...field(form, 'links')}
                 />
-                {unit.notes && <Text>The notes stay with the old unit.</Text>}
+                {(unit.notes || unit.documentIds.length > 0) && <Text>{staying(Boolean(unit.notes), unit.documentIds.length)}</Text>}
               </>
             )}
             {!replacing && <Text>Its schedules end and its history stays. To fit a new unit in its place, use Replace instead.</Text>}
