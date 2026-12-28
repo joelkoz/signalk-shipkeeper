@@ -45,7 +45,7 @@ A note document is a short Markdown document that the owner can edit in ShipKeep
 | A whole system, or a schedule | The main units it is about. Systems, locations and schedules can't have documents of their own. |
 | The whole boat, such as a table of trips | Nothing. The title has to be enough to find it. |
 
-**Model or unit?** The page of a unit lists the documents of both under Documents. Ask whether the note would still hold if the unit were replaced with another of the same model. If so, link it to the model: every unit of that model then shows it, and so does a replacement. The tools for a repair, the steps to a hidden menu and the bulb that fits usually belong there. Link it to the unit if it is about how this one is fitted, set or behaves, or if the unit has no model. Don't link it to both.
+**Model or unit?** The page of a unit lists the documents of both under Documents. Consider whether the note would still hold if the unit were replaced with another of the same model. Decide it yourself from the note, the manual and what you know of the equipment, and ask the owner only if you can't tell. If it would, link it to the model: every unit of that model then shows it, and so does a replacement. The tools for a repair, the steps to a hidden menu and the bulb that fits usually belong there. Link it to the unit if it is about how this one is fitted, set or behaves, or if the unit has no model. Don't link it to both.
 
 - **Don't split what is used together.** A checklist for leaving the dock stays one document, though it names ten units.
 - **Not everything is a note.** A reading or a check with a date belongs in the history, engine hours on the meter, and something broken in a task or an incident, after asking whether it is still open.
