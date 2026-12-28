@@ -11,7 +11,7 @@ Owners differ. Some file every paper, some have only email, and some have nothin
 | Paper, aboard or at home | Say what to scan or photograph first: surveys, invoices and nameplates |
 | Text messages with a yard or mechanic | Ask who has worked on the boat. Messages often hold dates and details that no invoice has. Explain how to save them, as in `messages.md` |
 | Photos of nameplates, hour meters and repairs | Ask for an album or a range of dates |
-| The owner's own spreadsheet, log or notes | Read it for leads, and put what it says about the boat where it belongs, as in `papers.md` |
+| The owner's own spreadsheet, log or notes | Read it for leads, and split it into note documents, as in `papers.md` |
 | An account with a yard, a parts shop or another app | Ask the owner to download what it offers |
 
 Having none of these is normal. Start with the interview and the nameplates.

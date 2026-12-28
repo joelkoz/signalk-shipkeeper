@@ -27,14 +27,27 @@ Another list, a spreadsheet or a diagram is used in the same way, only without l
 
 ## Notes worth keeping
 
-A unit has `notes` for what the next person should know about it. When you go through the equipment with the owner, ask for each important unit, or for a group of them:
+What the owner knows about the equipment has two places: the `notes` field of a unit, and **note documents**, which are short Markdown documents that the owner can edit. Most of it belongs in a note document.
+
+| | `notes` field | Note document |
+|---|---|---|
+| **What goes there** | What is true of this very unit, and worth seeing every time someone opens its page | Everything else that is worth keeping |
+| **Length** | A line or two | As long as it needs, with steps, tables and pictures |
+| **About** | One unit | One subject, for one unit, several or none |
+| **When the unit is replaced** | It stays with the old unit | Linked to the model, it shows on a new unit of the same model by itself. Linked to the unit, it stays with the old one, and can be linked to the new one too |
+| **Example** | “Runs at 175 °F under way. The reset button is behind the lower panel.” | “Windlass: tools for a repair”, “Waxing the hull” |
+
+**Use the field only if both are true:** it is about this unit alone, and someone would want it at every visit to the page. Use a note document if it is of more general use, is about several units, or will still hold after the unit is replaced. If in doubt, write a document. Don't put the same thing in both, because one of them will be out of date. `papers.md` says how to write and link note documents.
+
+When you go through the equipment with the owner, ask for each important unit, or for a group of them. These answers usually fit the field:
 
 - **Settings:** charge voltages, a pressure switch, a thermostat, a jumper.
 - **Normal values:** the temperature under way, the pressure at idle, the current that a pump draws.
 - **Quirks:** a noise that means nothing, a valve that turns the other way, where the reset button is.
-- **How-to and sizes:** the steps to reach a hidden menu, the tools a repair takes, the size of a cutout, the bulb that fits.
 
-Write what the owner says, with its unit of measure, and who said it if that matters. Something longer, or a photo or paper about this very unit, is a document of the unit: see below. What a manual says about every unit of a model belongs in the manual and not here. A fault doesn't belong here either, nor what was done about it: `incidents.md` says where those go. Leave codes and key locations out, as everywhere.
+Ask for how-tos and sizes too: the steps to reach a hidden menu, the tools a repair takes, the bulb that fits. Those go in note documents.
+
+Write what the owner says, with its unit of measure, and who said it if that matters. What holds for every unit of a model belongs in its manual or in a note document of the model, and not here. A fault doesn't belong here either, nor what was done about it: `incidents.md` says where those go. Leave codes and key locations out, as everywhere.
 
 `links` lead to where the unit is found elsewhere on the Signal K server. Offer to add them if you can see the server's data: a `signalkPath` for its live values, such as `electrical.batteries.house.voltage`, and a `signalkResource` for a record that another plugin has of it, such as `waypoints/<id>`. Check with the owner that a path belongs to this unit and not to its twin. `put_component` replaces the whole list, so send every link that should stay.
 
@@ -42,10 +55,10 @@ If the owner has wiring records on the server, link each unit to its record ther
 
 ## Documents of one unit
 
-What is about one unit goes to that unit: a photo of its label, a certificate, a drawing of how it was fitted, or a longer note, such as a table of which bolt goes where. Link it with `link_document` and the owner kind `component`, or list its key under `documents` of the component in `setup.json`. The unit needs no model for that.
+What is about one unit goes to that unit: a photo of its label, a certificate, a drawing of how it was fitted, or a note document, such as a table of which bolt goes where. Link it with `link_document` and the owner kind `component`, or list its key under `documents` of the component in `setup.json`. The unit needs no model for that.
 
 - **Never make up a model to hang a paper on.** A model is a maker and a model number.
-- **A manual goes to the model,** with the owner kind `model`. The page of each unit shows the manuals of its model first, then its own documents. A user's manual for a unit whose model isn't known goes to the unit.
+- **A manual goes to the model,** with the owner kind `model`, and so does a note document that holds for any unit of that model. “Model or unit?” in `papers.md` says how to tell. The page of each unit shows the manuals of its model first, then its own documents. Don't link one to both. A user's manual for a unit whose model isn't known goes to the unit.
 - **Papers about work go to the service or task,** and photos of a fault to its incident. The page of the unit shows those of its services and tasks by itself, so don't link them twice.
 - **One document can be about several units.** Link it to each.
 
@@ -59,7 +72,7 @@ An hour reading in a survey was true on that date. It is not today's reading and
 
 Enter a unit that is gone if something is recorded about it besides its replacement: another service, an incident, a note or a serial number. If there is nothing else, the new unit is enough, and the service says what was replaced. Do it the same way for all units.
 
-To keep the history of a unit that is gone, register it, enter its service, then call `retire_component` with the `replacement`. First call `review_retirement` for the parts and open work you have to decide on. Give `removedOn` only if the date is known. Its notes and documents stay with it. If a document holds for the new unit too, link it to that one as well. The review lists its links: ask which of them hold for the new unit, and send those as `replacement.links`. A link that says where the unit is, such as its device in the wiring records, often still holds when the new one takes the same place. If `linksNotTaken` in the result names one that does, add it to the new unit.
+To keep the history of a unit that is gone, register it, enter its service, then call `retire_component` with the `replacement`. First call `review_retirement` for the parts and open work you have to decide on. Give `removedOn` only if the date is known. Its notes and documents stay with it. Go through its documents with the owner, and link those that hold for the new unit to that one as well. Those of the model need nothing if the new unit is the same model. If it is another model, ask which of them still hold. The review lists its links: ask which of them hold for the new unit, and send those as `replacement.links`. A link that says where the unit is, such as its device in the wiring records, often still holds when the new one takes the same place. If `linksNotTaken` in the result names one that does, add it to the new unit.
 
 If you registered something by mistake, use `remove_record` instead.
 

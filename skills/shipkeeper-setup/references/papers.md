@@ -28,20 +28,29 @@ If there is no tool for it, upload the paper as it is and tell the owner which o
 
 ## The owner's own notes
 
-Owners keep files such as “Boat facts” or “How-tos”, with one line about the windlass and the next about waxing. Uploaded whole, such a file is seldom found by someone who looks at the windlass. Split it by subject, and put each piece where it will be looked for:
+Owners keep files such as “Boat facts” or “How-tos”, with one line about the windlass and the next about waxing. Uploaded whole, such a file is seldom found by someone who looks at the windlass. Split it into **note documents**, one for each subject.
 
-| What it is | Where it goes |
+A note document is a short Markdown document that the owner can edit in ShipKeeper. It is not the `notes` field of a unit, a task or a service, and not a note of an incident. A few lines may belong in the `notes` field of a unit instead: “Notes worth keeping” in `equipment.md` says which.
+
+1. **Give each subject its own document,** with a title that says what it is about: “Windlass: tools for a repair”, not “Notes 2”. Use `upload_document` with `text` and `readOnly` false, or a Markdown file with `"readOnly": false` in `setup.json`. Give them all the same type, such as “Owner notes”.
+2. **Link it wherever it will be looked for,** with `link_document`. One document can have several links, so never store a copy for a second unit.
+
+| What it is about | Link it to |
 |---|---|
-| About one unit: steps, tools, settings, sizes | The `notes` of that unit. Add to what is there, because a write replaces the whole text. |
-| How to do a job that comes back, such as waxing | The description of its schedule |
-| A reading or a check with a date | The history, as an inspection. Engine hours go on the meter. |
-| Something broken or still to do | A task or an incident, as in `incidents.md`, after asking whether it is still open |
-| One subject that is used as a whole: a checklist, a parts list, a table of trips | A document of its own, linked to the model or job it is for, if there is one |
+| Equipment, and it holds for any unit of that model | The model, with the owner kind `model`. In `setup.json`, list it under `manuals` of the model. |
+| Equipment, and it holds only for this unit, or for units of different models | Each of those units, with the owner kind `component` |
+| How to do a recommended job | The recommendation |
+| Something still to do, or work that was done | The task or service |
+| A fault | The incident |
+| A whole system, or a schedule | The main units it is about. Systems, locations and schedules can't have documents of their own. |
+| The whole boat, such as a table of trips | Nothing. The title has to be enough to find it. |
+
+**Model or unit?** The page of a unit lists the documents of both under Documents. Ask whether the note would still hold if the unit were replaced with another of the same model. If so, link it to the model: every unit of that model then shows it, and so does a replacement. The tools for a repair, the steps to a hidden menu and the bulb that fits usually belong there. Link it to the unit if it is about how this one is fitted, set or behaves, or if the unit has no model. Don't link it to both.
 
 - **Don't split what is used together.** A checklist for leaving the dock stays one document, though it names ten units.
-- **Keep the date of the note** if it has one, and ask about what may have changed. A size taken for a unit that was replaced belongs to the old one.
-- **Say what fits nowhere,** and ask the owner where they would look for it.
-- **Show the owner where each piece went.** If the collected file is in ShipKeeper already, ask before you delete it there. Leave the owner's own copy alone.
+- **Not everything is a note.** A reading or a check with a date belongs in the history, engine hours on the meter, and something broken in a task or an incident, after asking whether it is still open.
+- **Keep the date of the note** if it has one, and ask about what may have changed.
+- **Show the owner the list:** each document with its links, and what goes in a `notes` field. If the collected file is in ShipKeeper already, ask before you delete it there. Leave the owner's own copy alone.
 
 ## What a survey found
 

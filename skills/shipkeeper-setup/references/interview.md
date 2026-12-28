@@ -13,7 +13,7 @@ Settle these early, because many records depend on them:
 5. **Service habits.** Who does the work, and what does the owner do on their own schedule, whatever the manual says?
 6. **Problems.** What has gone wrong on this boat, and what still does? For each, ask what was done about it and whether that held. `incidents.md` says how to enter the answers.
 
-Later, as you go through the units, ask what only the owner knows: settings, normal values and quirks. Keep them as notes on the unit. `equipment.md` says what is worth asking.
+Later, as you go through the units, ask what only the owner knows: settings, normal values and quirks. “Notes worth keeping” in `equipment.md` says what is worth asking, and which answers go in the `notes` of the unit or in a note document.
 
 Record the answers as you get them. Keep a short list of open questions. Ask about safety first, such as a bypassed switch or an expired life raft, then bring up the one that unblocks the most.
 
