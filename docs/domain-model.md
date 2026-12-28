@@ -5,7 +5,7 @@
 | Diagram label | Field definitions | Represents |
 |---|---|---|
 | MODEL | [ComponentModel](reference/rest.md#componentmodel) | A manufacturer model or variant |
-| COMPONENT | [ComponentInstance](reference/rest.md#componentinstance) | An individual installed or retired unit, with its notes and its links to Signal K paths and resources (D110), by which it can be found (D111) |
+| COMPONENT | [ComponentInstance](reference/rest.md#componentinstance) | An individual installed or retired unit, with its notes and its links to Signal K paths and resources (D110), by which it can be found (D111), and documents of its own (D128) |
 | SYSTEM | [System](reference/rest.md#system) · [SystemMembership](storage.md#storage-only-records) | Functional groups and direct memberships |
 | LOCATION | [Location](reference/rest.md#location) | A place in the location tree |
 | TEMPLATE | [ScheduleTemplate](reference/rest.md#scheduletemplate) · [Procedure](reference/rest.md#procedure) | A shared recommendation |
@@ -58,6 +58,7 @@ erDiagram
     PARTY |o--o{ DOCUMENT : "from or with"
     DOCUMENT }o--o{ TASK : documents
     DOCUMENT }o--o{ MODEL : describes
+    DOCUMENT }o--o{ COMPONENT : "is about"
     DOCUMENT }o--o{ TEMPLATE : supports
     DOCUMENT |o--o| MEMO : "has its text in"
     INCIDENT }o--o{ TASK : "leads to"

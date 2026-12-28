@@ -118,10 +118,21 @@ function filledIn(source, now, journal) {
 }
 
 /**
+ * What an edit in setup.json started from, if nothing tells: the record as it is.
+ * What it has and the edit doesn't is then taken away. A document that is linked to
+ * a unit was linked by someone, and setup.json never knew of it. So of these, only
+ * the ones that both have count, and the others stay and are reported (D128).
+ */
+function startOfEdit(type, group, given, aboard) {
+  return type === 'shipkeeperComponents' && group === 'documents' ? aboard.filter((id) => given.includes(id)) : aboard
+}
+
+/**
  * A field that setup.json gives for the first time is an edit to the record as it
  * is, whatever it held before. Only what this sandbox got from setup.json itself
  * is known from the start. The text of a note is the exception: a first text never
  * replaces one that someone wrote there, so it stays a question until the two agree.
+ * A first list of the documents of a unit only adds to those it has.
  */
 function withFirstOpinions(given, dest, journal, before) {
   const result = { ...before }
@@ -131,7 +142,7 @@ function withFirstOpinions(given, dest, journal, before) {
       const aboard = dest.records[type][id]
       if (!aboard || journal.created.has(key)) continue
       const first = Object.keys(values).filter((g) => !(type === 'shipkeeperIncidentNotes' && g === 'text') && before[key]?.[g] === undefined && journal.agreed[key]?.[g] === undefined && aboard.values[g] !== undefined)
-      if (first.length) result[key] = { ...result[key], ...Object.fromEntries(first.map((g) => [g, aboard.values[g]])) }
+      if (first.length) result[key] = { ...result[key], ...Object.fromEntries(first.map((g) => [g, startOfEdit(type, g, values[g], aboard.values[g])])) }
     }
   }
   return result
@@ -202,7 +213,7 @@ function rememberedFor(workspace, sandbox, agreed) {
   const origin = (key, copy, group, said) => {
     const held = [...earlier.map((b) => b.dataset.records[copy.type]?.[copy.id]?.values[group]).filter((v) => v !== undefined), ...vessel.valuesOf(key, group)]
     const changedAboard = held.length > 0 && !held.some((v) => same(v, copy.values[group]))
-    return changedAboard || held.some((v) => same(v, said)) ? said : copy.values[group]
+    return changedAboard || held.some((v) => same(v, said)) ? said : startOfEdit(copy.type, group, said, copy.values[group])
   }
   const remembered = {}
   for (const [key, values] of Object.entries(agreed)) {

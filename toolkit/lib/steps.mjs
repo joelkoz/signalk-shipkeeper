@@ -28,7 +28,8 @@ const VERBS = {
   connect: 'Connect', service: 'Record', followUp: 'Add follow-up', next: 'Create scheduled task', complete: 'Complete', cancel: 'Cancel', undo: 'Reopen',
   correct: 'Correct', addNote: 'Add', changeNote: 'Edit', rewrite: 'Change the text of', link: 'Link document to', unlink: 'Unlink document from'
 }
-const LINK_OWNERS = { shipkeeperModels: ['model', 'manuals'], shipkeeperTemplates: ['template', 'sources'], shipkeeperTasks: ['task', 'evidence'] }
+/** What is linked to these in steps of their own, by the API's word for them and the value that lists it. An incident names its documents itself. */
+const LINK_OWNERS = { shipkeeperModels: ['model', 'manuals'], shipkeeperTemplates: ['template', 'sources'], shipkeeperComponents: ['component', 'documents'], shipkeeperTasks: ['task', 'evidence'] }
 
 /**
  * @param changes from `compare`
@@ -248,7 +249,7 @@ export function buildSteps(changes, { source, dest, copying = false }) {
       }
       return
     }
-    const { lifecycle, ...values } = to(change)
+    const { lifecycle, documents: _linkedLater, ...values } = to(change)
     const replaces = record.info.replacesId
     const past = pastModels(record)
     if (replaces && current('shipkeeperComponents', replaces)?.values.lifecycle.status !== 'retired' && retiring(replaces)) {
@@ -566,7 +567,7 @@ function stepRecord(step) {
   const { values = {}, sets = {}, completion = {}, start, definitionId, followUpOf, modelId, documentId, replacement, target } = step.intent
   const all = { ...values, ...completion, ...(start ? { start } : {}) }
   for (const [g, { add }] of Object.entries(sets)) all[g] = add
-  if (documentId) Object.assign(all, step.type === 'shipkeeperTemplates' ? { sources: [{ documentId }] } : { [step.type === 'shipkeeperModels' ? 'manuals' : 'evidence']: [documentId] })
+  if (documentId) all[LINK_OWNERS[step.type][1]] = step.type === 'shipkeeperTemplates' ? [{ documentId }] : [documentId]
   if (replacement) Object.assign(all, replacement.values)
   const given = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined))
   return { type: step.type, id: step.id, values: given, info: { definitionId, followUpOf, modelId, target } }

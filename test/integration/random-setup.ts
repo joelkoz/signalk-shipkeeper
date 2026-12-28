@@ -74,7 +74,7 @@ const FORMS: Record<List, { needs: Record<string, Make>; may: Record<string, Mak
   },
   components: {
     needs: { name: word, location: ref('locations'), systems: refs('systems') },
-    may: { model: ref('models'), parent: ref('components', isLive), serialNumber: word, installedOn: (r) => date(r, 2015, 5), retired: (r) => (r.chance(0.5) ? { on: date(r) } : {}), replaces: ref('components', (x) => Boolean(x.retired)), notes: word, links },
+    may: { model: ref('models'), parent: ref('components', isLive), serialNumber: word, installedOn: (r) => date(r, 2015, 5), retired: (r) => (r.chance(0.5) ? { on: date(r) } : {}), replaces: ref('components', (x) => Boolean(x.retired)), notes: word, links, documents: refs('documents', isPublic) },
     nullable: ['model', 'parent', 'serialNumber', 'installedOn', 'notes']
   },
   schedules: {

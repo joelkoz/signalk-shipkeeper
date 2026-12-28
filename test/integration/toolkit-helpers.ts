@@ -215,7 +215,7 @@ export class Api {
     add('Tasks', (r) => `${r.title} on ${names.get(r.target.id)}${r.completion ? ` done ${r.completion.serviceDate}` : ''}`)
     add('Incidents', (r) => r.title)
     add('IncidentNotes', (r) => `${r.title} for ${names.get(r.incidentId)}`)
-    const local = /^(revision|recordedAt|recorderId|decidedAt|dueNowAt|currentObservationId|observationId|detectedAt|freshness|occurrenceId|openOccurrenceId|lastActivity)$/
+    const local = /^(revision|recordedAt|recorderId|decidedAt|dueNowAt|currentObservationId|observationId|detectedAt|freshness|occurrenceId|openOccurrenceId|lastActivity|memoId)$/
     const plain = (v: any): any => {
       if (typeof v === 'string') return names.get(v) ?? v
       if (Array.isArray(v)) return v.map(plain).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
@@ -245,7 +245,7 @@ export const FIELDS: Record<string, Record<string, string[]>> = {
   Models: { manufacturer: ['manufacturer'], modelNumber: ['modelNumber'], variant: ['variant'], manuals: ['manualIds'] },
   Templates: { title: ['procedure.title'], description: ['procedure.description'], recurrence: ['procedure.calendar', 'procedure.usage'], sources: ['sourceDocumentIds'] },
   Meters: { name: ['displayName'], component: ['componentId'], quantity: ['quantity'], source: ['sourceMode', 'path'], maxAge: ['maxAgeSeconds'], offsets: ['currentOffset', 'cumulativeReading', 'physicalReading'], reading: ['physicalReading', 'cumulativeReading', 'observedAt', 'currentObservationId', 'source'] },
-  Components: { name: ['displayName'], model: ['modelId'], parent: ['parentComponentId'], location: ['locationId'], systems: ['systemIds'], serialNumber: ['serialNumber'], installedOn: ['installedOn'], notes: ['notes'], links: ['links'], lifecycle: ['status', 'removedOn'] },
+  Components: { name: ['displayName'], model: ['modelId'], parent: ['parentComponentId'], location: ['locationId'], systems: ['systemIds'], serialNumber: ['serialNumber'], installedOn: ['installedOn'], notes: ['notes'], links: ['links'], documents: ['documentIds'], lifecycle: ['status', 'removedOn'] },
   Definitions: { title: ['ownProcedure.title', 'procedure.title'], description: ['ownProcedure.description', 'procedure.description'], recurrence: ['ownProcedure.calendar', 'ownProcedure.usage', 'procedure.calendar', 'procedure.usage'], meter: ['meterId'], calendarLeadDays: ['calendarLeadDays'], usageLead: ['usageLead'], readMeter: ['readingMeterId'], reminder: ['completedByReading'], category: ['category'], severity: ['severity'], priority: ['priority'], start: ['schedule.initial'], paused: ['status'] },
   Tasks: {
     title: ['title'], description: ['description'], target: ['target'], parent: ['parentTaskId'], category: ['category'], severity: ['severity'], priority: ['priority'], assignee: ['assigneeId'], notes: ['notes'], readMeter: ['readingMeterId'], deadline: ['due'],

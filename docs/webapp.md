@@ -138,7 +138,7 @@ The button is short and says in full, to a screen reader, what it adds:
 |---|---|
 | **Add** | Meters, Outstanding tasks, Upcoming maintenance, Equipment, Recommended maintenance, Schedules, Steps, Notes and repairs, and Reminder to read it while there is none |
 | **Add component**, or **Add** where that does not fit | Subcomponents |
-| **Add**, with a menu | Documents of a task, a service or an incident: **Add a document** or **Link an existing one**. Still to do: **Add a task** or **Link an existing one** |
+| **Add**, with a menu | Documents of a unit, a task, a service or an incident: **Add a document**, **Write a document** or **Link an existing one**. Still to do: **Add a task** or **Link an existing one** |
 | **Link** | Manuals, Where this comes from. They only take a document that is there already |
 | **Log** | Incidents of a unit, a system or a location |
 | **Record** | Service history, Past services |
@@ -206,9 +206,9 @@ The provider applies branch expansion, search, intersection and deduplication by
 
 ## Component detail (D57)
 
-Show the component name, manufacturer, model, serial number, installation status, location, systems and physical parent when available. Provide links to its model and child units. Its manuals are under [Documents](#documents-of-tasks-and-equipment-d89).
+Show the component name, manufacturer, model, serial number, installation status, location, systems and physical parent when available. Provide links to its model and child units. Its manuals and its own documents are under [Documents](#documents-of-tasks-and-equipment-d89).
 
-Show the notes of the unit whole beneath these, and its links by their name with the kind and the target (D110). Leave both headings out when there is nothing. A link is text and is not opened. In the form each link has a row of its own, where a problem with it is shown, and a row that was never filled in is not saved. The form for a replacement starts with the links of the old unit and says that its notes stay with it.
+Show the notes of the unit whole beneath these, and its links by their name with the kind and the target (D110). Leave both headings out when there is nothing. A link is text and is not opened. In the form each link has a row of its own, where a problem with it is shown, and a row that was never filled in is not saved. The form for a replacement starts with the links of the old unit and says that its notes stay with it, and how many documents (D128).
 
 A **Meters** panel lists the meters that measure the unit (D17), with their current readings, and the meters it uses from a unit it is part of. There is no separate Meters destination: every meter is reached through its equipment. **Add** opens the meter form in a dialog. The form shows the unit it measures without letting it change. To put a meter on another unit, delete it and add it there. Each of the unit's own meters has **Enter reading**, unless Signal K alone supplies it, **Edit meter** and **Delete**, also in dialogs over the unit. A second meter of a kind the unit already has is refused. Deleting is refused while a service, a due point or a starting point holds one of its readings. Choosing a meter opens its own page beside the tree, with the unit selected, for its readings, counter changes and readings waiting for review. Back returns to the unit. Keep the selected unit visible while navigating its work and history.
 
@@ -224,7 +224,7 @@ Every section below **Details** [can be closed](#sections-that-can-be-closed-d11
 | Upcoming maintenance | Include forecasts and advance tasks in scope. Represent each occurrence once under D23–D24. |
 | Service history | Show completed instances in scope with actual component names and links. Preserve date quality and performer information. |
 | Costs | Sum the same filtered completions once per task ID, separately by currency. Show the number of missing costs separately. Below that, show jobs with a cost that are for something else but have steps here, as [not included](#costs-of-shared-jobs-d121). |
-| Documents | Show the [documents](#documents-of-tasks-and-equipment-d89) of the work in scope, and the manuals of the units in scope. |
+| Documents | Show the manuals of the units in scope, [the documents](#documents-of-tasks-and-equipment-d89) that are linked to these units themselves (D128), and those of the work in scope. |
 
 Disabling the toggle restricts all five views to the selected component ID. Shared models, locations, systems, meters, invoices and task parentage do not extend this scope. Aggregation never changes ownership, stored cost or service credit. Choosing a child task opens that task with its actual target.
 
@@ -518,23 +518,30 @@ Include a readable index with the service IDs, document titles and relative file
 
 ## Documents of tasks and equipment (D89)
 
-The page of a task has a **Documents** panel, and so does that of a completed service. **Add** in its heading has two ways. **Add a document** uploads a file, or takes a photo on a phone or tablet, and links it at once. **Link an existing one** picks from the index. Each document can be viewed or opened there. Removing a link asks first and keeps the document. If a file was stored but its link was not, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
+The page of a task has a **Documents** panel, and so does that of a completed service, an incident and a unit. **Add** in its heading has three ways. **Add a document** uploads a file, or takes a photo on a phone or tablet, and links it at once. **Write a document** does the same with a text that is written there. **Link an existing one** picks from the index. Each document can be viewed or opened there. Removing a link asks first and keeps the document. If a document was stored but its link was not, as when its dialog was closed during the save, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
 
 **Add task** has the same choices under **Documents**, saved together with the task. The completion dialog names what the task has already and does not offer it again.
 
 The details of a unit list its **Documents** below its service history:
 
 1. The manuals of its model
-2. Documents of open work, then of work back in the forecast
-3. Those of completed work, the latest service first and undated ones last
-4. Those of canceled work
-5. The manuals of its subcomponents
+2. The documents that are linked to the unit itself (D128)
+3. Documents of open work, then of work back in the forecast
+4. Those of completed work, the latest service first and undated ones last
+5. Those of canceled work
+6. The manuals of its subcomponents, and the documents linked to them
 
-Each document is one row. It names the work it is linked to, with the date and, for a subcomponent, which one. Show ten at first, then all. **Include subcomponents** applies as elsewhere (D57). A system or location lists the documents of its own work.
+Each document is one row, however many reasons it has to be there. It names up to three and counts the rest: **Manual for this model**, **Linked to this unit**, the same for its subcomponents by name, or the work it is linked to with the date and, for a subcomponent, which one. Show ten at first, then all. If one that was just added is beyond the tenth, show all at once. **Include subcomponents** applies as elsewhere (D57). A system or location lists the documents of its own work.
+
+**Add** links to the unit itself, with or without a model, installed or retired. Only a row that is linked to the unit itself has a button to remove that link. The row stays if there is another reason for it. The page of the document lists its units under **Used by**, says if one is retired, and can remove each link. A unit with documents of its own can't be deleted until their links are removed.
 
 ### Task document acceptance
 
 Take a photo of a leak and add it to an open task on the port engine. Find it under **Documents** of the engine. Complete the task with an invoice. Expect both documents in the history and on the engine. Undo the completion and expect only the photo on both.
+
+### Unit document acceptance
+
+On a unit without a model, add a photo of its label, write a note and link a document that is there already. On a unit whose model has a manual, link that manual to the unit too, and one paper to a subcomponent. Expect the manual first, once and with both reasons, then the unit's own documents, those of its services, and last that of the subcomponent. Remove the unit's link to the manual and expect it to stay. Replace the unit and expect its documents on the old one.
 
 ## Adding a document (D29, D113)
 

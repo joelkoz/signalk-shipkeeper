@@ -37,7 +37,7 @@ const ALONG = {
   offset: ['offsets']
 }
 /** These don't raise a record's revision, so someone else may change them at any time. */
-const UNGUARDED = { shipkeeperMeters: ['reading'], shipkeeperModels: ['manuals'], shipkeeperTemplates: ['sources'], shipkeeperTasks: ['evidence'] }
+const UNGUARDED = { shipkeeperMeters: ['reading'], shipkeeperModels: ['manuals'], shipkeeperTemplates: ['sources'], shipkeeperComponents: ['documents'], shipkeeperTasks: ['evidence'] }
 
 /** Steps that take more than one request. The plan approves each as a whole. */
 const UNITS = new Set(['service', 'correct', 'next'])

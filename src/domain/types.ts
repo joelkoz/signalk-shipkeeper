@@ -128,7 +128,7 @@ export interface ComponentLink {
   target: string
   label: string | null
 }
-/** One physical unit. A move keeps its ID. A replacement gets a new one (D05–D08, D32, D56–D58, D110). */
+/** One physical unit. A move keeps its ID. A replacement gets a new one (D05–D08, D32, D56–D58, D110, D128). */
 export interface ComponentInstance {
   id: string
   revision: number
@@ -147,6 +147,8 @@ export interface ComponentInstance {
   variant: string | null
   notes: string | null
   links: ComponentLink[]
+  /** Those about this unit itself (D128). */
+  documentIds: string[]
 }
 /** An uploaded file or an external reference. Only one source applies (D28, D29, D31, D43, D75, D76, D98). */
 export interface Document {
@@ -226,8 +228,10 @@ export interface Incident {
   lastActivity: IncidentActivity | null
 }
 
-export type LinkOwnerKind = 'model' | 'template' | 'task' | 'incident'
-/** One link from a document to a model, recommendation, task or incident (D115, D29, D33, D43, D75, D76, D89). */
+/** What a document can be linked to. */
+export const LINK_OWNER_KINDS = ['model', 'component', 'template', 'task', 'incident'] as const
+export type LinkOwnerKind = (typeof LINK_OWNER_KINDS)[number]
+/** One link from a document to a model, unit, recommendation, task or incident (D115, D128, D29, D33, D43, D75, D76, D89). */
 export interface DocumentLink {
   ownerKind: LinkOwnerKind
   ownerId: string

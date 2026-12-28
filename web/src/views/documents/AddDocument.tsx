@@ -3,6 +3,8 @@ import { IconCamera, IconFile } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { MAX_UPLOAD_BYTES, uploadIntent } from '../../api/files'
 import { useRecords } from '../../api/queries'
+import { recordIntent } from '../../api/saving'
+import type { Document } from '../../api/types'
 import { SaveForm } from '../../components/SaveForm'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
@@ -28,6 +30,8 @@ interface Adding {
   kind?: Values['kind']
   /** `chosen` is whether its person was chosen here, rather than filled in from `performerId`. */
   onAdded(id: string, added: Described, chosen: boolean): void
+  /** It was stored after the person closed this, so nothing else has become of it. */
+  onLate?(id: string): void
   note?: string
   /** Who did the work it is added to, if that is known. The person is filled in with it (D98). */
   performerId?: string | null
@@ -43,7 +47,7 @@ export function AddDocument({ onClose, ...adding }: Adding & { onClose(): void }
   )
 }
 
-function Form({ kind = 'upload', onAdded, note, performerId = null, onSending }: Adding & { onSending(sending: boolean): void }) {
+function Form({ kind = 'upload', onAdded, onLate, note, performerId = null, onSending }: Adding & { onSending(sending: boolean): void }) {
   const { data: documents } = useRecords('shipkeeperDocuments')
   const save = useSave()
   // Each file gets its own ID, so sending it again after a lost answer adds nothing twice.
@@ -89,27 +93,28 @@ function Form({ kind = 'upload', onAdded, note, performerId = null, onSending }:
   async function submit(v: Values) {
     const about = { title: v.title.trim(), type: typeToStore(v.type, documents), documentRevision: v.documentRevision.trim(), partyId: v.partyId }
     let id: string | undefined
-    const late = () => toast.success(`${about.title} added to Documents.`)
+    const said = () => toast.success(`${about.title} added to Documents.`)
+    const left = { late: (stored: { id: string }) => (said(), onLate?.(stored.id)) }
     if (v.kind === 'external') {
       const record = { ...about, documentRevision: about.documentRevision || null, locator: v.locator.trim() }
-      id = (await save.record('shipkeeperDocuments', referenceId, { revision: 0, ...record }))?.id
+      id = (await save.run(recordIntent('shipkeeperDocuments', referenceId, { revision: 0, ...record }), left))?.id
     } else {
       if (!picked) return setFileError('Choose a file')
       const controller = (transfer.current = new AbortController())
       setSent(0)
-      const stored = await save.run(uploadIntent({ ...picked, ...about, readOnly: !text || v.readOnly !== false }, attempt.current, { signal: controller.signal, onProgress: setSent }), { late })
+      const stored = await save.run<Document>(uploadIntent({ ...picked, ...about, readOnly: !text || v.readOnly !== false }, attempt.current, { signal: controller.signal, onProgress: setSent }), left)
       setSent(null)
       setStopping(false)
       if (controller.signal.aborted) attempt.current++
       id = stored?.id
       // The file can be there from an earlier try, with the description it had then.
       if (stored && (stored.title !== about.title || stored.type !== about.type || (stored.documentRevision ?? '') !== about.documentRevision || stored.partyId !== about.partyId)) {
-        id = (await save.record('shipkeeperDocuments', stored.id, { revision: stored.revision, ...about, documentRevision: about.documentRevision || null }))?.id
+        id = (await save.run(recordIntent('shipkeeperDocuments', stored.id, { revision: stored.revision, ...about, documentRevision: about.documentRevision || null }), left))?.id
       }
     }
     if (!id) return
     draft.done()
-    late()
+    said()
     onAdded(id, { ...about, originalFilename: external ? null : picked!.file.name, locator: external ? v.locator.trim() : null }, personChosen)
   }
 

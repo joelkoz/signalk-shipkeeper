@@ -25,7 +25,7 @@ import type { Excerpt } from './search.js'
 import type { Services } from './services.js'
 
 type Row = Record<string, unknown>
-/** Uses of one document that a short row names. It says how many there are. */
+/** Uses of one document that a short row names, and units that it is about. It says how many there are. */
 const USES = 3
 
 /** Without the fields that have no value, which say so by being absent. */
@@ -156,10 +156,22 @@ export class Briefs {
       removedOn: unit.removedOn,
       hasNotes: Boolean(unit.notes),
       links: unit.links.length || null,
+      documents: unit.documentIds.length || null,
       foundIn: unit.foundIn
     })
 
-  document = (d: Document): Row =>
+  /** The units that a document is linked to themselves, so that someone who finds a note knows which one it is about (D128). `first` are named first. */
+  #unitsOf(documentId: string, first: string[]): Row {
+    const units = this.services.core.db.all<{ id: string; name: string }>(
+      `SELECT c.id, c.display_name AS name FROM document_links l JOIN components c ON c.id = l.component_id
+       WHERE l.document_id = ? ORDER BY c.status = 'retired', c.display_name COLLATE NOCASE, c.id`,
+      documentId
+    )
+    units.sort((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)))
+    return { units: units.slice(0, USES).map(({ id, name }) => ({ componentId: id, displayName: name })), unitCount: units.length > USES ? units.length : null }
+  }
+
+  document = (d: Document, first: string[] = []): Row =>
     compact({
       id: d.id,
       title: d.title,
@@ -171,11 +183,12 @@ export class Briefs {
       byteLength: d.byteLength,
       locator: d.locator,
       fileMissing: d.available === false,
-      editable: d.readOnly === false
+      editable: d.readOnly === false,
+      ...this.#unitsOf(d.id, first)
     })
-  relatedDocument = ({ document, manualFor, tasks }: RelatedDocument): Row =>
+  relatedDocument = ({ document, manualFor, componentIds, tasks }: RelatedDocument): Row =>
     compact({
-      ...this.document(document),
+      ...this.document(document, componentIds),
       manualFor: manualFor.map(({ modelId }) => this.#model(modelId)),
       uses: tasks.length || null,
       tasks: tasks.slice(0, USES).map((t) => compact({ taskId: t.taskId, title: t.title, state: t.state, serviceDate: t.serviceDate, targetName: t.targetName }))

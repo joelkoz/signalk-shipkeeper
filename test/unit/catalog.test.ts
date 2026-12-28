@@ -330,7 +330,8 @@ describe('components', () => {
       modelNumber: null,
       variant: null,
       notes: null,
-      links: []
+      links: [],
+      documentIds: []
     })
   })
 
@@ -580,6 +581,39 @@ describe('document links', () => {
     expect(announced()).toEqual([['shipkeeperModels', id]])
   })
 
+  it('D128: links a document to one unit, with or without a model and also once it is retired', () => {
+    const [bare, twin] = [component('Windlass'), component('Other windlass', { modelId: model('M1') })]
+    const [note, photo] = [external('Bolt sizes'), external('Label')]
+    const before = catalog.components.get(bare).revision
+    changes = []
+    catalog.link('component', bare, note)
+    catalog.link('component', bare, note)
+    // Like the manuals of a model, so that nobody who edits the unit at the time is interrupted.
+    expect(announced()).toEqual([['shipkeeperComponents', bare]])
+    expect(catalog.components.get(bare)).toMatchObject({ revision: before, documentIds: [note] })
+    catalog.link('component', bare, photo)
+    catalog.link('component', twin, note)
+    expect(catalog.linksFor('component', bare).map((l) => l.documentId)).toEqual([note, photo].sort())
+    expect(catalog.linksFor('component', twin)).toEqual([{ ownerKind: 'component', ownerId: twin, documentId: note, section: null }])
+    core.write(() => db.run("UPDATE components SET status = 'retired' WHERE id = ?", bare))
+    catalog.unlink('component', bare, note)
+    expect(catalog.components.get(bare).documentIds).toEqual([photo])
+    expect(catalog.components.get(twin).documentIds).toEqual([note])
+    catalog.link('component', bare, note)
+    expect(catalog.components.get(bare).documentIds).toEqual([note, photo].sort())
+    expect(() => catalog.link('component', bare, note, 'Page 4')).toThrow(refused('invalidInput', 'section'))
+    expect(() => catalog.link('component', randomUUID(), note)).toThrow(refused('notFound'))
+  })
+
+  it('D128: takes a unit back as it was read, and an older list of its documents changes nothing', () => {
+    const id = component('Windlass')
+    const note = external('Bolt sizes')
+    const read = catalog.components.get(id)
+    catalog.link('component', id, note)
+    catalog.components.put(id, { ...read, notes: 'Hums' })
+    expect(catalog.components.get(id)).toMatchObject({ notes: 'Hums', documentIds: [note] })
+  })
+
   it('D29: removing one link leaves the document and its other link', () => {
     const first = model('M1')
     const second = model('M2')
@@ -707,6 +741,20 @@ describe('removal', () => {
     expect(() => catalog.remove('shipkeeperDocuments', manual, 1)).toThrow(
       inUse({ models: 1, recommendations: 1, tasks: 1 })
     )
+  })
+
+  it('D128: refuses a document of a unit, and a unit with documents, until the link is removed', () => {
+    const id = component('Windlass')
+    const [note, photo] = [external('Bolt sizes'), external('Label')]
+    catalog.link('component', id, note)
+    catalog.link('component', id, photo)
+    expect(() => catalog.remove('shipkeeperDocuments', note, 1)).toThrow(inUse({ components: 1 }, /while it has 1 component\./))
+    expect(() => catalog.remove('shipkeeperComponents', id, 1)).toThrow(inUse({ documents: 2 }, /while it has 2 documents of its own\./))
+    expect(count('document_links')).toBe(2)
+    for (const d of [note, photo]) catalog.unlink('component', id, d)
+    catalog.remove('shipkeeperComponents', id, 1)
+    catalog.remove('shipkeeperDocuments', note, 1)
+    expect([count('components'), count('documents')]).toEqual([0, 1])
   })
 
   it('removes a mistaken component with its schedules', () => {

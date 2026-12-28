@@ -153,7 +153,8 @@ export const models = (core: Core) =>
   })
 
 export const COMPONENT_SELECT = `SELECT r.*, m.manufacturer, m.model_number, m.variant,
-  (SELECT json_group_array(system_id ORDER BY system_id) FROM memberships WHERE component_id = r.id) AS system_ids
+  (SELECT json_group_array(system_id ORDER BY system_id) FROM memberships WHERE component_id = r.id) AS system_ids,
+  (SELECT json_group_array(document_id ORDER BY document_id) FROM document_links WHERE component_id = r.id) AS document_ids
   FROM components r LEFT JOIN models m ON m.id = r.model_id`
 export const COMPONENT_ORDER = 'r.display_name COLLATE NOCASE, r.id'
 export const toComponent = (row: Row): ComponentInstance => ({
@@ -173,7 +174,8 @@ export const toComponent = (row: Row): ComponentInstance => ({
   modelNumber: text(row.model_number),
   variant: text(row.variant),
   notes: text(row.notes),
-  links: JSON.parse(row.links as string) as ComponentLink[]
+  links: JSON.parse(row.links as string) as ComponentLink[],
+  documentIds: ids(row.document_ids)
 })
 
 /** What each kind of target looks like, and what to say about one that does not. */
@@ -237,13 +239,14 @@ export const components = (core: Core, hooks: CatalogHooks) =>
       notes: { column: 'notes', parse: optionalText },
       links: { column: 'links', parse: linkList, store: (links) => JSON.stringify(links) }
     },
-    derived: () => ['manufacturer', 'modelNumber', 'variant'],
+    derived: () => ['manufacturer', 'modelNumber', 'variant', 'documentIds'],
     managed: {
       status: 'installed',
       replacesId: null,
       manufacturer: null,
       modelNumber: null,
-      variant: null
+      variant: null,
+      documentIds: []
     },
     check(next, before) {
       if (next.removedOn !== (before?.removedOn ?? null)) {

@@ -19,7 +19,8 @@
     { "key": "doc-survey", "title": "Purchase survey 2024", "type": "survey", "file": "files/purchase-survey.pdf", "private": true },
     { "key": "doc-engine-manual", "title": "Northlight D100 operator manual", "type": "manual", "edition": "3", "file": "files/engine-manual.pdf" },
     { "key": "doc-invoice-0117", "title": "Harbor Yard invoice 0117", "type": "invoice", "party": "yard", "file": "files/yard-invoice-0117.pdf" },
-    { "key": "doc-raft-certificate", "title": "Life raft certificate", "type": "certificate", "locator": "Blue binder, tab 4" }
+    { "key": "doc-raft-certificate", "title": "Life raft certificate", "type": "certificate", "locator": "Blue binder, tab 4" },
+    { "key": "doc-pump-notes", "title": "Fitting the raw water pump", "type": "owner notes", "file": "notes/raw-water-pump.md", "readOnly": false }
   ],
   "models": [
     { "key": "model-d100", "manufacturer": "Northlight", "modelNumber": "D100", "manuals": ["doc-engine-manual"] },
@@ -113,6 +114,7 @@
       "installedOn": "2026-06-01",
       "notes": "Ticks for a minute after a cold start. That is normal for this pump.",
       "links": [{ "kind": "signalkPath", "target": "propulsion.port.coolantTemperature", "label": "Port engine coolant" }],
+      "documents": ["doc-pump-notes"],
       "replaces": "pump-original",
       "source": [{ "document": "doc-invoice-0117" }]
     }

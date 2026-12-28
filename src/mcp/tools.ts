@@ -110,7 +110,8 @@ function forReading(tool: Tool, { page: paged, brief, rest, all, aside, without 
         // Short rows look things up, and a schedule works out when it is due.
         services.schedules.reading(() => {
           for (const [field, name] of Object.entries(brief)) {
-            const shorten = (value: unknown[]) => value.map(briefs[name] as (row: unknown) => Json)
+            // Given the row alone, as `map` would pass its place in the list too.
+            const shorten = (value: unknown[]) => value.map((row) => (briefs[name] as (row: unknown) => Json)(row))
             result = replaceAt(result, field, (value) => (Array.isArray(value) ? shorten(value) : { ...(value as Json), items: shorten((value as { items: unknown[] }).items) }))
           }
         })

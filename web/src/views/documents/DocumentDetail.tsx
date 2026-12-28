@@ -133,23 +133,31 @@ interface Link {
   detail: string
   href?: string
   /** What to unlink it from. Recommendations are edited with their model. */
-  owner?: { ownerKind: 'task' | 'model' | 'incident'; ownerId: string }
+  owner?: { ownerKind: 'task' | 'model' | 'component' | 'incident'; ownerId: string }
 }
 /** Every record that uses a document. Undefined until all of them are known. */
 function useLinks(id: string): Link[] | undefined {
   const { data: tasks } = useRecords('shipkeeperTasks')
+  const { data: units } = useRecords('shipkeeperComponents')
   const { data: models } = useRecords('shipkeeperModels')
   const { data: recommendations } = useRecords('shipkeeperTemplates')
   const { data: schedules } = useRecords('shipkeeperDefinitions')
   const { data: incidents } = useRecords('shipkeeperIncidents')
   const targets = useTargets()
-  if (!incidents || !tasks || !models || !recommendations || !schedules || !targets) return undefined
+  if (!incidents || !tasks || !units || !models || !recommendations || !schedules || !targets) return undefined
   const place = (t: Pick<Task, 'target'>) => targets.find((x) => x.value === targetValue(t.target))?.name ?? ''
   const model = (modelId: string) => {
     const m = models.find((x) => x.id === modelId)
     return m ? modelText(m) : 'Model'
   }
   return [
+    ...units.filter((u) => u.documentIds.includes(id)).map((u): Link => ({
+      key: u.id,
+      title: u.displayName,
+      detail: u.status === 'retired' ? 'Equipment · Retired' : 'Equipment',
+      href: link('component', { id: u.id }),
+      owner: { ownerKind: 'component', ownerId: u.id }
+    })),
     ...tasks.filter((t) => t.documentIds.includes(id)).map((t): Link => ({
       key: t.id,
       title: t.title,

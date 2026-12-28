@@ -6,7 +6,7 @@
 // that. The descriptions reach REST clients, MCP agents, the webapp's types and
 // docs/reference, so they are written for whoever calls the API. Decisions
 // are named in src/domain/types.ts, and storage-only records in docs/storage.md.
-import { CATEGORIES, CERTAINTIES, INCIDENT_STATUSES, LINK_KINDS, PRIORITIES, QUALITIES, REASONS, SEVERITIES } from '../domain/types.js'
+import { CATEGORIES, CERTAINTIES, INCIDENT_STATUSES, LINK_KINDS, LINK_OWNER_KINDS, PRIORITIES, QUALITIES, REASONS, SEVERITIES } from '../domain/types.js'
 
 export interface Schema {
   type?: string
@@ -191,7 +191,8 @@ const componentFields = {
   modelNumber: nStr('Derived from the model.'),
   variant: nStr('Derived from the model.'),
   notes: nStr('What is worth knowing about this unit, such as settings, normal values and quirks. They stay with it when it is replaced.'),
-  links: links('Where else this unit is found, such as its live values. A list replaces the one before.')
+  links: links('Where else this unit is found, such as its live values. A list replaces the one before.'),
+  documentIds: list(uuid(), 'Derived. Documents about this unit itself, such as a photo of its label. linkDocument adds one. The manuals of its model and the documents of its work are not among them: listRelatedDocuments has them all.')
 }
 const componentBrief = {
   id,
@@ -206,7 +207,8 @@ const componentBrief = {
   partOf: opt(str('Name of the unit it is part of.')),
   removedOn: opt(date('When a retired unit was removed.')),
   hasNotes: opt(bool('It has notes, which the whole record holds.')),
-  links: opt(int('How many links it has.'))
+  links: opt(int('How many links it has.')),
+  documents: opt(int('How many documents are linked to this unit itself. It can have more through its model and its work.'))
 }
 const incidentFields = {
   status: oneOf(INCIDENT_STATUSES, 'open: still a problem or being looked into. watching: a fix is in place, not proven yet. closed: the owner trusts that it is over.'),
@@ -223,7 +225,9 @@ const documentBrief = {
   byteLength: opt(int('Uploads only. Size in bytes.')),
   locator: opt(str('Where an external document is. ShipKeeper has no file for it.')),
   fileMissing: opt(bool('The stored file is missing.')),
-  editable: opt(bool('Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text.'))
+  editable: opt(bool('Its text can be changed with editMemo. Left out for one that is read only or is no Markdown text.')),
+  units: opt(list(obj({ componentId: uuid('The unit.'), displayName: str('Its name.') }), 'Up to three units that it is linked to themselves. A manual of their model or a paper about their work does not count.')),
+  unitCount: opt(int('How many such units there are, if more than three.'))
 }
 
 export const SCHEMAS: Record<string, Schema> = {
@@ -545,12 +549,12 @@ export const SCHEMAS: Record<string, Schema> = {
   ),
   DocumentLink: obj(
     {
-      ownerKind: oneOf(['model', 'template', 'task', 'incident'], 'model for a manual, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong.'),
-      ownerId: uuid('The model, recommendation, task or incident, as ownerKind says.'),
+      ownerKind: oneOf(LINK_OWNER_KINDS, 'model for a manual, component for what is about one unit, template for the source of a recommendation, task for a photo of the problem or evidence of the service, incident for a photo of what went wrong.'),
+      ownerId: uuid('The model, component, recommendation, task or incident, as ownerKind says.'),
       documentId: uuid('The linked document.'),
       section: nStr('Page or section, for a recommendation. Null otherwise.')
     },
-    'A link from a document to a model, a recommendation, a task or an incident. A document can have many. Removing one leaves the others.'
+    'A link from a document to a model, a unit, a recommendation, a task or an incident. A document can have many. Removing one leaves the others.'
   ),
   RelatedDocument: obj(
     {
@@ -559,6 +563,7 @@ export const SCHEMAS: Record<string, Schema> = {
         obj({ modelId: uuid('The model.'), componentIds: list(uuid(), 'Its units, among those asked about.') }),
         'The models it is a manual for. Empty if it is none.'
       ),
+      componentIds: list(uuid(), 'The units it is linked to themselves, among those asked about. Empty if there are none.'),
       tasks: list(
         obj({
           taskId: uuid('The task.'),
@@ -1141,7 +1146,7 @@ export const SCHEMAS: Record<string, Schema> = {
       services: section('TaskBrief', 'Services, the latest first. listServiceHistory has the rest.'),
       canceledTasks: int('How many tasks were canceled. listCanceledTasks has them.'),
       meters: opt(list(ref('MeterBrief'), 'The meters on it, on its parts and on the units it is part of.')),
-      documents: section('RelatedDocumentBrief', 'Manuals of its model, documents of its work and manuals of its parts. listRelatedDocuments has the rest.')
+      documents: section('RelatedDocumentBrief', 'Manuals of its model, documents about the unit itself, documents of its work, and last those of its parts. listRelatedDocuments has the rest.')
     },
     'Everything about one unit, the first rows of each kind. Totals count all of them.'
   ),
@@ -1377,7 +1382,7 @@ export const SCHEMAS: Record<string, Schema> = {
         obj({ definitionId: uuid('The schedule.'), componentId: uuid('The unit it is for.'), title: str('Name of the work.') }),
         'Schedules of the unit and its parts that would end.'
       ),
-      links: links('The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes stay with the unit.')
+      links: links('The links of the unit, as the unit has them. They are not copied by themselves: send those that hold for a replacement too as replacement.links. The notes and the documents stay with the unit.')
     },
     'What to decide before retiring or replacing a unit.'
   ),

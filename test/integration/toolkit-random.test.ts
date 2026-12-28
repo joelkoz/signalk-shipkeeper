@@ -82,6 +82,14 @@ const WEBAPP: Record<string, (r: Random, api: Api) => Promise<string[] | null>> 
     await api.edit('Components', id, { links: r.pick([[], [{ kind: 'signalkPath', target: `webapp.${r.int(1e6)}`, label: null }]]) })
     return [`Components/${id}/links`]
   },
+  /** A document linked to a unit itself, or unlinked from it (D128). */
+  async paper(r, api) {
+    const [units, documents] = await Promise.all(['Components', 'Documents'].map(async (type) => Object.values(await api.list(type))))
+    if (!units!.length || !documents!.length) return null
+    const [{ id, documentIds }, { id: documentId }] = [r.pick(units!), r.pick(documents!)]
+    await api.call(documentIds.includes(documentId) ? 'unlinkDocument' : 'linkDocument', { ownerKind: 'component', ownerId: id, documentId })
+    return [`Components/${id}/documentIds`]
+  },
   async add(r, api) {
     return [`Parties/${await api.create('Parties', { kind: 'person', displayName: `Webapp ${r.int(1e6)}` })}`]
   },
@@ -129,7 +137,7 @@ const WEBAPP: Record<string, (r: Random, api: Api) => Promise<string[] | null>> 
     if (!all.length) return null
     const { id, revision } = r.pick(all)
     if (type === 'Documents') {
-      for (const [kind, owners] of [['model', 'Models'], ['template', 'Templates'], ['task', 'Tasks'], ['incident', 'Incidents']] as const) {
+      for (const [kind, owners] of [['model', 'Models'], ['component', 'Components'], ['template', 'Templates'], ['task', 'Tasks'], ['incident', 'Incidents']] as const) {
         for (const owner of Object.values(await api.list(owners))) {
           for (const link of await api.call('listDocumentLinks', { ownerKind: kind, ownerId: owner.id })) if (link.documentId === id) return null
         }
@@ -454,7 +462,7 @@ async function play(steps: Edit[], log: string[] = []) {
     if (!/private document/.test(refusal?.message) || refusal.details.length !== exposed.length) throw new Wrong(`plan would send a private document: ${exposed.map((id) => names.get(`Documents/${id}`))}`)
     // As it says: unlink them, and delete them.
     const left = (await api.everything()).records
-    for (const [ownerKind, owners] of [['model', 'Models'], ['template', 'Templates'], ['task', 'Tasks'], ['incident', 'Incidents']] as const) {
+    for (const [ownerKind, owners] of [['model', 'Models'], ['component', 'Components'], ['template', 'Templates'], ['task', 'Tasks'], ['incident', 'Incidents']] as const) {
       for (const ownerId of Object.keys(left[owners]!)) {
         for (const { documentId, section } of await api.call('listDocumentLinks', { ownerKind, ownerId })) if (exposed.includes(documentId)) await api.call('unlinkDocument', { ownerKind, ownerId, documentId, section })
       }

@@ -67,6 +67,34 @@ describe('everything about one unit (D103)', () => {
     expect(titles(ask('getEquipmentOverview', { componentId: pump, includeSubcomponents: false }).services)).toEqual(['New shaft seal'])
   })
 
+  it('D128: lists what is about the unit itself, says so, and leads from such a document to its unit', async () => {
+    const { engine, pump, impeller } = fit()
+    const paper = (title: string) => boat.create('shipkeeperDocuments', { title, type: 'note', sourceKind: 'external', locator: 'Binder' })
+    const [note, fleet, invoice] = [paper('Hums above 2000 rpm'), paper('Paint codes'), paper('Invoice 7')]
+    boat.past({ serviceDate: '2026-05-01', dateQuality: 'actual', documentIds: [invoice] }, { title: 'New shaft seal', target: on(pump) })
+    const link = (ownerId: string, documentId: string) => ask('linkDocument', { ownerKind: 'component', ownerId, documentId })
+    link(pump, note)
+    const spares = ['Bilge Pump', 'Aft Pump', 'Old Pump'].map((name) => boat.component(name))
+    for (const id of [...spares, pump]) link(id, fleet)
+    boat.services.lifecycle.retire(spares[1]!, { expectedRevision: 1 })
+    const all = ask('getEquipmentOverview', { componentId: pump })
+    expect(titles(all.documents)).toEqual(['P20 manual', 'Hums above 2000 rpm', 'Paint codes', 'Invoice 7'])
+    expect(all.unit.documents).toBe(2)
+    const [manual, own, shared, paid] = all.documents.items
+    expect(own.units).toEqual([{ componentId: pump, displayName: 'Raw Water Pump' }])
+    expect([manual, paid].some((d) => 'units' in d)).toBe(false)
+    // The unit asked about is always among those named.
+    expect(shared).toMatchObject({ units: [{ componentId: pump }, { displayName: 'Bilge Pump' }, { displayName: 'Old Pump' }], unitCount: 4 })
+    expect(titles(ask('getEquipmentOverview', { componentId: engine }).documents)).toEqual(['Invoice 7', 'P20 manual', 'Hums above 2000 rpm', 'Paint codes'])
+    expect(titles(ask('getEquipmentOverview', { componentId: impeller }).documents)).toEqual([])
+    // Someone who finds the note knows which unit it is about.
+    const { documents } = await askAll('searchEverything', { search: 'hums' })
+    expect(documents.items).toMatchObject([{ id: note, units: [{ componentId: pump, displayName: 'Raw Water Pump' }] }])
+    const listed = (componentId: string) => boat.services.list('shipkeeperDocuments', { componentId }).map((d) => d.id)
+    expect(listed(spares[0]!)).toEqual([fleet])
+    expect(listed(engine)).toContain(note)
+  })
+
   it('D106: shows open work on its systems and on the units it is part of, and keeps it apart from its own', () => {
     const { engine, pump, impeller } = fit()
     const { catalog, lifecycle } = boat.services
