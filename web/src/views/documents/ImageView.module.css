@@ -34,9 +34,6 @@
   user-select: none;
   /* A drawing may have no background of its own, and black lines. */
   background: #fff;
-  /* With reduced motion, global.css gives everything a very short transition. The
-     new size would then not count yet when ImageView scrolls to the middle. */
-  transition-property: none;
 }
 .frame > img[data-click='enlarge'] {
   cursor: zoom-in;

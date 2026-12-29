@@ -308,7 +308,8 @@ it('8: the meter of a past reading can be corrected', async () => {
   expect(await reading(page).inputValue()).toBe('640')
   const field = page.getByRole('combobox', { name: 'Meter', exact: true }).or(page.getByRole('textbox', { name: 'Meter', exact: true })).first()
   await field.click()
-  expect(await page.getByRole('option', { name: /Dock cycles/ }).count()).toBe(0)
+  // Work without a schedule can have the reading of any meter (D122).
+  await page.getByRole('option', { name: /Dock cycles/ }).waitFor()
   await page.getByRole('option', { name: /Starboard hours/ }).click()
   expect(await reading(page).inputValue()).toBe('640')
   await save(page)

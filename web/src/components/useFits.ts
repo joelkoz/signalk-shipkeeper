@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom'
  * each device has its own font, and one can be a fifth wider than another. While it measures,
  * the row has `data-measuring`, for which its styles have to show everything in full, and wrap as
  * they do otherwise. The browser then decides, to the last fraction of a pixel.
- * They may not change anything then that can be animated: with reduced motion that is a frame late.
+ * They may not change anything then that is animated, because that would be late.
  *
  * `ruler` is an element in the row that is as wide as the row and as high as its letters. It tells
  * of another width or font, and stays as it is when the row changes because of what was measured.

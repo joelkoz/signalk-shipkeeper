@@ -377,6 +377,32 @@ it.each([
   expect(await block(page, title).getByLabel(field, { exact: true }).count()).toBe(0)
 })
 
+it('D118: stays where it is when a key goes into the menu the moment it opens', async () => {
+  const page = await openAt(app, `#/equipment/${e.port}`, 'desktop')
+  await loaded(page, 'Documents')
+  const add = block(page, 'Documents').getByRole('button', { name: 'Add document', exact: true })
+  await add.scrollIntoViewIfNeeded()
+  const top = () => page.evaluate(() => scrollY)
+  const before = await top()
+  expect(before).toBeGreaterThan(200)
+  // An arrow key as soon as the menu has the keyboard. With reduced motion, as here, the menu was still at the top of the page then.
+  await page.evaluate(() => document.addEventListener('focusin', function enter({ target }) {
+    if (!(target as Element).closest('[role=menu]')) return
+    document.removeEventListener('focusin', enter)
+    setTimeout(() => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
+  }))
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await settles(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Add a document')
+  // It opens at the button, and stays there.
+  await page.waitForTimeout(300)
+  expect(await top()).toBe(before)
+  const [menu, button] = [(await page.getByRole('menu').boundingBox())!, (await add.boundingBox())!]
+  expect(Math.min(Math.abs(menu.y - button.y - button.height), Math.abs(button.y - menu.y - menu.height))).toBeLessThan(20)
+  await page.keyboard.press('ArrowDown')
+  await settles(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Write a document')
+})
+
 it('D118: leaves a section closed when what is added goes elsewhere', async () => {
   const page = await openAt(app, `#/incidents/${ids.incident}`, 'phone')
   await loaded(page, 'Still to do')
@@ -410,6 +436,8 @@ it('D118: goes on from the button in the heading once its dialog is closed', asy
   for (const [path, section, name] of [[`#/incidents/${ids.incident}`, 'Notes and repairs', 'Add note'], [`#/equipment/${e.port}`, 'Incidents', 'Log incident'], [`#/equipment/${e.port}`, 'Meters', 'Add meter']] as const) {
     await go(page, path, section)
     await block(page, section).getByRole('button', { name, exact: true }).press('Enter')
+    // The dialog takes the keyboard to its first field a moment after it is seen.
+    await page.locator('[role=dialog] :focus').waitFor()
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).press('Enter')
     await settles(() => page.getByRole('dialog').count()).toBe(0)
     await settles(() => focused(page)).toBe(name)

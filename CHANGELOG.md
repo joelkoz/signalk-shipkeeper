@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The page of a scheduled task lists the past services of its schedule
+- With reduced motion turned on in the system, a quick key in a menu that just opened no longer takes the page to its top and closes the menu
 
 ## 0.10.0
 

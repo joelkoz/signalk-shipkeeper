@@ -38,7 +38,10 @@ html {
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* Not merely a short one. Everything would then get one, and whatever is placed or sized by
+       a script would be a frame late: a menu starts at the top of the page, and a key that goes
+       into it by then would take the page there. */
+    transition: none !important;
   }
 }
 

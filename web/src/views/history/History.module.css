@@ -74,9 +74,6 @@
 .item {
   display: flex;
   align-items: stretch;
-  /* Its line above comes and goes with the entry before it. With reduced motion that would
-     be a frame late, after the list has measured what moved. */
-  transition-property: none;
 }
 .item + .item {
   border-top: 1px solid var(--line);
@@ -84,8 +81,6 @@
 .item > a {
   flex: 1;
   min-width: 0;
-  /* As above, for the room that a box takes. */
-  transition-property: none;
 }
 .list[data-picking] :is(a, button, input),
 .allRow input {

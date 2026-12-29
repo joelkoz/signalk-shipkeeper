@@ -17,8 +17,8 @@
   display: flex;
   flex-direction: column;
 }
-/* Only while there is one. Nothing here may be a property that can be animated: with
-   reduced motion it would change a frame late, after the list has scrolled to its open entry. */
+/* Only while there is one. Nothing here may be animated. It would change after the list has
+   scrolled to its open entry. */
 [data-filled] .fill {
   min-height: 0;
 }

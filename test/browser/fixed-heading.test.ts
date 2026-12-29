@@ -410,7 +410,8 @@ it('D91: keeps the same entries in sight when the heading gives way, and when it
   await settles(inSight).toBe(true)
 
   // What was used before is left alone once it is scrolled away.
-  await body(page).evaluate((e) => void (e.scrollTop = 0))
+  // The browser tells of a new size before it tells of the scroll, if both come at once.
+  await body(page).evaluate((e) => new Promise<void>((seen) => (e.addEventListener('scroll', () => setTimeout(seen), { once: true }), (e.scrollTop = 0))))
   await settles(inSight).toBe(false)
   await page.setViewportSize({ width: 1440, height: 380 })
   await settles(() => pane.getAttribute('data-whole')).toBe('')
