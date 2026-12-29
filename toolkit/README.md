@@ -15,7 +15,7 @@ npm install -g signalk-server signalk-shipkeeper
 shipkeeper-setup --help
 ```
 
-Use the same version of ShipKeeper as the boat. To get a particular one, add it to the name, as in `signalk-shipkeeper@0.10.0`. If you already have a Signal K server somewhere else, set `SIGNALK_SERVER_DIR` to its directory instead.
+Use the same version of ShipKeeper as the boat. To get a particular one, add it to the name, as in `signalk-shipkeeper@0.11.0`. If you already have a Signal K server somewhere else, set `SIGNALK_SERVER_DIR` to its directory instead.
 
 To run the toolkit without installing it, always name the package:
 
