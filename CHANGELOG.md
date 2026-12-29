@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The page of a scheduled task lists the past services of its schedule
+
 ## 0.10.0
 
 - Documents can be linked to one piece of equipment: a photo of its label, a certificate, a note about a quirk. Its page lists the manuals of its model first, then its own documents and those of its work, and says why each is there. Files, texts and existing documents can be added right there, also for equipment without a model. A replaced unit keeps its documents, and a unit can't be deleted while it has any

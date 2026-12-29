@@ -24,6 +24,7 @@ beforeAll(async () => {
   const { task } = await api.ok('createNextOccurrence', { definitionId: both })
   await api.ok('completeTask', { taskId: task.id, expectedRevision: task.revision, completion: { serviceDate: api.day(), dateQuality: 'actual', reading: { meterId: ids.portMeter, quality: 'unknown' }, secondReading: { physicalReading: 7, observedAt: new Date().toISOString() } } })
   ids.both = task.id
+  ids.scheduled = (await api.ok('createNextOccurrence', { definitionId: ids.portOil! })).task.id
   ids.service = Object.values<any>(await api.list('shipkeeperTasks', { definitionId: ids.portOil!, state: 'completed' }))[0].id
   ids.incident = await api.create('shipkeeperIncidents', { title: 'Pump leaked', targets: [{ kind: 'component', id: ids.pump }, { kind: 'system', id: ids.propulsion }, { kind: 'location', id: ids.forward }], taskIds: [ids.belts, ids.service], documentIds: [ids.invoice] })
 }, 60_000)
@@ -45,6 +46,7 @@ const SCREENS: [string, () => string][] = [
   ['dashboard', () => '#/'],
   ['task', () => `#/tasks/${ids.belts}`],
   ['job', () => `#/tasks/${ids.job}`],
+  ['scheduled task', () => `#/tasks/${ids.scheduled}`],
   ['canceled task', () => `#/tasks/${ids.canceled}?state=canceled`],
   ['upcoming', () => '#/upcoming?show=all'],
   ['equipment', () => `#/equipment/${ids.port}`],
@@ -80,19 +82,21 @@ async function walk(page: Page, screen: string, start: string, wrong: string[]) 
   await page.locator('main h1').first().waitFor()
   await page.waitForLoadState('networkidle')
   const hash = () => page.evaluate(() => location.hash)
+  // The pages themselves. What they are called depends on the page that is open.
+  const pages = () => page.evaluate(() => JSON.stringify(((history.state.trail ?? []) as { index: number; hash: string }[]).map((c) => [c.index, c.hash])))
   const from = await page.evaluate(() => ({ title: document.title.replace(' · ShipKeeper', ''), hash: location.hash }))
   const hrefs = await page.locator(LINKS).evaluateAll((all) => [...new Set(all.filter((a) => a.checkVisibility()).map((a) => a.getAttribute('href')!))])
   let followed = 0
   // The same link to another record is the same code.
   for (const href of hrefs.filter((h, i) => h !== from.hash && hrefs.findIndex((o) => shape(o) === shape(h)) === i)) {
     const index = await page.evaluate(() => history.state.index as number)
-    const before = await names(page)
+    const before = await pages()
     const anchor = page.locator(LINKS).and(page.locator(`[href="${href}"]`)).first()
     await anchor.click()
     await settles(hash).not.toBe(from.hash)
     if ((await page.evaluate(() => history.state.index as number)) === index) {
       // Editing the open record beside its list, which has a Cancel button.
-      if (!/\/edit\b/.test(href) || (await names(page)).join() !== before.join()) wrong.push(`${screen}: ${shape(href)} took its place`)
+      if (!/\/edit\b/.test(href) || (await pages()) !== before) wrong.push(`${screen}: ${shape(href)} took its place`)
       await go(page, from.hash)
     } else {
       followed++

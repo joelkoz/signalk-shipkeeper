@@ -31,6 +31,7 @@ import { useSession } from '../../session/session'
 import { TaskDocuments } from '../documents/TaskDocuments'
 import { SecondReading, ServiceReading } from '../history/ServiceText'
 import { DueAlone } from '../schedules/due-words'
+import { PastServices } from '../schedules/PastServices'
 import { CancelDialog } from './CancelDialog'
 import { CompleteDialog } from './CompleteDialog'
 import type { WorkSearch } from './criteria'
@@ -158,6 +159,8 @@ function Task({ item, search }: { item: TaskItem; search: WorkSearch }) {
         <IncidentsPanel key={`incidents-${task.id}`} query={{ taskId: task.id }} hideEmpty fold="task/incidents" />
         {(task.state !== 'canceled' || task.documentIds.length > 0) && <TaskDocuments key={task.id} task={task} canEdit={canWrite && task.state !== 'canceled'} fold="task/documents" />}
         {(task.childCount > 0 || task.state === 'pending') && <Steps item={item} search={search} />}
+        {/* Last, because it can be long. Without a button to record one, which is easily taken for Complete. */}
+        {task.definitionId && <PastServices scheduleId={task.definitionId} fold="task/services" />}
       </Stack>
       <CompleteDialog opened={dialog === 'complete'} onClose={() => setDialog(null)} item={item} />
       <CancelDialog opened={dialog === 'cancel'} onClose={() => setDialog(null)} item={item} schedule={schedule} />

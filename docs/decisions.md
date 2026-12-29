@@ -1627,6 +1627,8 @@ Extended by the owner on December 25, 2026: what adds to a section is in its hea
 - **A section that lists what comes from other records has no button,** such as the documents of a unit or the work of a person.
 - **Reminder to read it follows, although it can't be closed while it is empty.** Its button is in its heading like all others.
 
+Extended by the owner on December 29, 2026: the page of a task that comes from a schedule has the **Past services** of that schedule, so that what was noted the last times is at hand. It has no **Record** there, because whoever wants to finish the task could take that for **Complete**. A service that is recorded beside an open task has to be reviewed against it (D25).
+
 ## D119 · Wiring records are optional (accepted)
 
 Settled with the owner on December 25, 2026, after an agent tried the tools for an electrical fault. The troubleshooting skill called signalk-wiring “where a boat's circuits are recorded”. But an owner may keep the wiring in another way, or not at all.

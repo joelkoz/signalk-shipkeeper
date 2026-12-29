@@ -128,7 +128,7 @@ On the page of a record, every section that can list any number of records can b
 | Equipment type | Recommended maintenance, Manuals, Units |
 | Recommendation, also under Schedules | Where this comes from, and under Schedules also Units and Retired |
 | Meter | Reminder to read it, Schedules that use it, Schedules that ask for a reading, Recent readings, Counter changes |
-| Task, also a canceled one | Incidents, Documents, Steps |
+| Task, also a canceled one | Incidents, Documents, Steps, Past services |
 | Service | Incidents, Documents |
 | Schedule | Past services |
 | Schedules of a model, or of a unit or place | Recommended maintenance, or Schedules and Retired |
@@ -143,6 +143,7 @@ On the page of a record, every section that can list any number of records can b
 - Closing a section loses nothing. An entry that was begun, a note that was opened and a choice of what to list are there when it is opened again, and an upload goes on.
 - Coming back to a document that was open over the page opens the section it is listed in.
 - The heading does not move when its section opens or closes, unless the page becomes too short for that.
+- **Past services** of a task lists what was done for its schedule, as the page of the schedule does. It comes last, because it can be long. A one-off task doesn't have it. There it has no button, because **Record** would be taken for **Complete**.
 - An empty section can be closed too. **Steps** and **Reminder to read it** have an arrow only if there are any.
 
 The button is short and says in full, to a screen reader, what it adds:
@@ -154,7 +155,7 @@ The button is short and says in full, to a screen reader, what it adds:
 | **Add**, with a menu | Documents of a unit, a task, a service or an incident: **Add a document**, **Write a document** or **Link an existing one**. Still to do: **Add a task** or **Link an existing one** |
 | **Link** | Manuals, Where this comes from. They only take a document that is there already |
 | **Log** | Incidents of a unit, a system or a location |
-| **Record** | Service history, Past services |
+| **Record** | Service history, and Past services of a schedule |
 
 - What is filled in within the section opens it first and takes the keyboard to its first field. If it had been begun, it is as it was. What opens another page or a dialog leaves the section as it is.
 - When the field or the dialog is gone, the keyboard goes on from the button.

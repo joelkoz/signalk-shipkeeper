@@ -312,6 +312,47 @@ describe('D11: canceling scheduled work', () => {
   })
 })
 
+it.each(['desktop', 'phone'] as const)('D118: lists what was done for its schedule on the page of a task, the newest first, on a %s', async (size) => {
+  const { create, day, ok } = app.api
+  const every = (title: string) => create('shipkeeperDefinitions', { target: vessel, ownProcedure: { title, calendar: { kind: 'elapsed', interval: 1, unit: 'month' } } })
+  const [sails, rig] = [await every(`Check the sails (${size})`), await every(`Check the rig (${size})`)]
+  const done = async (serviceDate: string, notes: string) => (await ok('recordService', { definitionId: sails, completion: { serviceDate, dateQuality: 'actual', notes } })).task.id
+  const newest = await done(day(-40), 'Restitched the leech.')
+  const oldest = await done(day(-90), 'All fine.')
+  const { task } = await ok('createNextOccurrence', { definitionId: sails })
+  const page = await app.open(`#/tasks/${task.id}`, { size })
+  const past = block(page, 'Past services')
+  const services = () => past.getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href')))
+  await settles(services).toEqual([newest, oldest].map((id) => expect.stringContaining(`#/history/${id}`)))
+  expect(await past.getByRole('heading', { level: 2 }).textContent()).toBe('Past services2')
+  // The same as on the page of the schedule, but for the button.
+  const text = await past.getByRole('list').innerText()
+  await page.getByRole('link', { name: `Check the sails (${size})`, exact: true }).and(page.locator('[href^="#/schedules/"]')).click()
+  await past.getByRole('link', { name: 'Record past service' }).waitFor()
+  await settles(() => past.getByRole('list').innerText()).toBe(text)
+  await page.goBack()
+  // Its notes are one step away, and so is the way back.
+  await past.locator(`[href*="${newest}"]`).click()
+  await page.getByText('Restitched the leech.').waitFor()
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Back', exact: true }).click()
+  await settles(services).toHaveLength(2)
+
+  // A canceled one still has them. The first task of a schedule has none, and one-off work no such section.
+  await ok('cancelTask', { taskId: task.id, expectedRevision: task.revision, action: 'skip', reason: 'Sails are ashore' })
+  await settles(() => page.getByRole('region', { name: 'Canceled' }).count()).toBe(1)
+  await settles(services).toHaveLength(2)
+  await ok('setScheduleBaseline', { definitionId: rig, expectedRevision: 1, choice: 'dueNow' })
+  const first = (await ok('createNextOccurrence', { definitionId: rig })).task.id
+  const go = (id: string) => page.evaluate((to) => void (location.hash = to), `#/tasks/${id}`)
+  await go(first)
+  await past.getByText('None recorded.').waitFor()
+  await go(ids.overdue!)
+  await page.getByRole('heading', { name: 'Normal and overdue', level: 1 }).waitFor()
+  await block(page, 'Steps').waitFor()
+  expect(await past.count()).toBe(0)
+  await page.context().close()
+})
+
 it('D53: Back restores the filters and the place in a long list', async () => {
   await Promise.all(Array.from({ length: 40 }, (_, i) => app.api.create('shipkeeperTasks', { title: `Chore ${i}`, target: vessel, priority: 'low' })))
   const page = await app.open('#/tasks?priority=low', { size: 'phone' })

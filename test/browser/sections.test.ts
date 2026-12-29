@@ -26,6 +26,7 @@ beforeAll(async () => {
   await ok('linkDocument', { ownerKind: 'task', ownerId: ids.job, documentId: manual })
   const { task } = await ok('recordService', { definitionId: e.portOil, completion: { dateQuality: 'actual', serviceDate: day(-40), performerId: yard, documentIds: [manual], reading: { meterId: e.portHours, quality: 'actual', physicalReading: 900 * HOUR } } })
   ids.service = task.id
+  ids.scheduled = (await ok('createNextOccurrence', { definitionId: e.portOil })).task.id
   await ok('linkDocument', { ownerKind: 'model', ownerId: e.diesel, documentId: manual })
   await ok('linkDocument', { ownerKind: 'template', ownerId: e.templates.oil, documentId: manual, section: '4.2' })
 
@@ -49,6 +50,7 @@ afterAll(() => app?.close())
 /** Each kind of page, the sections that can be closed, and those that always stay open. */
 const PAGES: [name: string, path: () => string, folds: string[], stays: string[]][] = [
   ['task', () => `#/tasks/${ids.job}`, ['Incidents', 'Documents', 'Steps'], ['Details']],
+  ['scheduled-task', () => `#/tasks/${ids.scheduled}`, ['Documents', 'Past services'], ['Details', 'Steps']],
   ['service', () => `#/history/${ids.service}`, ['Incidents', 'Documents'], ['Service', 'About the task', 'Change this record']],
   ['location', () => `#/equipment/locations/${e.locations.engineRoom}`, ['Outstanding tasks', 'Equipment', 'Incidents', 'Documents'], []],
   ['system', () => `#/equipment/systems/${e.systems.propulsion}`, ['Outstanding tasks', 'Equipment', 'Incidents', 'Documents'], []],
@@ -135,6 +137,7 @@ it('D118: closes a section on one kind of page and not on another', async () => 
 const refuse = (page: Page, path: string) => page.route(path, (route) => route.fulfill({ status: 400, json: { code: 'refused', message: 'Refused for this test.' } }))
 it.each([
   ['task', () => `#/tasks/${ids.job}`, [['Steps', '**/resources/shipkeeperTasks?*', 'the steps'], ['Incidents', '**/resources/shipkeeperIncidents?*', 'the incidents'], ['Documents', '**/resources/shipkeeperDocuments', 'the documents']]],
+  ['scheduled task', () => `#/tasks/${ids.scheduled}`, [['Past services', '**/resources/shipkeeperTasks?*', 'past services']]],
   ['place', () => `#/equipment/locations/${e.locations.engineRoom}`, [['Outstanding tasks', '**/tasks/outstanding?*', 'tasks'], ['Equipment', '**/equipment/summaries*', 'what needs attention'], ['Documents', '**/documents/related?*', 'documents']]],
   ['equipment type', () => `#/equipment/models/${e.diesel}`, [['Recommended maintenance', '**/resources/shipkeeperTemplates?*', 'recommendations'], ['Manuals', '**/links/model/*', 'linked documents']]],
   ['meter', () => `#/equipment/meters/${e.portHours}`, [['Recent readings', '**/meters/*/readings?*', 'readings'], ['Counter changes', '**/meters/*/offsets*', 'counter changes']]],
@@ -257,6 +260,7 @@ it.each([['task', () => `#/tasks/${ids.job}`], ['incident', () => `#/incidents/$
 /** What can be added to a section, from its heading: the full name of the button, and what is seen of it. */
 const ADDS: Record<string, Record<string, [name: string, text: string]>> = {
   task: { Documents: ['Add document', 'Add'], Steps: ['Add step', 'Add'] },
+  'scheduled-task': { Documents: ['Add document', 'Add'] },
   service: { Documents: ['Add document', 'Add'] },
   location: { 'Outstanding tasks': ['Add task', 'Add'], Equipment: ['Add a component here', 'Add'], Incidents: ['Log incident', 'Log'] },
   system: { 'Outstanding tasks': ['Add task', 'Add'], Equipment: ['Add a component here', 'Add'], Incidents: ['Log incident', 'Log'] },

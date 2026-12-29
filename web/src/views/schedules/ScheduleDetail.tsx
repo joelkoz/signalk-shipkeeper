@@ -20,11 +20,10 @@ import { targetHref, targetValue, usePartyName, useTargets } from '../../compone
 import { PageHeader } from '../../components/PageHeader'
 import { Panel } from '../../components/Panel'
 import { PartyPicker } from '../../components/pickers'
-import rows from '../../components/Row.module.css'
 import { SaveForm } from '../../components/SaveForm'
 import { SaveNotice } from '../../components/SaveNotice'
 import { SectionAction } from '../../components/SectionAction'
-import { QueryProblem, QueryState } from '../../components/states'
+import { QueryState } from '../../components/states'
 import { toast } from '../../components/toast'
 import { useDraft } from '../../components/useDraft'
 import { type MeterInfo, useMeters } from '../../components/useMeters'
@@ -36,7 +35,7 @@ import { formatAmount } from '../../lib/units'
 import { CATEGORY, PRIORITY, REASON, SEVERITY, UNASSESSED, UNASSIGNED, UNCLASSIFIED } from '../../lib/words'
 import { useOffline } from '../../session/live'
 import { useSession } from '../../session/session'
-import { ServiceRow } from '../equipment/ServiceRow'
+import { PastServices } from './PastServices'
 import classes from './Schedules.module.css'
 import { SettingsFields, checkSettings, settingsOf, toSettings } from './SettingsFields'
 import { StartingPoint } from './StartingPoint'
@@ -87,9 +86,6 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
       navigate(link('schedules', search), { replace: true })
     }
   }
-  const past = [...(services.data ?? [])].sort((a, b) =>
-    (b.completion?.serviceDate ?? '').localeCompare(a.completion?.serviceDate ?? '') || (b.completion?.recordedAt ?? '').localeCompare(a.completion?.recordedAt ?? '')
-  )
   return (
     <>
       <PageHeader
@@ -137,7 +133,7 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
         </Panel>
         {status !== 'retired' && (
           <Panel title="Starting point" actions={editable && <Button variant="subtle" onClick={() => setDialog('start')}>{state.initial.choice === 'unresolved' ? 'Choose' : 'Change'}</Button>}>
-            <StartText schedule={schedule} meters={meters} past={past.length} />
+            <StartText schedule={schedule} meters={meters} past={services.data?.length ?? 0} />
           </Panel>
         )}
         <Panel title="Settings" actions={editable && <Button variant="subtle" onClick={() => setDialog('settings')}>Edit</Button>}>
@@ -153,20 +149,11 @@ function Detail({ schedule, search }: { schedule: Schedule; search: Search<'sche
             ]}
           />
         </Panel>
-        <Panel
-          title="Past services"
-          count={services.data?.length}
-          flush
+        <PastServices
+          scheduleId={id}
           fold="schedule/services"
-          problem={<QueryProblem query={services} what="past services" />}
           actions={canWrite && <SectionAction label="Record past service" href={link('newService', { schedule: id })}>Record</SectionAction>}
-        >
-          <QueryState query={services} what="past services">
-            {() =>
-              past.length ? <ul className={rows.list}>{past.map((t) => <li key={t.id}><ServiceRow task={t} /></li>)}</ul> : <p className={classes.none}>None recorded.</p>
-            }
-          </QueryState>
-        </Panel>
+        />
         {editable && schedule.templateId === null && (
           <Button variant="subtle" color="red" w="fit-content" onClick={() => void remove()} disabled={offline}>
             Delete this schedule
