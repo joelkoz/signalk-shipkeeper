@@ -144,7 +144,8 @@ it.each((['narrow', 'phone', 'tablet', 'desktop'] as const).flatMap((size) => [[
   await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'))
   await settles(fontSize).toBe(normal * 2)
   // On a desktop the list beside it takes the room of two in text this large, on every screen with a list.
-  if (size !== 'desktop') await expectNoSideScroll(page)
+  // The layout follows the size of the text a frame later, so this waits for it.
+  if (size !== 'desktop') await settles(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   for (const title of SECTIONS) {
     const box = (await fold(page, title).boundingBox())!
     expect(Math.min(box.width, box.height), title).toBeGreaterThanOrEqual(44)
