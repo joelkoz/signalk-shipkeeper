@@ -21,7 +21,7 @@ beforeAll(async () => {
 afterAll(() => app?.close())
 
 const viewer = (page: Page, title = 'Engine room') => page.getByRole('dialog', { name: title })
-const view = (page: Page, title = 'Engine room') => page.getByRole('button', { name: `View Document: ${title}` })
+const view = (page: Page, title = 'Engine room') => page.getByRole('button', { name: `View Image: ${title}` })
 const frame = (page: Page) => page.getByRole('group', { name: 'Image' })
 const zoom = (page: Page) => page.getByRole('slider', { name: 'Zoom' })
 const level = (page: Page) => zoom(page).getAttribute('aria-valuetext')
@@ -56,7 +56,7 @@ it('offers to view images wherever a file can be opened, and says why some open 
   await view(page).waitFor()
   await page.getByRole('link', { name: 'Open file: Bilge, in a new tab' }).waitFor()
   await page.getByRole('link', { name: 'Open link: Yard photo, in a new tab' }).waitFor()
-  expect(await page.getByRole('button', { name: /^View Document/ }).count()).toBe(2)
+  expect(await page.getByRole('button', { name: /^View Image/ }).count()).toBe(2)
   await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/documents/${ids.heic}`)
   await page.getByText('This browser cannot show HEIC images here.').waitFor()
   await page.goto(`${app.signalk.origin}/signalk-shipkeeper/#/documents/${ids.photo}`)

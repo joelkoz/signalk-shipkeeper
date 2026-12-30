@@ -152,7 +152,7 @@ The button is short and says in full, to a screen reader, what it adds:
 |---|---|
 | **Add** | Meters, Outstanding tasks, Upcoming maintenance, Equipment, Recommended maintenance, Schedules, Steps, Notes and repairs, and Reminder to read it while there is none |
 | **Add component**, or **Add** where that does not fit | Subcomponents |
-| **Add**, with a menu | Documents of a unit, a task, a service or an incident: **Add a document**, **Write a document** or **Link an existing one**. Still to do: **Add a task** or **Link an existing one** |
+| **Add**, with a menu | Documents of a unit, a task, a service or an incident: **Add a document**, **Write a note** or **Link an existing one**. Still to do: **Add a task** or **Link an existing one** |
 | **Link** | Manuals, Where this comes from. They only take a document that is there already |
 | **Log** | Incidents of a unit, a system or a location |
 | **Record** | Service history, and Past services of a schedule |
@@ -532,7 +532,7 @@ Include a readable index with the service IDs, document titles and relative file
 
 ## Documents of tasks and equipment (D89)
 
-The page of a task has a **Documents** panel, and so does that of a completed service, an incident and a unit. **Add** in its heading has three ways. **Add a document** uploads a file, or takes a photo on a phone or tablet, and links it at once. **Write a document** does the same with a text that is written there. **Link an existing one** picks from the index. Each document can be viewed or opened there. Removing a link asks first and keeps the document. If a document was stored but its link was not, as when its dialog was closed during the save, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
+The page of a task has a **Documents** panel, and so does that of a completed service, an incident and a unit. **Add** in its heading has three ways. **Add a document** uploads a file, or takes a photo on a phone or tablet, and links it at once. **Write a note** does the same with a text that is written there. **Link an existing one** picks from the index. Each document can be viewed or opened there, with a button that [says what it opens](#reading-documents-d29). The buttons of a list are all as wide as the longest of their names, in any font, so that they line up and a short name alone never keeps one beside its document while others go below theirs. Removing a link asks first and keeps the document. If a document was stored but its link was not, as when its dialog was closed during the save, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
 
 **Add task** has the same choices under **Documents**, saved together with the task. The completion dialog names what the task has already and does not offer it again.
 
@@ -559,7 +559,7 @@ On a unit without a model, add a photo of its label, write a note and link a doc
 
 ## Adding a document (D29, D113)
 
-**Add document** on the Documents screen opens a menu: **Upload a document**, **Write a document** and **Add an external reference**. The first and the last open one form, with **Upload a file** or **Kept elsewhere** chosen, and it can still be switched there. Elsewhere, as on a task, a button opens that form at once.
+**Add document** on the Documents screen opens a menu: **Upload a document**, **Write a note** and **Add an external reference**. The first and the last open one form, with **Upload a file** or **Kept elsewhere** chosen, and it can still be switched there. Elsewhere, as on a task, a button opens that form at once.
 
 **Type** is a list of the usual types and all that are in use, in every form that describes a document. **New type…** at its end opens a box for the name. If that is in the list already, in any capitals, that type is used. Any other spelling is another type. A text written here starts as **Owner notes**.
 
@@ -592,7 +592,15 @@ Say under the field that it is who did the work. If **Done by** changes before t
 
 ## Reading documents (D29)
 
-An uploaded Markdown document, image or PDF has a **View Document** button wherever another file has **Open file**. It opens in a dialog with a link to download the original. The file's media type decides what it is, or else the end of its name, because browsers often upload Markdown and less common images as plain text or without a type. Web links keep **Open link**, whatever they lead to.
+An uploaded Markdown document, image or PDF has a button to view it wherever another file has **Open file**. Its name says what there is to see (D129):
+
+| Button | Opens |
+|---|---|
+| **View Image** | An image that this browser can show |
+| **View Note** | A Markdown document whose text ShipKeeper keeps (D113), whether it was written here or uploaded, also a read-only one |
+| **View Document** | A PDF, or a Markdown file that is too large to be kept as a text or is not UTF-8 |
+
+It opens in a dialog with a link to download the original. The file's media type decides what it is, or else the end of its name, because browsers often upload Markdown and less common images as plain text or without a type. Web links keep **Open link**, whatever they lead to.
 
 The dialog fills the screen on a compact layout. Treat every file as untrusted, and never fetch anything it refers to except images uploaded to ShipKeeper ([below](#links-and-images-in-a-document-d93)). Print the whole document, not only the part in view.
 
@@ -633,7 +641,7 @@ PDFs (D95):
 
 ### Previews (D117)
 
-The page of a document starts with its description. A Markdown document, an image or any other text file has a **Preview** panel next. **View** at the lower right opens the viewer, as **View Document** at the top does. There is one viewer, and closing it gives the focus back to the button that was used, which is **View** after a click on a thumbnail. PDFs, videos, all other files and external references have no such panel.
+The page of a document starts with its description. A Markdown document, an image or any other text file has a **Preview** panel next. **View** at the lower right opens the viewer, as the [button at the top](#reading-documents-d29) does. There is one viewer, and closing it gives the focus back to the button that was used, which is **View** after a click on a thumbnail. PDFs, videos, all other files and external references have no such panel.
 
 Markdown (`MarkdownStart`):
 
@@ -660,7 +668,7 @@ If a text is empty or blank, or has nothing but comments and link addresses, or 
 
 ### Editing a document (D114)
 
-For a Markdown document whose text ShipKeeper keeps (D113), the **Preview** panel also says when the text was saved last and by whom, or that it is read only. **Edit text** is there only while the document can be edited. **Versions** is there for everyone. The **Read only** switch is in the form for the description, and in the one that adds a Markdown file, where it is on. **Write a document** under **Add document** starts a new one, which can be edited.
+For a Markdown document whose text ShipKeeper keeps (D113), the **Preview** panel also says when the text was saved last and by whom, or that it is read only. **Edit text** is there only while the document can be edited. **Versions** is there for everyone. The **Read only** switch is in the form for the description, and in the one that adds a Markdown file, where it is on. **Write a note** under **Add document** starts a new one, which can be edited.
 
 - The editor fills a phone's screen. The text scrolls by itself, so that its buttons and **Save** stay in reach. Every button is at least 44 px high.
 - It opens formatted. **View source** shows the Markdown, and **View formatted** goes back. There are never two panes.

@@ -118,7 +118,7 @@ it('D126: opens the full app in one window of the plotter, and says what its san
   await page.frame({ url: /index\.html/ })!.evaluate((id) => void (location.hash = `#/documents/${id}`), manual)
   await full.getByRole('link', { name: /^Open file/ }).first().click()
   await full.getByText('The chart plotter lets no window open a browser tab.').waitFor()
-  expect(await full.getByRole('button', { name: /View Document/ }).count()).toBe(0)
+  expect(await full.getByRole('button', { name: /^View (Document|Image|Note)/ }).count()).toBe(0)
 })
 
 it('D126: puts the window away with what was typed in it, and lets go of an app without entries', async () => {

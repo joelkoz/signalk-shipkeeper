@@ -55,17 +55,17 @@ beforeAll(async () => {
 afterAll(() => app?.close())
 
 const viewer = (page: Page, title = 'Winter guide') => page.getByRole('dialog', { name: title })
-const view = (page: Page, title = 'Winter guide') => page.getByRole('button', { name: `View Document: ${title}` })
-async function show(title: string, filename: string, content: string) {
+const view = (page: Page, title = 'Winter guide', kind: 'Document' | 'Image' | 'Note' = 'Note') => page.getByRole('button', { name: `View ${kind}: ${title}` })
+async function show(title: string, filename: string, content: string, kind?: 'Document') {
   const page = await app.open(`#/documents/${await upload(app, title, filename, content)}`)
-  await view(page, title).click()
+  await view(page, title, kind).click()
   return { page, dialog: viewer(page, title) }
 }
 
 it('offers to view Markdown wherever a file can be opened, and leaves other documents alone', async () => {
   const page = await app.open(`#/history/${ids.service}`)
   await view(page).waitFor()
-  expect(await view(page).textContent()).toBe('View Document')
+  expect(await view(page).textContent()).toBe('View Note')
   await view(page, 'Typed notes').waitFor()
   await page.getByRole('link', { name: 'Open file: Plain notes, in a new tab' }).waitFor()
   await page.getByRole('link', { name: 'Open link: Web notes, in a new tab' }).waitFor()
@@ -76,7 +76,7 @@ it('offers to view Markdown wherever a file can be opened, and leaves other docu
   for (const [id, label] of [[ids.text, /^Open file/], [ids.link, /^Open link/]] as const) {
     const other = await app.open(`#/documents/${id}`)
     await other.getByRole('link', { name: label }).first().waitFor()
-    expect(await other.getByRole('button', { name: /^View Document/ }).count()).toBe(0)
+    expect(await other.getByRole('button', { name: /^View (Document|Image|Note)/ }).count()).toBe(0)
     await other.context().close()
   }
 })
@@ -205,7 +205,8 @@ it('says so when a document is empty, too large or cannot be loaded, and tries a
   await empty.dialog.getByText('This document is empty').waitFor()
   await empty.page.context().close()
 
-  const large = await show('Huge', 'huge.md', 'Long line.\n'.repeat(100_000))
+  // Too large to be kept as a text, so it stays a file.
+  const large = await show('Huge', 'huge.md', 'Long line.\n'.repeat(100_000), 'Document')
   await large.dialog.getByText('Too large to show here').waitFor()
   await large.dialog.getByRole('link', { name: 'Download original' }).waitFor()
   await large.page.context().close()
@@ -317,7 +318,7 @@ it.each(ALL)('shows uploaded images in the text, and Back returns to the same pl
   await viewer(page, `Shaft leak ${size}`).waitFor()
   await page.keyboard.press('Escape')
   await viewer(page, `Shaft leak ${size}`).waitFor({ state: 'hidden' })
-  await settles(() => view(page, `Shaft leak ${size}`).evaluate((e) => e === document.activeElement)).toBe(true)
+  await settles(() => view(page, `Shaft leak ${size}`, 'Image').evaluate((e) => e === document.activeElement)).toBe(true)
   await page.goBack()
   await view(page, title).waitFor()
   await page.waitForTimeout(300)
@@ -663,9 +664,9 @@ it('goes back to a document at the end of a long list', async () => {
   for (const title of titles) await app.api.ok('linkDocument', { ownerKind: 'task', ownerId: task, documentId: await upload(app, title, 'rig.md', `[the guide](${doc(ids.guide!)})`) })
   const page = await app.open(`#/equipment/systems/${systemId}`)
   await page.getByRole('button', { name: 'Show all 12' }).click()
-  const buttons = page.getByRole('button', { name: /^View Document: Rig note/ })
+  const buttons = page.getByRole('button', { name: /^View Note: Rig note/ })
   await settles(() => buttons.count()).toBe(12)
-  const title = (await buttons.last().getAttribute('aria-label'))!.replace('View Document: ', '')
+  const title = (await buttons.last().getAttribute('aria-label'))!.replace('View Note: ', '')
   await buttons.last().click()
   await viewer(page, title).getByRole('link', { name: 'the guide' }).click()
   await viewer(page).getByRole('button', { name: `Back to ${title}` }).click()
@@ -690,7 +691,7 @@ it('shows a photo the right way up', async () => {
 it('prints an image without the page beneath it', async () => {
   const photo = await upload(app, 'Poster', 'poster.png', png(1200, 900), 'photo', 'image/png')
   const page = await app.open(doc(photo))
-  await view(page, 'Poster').click()
+  await view(page, 'Poster', 'Image').click()
   await viewer(page, 'Poster').getByRole('img', { name: 'Poster' }).waitFor()
   expect(((await page.pdf({ format: 'A4' })).toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(1)
   await page.keyboard.press('Escape')

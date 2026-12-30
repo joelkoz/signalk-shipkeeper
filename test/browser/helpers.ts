@@ -29,12 +29,12 @@ export async function changeAccount(app: App, page: Page, user: User) {
   await Promise.all([told, stream])
 }
 /** Opens one of the ways to add a document, from the menu of that button on the Documents screen. */
-export async function addDocument(page: Page, how: 'Upload a document' | 'Write a document' | 'Add an external reference' = 'Upload a document') {
+export async function addDocument(page: Page, how: 'Upload a document' | 'Write a note' | 'Add an external reference' = 'Upload a document') {
   await page.getByRole('button', { name: 'Add document' }).click()
   await page.getByRole('menuitem', { name: how }).click()
 }
 /** Chooses a way to add something to a section, from the menu of the button in its heading (D118). */
-export async function addTo(page: Page, title: string, how: 'Add a task' | 'Add a document' | 'Write a document' | 'Link an existing one') {
+export async function addTo(page: Page, title: string, how: 'Add a task' | 'Add a document' | 'Write a note' | 'Link an existing one') {
   await block(page, title).getByRole('button', { name: /^Add (task|document)$/ }).click()
   await page.getByRole('menuitem', { name: how }).click()
 }

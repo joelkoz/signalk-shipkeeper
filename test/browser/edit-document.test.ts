@@ -41,7 +41,7 @@ async function edit(id: string, size: Size = 'desktop') {
 
 it.each(SIZES)('D113, D114: writes a document, edits it and shows what changed, on a %s', async (size) => {
   const page = await app.open('#/documents', { size })
-  await addDocument(page, 'Write a document')
+  await addDocument(page, 'Write a note')
   await page.getByLabel('Title').fill(`Engine notes ${size}`)
   await save(page).click()
   await page.getByText('Write something first').waitFor()
@@ -208,7 +208,7 @@ it('D112: asks before a newer version replaces what is being typed in a table', 
 
 it('D112, D01: saves the corrected text when the answer to a first try was lost', async () => {
   const page = await app.open('#/documents')
-  await addDocument(page, 'Write a document')
+  await addDocument(page, 'Write a note')
   await page.getByLabel('Title').fill('Fuses')
   await editorOf(page).click()
   await page.keyboard.type('Fuse 3 A')
@@ -315,7 +315,7 @@ it.each(SIZES)('D113: offers three ways to add a document in one menu, also from
   const page = await app.open('#/documents', { size })
   const button = page.getByRole('button', { name: 'Add document' })
   await button.click()
-  await expect.poll(() => page.getByRole('menuitem').allTextContents()).toEqual(['Upload a document', 'Write a document', 'Add an external reference'])
+  await expect.poll(() => page.getByRole('menuitem').allTextContents()).toEqual(['Upload a document', 'Write a note', 'Add an external reference'])
   for (const item of await page.getByRole('menuitem').all()) await expect.poll(async () => (await item.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   await expectNoSideScroll(page)
   await shot(page, `add-document-menu-${size}`)
@@ -343,7 +343,7 @@ it.each(SIZES)('D113: offers three ways to add a document in one menu, also from
   expect(await tab()).toBe('external')
   await dialog.getByLabel('Where it is').waitFor()
   await cancel()
-  await addDocument(page, 'Write a document')
+  await addDocument(page, 'Write a note')
   await editorOf(page).waitFor()
   await cancel()
 })
@@ -441,7 +441,7 @@ it('D113: starts with a type that fits, and says so when there is none', async (
   await page.getByRole('heading', { name: 'hull', level: 1 }).waitFor()
 
   const writing = await app.open('#/documents')
-  await addDocument(writing, 'Write a document')
+  await addDocument(writing, 'Write a note')
   const start = writing.getByRole('dialog').getByRole('combobox', { name: 'Type', exact: true }).or(writing.getByRole('dialog').getByRole('textbox', { name: 'Type', exact: true })).first()
   expect(await start.inputValue()).toBe('Owner notes')
   await writing.getByLabel('Title').fill('Off Bimini')
@@ -530,7 +530,7 @@ describe('a change to a table cell that is left by way of a menu', () => {
 it('D112, D01: leaves what someone else wrote after a try whose answer was lost, and looks again when the server is busy', async () => {
   const lost = async (title: string) => {
     const page = await app.open('#/documents')
-    await addDocument(page, 'Write a document')
+    await addDocument(page, 'Write a note')
     await page.getByLabel('Title').fill(title)
     await editorOf(page).click()
     await page.keyboard.type('Body')
@@ -563,7 +563,7 @@ it('D112, D01: leaves what someone else wrote after a try whose answer was lost,
 
 it('D112, D01: never says that nothing was saved once the text is there', async () => {
   const page = await app.open('#/documents')
-  await addDocument(page, 'Write a document')
+  await addDocument(page, 'Write a note')
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Title').fill('Bilge')
   await editorOf(page).click()
@@ -731,7 +731,7 @@ describe('the pop-ups of the editor', () => {
 
     it('D114: shows all of the pop-up for a link in a new document', async () => {
       const page = await app.open('#/documents', { size })
-      await addDocument(page, 'Write a document')
+      await addDocument(page, 'Write a note')
       await editorOf(page).click()
       await page.keyboard.type('Short line')
       await editorOf(page).getByText('Short line').waitFor()

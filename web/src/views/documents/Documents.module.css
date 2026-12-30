@@ -15,6 +15,17 @@
 .entry > :not(:first-child) {
   margin-block: var(--mantine-spacing-xs);
 }
+/* As wide as the longest of the names that `OpenDocument` gives them, in any font. So the buttons of a
+   list line up, and the name of one never decides whether it fits beside its record. */
+.entry :global(.mantine-Button-label) {
+  display: grid;
+  align-content: center;
+}
+.entry :global(.mantine-Button-label)::after {
+  height: 0;
+  visibility: hidden;
+  content: 'View Document';
+}
 .missing {
   color: var(--status-overdue);
   font-weight: 600;

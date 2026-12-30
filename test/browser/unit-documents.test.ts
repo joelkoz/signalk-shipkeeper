@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { type App, expectNoSideScroll, startApp } from './app.js'
 import { addTo, block, chooseType, pick, settles, shot } from './helpers.js'
 import type { Locator, Page } from './playwright.js'
-import { ALL, png, question, upload } from './records.js'
+import { ALL, pdf, png, question, upload } from './records.js'
 
 let app: App
 const ids: Record<string, string> = {}
@@ -55,8 +55,8 @@ it.each(ALL)('D128: a unit without a model gets a photo, a text and a document t
   await adding.getByRole('button', { name: 'Upload', exact: true }).click()
   await row(page, `Label ${size}`).getByText('Linked to this unit').waitFor()
 
-  await addTo(page, 'Documents', 'Write a document')
-  const writing = page.getByRole('dialog', { name: 'Write a document' })
+  await addTo(page, 'Documents', 'Write a note')
+  const writing = page.getByRole('dialog', { name: 'Write a note' })
   await writing.getByText(`It is saved in Documents and linked to Windlass ${size}.`).waitFor()
   await writing.getByLabel('Title').fill(`Bolts ${size}`)
   await write(writing, 'Two are 5 mm longer')
@@ -69,7 +69,7 @@ it.each(ALL)('D128: a unit without a model gets a photo, a text and a document t
   expect(await titles(page)).toEqual(['A yard invoice', `Bolts ${size}`, `Label ${size}`])
   await expectNoSideScroll(page)
   await shot(page, `unit-documents-${size}`, true)
-  await documents(page).getByRole('button', { name: `View Document: Bolts ${size}` }).click()
+  await documents(page).getByRole('button', { name: `View Note: Bolts ${size}` }).click()
   await page.getByRole('dialog', { name: `Bolts ${size}` }).getByText('Two are 5 mm longer').waitFor()
   await page.keyboard.press('Escape')
 
@@ -78,6 +78,45 @@ it.each(ALL)('D128: a unit without a model gets a photo, a text and a document t
   await question(page).getByRole('button', { name: 'Remove link' }).click()
   await settles(() => titles(page)).toEqual([`Bolts ${size}`, `Label ${size}`])
   expect(await documentsOf(id)).toHaveLength(2)
+})
+
+it.each(['desktop', 'phone'] as const)('D129: names the button of a document after what it opens, in one width for the whole list, on a %s', async (size) => {
+  const id = await unit(`Thruster ${size}`)
+  const task = await app.api.create('shipkeeperTasks', { title: `Look at it ${size}`, target: { kind: 'component', id } })
+  const added = [
+    await upload(app, 'Wiring', 'wiring.png', png(60, 40), 'photo', 'image/png'),
+    // Read only, as every uploaded one is until that is turned off.
+    await upload(app, 'Fuse sizes', 'fuses.md', 'The big one is 250 A', 'owner notes', 'text/markdown'),
+    await upload(app, 'Handbook', 'handbook.pdf', await pdf(1), 'manual', 'application/pdf'),
+    await upload(app, 'Test log', 'log.txt', 'All well', 'log')
+  ]
+  for (const documentId of added) for (const [kind, owner] of [['component', id], ['task', task]] as const) await link(kind, owner, documentId)
+  const page = await app.open(`#/equipment/${id}`, { size })
+  if (size === 'phone') await page.setViewportSize({ width: 320, height: 640 })
+  const buttons = documents(page).locator('li').locator('button[aria-haspopup=dialog], a[target=_blank]')
+  const seen = () => buttons.evaluateAll((all) => all.map((b) => [b.getAttribute('aria-label'), b.textContent]).sort())
+  for (const path of [`#/equipment/${id}`, `#/tasks/${task}`]) {
+    await go(page, path)
+    await page.getByRole('heading', { name: path.includes('tasks') ? `Look at it ${size}` : `Thruster ${size}`, level: 1 }).waitFor()
+    await settles(seen).toEqual([
+      ['Open file: Test log, in a new tab', 'Open file'],
+      ['View Document: Handbook', 'View Document'],
+      ['View Image: Wiring', 'View Image'],
+      ['View Note: Fuse sizes', 'View Note']
+    ])
+    // Also in a font that takes more room, and in large text.
+    for (const css of ['', '* { letter-spacing: normal !important; font-family: Verdana, "DejaVu Sans", sans-serif !important }', 'html { font-size: 125% }']) {
+      const style = css ? await page.addStyleTag({ content: css }) : null
+      await settles(() => buttons.evaluateAll((all) => new Set(all.map((b) => (({ x, width }) => `${x.toFixed(1)} ${width.toFixed(1)}`)(b.getBoundingClientRect()))).size)).toBe(1)
+      await expectNoSideScroll(page)
+      await style?.evaluate((el) => (el as HTMLElement).remove())
+    }
+    await shot(page, `document-buttons-${path.includes('tasks') ? 'task' : 'unit'}-${size}`, true)
+  }
+  // The page of a document says the same.
+  await go(page, `#/documents/${added[1]}`)
+  await page.getByRole('button', { name: 'View Note: Fuse sizes' }).click()
+  await page.getByRole('dialog', { name: 'Fuse sizes' }).getByText('The big one is 250 A').waitFor()
 })
 
 it('D128: lists the manual first, then what is about the unit, then the papers of its work, each once and with its reasons', async () => {
@@ -136,8 +175,8 @@ it.each([['a text', 'text'], ['a reference', 'reference']])('D128: offers to lin
   const sent = page.waitForRequest((r) => r.method() !== 'GET' && /\/content|\/shipkeeperDocuments\//.test(r.url()))
   const title = `Float switch, ${kind}`
   if (kind === 'text') {
-    await addTo(page, 'Documents', 'Write a document')
-    const writing = page.getByRole('dialog', { name: 'Write a document' })
+    await addTo(page, 'Documents', 'Write a note')
+    const writing = page.getByRole('dialog', { name: 'Write a note' })
     await writing.getByLabel('Title').fill(title)
     await write(writing, 'Sticks when it is dry')
     await writing.getByRole('button', { name: 'Save', exact: true }).click()
@@ -222,8 +261,8 @@ it.each([['with notes', 'Sticks', 'The notes and 1 document stay with the old un
 it('D89, D128: a text can be written on a task too, and stays with it', async () => {
   const task = await app.api.create('shipkeeperTasks', { title: 'Find the leak', target: { kind: 'component', id: ids.pump } })
   const page = await app.open(`#/tasks/${task}`)
-  await addTo(page, 'Documents', 'Write a document')
-  const writing = page.getByRole('dialog', { name: 'Write a document' })
+  await addTo(page, 'Documents', 'Write a note')
+  const writing = page.getByRole('dialog', { name: 'Write a note' })
   await writing.getByLabel('Title').fill('What I tried')
   await write(writing, 'Dye in the bilge')
   await writing.getByRole('button', { name: 'Save', exact: true }).click()

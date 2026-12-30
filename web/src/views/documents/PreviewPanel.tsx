@@ -16,7 +16,7 @@ import { Versions, savedText } from './editor/Versions'
 import { FirstLines } from './FirstLines'
 import { useImage } from './image'
 import { useMarkdown } from './markdown-code'
-import { OpenDocument, useViewer } from './OpenDocument'
+import { OpenDocument, useViewer, viewLabel } from './OpenDocument'
 import classes from './PreviewPanel.module.css'
 
 interface Shown {
@@ -97,7 +97,7 @@ function TextStart({ document: d, opener, children }: Shown & { children?: React
     <Stack>
       {large ? (
         <>
-          <Text c="dimmed">This text is too large to show here. View Document offers it as a download.</Text>
+          <Text c="dimmed">This text is too large to show here. {viewLabel(d, null)} offers it as a download.</Text>
           <Foot document={d} opener={opener} viewable={false}>{children}</Foot>
         </>
       ) : (
@@ -181,7 +181,7 @@ function ImagePreview({ document: d, type, opener }: Shown & { type: string }) {
   const again = <Button variant="default" onClick={() => void file.refetch()}>Try again</Button>
   let content: ReactNode
   let viewable = false
-  if (bytes > MAX_IMAGE_BYTES || image === 'tooLarge') content = <Text c="dimmed">This image is too large to show here. View Document offers it as a download.</Text>
+  if (bytes > MAX_IMAGE_BYTES || image === 'tooLarge') content = <Text c="dimmed">This image is too large to show here. {viewLabel(d, type)} offers it as a download.</Text>
   else if (large || image === 'onlyAsked') {
     viewable = true
     content = <Text c="dimmed">This image is large, so it is shown only when you view it.</Text>

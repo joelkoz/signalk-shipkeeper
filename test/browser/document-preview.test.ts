@@ -71,7 +71,7 @@ it.each(ALL.flatMap((size) => [[size, 'Light'], [size, 'Dark']] as const))('D117
   await shot(page, `text-${size}-${theme.toLowerCase()}`, true)
 
   // Both buttons open the one viewer, and each gets the focus back.
-  for (const opener of [view(page, title), page.getByRole('button', { name: `View Document: ${title}` }), view(page, title)]) {
+  for (const opener of [view(page, title), page.getByRole('button', { name: `View Note: ${title}` }), view(page, title)]) {
     await opener.click()
     await page.getByRole('dialog', { name: title }).getByRole('link', { name: 'the yard' }).waitFor()
     expect(await page.getByRole('dialog').count()).toBe(1)
@@ -148,7 +148,7 @@ it('D117: shows a text that is kept as a file, without its versions, and says so
   await view(page, 'Old letter').waitFor()
   expect(await preview(page).getByRole('button').count()).toBe(1)
   for (const [title, content, says] of [
-    ['Large', 'word '.repeat(220_000), 'This text is too large to show here.'],
+    ['Large', 'word '.repeat(220_000), 'This text is too large to show here. View Document offers it as a download.'],
     ['Comments', '<!-- only this -->', 'This document has nothing that can be shown'],
     ['Addresses', '[a]: https://yard.example', 'This document has nothing that can be shown']
   ] as const) {
@@ -257,7 +257,7 @@ it('D117: says why an image has no thumbnail, and offers to view only what can b
   await preview(page).getByRole('button', { name: 'Try again' }).waitFor()
   expect(await view(page, 'Broken').count()).toBe(0)
   await go(page, await photo('Vast', png(13_000, 10_000, 1)))
-  await preview(page).getByText('This image is too large to show here.').waitFor()
+  await preview(page).getByText('This image is too large to show here. View Image offers it as a download.').waitFor()
   expect(await view(page, 'Vast').count()).toBe(0)
   // It could be shown, but opening the page must not take that much memory by itself.
   await go(page, await photo('Big', png(10_000, 6_000, 1)))

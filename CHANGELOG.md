@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The button that opens a document says **View Image** for an image and **View Note** for a text that ShipKeeper keeps. A PDF still has **View Document**. The buttons in a list of documents all have the same width
+- **Write a document** in the menus that add a document is now **Write a note**
+
 ## 0.11.0
 
 - The page of a scheduled task lists the past services of its schedule

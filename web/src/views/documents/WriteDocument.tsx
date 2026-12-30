@@ -57,7 +57,7 @@ function writeIntent(id: string, file: File, content: string, about: About, trie
   /** What is there is not from this form. That is fine if it sent only one version, which others then went on from. */
   function changedByOthers() {
     if (tries.every((t) => t.content === content && reflects(t.record, record))) return
-    throw new ApiError(409, { code: 'alreadyStored', message: 'An earlier try was saved, and someone has changed it since. Copy what you added, and put it into the document in Documents.' })
+    throw new ApiError(409, { code: 'alreadyStored', message: 'An earlier try was saved, and someone has changed it since. Copy what you added, and put it into the note in Documents.' })
   }
   async function correct(): Promise<Document> {
     const there = await readRecord('shipkeeperDocuments', id).catch((error) => {
@@ -94,7 +94,7 @@ interface Writing {
 }
 export function WriteDocument({ onClose, ...writing }: Writing & { onClose(): void }) {
   return (
-    <FormDialog opened onClose={onClose} title="Write a document" size="75rem" closeOnEscape={false}>
+    <FormDialog opened onClose={onClose} title="Write a note" size="75rem" closeOnEscape={false}>
       <Form {...writing} />
     </FormDialog>
   )

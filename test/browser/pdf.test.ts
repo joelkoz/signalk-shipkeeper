@@ -20,7 +20,7 @@ afterAll(() => app?.close())
 
 const doc = (id: string) => `#/documents/${id}`
 const viewer = (page: Page, title = 'Engine manual') => page.getByRole('dialog', { name: title })
-const view = (page: Page, title = 'Engine manual') => page.getByRole('button', { name: `View Document: ${title}` })
+const view = (page: Page, title = 'Engine manual', kind: 'Document' | 'Note' = 'Document') => page.getByRole('button', { name: `View ${kind}: ${title}` })
 const frame = (page: Page, title = 'Engine manual') => viewer(page, title).locator(`iframe[title="${title}"]`)
 const content = (id: string) => `**/documents/${id}/content`
 /** Chrome's own viewer, which is a page of its own inside the frame. */
@@ -78,7 +78,7 @@ it.each(Object.entries(withoutViewer))('keeps opening a PDF in a new tab in %s, 
   await settles(() => tab.url()).toContain(`/documents/${ids.manual}/content`)
   // A link in a document leads to its page, and no empty dialog.
   await page.goto(`${app.signalk.origin}/signalk-shipkeeper/?again${doc(ids.log!)}`)
-  await view(page, 'Log').click()
+  await view(page, 'Log', 'Note').click()
   await viewer(page, 'Log').getByRole('link', { name: 'the manual' }).click()
   await link.waitFor()
   expect(await page.getByRole('dialog').count()).toBe(0)
@@ -177,7 +177,7 @@ it('keeps the keyboard in the dialog, before and after the PDF', async () => {
 
 it('opens a PDF from a link in a document, goes back, and opens it again after a reload', async () => {
   const page = await app.open(doc(ids.log!), { size: 'phone' })
-  await view(page, 'Log').click()
+  await view(page, 'Log', 'Note').click()
   await viewer(page, 'Log').getByRole('link', { name: 'the manual' }).click()
   await pages(page).toBe('5')
   await shot(page, 'pdf-phone-from')
@@ -242,11 +242,11 @@ it('leaves the PDF its room in a low window, however long the titles are', async
   const id = await upload(app, long, `${'survey-final-signed-'.repeat(5)}.pdf`, manual, 'report', 'application/pdf')
   const from = await upload(app, `Notes on the ${long}`, 'notes.md', `See [the survey](${doc(id)}).`)
   const page = await app.open(doc(from), { size: 'phone' })
-  await view(page, `Notes on the ${long}`).click()
+  await view(page, `Notes on the ${long}`, 'Note').click()
   for (const linked of [false, true]) {
     if (linked) {
       await page.goto(`${app.signalk.origin}/signalk-shipkeeper/?again${doc(from)}`)
-      await view(page, `Notes on the ${long}`).click()
+      await view(page, `Notes on the ${long}`, 'Note').click()
       await page.getByRole('link', { name: 'the survey' }).click()
     } else {
       await page.goto(`${app.signalk.origin}/signalk-shipkeeper/?again${doc(id)}`)

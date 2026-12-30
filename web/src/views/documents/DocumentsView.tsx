@@ -81,7 +81,7 @@ function List({ filters, selected, addButton, onAdd }: { filters: Filters; selec
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Item mih={44} onClick={() => onAdd('upload')} leftSection={<IconUpload size={18} aria-hidden />}>Upload a document</Menu.Item>
-        <Menu.Item mih={44} onClick={() => onAdd('text')} leftSection={<IconPencil size={18} aria-hidden />}>Write a document</Menu.Item>
+        <Menu.Item mih={44} onClick={() => onAdd('text')} leftSection={<IconPencil size={18} aria-hidden />}>Write a note</Menu.Item>
         <Menu.Item mih={44} onClick={() => onAdd('external')} leftSection={<IconLink size={18} aria-hidden />}>Add an external reference</Menu.Item>
       </Menu.Dropdown>
     </Menu>

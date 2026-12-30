@@ -241,7 +241,7 @@ it('D118: tells how a change ended whose section was closed meanwhile', async ()
 it.each([['task', () => `#/tasks/${ids.job}`], ['incident', () => `#/incidents/${ids.incident}`]] as const)('D93, D118: Back opens the closed section of the text that was being read, on the page of a %s', async (_, path) => {
   const page = await openAt(app, path(), 'desktop')
   await loaded(page, 'Documents')
-  const view = block(page, 'Documents').getByRole('button', { name: 'View Document: Pump notes' })
+  const view = block(page, 'Documents').getByRole('button', { name: 'View Note: Pump notes' })
   await view.click()
   await page.getByRole('dialog', { name: 'Pump notes' }).getByRole('link', { name: 'the starboard engine' }).click()
   await page.getByRole('heading', { name: 'Starboard engine', level: 1 }).waitFor()
@@ -400,7 +400,7 @@ it('D118: stays where it is when a key goes into the menu the moment it opens', 
   const [menu, button] = [(await page.getByRole('menu').boundingBox())!, (await add.boundingBox())!]
   expect(Math.min(Math.abs(menu.y - button.y - button.height), Math.abs(button.y - menu.y - menu.height))).toBeLessThan(20)
   await page.keyboard.press('ArrowDown')
-  await settles(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Write a document')
+  await settles(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Write a note')
 })
 
 it('D118: leaves a section closed when what is added goes elsewhere', async () => {

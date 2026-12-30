@@ -20,6 +20,9 @@ export function useViewer(document: Document): { image: string | null; pdf: bool
   return (pdf ? showsPdf() : isMarkdown(document) || showsImage) ? { image, pdf } : null
 }
 
+/** What the button that opens the viewer is called. A Markdown text that ShipKeeper keeps is a note, also if it was uploaded (D129). */
+export const viewLabel = (document: Document, image: string | null) => (image ? 'View Image' : document.sourceKind === 'memo' ? 'View Note' : 'View Document')
+
 /**
  * Shows Markdown, images and PDFs here, opens any other file or web address in a new tab, or says why it cannot.
  * Another button on the page can open the viewer too. It names itself in `opener`, and gets the focus back.
@@ -39,6 +42,7 @@ export function OpenDocument({ document, variant = 'default', opener }: { docume
 }
 
 function View({ document, image, pdf, variant, opener }: { document: Document; image: string | null; pdf: boolean; variant: string; opener?: RefObject<HTMLButtonElement | null> }) {
+  const label = viewLabel(document, image)
   const Icon = pdf ? IconFileTypePdf : image ? IconPhoto : IconFileText
   const wanted = useReading()?.id === document.id
   // Its section too, as after Back. The focus goes to the button there once this is closed.
@@ -57,8 +61,8 @@ function View({ document, image, pdf, variant, opener }: { document: Document; i
   }, [wanted])
   return (
     <>
-      <Button ref={button} variant={variant} onClick={() => read({ id: document.id })} aria-haspopup="dialog" aria-label={`View Document: ${document.title}`} rightSection={<Icon size={18} aria-hidden />}>
-        View Document
+      <Button ref={button} variant={variant} onClick={() => read({ id: document.id })} aria-haspopup="dialog" aria-label={`${label}: ${document.title}`} rightSection={<Icon size={18} aria-hidden />}>
+        {label}
       </Button>
       <DocumentViewer document={document} image={image} pdf={pdf} opened={wanted} onClose={() => read(undefined)} />
     </>

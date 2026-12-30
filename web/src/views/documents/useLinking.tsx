@@ -92,7 +92,7 @@ export function useLinking({ ownerKind, owner, ids, canEdit, performerId, fold }
     actions: canEdit && (
       <SectionMenu ref={linking.button} label="Add document" disabled={blocked}>
         <Menu.Item mih={44} onClick={() => setAdding('file')} disabled={blocked} leftSection={<IconPlus size={18} aria-hidden />}>Add a document</Menu.Item>
-        <Menu.Item mih={44} onClick={() => setAdding('text')} disabled={blocked} leftSection={<IconPencil size={18} aria-hidden />}>Write a document</Menu.Item>
+        <Menu.Item mih={44} onClick={() => setAdding('text')} disabled={blocked} leftSection={<IconPencil size={18} aria-hidden />}>Write a note</Menu.Item>
         <Menu.Item mih={44} onClick={linking.show} disabled={blocked} leftSection={<IconLink size={18} aria-hidden />}>Link an existing one</Menu.Item>
       </SectionMenu>
     ),
