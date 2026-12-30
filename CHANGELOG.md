@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The button that opens a document says **View Image** for an image and **View Note** for a text that ShipKeeper keeps. A PDF still has **View Document**. The buttons in a list of documents all have the same width
-- **Write a document** in the menus that add a document is now **Write a note**
+- **Write a document** in the menus that add a document is now **Write a note**, and **Add a document** is now **Add a file**, because it takes images too
 
 ## 0.11.0
 

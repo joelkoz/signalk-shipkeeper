@@ -41,7 +41,7 @@ export function AddDocument({ onClose, ...adding }: Adding & { onClose(): void }
   // Closing by accident during a long upload would lose it.
   const [sending, setSending] = useState(false)
   return (
-    <FormDialog opened onClose={onClose} title="Add a document" size="lg" locked={sending}>
+    <FormDialog opened onClose={onClose} title="Add a file" size="lg" locked={sending}>
       <Form {...adding} onSending={setSending} />
     </FormDialog>
   )

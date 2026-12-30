@@ -152,7 +152,7 @@ The button is short and says in full, to a screen reader, what it adds:
 |---|---|
 | **Add** | Meters, Outstanding tasks, Upcoming maintenance, Equipment, Recommended maintenance, Schedules, Steps, Notes and repairs, and Reminder to read it while there is none |
 | **Add component**, or **Add** where that does not fit | Subcomponents |
-| **Add**, with a menu | Documents of a unit, a task, a service or an incident: **Add a document**, **Write a note** or **Link an existing one**. Still to do: **Add a task** or **Link an existing one** |
+| **Add**, with a menu | Documents of a unit, a task, a service or an incident: **Add a file**, **Write a note** or **Link an existing one**. Still to do: **Add a task** or **Link an existing one** |
 | **Link** | Manuals, Where this comes from. They only take a document that is there already |
 | **Log** | Incidents of a unit, a system or a location |
 | **Record** | Service history, and Past services of a schedule |
@@ -532,7 +532,7 @@ Include a readable index with the service IDs, document titles and relative file
 
 ## Documents of tasks and equipment (D89)
 
-The page of a task has a **Documents** panel, and so does that of a completed service, an incident and a unit. **Add** in its heading has three ways. **Add a document** uploads a file, or takes a photo on a phone or tablet, and links it at once. **Write a note** does the same with a text that is written there. **Link an existing one** picks from the index. Each document can be viewed or opened there, with a button that [says what it opens](#reading-documents-d29). The buttons of a list are all as wide as the longest of their names, in any font, so that they line up and a short name alone never keeps one beside its document while others go below theirs. Removing a link asks first and keeps the document. If a document was stored but its link was not, as when its dialog was closed during the save, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
+The page of a task has a **Documents** panel, and so does that of a completed service, an incident and a unit. **Add** in its heading has three ways. **Add a file** uploads one, such as a PDF or an image, or takes a photo on a phone or tablet, and links it at once. **Write a note** does the same with a text that is written there. **Link an existing one** picks from the index. Each document can be viewed or opened there, with a button that [says what it opens](#reading-documents-d29). The buttons of a list are all as wide as the longest of their names, in any font, so that they line up and a short name alone never keeps one beside its document while others go below theirs. Removing a link asks first and keeps the document. If a document was stored but its link was not, as when its dialog was closed during the save, say so for each and offer to link it or leave it out. A canceled task shows its documents without changing them.
 
 **Add task** has the same choices under **Documents**, saved together with the task. The completion dialog names what the task has already and does not offer it again.
 

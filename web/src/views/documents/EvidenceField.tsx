@@ -69,7 +69,7 @@ export function EvidenceField({ value: chosen, onChange, error, already = [], sa
       )}
       <Input.Wrapper>
         <Button variant="default" onClick={() => setAdding(true)} leftSection={<IconPlus size={18} aria-hidden />}>
-          Add a document
+          Add a file
         </Button>
       </Input.Wrapper>
       {adding && (

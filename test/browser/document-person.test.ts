@@ -61,7 +61,7 @@ async function choose(page: Page, search: string) {
 }
 /** Fills in a reference in the dialog for adding a document. */
 async function reference(page: Page, title: string) {
-  const dialog = page.getByRole('dialog', { name: 'Add a document' })
+  const dialog = page.getByRole('dialog', { name: 'Add a file' })
   await dialog.getByText('Kept elsewhere', { exact: true }).click()
   await dialog.getByLabel('Title').fill(title)
   await chooseType(dialog, 'invoice')
@@ -241,7 +241,7 @@ it.each(ALL)('D98: a person shows only the documents that name them, and all of 
 it('D98: fills in who did a recorded service, says so, and leaves an existing document alone', async () => {
   const page = await app.open(`#/history/${ids.service}`)
   const documents = block(page, 'Documents')
-  await addTo(page, 'Documents', 'Add a document')
+  await addTo(page, 'Documents', 'Add a file')
   const { dialog, save } = await reference(page, 'Dive bill')
   await settles(() => from(page).inputValue()).toBe('Robin Vale')
   await dialog.getByText('This is who did the work.').waitFor()
@@ -262,7 +262,7 @@ it('D98: fills in who did a recorded service, says so, and leaves an existing do
 it('D98: leaves it blank for work that is still open, whoever it is assigned to', async () => {
   const id = await app.api.create('shipkeeperTasks', { title: 'Fix the hatch', target: { kind: 'vessel' }, assigneeId: ids.crew })
   const page = await app.open(`#/tasks/${id}`)
-  await addTo(page, 'Documents', 'Add a document')
+  await addTo(page, 'Documents', 'Add a file')
   const { dialog, save } = await reference(page, 'Hatch quote')
   expect(await from(page).inputValue()).toBe('')
   expect(await dialog.getByText('This is who did the work.').count()).toBe(0)
@@ -280,7 +280,7 @@ it.each(ALL)('D98: while completing a task, an untouched person follows who did 
   await dialog.getByRole('button', { name: 'More details' }).click()
   const linked = page.getByRole('list', { name: 'Linked documents' })
   const addOne = async (title: string, act?: () => Promise<unknown>) => {
-    await dialog.getByRole('button', { name: 'Add a document' }).click()
+    await dialog.getByRole('button', { name: 'Add a file' }).click()
     const { save } = await reference(page, title)
     await act?.()
     await save()
@@ -318,7 +318,7 @@ async function pastWork(page: Page, title: string, daysAgo: number, ...documents
   await page.getByLabel('Service date', { exact: true }).fill(app.api.day(-daysAgo))
   await pick(page, 'Done by', 'Robin')
   for (const name of documents) {
-    await page.getByRole('button', { name: 'Add a document' }).click()
+    await page.getByRole('button', { name: 'Add a file' }).click()
     await (await reference(page, name)).save()
     expect(await partyOf(name)).toBe(ids.diver)
   }
@@ -357,7 +357,7 @@ it('D98: a correction takes its new documents along, and changing back leaves th
     await page.getByRole('button', { name: 'Save corrections' }).waitFor({ state: 'detached' })
   }
   await open()
-  await page.getByRole('button', { name: 'Add a document' }).click()
+  await page.getByRole('button', { name: 'Add a file' }).click()
   await (await reference(page, 'Paint bill')).save()
   await slow(page, 2500)
   await pick(page, 'Done by', 'Sam')
@@ -367,7 +367,7 @@ it('D98: a correction takes its new documents along, and changing back leaves th
   // Not before the last of the slow requests is through.
   await page.unrouteAll({ behavior: 'wait' })
   await open()
-  await page.getByRole('button', { name: 'Add a document' }).click()
+  await page.getByRole('button', { name: 'Add a file' }).click()
   await (await reference(page, 'Paint letter')).save()
   await pick(page, 'Done by', 'Sam')
   await save()
@@ -404,7 +404,7 @@ it('D98: names every document that could not follow, even if the form was closed
   const dialog = other.getByRole('dialog').first()
   await dialog.getByRole('button', { name: 'More details' }).click()
   for (const title of ['Winch bill', 'Winch letter']) {
-    await dialog.getByRole('button', { name: 'Add a document' }).click()
+    await dialog.getByRole('button', { name: 'Add a file' }).click()
     await (await reference(other, title)).save()
   }
   const winch = Object.entries<any>(await app.api.list('shipkeeperDocuments')).find(([, d]) => d.title === 'Winch bill')![0]

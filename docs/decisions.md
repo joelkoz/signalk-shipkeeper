@@ -1914,7 +1914,7 @@ With A the note shows on every twin, or equipment types are made up only to hold
 
 Asked for by the owner on December 30, 2026. Every document that can be viewed in the app had the same **View Document**, also a photo, and a text was started with **Write a document**. People think of such a text as a note.
 
-**Decision.** The menus that add a document say **Write a note**, and so does the dialog. The button on a document has one of three names:
+**Decision.** The menus that add a document say **Write a note**, and so does the dialog. What was **Add a document** is **Add a file** in the menus, in its dialog and where a task is completed, because it adds images just as well. The button on a document has one of three names:
 
 - **View Image,** for whatever the viewer shows as an image. An image that this browser cannot show keeps **Open file**.
 - **View Note,** for a text that ShipKeeper keeps (D112), with `sourceKind` `memo`. That is every Markdown document, also one that was uploaded or is read only (D113). It is the same kind of record in the same viewer, whichever way it came in. A Markdown file that is too large to be kept, or is not UTF-8, stays a file and has the name below.

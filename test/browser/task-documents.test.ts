@@ -35,7 +35,7 @@ const task = (id: string) => app.api.read('shipkeeperTasks', id)
 const newTask = (title: string, more = {}) => app.api.create('shipkeeperTasks', { title, target: { kind: 'component', id: ids.engine }, ...more })
 /** Adds a picture in the dialog that is open. */
 async function addPhoto(page: Page, title: string) {
-  const dialog = page.getByRole('dialog', { name: 'Add a document' })
+  const dialog = page.getByRole('dialog', { name: 'Add a file' })
   await dialog.locator('input[type=file]').first().setInputFiles({ name: 'IMG_1.png', mimeType: 'image/png', buffer: PIXEL })
   await dialog.getByLabel('Title').fill(title)
   await dialog.getByRole('button', { name: 'Upload', exact: true }).click()
@@ -46,7 +46,7 @@ it.each(ALL)('D89: a photo added to an open task stays with it, its history and 
   const id = await newTask(`Stop the leak ${size}`)
   const page = await app.open(`#/tasks/${id}`, { size })
   await documents(page).getByText('None yet. Add a photo of the problem').waitFor()
-  await addTo(page, 'Documents', 'Add a document')
+  await addTo(page, 'Documents', 'Add a file')
   await addPhoto(page, `Leak ${size}`)
   await documents(page).getByRole('button', { name: `View Image: Leak ${size}` }).click()
   await page.getByRole('dialog', { name: `Leak ${size}` }).getByRole('img', { name: `Leak ${size}` }).waitFor()
@@ -81,7 +81,7 @@ it.each(ALL)('D89: a photo added to an open task stays with it, its history and 
 it('D89: adds a photo and a document already there while adding a task', async () => {
   const page = await app.open(`#/tasks/new?for=component:${ids.engine}`, { size: 'phone' })
   await page.getByLabel('Title').fill('Replace the hose')
-  await page.getByRole('button', { name: 'Add a document' }).click()
+  await page.getByRole('button', { name: 'Add a file' }).click()
   await addPhoto(page, 'Split hose')
   await page.getByRole('list', { name: 'Linked documents' }).getByText('Split hose').waitFor()
   await pick(page, 'Documents', 'Yard quote')
@@ -126,7 +126,7 @@ it('D89: keeps an uploaded file and offers to link it when the link could not be
   const id = await newTask('Tighten the belt')
   const page = await app.open(`#/tasks/${id}`)
   await page.route('**/links/task/**', (route) => route.fulfill({ status: 409, json: { code: 'busy', message: 'Try again shortly.' } }), { times: 1 })
-  await addTo(page, 'Documents', 'Add a document')
+  await addTo(page, 'Documents', 'Add a file')
   await addPhoto(page, 'Loose belt')
   await documents(page).getByText('Try again shortly.').waitFor()
   expect((await task(id)).documentIds).toEqual([])
@@ -173,7 +173,7 @@ it('D89: goes on offering each file that is not linked yet, whatever is added af
   const page = await app.open(`#/tasks/${id}`)
   await page.route('**/links/task/**', (route) => route.fulfill({ status: 409, json: { code: 'busy', message: 'Try again shortly.' } }), { times: 1 })
   for (const title of ['Hatch outside', 'Hatch inside']) {
-    await addTo(page, 'Documents', 'Add a document')
+    await addTo(page, 'Documents', 'Add a file')
     await addPhoto(page, title)
     if (title === 'Hatch outside') await documents(page).getByText('Try again shortly.').waitFor()
   }
@@ -198,7 +198,7 @@ it('D89: still says what went wrong when the task is canceled meanwhile', async 
     await app.api.ok('cancelTask', { taskId: id, expectedRevision: 1 })
     await route.fulfill({ status: 409, json: { code: 'busy', message: 'Try again shortly.' } })
   }, { times: 1 })
-  await addTo(page, 'Documents', 'Add a document')
+  await addTo(page, 'Documents', 'Add a file')
   await addPhoto(page, 'Rusty bracket')
   await page.getByRole('heading', { name: 'Canceled' }).waitFor()
   await documents(page).getByText('Try again shortly.').waitFor()
