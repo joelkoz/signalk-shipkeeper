@@ -104,8 +104,10 @@ it.each(['desktop', 'phone'] as const)('D129: names the button of a document aft
       ['View Image: Wiring', 'View Image'],
       ['View Note: Fuse sizes', 'View Note']
     ])
-    // Also in a font that takes more room, and in large text.
-    for (const css of ['', '* { letter-spacing: normal !important; font-family: Verdana, "DejaVu Sans", sans-serif !important }', 'html { font-size: 125% }']) {
+    // Also in a font that takes more room, as Linux has, in large text, and in both.
+    const wide = '* { letter-spacing: normal !important; font-family: Verdana, "DejaVu Sans", sans-serif !important }'
+    const large = 'html { font-size: 125% }'
+    for (const css of ['', wide, large, wide + large]) {
       const style = css ? await page.addStyleTag({ content: css }) : null
       await settles(() => buttons.evaluateAll((all) => new Set(all.map((b) => (({ x, width }) => `${x.toFixed(1)} ${width.toFixed(1)}`)(b.getBoundingClientRect()))).size)).toBe(1)
       await expectNoSideScroll(page)

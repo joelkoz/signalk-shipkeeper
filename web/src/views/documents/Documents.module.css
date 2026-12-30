@@ -26,6 +26,16 @@
   visibility: hidden;
   content: 'View Document';
 }
+/* On a small phone with large text such a name can take two lines. Otherwise the button to remove the
+   document would be pushed off the screen. */
+.entry :global(.mantine-Button-root) {
+  min-width: 0;
+  height: auto;
+  min-height: var(--button-height);
+}
+.entry :global(.mantine-Button-label) {
+  white-space: normal;
+}
 .missing {
   color: var(--status-overdue);
   font-weight: 600;
